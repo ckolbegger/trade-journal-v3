@@ -100,7 +100,8 @@ summary='Test Files |^ *Tests |^ *[0-9]+ (passed|failed|skipped|flaky|did not ru
 failed=0
 
 echo "date: $(date '+%Y-%m-%d %H:%M %Z')"
-echo "commit: $(git rev-parse --short HEAD)$( [[ -n $(git status --porcelain) ]] && echo ' + uncommitted changes')"
+# Evidence and plan files are left out: the main session commits a task's evidence (and its Progress row) once, at its end.
+echo "commit: $(git rev-parse --short HEAD)$( [[ -n $(git status --porcelain -- . ':!evidence' ':!plan') ]] && echo ' + uncommitted changes')"
 
 want() { [[ -z "$stage" || "$stage" == "$1" || ( "$stage" == lane && "$1" != browser-* ) ]]; }
 
