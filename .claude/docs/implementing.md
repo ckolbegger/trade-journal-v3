@@ -102,6 +102,16 @@ Stop and ask stays in force: never decide a question the specs or the plan leave
 4. Keep working on every other unblocked task. When nothing unblocked remains, stop and wait.
 5. On the user's answer, record it under that question's own heading, record the decision (with a plan revision when the plan changes), mark the entry answered with the date, and resume the paused tasks. Then ask the next queued question.
 
+## Unused-code audit (at each gate)
+
+Each gate task starts with it, before the gate's full run (D9.5 retro, Q3; the audit before T95.66.5 removed about 670 lines).
+
+- A fresh `general-purpose` agent at medium effort lists the code that nothing outside tests reaches: exported functions, components, props, stored or returned fields, routes and branches. It looks in the files changed since the part began (the previous gate's commit, or the deliverable's start), plus anything they made unused elsewhere. It proves each item by deleting it in a scratch clone (`git clone <root> $(mktemp -d)/repo`), where typecheck, lint, unit and integration must still pass, and returns the list with each proof. It edits nothing in the worktree.
+- Record the list in `structural.md` under the gate task.
+- Code this deliverable added: one follow-on task, `<gate>-F<n>`, removes it with its tests, deletions only, at Full level, before the gate's full run.
+- Older code goes to `tech-debt.md`.
+- An empty list is recorded as such, and the gate goes on.
+
 ## Benchmark (decision 114, from D9)
 
 Run it once per deliverable, after the gate closes and before the tag, as the plan's rule "Benchmark once, at the end" says. Run it alone: no lane, merge run, critic or other browser run at the same time. Record the results in `evidence/D<nn>/bench.md`.
