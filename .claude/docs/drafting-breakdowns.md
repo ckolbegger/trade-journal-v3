@@ -15,6 +15,14 @@
 - **Unused-code audit** (D9.5 retro, Q3): every gate task, each part's gate or the one gate of a deliverable with no parts, starts with the unused-code audit (`.claude/docs/implementing.md`, "Unused-code audit"), before its full run and critic. Name it first in the gate task's steps.
 - End the breakdown with a "Progress" section (decision 100), as in the D7 breakdown's section 11. It has one row per task in run order, each marked "Not started", with an empty Commits column. Follow-up tasks added during implementation get rows of their own under their parent (`.claude/docs/implementing.md`, "After each task", step 5).
 - List each task's `it should` cases in an order where every case introduces behavior the earlier cases do not already require, so each one can go red on its own and first-run passes needing a mutation check stay rare.
+- **Screen states** (D9.5 retro, Q2 and Q2a): check every screen task against each state below. Its planned cases cover each state that applies, or the task says in one line why it doesn't apply. `tdd-task` writes only the planned cases, so a state left out here is never tested.
+  - A save still in progress: the controls hold still and nothing is sent twice.
+  - A read-only Workspace: nothing offers to save.
+  - A failed re-read after a save.
+  - After a closing sale: a sold-out card keeps no open-position figure.
+  - The hour before the close and the hour after it.
+
+  Each screen task's browser case also calls the shared checks in `e2e/support/checks.ts`: `expectFocusOnNamed` after each press it makes, and `expectSignedFiguresWhole` at 320 wide wherever the screen shows a signed figure.
 - **Size check** (D7 retro, finding 8): once the task graph is drafted, propose a split to the user when the breakdown has any of these:
   - more than 25 tasks;
   - a schema change that reaches every layer (domain, persistence, coordinators and UI);
