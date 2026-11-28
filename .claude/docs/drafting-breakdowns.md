@@ -23,6 +23,7 @@
   - The hour before the close and the hour after it.
 
   Each screen task's browser case also calls the shared checks in `e2e/support/checks.ts`: `expectFocusOnNamed` after each press it makes, and `expectSignedFiguresWhole` at 320 wide wherever the screen shows a signed figure.
+- **A source for every figure** (D9.5 retro, Q4): each figure a screen task shows names the field that supplies it, as the operation and its result field (such as `DailyReview.open`, `walkedTrades[].pnl`). A figure with no field yet gets a planned task that adds it, before the screen task, so it never becomes a question during the run.
 - **Size check** (D7 retro, finding 8): once the task graph is drafted, propose a split to the user when the breakdown has any of these:
   - more than 25 tasks;
   - a schema change that reaches every layer (domain, persistence, coordinators and UI);
