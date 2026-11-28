@@ -59,7 +59,7 @@ Characters of spec text a session reads (core plus tagged), and an estimate in t
 | D9 | 155,466 | 27,503 | 182,969 | 76K |
 | D9.5 | 155,466 | 58,989 | 214,455 | 89K |
 | D10 (provisional) | 155,466 | 47,005 | 202,471 | 84K |
-| D11 (provisional) | 155,466 | 22,460 | 177,926 | 74K |
+| D11 | 155,466 | 29,184 | 184,650 | 77K |
 | D12 (provisional) | 155,466 | 37,915 | 193,381 | 81K |
 | D13 (provisional) | 155,466 | 30,529 | 185,995 | 77K |
 | D14 (provisional) | 155,466 | 17,120 | 172,586 | 72K |
@@ -249,7 +249,7 @@ Characters of spec text a session reads (core plus tagged), and an estimate in t
 | S092 | 68–73 | `getTrade` | 1,000 | tagged | D4, D5, D6, D7 | D9, D9.5, D10, D12, D20, D21 | getTrade: one bound eligible Trade view, ReviewChanged on incoherence, Hold preselected only when the Plan Call is Hold, Action Intent rules, the Trade Workflow form in place. |
 | S261 | 74–81 | Following the Plan | 946 | tagged |  | D9.5, D10, D12, D17, D20, D21 | Plan Exit and Plan Call (Out, Hold, Unknown), derived and never stored; no Action while a current Mark is Missing; Intent follows the call, enforced by Daily Review at Save. Added by plan decision 125. |
 | S093 | 82–87 | `getDebt` | 531 | tagged | D4, D5, D6, D7 | D9.5, D20 | getDebt: pages global due Debt; workflow-routed Debt first; routes rather than settles management Debt. |
-| S094 | 88–136 | `save` | 2,900 | tagged | D4, D5, D6, D7 | D9, D9.5, D12, D13, D15, D20, D21 | save: SaveTradeAction with exact bindings and atomic Deviation reconciliation, or ResolveReviewDebt; uniqueness and retries; Settle Later only for a Trade with Settlement Due. |
+| S094 | 88–136 | `save` | 2,900 | tagged | D4, D5, D6, D7 | D9, D9.5, D11, D12, D13, D15, D20, D21 | save: SaveTradeAction with exact bindings and atomic Deviation reconciliation, or ResolveReviewDebt; uniqueness and retries; Settle Later only for a Trade with Settlement Due. |
 | S095 | 137–157 | Settlement Due | 1,609 | tagged | D5, D7 | D9.5, D15, D20 | Settlement Due keeps Review incomplete until Trade Workflows records explicit settlement or the trader saves Settle Later for that date; such a Trade owes no Action; calendar never manufactures Expiration. |
 | S096 | 158–170 | Completion and resumption | 1,351 | tagged | D4, D5, D6, D7, D8 | D9, D9.5, D11, D12, D13, D15, D20 | Derived completion: Incomplete, Complete, CompleteWithUnavailableMarks, CompleteWithSettlementToRecord; no finish gesture; resumption from facts. |
 | S097 | 171–175 | Default Action definition | 593 | tagged | D4, D5, D6, D7 | D9.5, D13, D21, D26 | Default Daily Trade Review Action options Hold, Exit, Roll, Adjust and the protected Settle Later, and their Intent requirements. |
@@ -388,8 +388,8 @@ Characters of spec text a session reads (core plus tagged), and an estimate in t
 |---|---|---|---|---|---|---|---|
 | S186 | 3–17 | Contract | 1,139 | core — Module contract/purpose section. | D1, D2, D4, D5, D6, D7, D8 | D9, D16, D19, D22, D24, D25, D27 | Trade Views and Reporting contract: cross-module read boundary, five operations, ReadViewResult states and bindings. |
 | S187 | 18–23 | Labels and navigation | 622 | core — Label and navigation rules apply to every read view and report. | D1, D2, D4, D5, D6, D7 | D16, D22, D23, D24 | Current versus at-time label lenses, inactive status, stable contributor navigation in every view. |
-| S188 | 24–36 | `browseTrades` | 1,103 | tagged | D1, D2, D4, D5, D6, D7, D8 | D9, D9.5, D14, D22 | browseTrades filters, Institution expansion, page-only derivation, lifecycle-specific list item contents. |
-| S189 | 37–67 | `getTradeDetail` | 1,519 | tagged | D1, D2, D4, D5, D6, D7, D8 | D9.5, D10, D12, D13, D15, D17, D20, D21 | getTradeDetail contents and assembly sequence; derive once; reads never repair or record. |
+| S188 | 24–36 | `browseTrades` | 1,103 | tagged | D1, D2, D4, D5, D6, D7, D8 | D9, D9.5, D11, D14, D22 | browseTrades filters, Institution expansion, page-only derivation, lifecycle-specific list item contents. |
+| S189 | 37–67 | `getTradeDetail` | 1,519 | tagged | D1, D2, D4, D5, D6, D7, D8 | D9.5, D10, D11, D12, D13, D15, D17, D20, D21 | getTradeDetail contents and assembly sequence; derive once; reads never repair or record. |
 | S190 | 68–92 | `replayTrade` | 1,267 | tagged |  | D9, D9.5, D10, D11, D12, D15, D17 | replayTrade: automatically derived lifetime, markers, candles, points, gaps; no user range or interpolation. |
 | S191 | 93–96 | `runReport` | 436 | tagged |  | D16, D22, D24, D25, D27 | runReport: four families; coordinator exhausts population, derives data, delegates meaning to Performance Analysis. |
 | S192 | 97–135 | `runReport` › Report Periods | 1,854 | tagged |  | D16, D24, D25, D27 | Report Period presets and calendar resolution in Workspace time zone; one breakdown; report assembly sequence. |
@@ -423,7 +423,7 @@ Characters of spec text a session reads (core plus tagged), and an estimate in t
 | S210 | 70–81 | Forms and evidence capture | 1,208 | core — Form rules apply to every form-bearing deliverable. | D1, D2, D4, D5, D6, D7, D8 | D9, D10, D11, D12, D13, D14, D15, D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D27, D28 | Accessible forms, chip semantics, exact definition rendering, no implicit evidence, Save as boundary, Hold preselect and Intent by Plan Call. |
 | S211 | 82–89 | Trade and Journal presentation | 1,396 | core — Trade Detail and Journal presentation is extended by most deliverables. | D1, D2, D4, D5, D6, D7, D8 | D9, D10, D11, D12, D13, D14, D15, D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D27, D28 | Distinguish Plan, Leg, Position Change, Execution, Position, Lot; Trade Detail concepts; Journal timeline display. |
 | S212 | 90–99 | Numbers, availability, and graphs | 1,300 | core — Calculation-availability rendering is used by every figure-showing deliverable. | D1, D2, D4, D5, D6, D7, D8 | D9, D10, D11, D12, D13, D14, D15, D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D27, D28 | Unrounded values, distinct availability rendering, Missing evidence display, replay candles/points/gaps, accessible graphs. |
-| S213 | 100–107 | Corrections and destructive actions | 1,202 | tagged | D4, D5, D8 | D13, D14, D15, D17, D18, D19, D20, D21, D23, D26, D28 | Edit/View history, previewed Replace/Void/Rebuild, two-step backup verify, whole-Workspace Restore confirmation and safety backup. |
+| S213 | 100–107 | Corrections and destructive actions | 1,202 | tagged | D4, D5, D8 | D11, D13, D14, D15, D17, D18, D19, D20, D21, D23, D26, D28 | Edit/View history, previewed Replace/Void/Rebuild, two-step backup verify, whole-Workspace Restore confirmation and safety backup. |
 | S214 | 108–122 | Screenshot limitations | 731 | core — Applies to all UI work referencing screenshots. | D1, D2, D4, D5, D6, D7, D8 | D9, D10, D11, D12, D13, D14, D15, D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D27, D28 | Prototype screenshot behaviors not to copy; screenshots omit many normative flows. |
 | S215 | 123–127 | Accessibility and responsive acceptance | 508 | core — Accessibility acceptance is cumulative across all UI. | D1, D2, D4, D5, D6, D7, D8 | D9, D10, D11, D12, D13, D14, D15, D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D27, D28, RC | Keyboard-only core workflows, names/roles/states, focus, zoom/reflow, non-color cues, live resize; manual verification. |
 
