@@ -53,7 +53,7 @@ The brief now points the critic at the browser suite's support modules **for set
 ## After each critic
 
 - Save the critic's report with `node tools/agent-report.ts "# D<nn> critic-<n> report" > evidence/D<nn>/critic-<n>.md`, never by retyping it (D7 retro, finding 4). Subagents can't write report files, so the script takes the critic's final message from the session transcript (D08P retro, finding 2).
-- Add a row to the deliverable's critic-cost table in `evidence/D<nn>/structural.md`. Take the token, tool-call and duration figures from the completion notice, and give the brief version and whether the critic found defects.
+- In the same step, before briefing any fix, add a row to the deliverable's critic-cost table in `evidence/D<nn>/structural.md` (D9.5 retro, Q5: gate B's three critics got none). The first critic creates the table: Critic | Gate | Tokens | Tool calls | Duration | Brief version | Defects. Take the token, tool-call and duration figures from the completion notice; for a critic continued with SendMessage, add up every notice's figures. A gate closes only when each of its critics has a row.
 - **A low defect goes to `evidence/D<nn>/tech-debt.md`**, reviewed with the user once the gate passes (the user's rule, 2026-11-19, replacing the rule of 2026-11-08 for low defects).
 - **Fix every high or moderate defect before the gate closes.** Each is its own bug task, `<gate task>-B<n>`, run one at a time:
   1. A fresh `tdd-task` subagent writes the failing test first, then the fix. Its brief names the browser spec files that cover the screens the defect touches, and the subagent runs them after its green.
