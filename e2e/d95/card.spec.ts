@@ -3,6 +3,7 @@ import { expectNoSidewaysScroll, setWidth } from '../d7p/support.ts';
 import { actionFormOf, backToTrade, createTrades, detail, enterMark, expect, fillRows, FOUR_TRADES, MONDAY_1700, onboardedAt, openReview, reachCard, saveAction, setClock, tradeCard, test } from '../d4/support.ts';
 import { openCardFixture } from '../d5r/support.ts';
 import { openStandardReview } from '../d9ar/support.ts';
+import { expectSignedFiguresWhole } from '../support/checks.ts';
 import { atBothWidths } from './support.ts';
 
 const boxOf = async (locator: Locator) => (await locator.boundingBox())!;
@@ -173,23 +174,7 @@ test.describe('B95.4 The card', () => {
     const now = tradeCard(page, trade).getByRole('region', { name: 'Now · Mon Nov 16' });
     await setWidth(page, 320);
     await expect(now.locator('dl > div').filter({ has: page.getByText('Expiration', { exact: true }) }).locator('dd')).toContainText('then: −$2,016.00');
-    // Every signed money figure in the Now box: its own line box, so the sign stays with its number.
-    const broken = await now.evaluate((box) => {
-      const out: string[] = [];
-      const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
-      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-        const text = (n as Text).data;
-        for (const m of text.matchAll(/[−+]\$[\d,]+(\.\d+)?/g)) {
-          const range = document.createRange();
-          range.setStart(n, m.index);
-          range.setEnd(n, m.index + m[0].length);
-          const rects = [...range.getClientRects()].filter((r) => r.width > 0);
-          if (rects.length && Math.max(...rects.map((r) => r.bottom)) - Math.min(...rects.map((r) => r.top)) > 1.6 * parseFloat(getComputedStyle(n.parentElement!).fontSize)) out.push(m[0]);
-        }
-      }
-      return out;
-    });
-    expect(broken, 'signed figures broken across lines at 320').toEqual([]);
+    await expectSignedFiguresWhole(now, 'the Now box at 320');
     await context.close();
   });
 

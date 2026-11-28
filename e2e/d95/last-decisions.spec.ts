@@ -1,3 +1,4 @@
+import { expectSignedFiguresWhole } from '../support/checks.ts';
 import { setWidth } from '../d7p/support.ts';
 import { expect, reachCard, saveAction, test } from '../d4/support.ts';
 import { answerSlipQuestions, cardItem, closeOf, DALE_HOLD, expectMarksSaved, label, LAUNCH, openReview, openStandardReview, reachPanel, setClock, type TradeRef } from '../d9ar/support.ts';
@@ -26,22 +27,7 @@ test.describe('B95.4 Your last decisions', () => {
       await reachCard(page, ofSymbol(symbol));
       const decisions = cardItem(page, ofSymbol(symbol)).getByRole('region', { name: 'Your last decisions' });
       await expect(decisions, `${symbol}'s last decision`).toContainText(`Mon Nov 16 · Hold · ${figure}`);
-      // Every signed money figure in the section: its own line box, so the sign stays with its number.
-      const broken = await decisions.evaluate((box) => {
-        const out: string[] = [];
-        const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
-        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-          for (const m of (n as Text).data.matchAll(/[−+]\$[\d,]+(\.\d+)?/g)) {
-            const range = document.createRange();
-            range.setStart(n, m.index);
-            range.setEnd(n, m.index + m[0].length);
-            const rects = [...range.getClientRects()].filter((r) => r.width > 0);
-            if (rects.length && Math.max(...rects.map((r) => r.bottom)) - Math.min(...rects.map((r) => r.top)) > 1.6 * parseFloat(getComputedStyle(n.parentElement!).fontSize)) out.push(m[0]);
-          }
-        }
-        return out;
-      });
-      expect(broken, `${symbol}: signed figures broken across lines at 320`).toEqual([]);
+      await expectSignedFiguresWhole(decisions, `${symbol}'s last decisions at 320`);
     }
     await context.close();
   });
