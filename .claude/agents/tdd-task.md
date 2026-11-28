@@ -24,7 +24,8 @@ These hold for every task; briefs don't repeat them.
 - **Browser runs:**
   - one foreground Bash call each, with `timeout` 600000;
   - when the harness moves a long call to the background, wait for its completion notice;
-  - run every browser command through `.claude/scripts/with-browser-lock.sh`, which serializes all users of port 5175. In a lane, run only the spec files your task changes;
+  - run every browser command through `.claude/scripts/with-browser-lock.sh`, which serializes all users of port 5175;
+  - a task that changes a screen or component runs every spec file it edits and every spec file that uses what it changed (decision 143). Find them with `grep -rlE '<pattern>' e2e/`, where the pattern holds the support helpers that drive the changed screen (such as `openReview`, `reachCard`) and the labels it shows that your change touches. List the grep and its hits in the return. In a lane, run only the spec files your task changes;
   - run spec files with `.claude/scripts/with-browser-lock.sh npm run test:e2e:specs -- <spec files>` (add `-g "<case>"` for one case): one call that rebuilds `dist`, `dist-faults` and `dist-releases` and then runs the files, so they always serve your latest code. The permission rules allow it as a single call; a build joined to a run with `&&` is refused;
   - before and after each run, confirm nothing listens on 5175 (every test server) or on 9341 and 9342 (the Chromium that the D5 and D5R kill tests spawn; one left over makes their next launch fail). Use `lsof -nP -iTCP:<port> -sTCP:LISTEN`, and leave other processes alone.
 - **Mutations of served CSS or code** take effect only after rebuilding the folder the test serves. That is `npm run build:faults` for `dist-faults`, or `npm run build:releases` for a `dist-releases/` folder; `npm run build:all` rebuilds `dist`, `dist-faults` and `dist-releases` in one command. Rebuild again after restoring.
@@ -95,4 +96,4 @@ Return only this, concisely:
 3. First-run passes, each with its mutation and failure line.
 4. Deviations, questions, and anything a later task must change (such as a temporary rule a later task replaces).
 5. Public types added or changed: names and shapes, briefly, for later briefs.
-6. Browser: "ran" with each spec file and its result, or "not run" with the reason (the command refused, or no browser spec covers the task's screens). A UI task runs the browser specs its brief names.
+6. Browser: "ran" with each spec file and its result, or "not run" with the reason (the command refused, or no browser spec covers the task's screens). A task that changes a screen runs the spec files it edits and those its grep finds, and lists the grep.

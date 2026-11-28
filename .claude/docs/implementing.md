@@ -52,7 +52,7 @@ Each task has a level, named in the handoff (from D10, in the breakdown's task g
 | **Light** | wording, styles only, tests only, tools | no ocr and no suite run; the subagent runs the affected tests and the pre-commit hook runs typecheck and lint |
 
 - Raise a task's level when its commits touch a higher level's paths (for example a "Standard" task that changes a coordinator), and record why in `structural.md`. Never lower one.
-- A Standard task's brief tells the subagent to run every `e2e/` spec file it edits, under `.claude/scripts/with-browser-lock.sh`, and to report the counts. The four-stage full tier waits for the stage's browser-suite task and the critic.
+- A Standard or Full task that changes a screen or component: its brief tells the subagent to run, under `.claude/scripts/with-browser-lock.sh`, every `e2e/` spec file it edits and every spec file that uses what it changed, and to report each file's counts (decision 143). The brief names the screens, and the subagent finds the spec files by grep over `e2e/` (`tdd-task.md`, "Browser runs"). The four-stage full tier waits for the stage's browser-suite task and the critic.
 - For a Light task, record in `structural.md` "Light (decision 122): no ocr, no suite run", with the tests the subagent ran and their counts.
 - The full tier before every critic, and the critic gate itself, are the same at every level.
 
