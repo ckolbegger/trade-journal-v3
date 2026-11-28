@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createBrowserAppRuntime, type AppRuntime } from './app/create-app-runtime';
+import type { DailyReviewSaveCommand } from './daily-review/daily-review';
+import type { CloseReviewTakeAgain } from './journal/journal';
 import type { RuntimeReadinessSnapshot } from './runtime/readiness';
 import type { SwUpdateHandle } from './runtime/sw-client';
 import type { TradeReplayViewResult } from './trade-views/trade-views';
 import { AboutView } from './ui/about/AboutView';
 import { AccountsView } from './ui/accounts/AccountsView';
-import { ReplayOverlay } from './ui/replay/ReplayOverlay';
+import { ReplayOverlay, type CloseReviewDraft } from './ui/replay/ReplayOverlay';
 import rpStyles from './ui/replay/Replay.module.css';
 import { useModalDialog } from './ui/replay/useModalDialog';
-import { DailyReviewView } from './ui/review/DailyReviewView';
+import { DailyReviewView, type CloseReviewOpenRequest } from './ui/review/DailyReviewView';
 import { AppShell, type NavTab } from './ui/shell/AppShell';
 import styles from './ui/shell/AppShell.module.css';
 import { OnboardingScreen } from './ui/shell/OnboardingScreen';
@@ -41,6 +43,46 @@ type ReplayModalState =
   | { readonly kind: 'Loading' }
   | { readonly kind: 'Loaded'; readonly result: TradeReplayViewResult }
   | { readonly kind: 'Error'; readonly message: string };
+
+export interface ReplayTargetState {
+  readonly tradeId: string;
+  readonly returnLabel: 'Back to the Review' | 'Back to Trade';
+  readonly closeReview?: CloseReviewOpenRequest;
+}
+
+/** Applies a refreshed Close Review snapshot only when the Replay request sequence is still current. */
+export function applyCloseReviewRefreshSnapshot(
+  prev: ReplayTargetState | null,
+  params: {
+    readonly requestSeq: number;
+    readonly currentSeq: number;
+    readonly debtId: string;
+    readonly expectedSnapshot: CloseReviewOpenRequest['expectedSnapshot'];
+  },
+): ReplayTargetState | null {
+  if (params.requestSeq !== params.currentSeq) {
+    return prev;
+  }
+  if (!prev || prev.closeReview?.debtId !== params.debtId) {
+    return prev;
+  }
+  const stillOpen =
+    params.expectedSnapshot.outstandingDebtIds.includes(params.debtId) ||
+    params.expectedSnapshot.optionalCloseReviewDebtIds.includes(params.debtId);
+  if (!stillOpen) {
+    return {
+      ...prev,
+      closeReview: undefined,
+    };
+  }
+  return {
+    ...prev,
+    closeReview: {
+      ...prev.closeReview,
+      expectedSnapshot: params.expectedSnapshot,
+    },
+  };
+}
 
 function renderReplayStatusContent(replayState: ReplayModalState | null) {
   if (!replayState || replayState.kind === 'Loading') {
@@ -168,11 +210,12 @@ export function App() {
   const replaySeqRef = useRef(0);
   const drawerRequestSeqRef = useRef(0);
   const replayReturnFocusRef = useRef<HTMLElement | null>(null);
-  const [replayTarget, setReplayTarget] = useState<{
-    readonly tradeId: string;
-    readonly returnLabel: 'Back to the Review' | 'Back to Trade';
-  } | null>(null);
+  const [replayTarget, setReplayTarget] = useState<ReplayTargetState | null>(null);
   const [replayState, setReplayState] = useState<ReplayModalState | null>(null);
+  const [closeReviewDrafts, setCloseReviewDrafts] = useState<Record<string, CloseReviewDraft>>({});
+  const [closeReviewSeenMoments, setCloseReviewSeenMoments] = useState<
+    Record<string, readonly string[]>
+  >({});
   const [stagedUpdate, setStagedUpdate] = useState<SwUpdateHandle | null>(null);
   const [accountsDirty, setAccountsDirty] = useState(false);
   const [aboutDirty, setAboutDirty] = useState(false);
@@ -181,7 +224,12 @@ export function App() {
   const [reviewDirty, setReviewDirty] = useState(false);
   const [durabilityBusy, setDurabilityBusy] = useState(false);
 
-  const hasUnsavedChanges = accountsDirty || aboutDirty || planDirty || entryDirty || reviewDirty;
+  const closeReviewDraftDirty = Object.values(closeReviewDrafts).some(
+    (d) =>
+      d.takeAgain !== null || d.workedAndNot.trim().length > 0 || d.keyLesson.trim().length > 0,
+  );
+  const hasUnsavedChanges =
+    accountsDirty || aboutDirty || planDirty || entryDirty || reviewDirty || closeReviewDraftDirty;
 
   const bootOrRefresh = useCallback(async () => {
     const seq = ++bootSeqRef.current;
@@ -372,10 +420,11 @@ export function App() {
       returnLabel: 'Back to the Review' | 'Back to Trade',
       triggerEl?: HTMLElement | null,
       asOfSessionDate?: string,
+      closeReview?: CloseReviewOpenRequest,
     ) => {
       replayReturnFocusRef.current = triggerEl ?? null;
       const seq = ++replaySeqRef.current;
-      setReplayTarget({ tradeId, returnLabel });
+      setReplayTarget({ tradeId, returnLabel, closeReview });
       setReplayState({ kind: 'Loading' });
       void runtime.views
         .replayTrade(tradeId, asOfSessionDate ? { asOfSessionDate } : undefined)
@@ -438,6 +487,145 @@ export function App() {
     },
     [entryDirty, selectedTradeId],
   );
+
+  const omitKeys = useCallback(
+    <T,>(prev: Record<string, T>, removePredicate: (key: string) => boolean): Record<string, T> => {
+      const stale = Object.keys(prev).filter(removePredicate);
+      if (stale.length === 0) return prev;
+      const next = { ...prev };
+      for (const id of stale) delete next[id];
+      return next;
+    },
+    [],
+  );
+
+  const pruneCloseReviewDrafts = useCallback(
+    (openDebtIds: readonly string[]) => {
+      const activeSet = new Set(openDebtIds);
+      setCloseReviewDrafts((prev) => omitKeys(prev, (id) => !activeSet.has(id)));
+      setCloseReviewSeenMoments((prev) => omitKeys(prev, (id) => !activeSet.has(id)));
+    },
+    [omitKeys],
+  );
+
+  const resolveCloseReview = useCallback(
+    async (
+      cr: CloseReviewOpenRequest,
+      command: Extract<DailyReviewSaveCommand, { kind: 'ResolveReviewDebt' }>,
+    ): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> => {
+      const seq = replaySeqRef.current;
+      const res = await runtime.dailyReview.save(command);
+      if (res.status === 'Saved') {
+        setCloseReviewDrafts((prev) => omitKeys(prev, (id) => id === cr.debtId));
+        setCloseReviewSeenMoments((prev) => omitKeys(prev, (id) => id === cr.debtId));
+        if (seq === replaySeqRef.current) {
+          closeReplay();
+        }
+        setTradesRefreshKey((k) => k + 1);
+        return { ok: true };
+      }
+      if (res.status === 'ReviewChanged' || res.status === 'Conflict') {
+        setTradesRefreshKey((k) => k + 1);
+        if (res.status === 'Conflict') {
+          setCloseReviewDrafts((prev) => omitKeys(prev, (id) => id === cr.debtId));
+          setCloseReviewSeenMoments((prev) => omitKeys(prev, (id) => id === cr.debtId));
+          if (seq === replaySeqRef.current) {
+            setReplayTarget((prev) =>
+              prev && prev.closeReview?.debtId === cr.debtId
+                ? { ...prev, closeReview: undefined }
+                : prev,
+            );
+          }
+        }
+        if (res.status === 'ReviewChanged') {
+          try {
+            const refreshed = await runtime.dailyReview.open(cr.reviewDate);
+            if (seq !== replaySeqRef.current) {
+              return { ok: false, message: res.reason };
+            }
+            const stillOpen =
+              refreshed.expectedSnapshot.outstandingDebtIds.includes(cr.debtId) ||
+              refreshed.expectedSnapshot.optionalCloseReviewDebtIds.includes(cr.debtId);
+            if (!stillOpen) {
+              setCloseReviewDrafts((prev) => omitKeys(prev, (id) => id === cr.debtId));
+              setCloseReviewSeenMoments((prev) => omitKeys(prev, (id) => id === cr.debtId));
+            }
+            setReplayTarget((prev) =>
+              applyCloseReviewRefreshSnapshot(prev, {
+                requestSeq: seq,
+                currentSeq: replaySeqRef.current,
+                debtId: cr.debtId,
+                expectedSnapshot: refreshed.expectedSnapshot,
+              }),
+            );
+          } catch {
+            // Keep existing message if reload fails
+          }
+        }
+        return { ok: false, message: res.reason };
+      }
+      if (res.status === 'Rejected') {
+        return { ok: false, message: res.message };
+      }
+      return { ok: false, message: `Write blocked: runtime is ${res.reason}.` };
+    },
+    [runtime, closeReplay, omitKeys],
+  );
+
+  const activeCloseReviewCr = replayTarget?.closeReview;
+  const activeCloseReviewDraft = activeCloseReviewCr
+    ? closeReviewDrafts[activeCloseReviewCr.debtId]
+    : undefined;
+  const activeCloseReviewSeen = activeCloseReviewCr
+    ? closeReviewSeenMoments[activeCloseReviewCr.debtId]
+    : undefined;
+
+  const overlayCloseReviewProps = useMemo(() => {
+    if (!activeCloseReviewCr || screen.kind !== 'Ready') return undefined;
+    const cr = activeCloseReviewCr;
+    return {
+      debtId: cr.debtId,
+      isDue: cr.isDue,
+      dueSessionDateShort: cr.dueSessionDateShort,
+      writable: !screen.recoveryOnly,
+      draft: activeCloseReviewDraft,
+      initialSeenMoments: activeCloseReviewSeen,
+      onSeenMomentsChange: (momentIds: readonly string[]) =>
+        setCloseReviewSeenMoments((prev) => ({ ...prev, [cr.debtId]: momentIds })),
+      onDraftChange: (draft: CloseReviewDraft) =>
+        setCloseReviewDrafts((prev) => ({ ...prev, [cr.debtId]: draft })),
+      onSave: (input: {
+        readonly takeAgain: CloseReviewTakeAgain;
+        readonly workedAndNot?: string;
+        readonly keyLesson: string;
+      }) =>
+        resolveCloseReview(cr, {
+          kind: 'ResolveReviewDebt',
+          debtId: cr.debtId,
+          reviewDate: cr.reviewDate,
+          mode: 'CompleteCloseReview',
+          takeAgain: input.takeAgain,
+          workedAndNot: input.workedAndNot,
+          keyLesson: input.keyLesson,
+          expectedSnapshot: cr.expectedSnapshot,
+        }),
+      onDecline: (reason?: string) =>
+        resolveCloseReview(cr, {
+          kind: 'ResolveReviewDebt',
+          debtId: cr.debtId,
+          reviewDate: cr.reviewDate,
+          mode: 'Decline',
+          declineReason: reason,
+          expectedSnapshot: cr.expectedSnapshot,
+        }),
+    };
+  }, [
+    activeCloseReviewCr,
+    activeCloseReviewDraft,
+    activeCloseReviewSeen,
+    screen,
+    resolveCloseReview,
+  ]);
 
   if (screen.kind === 'Loading') {
     return <ReadinessScreen mode="Loading" readiness={null} onRetry={() => void bootOrRefresh()} />;
@@ -545,6 +733,16 @@ export function App() {
               onOpenReplay={(tradeId, triggerEl, asOfSessionDate) =>
                 openReplay(tradeId, 'Back to the Review', triggerEl, asOfSessionDate)
               }
+              onOpenCloseReview={(request, triggerEl) =>
+                openReplay(
+                  request.tradeId,
+                  'Back to the Review',
+                  triggerEl,
+                  request.reviewDate,
+                  request,
+                )
+              }
+              onOpenCloseReviewDebtIdsChange={pruneCloseReviewDrafts}
               onDirtyChange={setReviewDirty}
             />
           </div>
@@ -594,6 +792,7 @@ export function App() {
             returnLabel={replayTarget.returnLabel}
             onClose={closeReplay}
             onOpenPriceHistory={handleOpenPriceHistoryFromReplay}
+            closeReview={overlayCloseReviewProps}
           />
         ) : (
           <ReplayStatusDialog

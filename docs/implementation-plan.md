@@ -345,6 +345,36 @@ Changes to any of the following serialize deliverables or branches unless explic
 
 ---
 
+### D9R — Architecture Deepening & Seam Consolidation (D9 Refactor)
+
+> **User-approved refactoring deliverable (`RD-04`):** Implements Architecture Review Improvements #1–#5 in optimal dependency order (`#5 → #1 → #4 → #3 → #2`) between `D9` and `D10` before Automated Mark Retrieval, Vertical Spreads, and Portable Backup/Restore build on these seams. Detailed Phase 3b task graph, 5-Bucket Test Matrix, TDD `describe`/`it should` specifications, and verification gates live in [`docs/d9r-task-breakdown.md`](d9r-task-breakdown.md).
+
+**Protocol & checkpoint disclosures (`planning-protocol.md`):**
+- **Capabilities & manifest:** Internal structural deepening only — advertises **no new trader-facing capability** and keeps `Installed Capability Manifest` at `v9` (`D9`).
+- **Schema, migrations, & data compatibility:** **Zero IndexedDB schema, migration, or seed changes** (remains Schema `v8`). Preserves all existing `D9` durable records untouched with zero impact on future facts or historical coverage.
+- **Consuming deliverables & blocking edges:** Unblocks clean execution of `D10` (consumes deepened `MarketData` atomic batch + in-tx readers), `D11` (consumes unified `TradeAnalysis` valuation/replay & `TradeRecord` seams for spreads), and `D12` (consumes authoritative `TradeRecord`/`Journal`/`MarketData` fact seams).
+
+**Ordered improvement phases:**
+1. **Phase A (Improvement #5 — `in-process`):** Consolidate duplicated per-session P&L, Stop/Target Overrun, and standing math behind an internal `TradeAnalysis` module (`deleting daily-review.ts:computeStanding`), extract `session-calendar` imports out of `src/trade-analysis/` (`specs/design/overview.md` line 117), and retire the 5 zero-production-caller `LongStock*` pass-through functions (`assessLongStockPlan`, `deriveLongStockPosition`, `evaluateLongStockTrade`, `assembleLongStockReplayInput`, `replayLongStockTrade`).
+2. **Phase B (Improvement #1 — `in-process`):** Unify the 5× duplicated Trade valuation pipeline and 3× duplicated Replay assembly pipeline behind deep `TradeAnalysis` entrypoints plus shared Mark-target grouping/sorting, resolving **3 active option drifts** (`getReviewMarksView` & `DailyReview.save` omitting `optionRight`, `DailyReview.save` omitting `originalPlannedRisk`, and `DailyReview` Replay omitting execution-date union & expiration capping).
+3. **Phase C (Improvement #4 — `in-process`):** Pull leaked domain math and validation rules out of Presentation: move exit Plan-conformance checks into `TradeAnalysis` (fixing `RecordExitPanel.tsx` Short-side direction drift), share one pure `OptionContractSpec` constructor across planning/entry/workflow validation, and supply finished UI decision fields on coordinator read models.
+4. **Phase D (Improvement #3 — `local-substitutable`):** Replace UI-sequenced `N × M` sequential Mark writes and N× reloads in `DailyReviewView.tsx` with one pure batch sanity validator and one atomic `SaveManualMarkBatch` command in `MarketData.save` (closing a live ADR 0002 atomicity & `overview.md` rule 4 violation).
+5. **Phase E (Improvement #2 — `local-substitutable`):** Deepen `TradeRecord` (`51` LOC bypassed stub), `Journal` (seeding/validator-only stub), and `MarketData` (bypassed read methods) with transaction-participating seams, wire them into `TradeWorkflows`, `DailyReview`, and `TradeViewsAndReporting` in `create-app-runtime.ts`, and replace full-table `getAll('trades')`/`getAll('executions')` scans with indexed `by_lifecycle` and `by_trade` batch loads (ADR 0001, ADR 0002, ADR 0003).
+
+**Operations, mechanisms, seeds, & durable changes:**
+- **Operations deepened:** `TradeAnalysis` (unified `analyzeTradeAsOfSession`, `buildTradeReplayForSession`, `resolveRequiredMarkTargets`, calendar-free boundary), `MarketData.save` (new `SaveManualMarkBatch` union member), and internal in-tx seams on `TradeRecord`, `Journal`, and `MarketData`.
+- **Mechanisms & seeds:** No schema changes (`v8`), no seed changes, no manifest bump (`v9`). `createBrowserAppRuntime` and test harness wire `tradeRecord`, `journal`, `marketData`, and `catalog` into coordinators.
+
+**Acceptance scenarios strengthened:**
+- `AC-CALC-002`, `AC-CALC-003` — removes 3 active option valuation/replay drifts across Trade Browse, Cockpit, Marks View, Daily Review Open/Save, and Replay.
+- `AC-POS-001`–`005` — fixes Short-side exit Plan conformance feedback and eliminates duplicated OCC parsing.
+- `AC-MARK-001`, `AC-REV-001`–`005`, `AC-RESP-001` — atomic Marks-grid persistence (`RuntimeNotWritable` or any sanity rejection writes zero rows) and single-source Daily Review reason rules.
+- `AC-PERF-001` — replaces unbounded full-store scans in `TradeViewsAndReporting` with indexed `Lifecycle State` queries inside `TradeRecord`.
+
+**Task breakdown & gates:** See [`docs/d9r-task-breakdown.md`](d9r-task-breakdown.md) (`D9R-01` through `D9R-21`, including cumulative mock-free integration suite, `ocr` review, and fresh independent browser critic).
+
+---
+
 ### D10 — Automated Mark Retrieval (MarketData.app) & Underlying OHLC Daily Bars
 
 **User stories:**
@@ -723,6 +753,7 @@ All other pairs in `D1`–`D20` touch overlapping schema migrations, seed manife
 | **RD-01** | Keep `D13` (Simple Option Expiration) and `D14` (Expiration Payoff) separate vs. combined | **Accepted as drafted (separate):** User prefers smaller deliverables; keeps `D14` zero-migration and parallelizable. |
 | **RD-02** | Split Aggregate Metrics into 4 single-report deliverables vs. 2 paired deliverables | **Accepted (split into 4):** `D15` Outcomes, `D16` Current Exposure + `AC-PERF-001`, `D17` Process Scorecard, `D18` Categorical Journal Field (shifting Corrections and placeholders down). |
 | **RD-03** | Split Economic Corrections into everyday `Replace`/`Void` vs. `Rebuild` & `previewMarkChange` | **Accepted (split into 2):** `D19` Execution & Settlement Corrections (`Replace`, `Void`, `View history`, report sensitivity) and `D20` Trade `Rebuild` & Shared-Mark Impact Preview (`previewMarkChange`), shifting deferred `TODO` placeholders to `D21`–`D24`. |
+| **RD-04** | Insert Deliverable `D9R` between `D9` and `D10` implementing Architecture Improvements #1–#5 (`#5 → #1 → #4 → #3 → #2`) | **Accepted (explicit exception approved):** Pure structural deepening checkpoint with zero new UI capabilities, zero schema/migration changes (`v8` / `v9` manifest), fixing 3 valuation drifts, 1 Short-exit UI drift, 1 batch-atomicity leak, and hollow fact modules before `D10`–`D12`. Detailed tasks in [`docs/d9r-task-breakdown.md`](d9r-task-breakdown.md). |
 
 ---
 

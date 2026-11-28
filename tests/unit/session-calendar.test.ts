@@ -118,4 +118,36 @@ describe('U.S. Market Session Calendar seam', () => {
     expect(() => getSessionCloseInstant('not-a-date')).toThrow();
     expect(() => getNextTradingDate('2026-11-9')).toThrow();
   });
+
+  it('computes NYSE holidays and early closes algorithmically past 2027 without multi-decade truncation', async () => {
+    const {
+      isUsTradingDay,
+      getSessionCloseInstant,
+      countTradingSessionsBetween,
+    } = await import('../../src/market-data/session-calendar');
+
+    // 2027 parity spot-checks: Juneteenth Sat->Fri Jun 18, Jul 4 Sun->Mon Jul 5, Dec 25 Sat->Fri Dec 24
+    expect(isUsTradingDay('2027-06-18')).toBe(false);
+    expect(isUsTradingDay('2027-07-05')).toBe(false);
+    expect(isUsTradingDay('2027-12-24')).toBe(false);
+    expect(isUsTradingDay('2027-03-26')).toBe(false); // Good Friday 2027
+    expect(isUsTradingDay('2025-01-09')).toBe(false); // Jimmy Carter Day of Mourning preserved
+
+    // 2028 (beyond 2027): Jan 1 is Saturday -> NYSE Rule 7.2 does NOT close Dec 31, 2027
+    expect(isUsTradingDay('2027-12-31')).toBe(true);
+    // 2028 Good Friday (Easter 2028 is April 16 -> April 14), July 4 Tue -> Jul 3 early close (17:00 UTC EDT),
+    // Thanksgiving Nov 23 -> Black Friday Nov 24 early close (18:00 UTC EST)
+    expect(isUsTradingDay('2028-04-14')).toBe(false);
+    expect(isUsTradingDay('2028-07-04')).toBe(false);
+    expect(getSessionCloseInstant('2028-07-03').toISOString()).toBe('2028-07-03T17:00:00.000Z');
+    expect(getSessionCloseInstant('2028-11-24').toISOString()).toBe('2028-11-24T18:00:00.000Z');
+
+    // 2035 Good Friday (Easter March 25 -> March 23)
+    expect(isUsTradingDay('2035-03-23')).toBe(false);
+
+    // Multi-decade count (>4,000 calendar days, 2026 to 2046) does not silently truncate
+    const twentyYearCount = countTradingSessionsBetween('2026-01-02', '2046-01-02');
+    expect(twentyYearCount).toBeGreaterThan(5000);
+    expect(countTradingSessionsBetween('2046-01-02', '2026-01-02')).toBe(-twentyYearCount);
+  });
 });

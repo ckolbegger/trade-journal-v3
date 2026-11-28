@@ -1,4 +1,4 @@
-import { toDecimalString, type Rational } from '../../shared/exact-number';
+import { toDecimalString, toMoneyString, type Rational } from '../../shared/exact-number';
 import type { LongStockReplayModel } from '../../trade-analysis/replay';
 
 export interface SparklinePoint {
@@ -36,7 +36,7 @@ export interface XAxisLabel {
 }
 
 export interface PriceRefLine {
-  readonly kind: 'stop' | 'target' | 'plan';
+  readonly kind: 'stop' | 'target' | 'plan' | 'strike';
   readonly y: number;
   readonly label: string;
 }
@@ -398,16 +398,33 @@ export function buildCorridorGeometry(
   const actionY = pnlBottom + 49 + Math.max(0, maxExecRow - 1) * 13;
   const height = actionY + 10;
 
-  // 1. Price Strip Scale & Series
+  // 1. Price Strip Scale & Series (Underlying-only ref lines for Options)
+  const isOption = model.instrumentKind === 'Option';
   const stopPriceNum = toNum(model.stopPrice);
   const targetPriceNum = toNum(model.targetPrice);
   const entryPriceNum = toNum(model.intendedEntryPrice);
-  const priceVals: number[] = [stopPriceNum, targetPriceNum, entryPriceNum];
+  const uStopNum = model.underlyingStopPrice ? toNum(model.underlyingStopPrice) : null;
+  const uTargetNum = model.underlyingTargetPrice ? toNum(model.underlyingTargetPrice) : null;
+  const strikeNum = model.strikePrice ? toNum(model.strikePrice) : null;
+
+  const priceVals: number[] = isOption
+    ? [
+        ...(uStopNum !== null ? [uStopNum] : []),
+        ...(uTargetNum !== null ? [uTargetNum] : []),
+        ...(strikeNum !== null ? [strikeNum] : []),
+      ]
+    : [stopPriceNum, targetPriceNum, entryPriceNum];
+
   for (const s of model.sessions) {
     if (s.mark !== null) priceVals.push(toNum(s.mark));
-    for (const ex of s.executionsToday) {
-      priceVals.push(toNum(ex.fillPrice));
+    if (!isOption) {
+      for (const ex of s.executionsToday) {
+        priceVals.push(toNum(ex.fillPrice));
+      }
     }
+  }
+  if (priceVals.length === 0) {
+    priceVals.push(0, 100);
   }
   let priceLo = Math.min(...priceVals);
   let priceHi = Math.max(...priceVals);
@@ -422,11 +439,41 @@ export function buildCorridorGeometry(
     label: formatAxisMoney(v),
   }));
 
-  const priceRefLines: PriceRefLine[] = [
-    { kind: 'stop', y: yPrice(stopPriceNum), label: `Stop ${model.stopPriceDisplay}` },
-    { kind: 'target', y: yPrice(targetPriceNum), label: `Target ${model.targetPriceDisplay}` },
-    { kind: 'plan', y: yPrice(entryPriceNum), label: `Entry ${model.intendedEntryDisplay}` },
-  ];
+  const priceRefLines: PriceRefLine[] = isOption
+    ? [
+        ...(strikeNum !== null
+          ? [
+              {
+                kind: 'strike' as const,
+                y: yPrice(strikeNum),
+                label: `Strike ${model.strikePriceDisplay ?? formatAxisMoney(strikeNum)}`,
+              },
+            ]
+          : []),
+        ...(uStopNum !== null
+          ? [
+              {
+                kind: 'stop' as const,
+                y: yPrice(uStopNum),
+                label: `Stop ${toMoneyString(model.underlyingStopPrice!)}`,
+              },
+            ]
+          : []),
+        ...(uTargetNum !== null
+          ? [
+              {
+                kind: 'target' as const,
+                y: yPrice(uTargetNum),
+                label: `Target ${toMoneyString(model.underlyingTargetPrice!)}`,
+              },
+            ]
+          : []),
+      ]
+    : [
+        { kind: 'stop', y: yPrice(stopPriceNum), label: `Stop ${model.stopPriceDisplay}` },
+        { kind: 'target', y: yPrice(targetPriceNum), label: `Target ${model.targetPriceDisplay}` },
+        { kind: 'plan', y: yPrice(entryPriceNum), label: `Entry ${model.intendedEntryDisplay}` },
+      ];
 
   const priceRuns: PriceRun[] = [];
   let curPricePts: { sessionIndex: number; x: number; y: number }[] | null = null;
@@ -474,16 +521,18 @@ export function buildCorridorGeometry(
       : null;
 
   const execDiamonds: { sessionIndex: number; d: string; side: 'Buy' | 'Sell' }[] = [];
-  for (const s of model.sessions) {
-    for (const ex of s.executionsToday) {
-      const cx = xAt(s.index);
-      const cy = yPrice(toNum(ex.fillPrice));
-      const r = 5;
-      execDiamonds.push({
-        sessionIndex: s.index,
-        side: ex.side,
-        d: `M${f1(cx)} ${f1(cy - r)}L${f1(cx + r)} ${f1(cy)}L${f1(cx)} ${f1(cy + r)}L${f1(cx - r)} ${f1(cy)}Z`,
-      });
+  if (!isOption) {
+    for (const s of model.sessions) {
+      for (const ex of s.executionsToday) {
+        const cx = xAt(s.index);
+        const cy = yPrice(toNum(ex.fillPrice));
+        const r = 5;
+        execDiamonds.push({
+          sessionIndex: s.index,
+          side: ex.side,
+          d: `M${f1(cx)} ${f1(cy - r)}L${f1(cx + r)} ${f1(cy)}L${f1(cx)} ${f1(cy + r)}L${f1(cx - r)} ${f1(cy)}Z`,
+        });
+      }
     }
   }
 
@@ -498,7 +547,7 @@ export function buildCorridorGeometry(
       top: pnlTop,
       height: pnlHeight,
       textX: xAt(s.index) + 3.5,
-      textY: pnlBottom - 6,
+      textY: pnlTop + 8,
     }));
 
   // 2. Trade P&L Corridor Scale & Rails

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deriveLongStockPosition } from '../../src/trade-analysis/derive';
+import { deriveTradePosition } from '../../src/trade-analysis/derive';
 import { ExactNumber, fromDecimalString, toMoneyString } from '../../src/shared/exact-number';
 
 const basePlan = {
@@ -11,7 +11,7 @@ const basePlan = {
 
 describe('TradeAnalysis.derive (Long Stock Opening Executions) seam', () => {
   it('derives Open Lots, weighted average entry, Entry Quality, slippage, and FilledAsPlanned from scaled opening fills', () => {
-    const derived = deriveLongStockPosition({
+    const derived = deriveTradePosition({
       storedLifecycleState: 'Open',
       plan: basePlan,
       executions: [
@@ -58,7 +58,7 @@ describe('TradeAnalysis.derive (Long Stock Opening Executions) seam', () => {
   });
 
   it('emits EntrySize and UnplannedExposure deviations and flags integrityDisagreement when stored vs derived lifecycle disagrees', () => {
-    const derived = deriveLongStockPosition({
+    const derived = deriveTradePosition({
       storedLifecycleState: 'Planned', // deliberate disagreement with open execution
       plan: basePlan,
       executions: [

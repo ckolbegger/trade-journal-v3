@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { checkStockMarkSanity, createMarketData } from '../../src/market-data/market-data';
-import { createPersistenceSeam, CURRENT_SCHEMA_VERSION } from '../../src/persistence/idb';
+import { createPersistenceSeam, CURRENT_SCHEMA_VERSION, type ReadTxHandle } from '../../src/persistence/idb';
 import { createManualClock } from '../../src/shared/clock';
 import { ExactNumber, toMoneyString } from '../../src/shared/exact-number';
 
@@ -31,6 +31,7 @@ async function createMarketHarness(writable = true) {
   isWritable = writable;
   const marketData = createMarketData({ persistence, clock });
   return {
+    persistence,
     marketData,
     clock,
     setWritable: (next: boolean) => {
@@ -267,5 +268,105 @@ describe('MarketData seam', () => {
     });
     expect(obsAfterBlocked.marks).toEqual([]);
     expect(obsAfterBlocked.acknowledgments).toEqual([]);
+  });
+
+  describe('D9R-15 Deep MarketData in-tx seam', () => {
+    it('queries only requested symbols via by_symbol index inside caller read transaction without getAll scans', async () => {
+      const { persistence, marketData } = await createMarketHarness();
+
+      await marketData.save({
+        kind: 'SaveManualMarkBatch',
+        entries: [
+          { symbol: 'NVDA', sessionDate: '2026-11-23', price: '145.00', intent: 'Initial' },
+          { symbol: 'AAPL', sessionDate: '2026-11-23', price: '220.00', intent: 'Initial' },
+          { symbol: 'MSFT', sessionDate: '2026-11-23', price: '420.00', intent: 'Initial' },
+        ],
+      });
+      await marketData.save({
+        kind: 'AssertUnavailable',
+        symbol: 'NVDA',
+        sessionDate: '2026-11-24',
+      });
+      await marketData.save({
+        kind: 'AssertUnavailable',
+        symbol: 'AAPL',
+        sessionDate: '2026-11-24',
+      });
+
+      const series = await persistence.runReadTransaction(
+        ['market_meta', 'market_marks', 'market_acknowledgments'],
+        async (tx) => {
+          const getAllSpy = vi.spyOn(tx, 'getAll');
+          const getAllByIndexSpy = vi.spyOn(tx, 'getAllByIndex');
+          const wrappedTx: ReadTxHandle = tx;
+          const res = await marketData.loadEffectiveSeriesForSymbolsInTx(wrappedTx, [' nvda ']);
+          expect(getAllSpy).not.toHaveBeenCalled();
+          expect(getAllByIndexSpy).toHaveBeenCalledWith('market_marks', 'by_symbol', 'NVDA');
+          expect(getAllByIndexSpy).toHaveBeenCalledWith(
+            'market_acknowledgments',
+            'by_symbol',
+            'NVDA',
+          );
+          expect(getAllByIndexSpy).not.toHaveBeenCalledWith('market_marks', 'by_symbol', 'AAPL');
+          expect(getAllByIndexSpy).not.toHaveBeenCalledWith('market_marks', 'by_symbol', 'MSFT');
+          return res;
+        },
+      );
+
+      expect([...series.marksBySymbol.keys()]).toEqual(['NVDA']);
+      expect(series.marksBySymbol.get('NVDA')?.[0]?.price).toEqual({ num: '145', den: '1' });
+      expect([...series.activeAckSet]).toEqual(['NVDA::2026-11-24']);
+      expect(series.activeAckDatesBySymbol.get('NVDA')).toEqual(['2026-11-24']);
+    });
+
+    it('resolves Manual revision precedence and exact-date acknowledgment consistently between resolveFrames and resolveFramesInTx', async () => {
+      const { persistence, marketData, clock } = await createMarketHarness();
+
+      await marketData.save({
+        kind: 'SaveManualMark',
+        symbol: 'NVDA',
+        sessionDate: '2026-11-20',
+        price: '140.00',
+        intent: 'Initial',
+      });
+      await marketData.save({
+        kind: 'SaveManualMark',
+        symbol: 'NVDA',
+        sessionDate: '2026-11-23',
+        price: '144.00',
+        intent: 'Initial',
+      });
+      clock.advanceMs(30_000);
+      await marketData.save({
+        kind: 'SaveManualMark',
+        symbol: 'NVDA',
+        sessionDate: '2026-11-23',
+        price: '145.50',
+        intent: 'Correction',
+      });
+      await marketData.save({
+        kind: 'AssertUnavailable',
+        symbol: 'AAPL',
+        sessionDate: '2026-11-23',
+      });
+
+      const standalone = await marketData.resolveFrames({
+        symbols: ['NVDA', 'AAPL'],
+        expectedSessionDate: '2026-11-23',
+      });
+      const inTx = await persistence.runReadTransaction(
+        ['market_meta', 'market_marks', 'market_acknowledgments'],
+        (tx) =>
+          marketData.resolveFramesInTx(tx, {
+            symbols: ['NVDA', 'AAPL'],
+            expectedSessionDate: '2026-11-23',
+          }),
+      );
+
+      expect(inTx).toEqual(standalone);
+      expect(inTx.bySymbol.NVDA?.todayMark?.revision).toBe(2);
+      expect(inTx.bySymbol.NVDA?.todayMark?.price).toEqual({ num: '291', den: '2' });
+      expect(inTx.bySymbol.AAPL?.todayAcknowledgment?.status).toBe('Active');
+    });
   });
 });

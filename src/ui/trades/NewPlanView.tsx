@@ -13,7 +13,16 @@ import type {
   StrategyRecord,
 } from '../../persistence/idb';
 import type { Clock } from '../../shared/clock';
-import { assessLongStockPlan } from '../../trade-analysis/assess-plan';
+import {
+  ExactNumber,
+  toMoneyString,
+} from '../../shared/exact-number';
+import {
+  buildValidatedOptionContractSpec,
+  getStrategyShapeMeta,
+  type ExerciseIntent,
+} from '../../shared/instrument';
+import { assessTradePlan } from '../../trade-analysis/assess-plan';
 import type { TradeWorkflows } from '../../trade-workflows/trade-workflows';
 import styles from '../shell/AppShell.module.css';
 import cockpitStyles from './Cockpit.module.css';
@@ -55,6 +64,18 @@ export function NewPlanView({
   const [intendedEntryPrice, setIntendedEntryPrice] = useState('');
   const [stopPrice, setStopPrice] = useState('');
   const [targetPrice, setTargetPrice] = useState('');
+  const [contractMode, setContractMode] = useState<'Exact' | 'ObjectiveCriteria'>('Exact');
+  const [expirationDate, setExpirationDate] = useState('');
+  const [strike, setStrike] = useState('');
+  const [expirationRule, setExpirationRule] = useState('');
+  const [strikeRule, setStrikeRule] = useState('');
+  const [exerciseIntent, setExerciseIntent] = useState<ExerciseIntent>('NotAuthorizedInAdvance');
+  const [optionStopPrice, setOptionStopPrice] = useState('');
+  const [underlyingStopPrice, setUnderlyingStopPrice] = useState('');
+  const [underlyingStopLossDollars, setUnderlyingStopLossDollars] = useState('');
+  const [optionTargetPrice, setOptionTargetPrice] = useState('');
+  const [underlyingTargetPrice, setUnderlyingTargetPrice] = useState('');
+  const [underlyingTargetRewardDollars, setUnderlyingTargetRewardDollars] = useState('');
   const [thesis, setThesis] = useState('');
   const [invalidation, setInvalidation] = useState('');
   const [conviction, setConviction] = useState<string>('');
@@ -82,7 +103,9 @@ export function NewPlanView({
         }
         if (stratRes.family === 'Strategy') {
           setStrategies(stratRes.items);
-          setStrategyId((prev) => prev || stratRes.items[0]?.id || '');
+          const defaultStrat =
+            stratRes.items.find((s) => s.productKey === 'long-stock') ?? stratRes.items[0];
+          setStrategyId((prev) => prev || defaultStrat?.id || '');
         }
         const def = defRes.definitions.find((d) => d.entryTypeId === PLAN_REFLECTION_TYPE_ID) ?? null;
         setPlanDef(def);
@@ -100,37 +123,175 @@ export function NewPlanView({
     };
   }, [catalog, journal, accountRefreshKey]);
 
+  const selectedStrategy = useMemo(
+    () => strategies.find((s) => s.id === strategyId) ?? null,
+    [strategies, strategyId],
+  );
+  const strategyMeta = useMemo(
+    () => getStrategyShapeMeta(selectedStrategy),
+    [selectedStrategy],
+  );
+  const isOption = strategyMeta.instrumentKind === 'Option';
+  const isShortOption = isOption && strategyMeta.positionSide === 'Short';
+
+  const handleStrategyChange = (nextStrategyId: string) => {
+    if (nextStrategyId === strategyId) return;
+    setStrategyId(nextStrategyId);
+    const nextStrat = strategies.find((s) => s.id === nextStrategyId) ?? null;
+    const nextMeta = getStrategyShapeMeta(nextStrat);
+    if (nextStrat?.productKey !== selectedStrategy?.productKey) {
+      setContractMode('Exact');
+      setExpirationDate('');
+      setStrike('');
+      setExpirationRule('');
+      setStrikeRule('');
+      setExerciseIntent('NotAuthorizedInAdvance');
+      setOptionStopPrice('');
+      setUnderlyingStopPrice('');
+      setUnderlyingStopLossDollars('');
+      setOptionTargetPrice('');
+      setUnderlyingTargetPrice('');
+      setUnderlyingTargetRewardDollars('');
+    }
+    if (nextMeta.instrumentKind === 'Option') {
+      setStopPrice('');
+      setTargetPrice('');
+    }
+  };
+
   useEffect(() => {
     const dirty =
       symbol.trim().length > 0 ||
       quantity.trim().length > 0 ||
       intendedEntryPrice.trim().length > 0 ||
-      stopPrice.trim().length > 0 ||
-      targetPrice.trim().length > 0 ||
+      (!isOption && (stopPrice.trim().length > 0 || targetPrice.trim().length > 0)) ||
+      (isOption &&
+        (contractMode !== 'Exact' ||
+          exerciseIntent !== 'NotAuthorizedInAdvance' ||
+          expirationDate.trim().length > 0 ||
+          strike.trim().length > 0 ||
+          expirationRule.trim().length > 0 ||
+          strikeRule.trim().length > 0 ||
+          optionStopPrice.trim().length > 0 ||
+          underlyingStopPrice.trim().length > 0 ||
+          underlyingStopLossDollars.trim().length > 0 ||
+          optionTargetPrice.trim().length > 0 ||
+          underlyingTargetPrice.trim().length > 0 ||
+          underlyingTargetRewardDollars.trim().length > 0)) ||
       thesis.trim().length > 0 ||
       invalidation.trim().length > 0;
     onDirtyChange(dirty);
     return () => onDirtyChange(false);
-  }, [symbol, quantity, intendedEntryPrice, stopPrice, targetPrice, thesis, invalidation, onDirtyChange]);
+  }, [
+    isOption,
+    contractMode,
+    exerciseIntent,
+    symbol,
+    quantity,
+    intendedEntryPrice,
+    stopPrice,
+    targetPrice,
+    expirationDate,
+    strike,
+    expirationRule,
+    strikeRule,
+    optionStopPrice,
+    underlyingStopPrice,
+    underlyingStopLossDollars,
+    optionTargetPrice,
+    underlyingTargetPrice,
+    underlyingTargetRewardDollars,
+    thesis,
+    invalidation,
+    onDirtyChange,
+  ]);
 
   const instMap = useMemo(
     () => new Map(institutions.map((i) => [i.id, i.currentLabel])),
     [institutions],
   );
 
-  // Live exact Plan Baseline preview powered directly by TradeAnalysis.assessLongStockPlan
+  const occPreview = useMemo(() => {
+    if (!isOption || contractMode !== 'Exact' || !strategyMeta.right) return null;
+    const res = buildValidatedOptionContractSpec({
+      underlyingSymbol: symbol,
+      expirationDate,
+      strike,
+      right: strategyMeta.right,
+    });
+    return res.ok ? res.spec.occKey : null;
+  }, [isOption, contractMode, strategyMeta.right, symbol, expirationDate, strike]);
+
+  // Live exact Plan Baseline preview powered directly by TradeAnalysis.assessTradePlan
   const liveAssessment = useMemo(() => {
-    if (!symbol && !quantity && !intendedEntryPrice && !stopPrice && !targetPrice) {
+    const hasAnyInput =
+      symbol ||
+      quantity ||
+      intendedEntryPrice ||
+      stopPrice ||
+      targetPrice ||
+      (isOption &&
+        (expirationDate.trim() ||
+          strike.trim() ||
+          expirationRule.trim() ||
+          strikeRule.trim() ||
+          underlyingStopLossDollars.trim() ||
+          underlyingTargetRewardDollars.trim())) ||
+      optionStopPrice ||
+      underlyingStopPrice ||
+      optionTargetPrice ||
+      underlyingTargetPrice;
+    if (!hasAnyInput) {
       return null;
     }
-    return assessLongStockPlan({
+    return assessTradePlan({
+      strategyProductKey: selectedStrategy?.productKey,
+      strategyRoles: selectedStrategy?.shape.roles,
       symbol,
       quantity,
       intendedEntryPrice,
-      stopPrice,
-      targetPrice,
+      ...(isOption
+        ? {
+            contractMode,
+            expirationDate,
+            strike,
+            expirationRule,
+            strikeRule,
+            exerciseIntent: isShortOption ? undefined : exerciseIntent,
+            optionStopPrice,
+            underlyingStopPrice,
+            underlyingStopLossDollars,
+            optionTargetPrice,
+            underlyingTargetPrice,
+            underlyingTargetRewardDollars,
+          }
+        : {
+            stopPrice,
+            targetPrice,
+          }),
     });
-  }, [symbol, quantity, intendedEntryPrice, stopPrice, targetPrice]);
+  }, [
+    selectedStrategy,
+    isOption,
+    isShortOption,
+    symbol,
+    quantity,
+    intendedEntryPrice,
+    stopPrice,
+    targetPrice,
+    contractMode,
+    expirationDate,
+    strike,
+    expirationRule,
+    strikeRule,
+    exerciseIntent,
+    optionStopPrice,
+    underlyingStopPrice,
+    underlyingStopLossDollars,
+    optionTargetPrice,
+    underlyingTargetPrice,
+    underlyingTargetRewardDollars,
+  ]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -148,8 +309,25 @@ export function NewPlanView({
         symbol,
         quantity,
         intendedEntryPrice,
-        stopPrice,
-        targetPrice,
+        ...(isOption
+          ? {
+              contractMode,
+              expirationDate,
+              strike,
+              expirationRule,
+              strikeRule,
+              exerciseIntent: isShortOption ? undefined : exerciseIntent,
+              optionStopPrice,
+              underlyingStopPrice,
+              underlyingStopLossDollars,
+              optionTargetPrice,
+              underlyingTargetPrice,
+              underlyingTargetRewardDollars,
+            }
+          : {
+              stopPrice,
+              targetPrice,
+            }),
         economicTime: clock.nowIso(),
         planReflection: {
           definitionId: planDef.id,
@@ -161,11 +339,23 @@ export function NewPlanView({
         },
       });
       if (res.status === 'Confirmed') {
+        setContractMode('Exact');
         setSymbol('');
         setQuantity('');
         setIntendedEntryPrice('');
         setStopPrice('');
         setTargetPrice('');
+        setExpirationDate('');
+        setStrike('');
+        setExpirationRule('');
+        setStrikeRule('');
+        setExerciseIntent('NotAuthorizedInAdvance');
+        setOptionStopPrice('');
+        setUnderlyingStopPrice('');
+        setUnderlyingStopLossDollars('');
+        setOptionTargetPrice('');
+        setUnderlyingTargetPrice('');
+        setUnderlyingTargetRewardDollars('');
         setThesis('');
         setInvalidation('');
         setConviction('');
@@ -276,7 +466,7 @@ export function NewPlanView({
                 className={styles.select}
                 value={strategyId}
                 disabled={!writable}
-                onChange={(e) => setStrategyId(e.target.value)}
+                onChange={(e) => handleStrategyChange(e.target.value)}
               >
                 {strategies.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -288,13 +478,13 @@ export function NewPlanView({
 
             <div className={styles.field}>
               <label className={styles.label} htmlFor="plan-symbol">
-                Symbol
+                {isOption ? 'Underlying Symbol' : 'Symbol'}
               </label>
               <input
                 id="plan-symbol"
                 className={styles.input}
                 type="text"
-                placeholder="e.g., AAPL"
+                placeholder={isOption ? 'e.g., BREN' : 'e.g., AAPL'}
                 value={symbol}
                 disabled={!writable}
                 onChange={(e) => setSymbol(e.target.value)}
@@ -303,14 +493,14 @@ export function NewPlanView({
 
             <div className={styles.field}>
               <label className={styles.label} htmlFor="plan-quantity">
-                Shares
+                {isOption ? 'Contracts' : 'Shares'}
               </label>
               <input
                 id="plan-quantity"
                 className={styles.input}
                 type="text"
                 inputMode="decimal"
-                placeholder="100"
+                placeholder={isOption ? '4' : '100'}
                 value={quantity}
                 disabled={!writable}
                 onChange={(e) => setQuantity(e.target.value)}
@@ -319,52 +509,297 @@ export function NewPlanView({
 
             <div className={styles.field}>
               <label className={styles.label} htmlFor="plan-entry">
-                Intended Entry ($)
+                {isShortOption ? 'Intended Credit ($)' : 'Intended Entry ($)'}
               </label>
               <input
                 id="plan-entry"
                 className={styles.input}
                 type="text"
                 inputMode="decimal"
-                placeholder="185.50"
+                placeholder={isOption ? '3.40' : '185.50'}
                 value={intendedEntryPrice}
                 disabled={!writable}
                 onChange={(e) => setIntendedEntryPrice(e.target.value)}
               />
             </div>
 
-            <div className={styles.field}>
-              <label className={styles.label} htmlFor="plan-stop">
-                Stop Price ($)
-              </label>
-              <input
-                id="plan-stop"
-                className={styles.input}
-                type="text"
-                inputMode="decimal"
-                placeholder="178.00"
-                value={stopPrice}
-                disabled={!writable}
-                onChange={(e) => setStopPrice(e.target.value)}
-              />
-            </div>
+            {!isOption && (
+              <>
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor="plan-stop">
+                    Stop Price ($)
+                  </label>
+                  <input
+                    id="plan-stop"
+                    className={styles.input}
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="178.00"
+                    value={stopPrice}
+                    disabled={!writable}
+                    onChange={(e) => setStopPrice(e.target.value)}
+                  />
+                </div>
 
-            <div className={styles.field}>
-              <label className={styles.label} htmlFor="plan-target">
-                Target Price ($)
-              </label>
-              <input
-                id="plan-target"
-                className={styles.input}
-                type="text"
-                inputMode="decimal"
-                placeholder="208.00"
-                value={targetPrice}
-                disabled={!writable}
-                onChange={(e) => setTargetPrice(e.target.value)}
-              />
-            </div>
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor="plan-target">
+                    Target Price ($)
+                  </label>
+                  <input
+                    id="plan-target"
+                    className={styles.input}
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="208.00"
+                    value={targetPrice}
+                    disabled={!writable}
+                    onChange={(e) => setTargetPrice(e.target.value)}
+                  />
+                </div>
+              </>
+            )}
           </div>
+
+          {isOption && (
+            <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
+              <div className={styles.spaceBetween} style={{ marginBottom: 10 }}>
+                <span className={styles.label} style={{ margin: 0 }}>
+                  Contract Specification
+                </span>
+                <div className={styles.row} role="group" aria-label="Contract selection mode">
+                  <button
+                    type="button"
+                    className={
+                      contractMode === 'Exact' ? styles.btnPrimary : styles.btnSecondary
+                    }
+                    aria-pressed={contractMode === 'Exact'}
+                    disabled={!writable}
+                    onClick={() => setContractMode('Exact')}
+                  >
+                    Exact Contract
+                  </button>
+                  <button
+                    type="button"
+                    className={
+                      contractMode === 'ObjectiveCriteria'
+                        ? styles.btnPrimary
+                        : styles.btnSecondary
+                    }
+                    aria-pressed={contractMode === 'ObjectiveCriteria'}
+                    disabled={!writable}
+                    onClick={() => setContractMode('ObjectiveCriteria')}
+                  >
+                    Objective Criteria
+                  </button>
+                </div>
+              </div>
+
+              <div className={cockpitStyles.formGrid}>
+                {contractMode === 'Exact' ? (
+                  <>
+                    <div className={styles.field}>
+                      <label className={styles.label} htmlFor="plan-expiration-date">
+                        Expiration Date
+                      </label>
+                      <input
+                        id="plan-expiration-date"
+                        className={styles.input}
+                        type="date"
+                        value={expirationDate}
+                        disabled={!writable}
+                        onChange={(e) => setExpirationDate(e.target.value)}
+                      />
+                    </div>
+                    <div className={styles.field}>
+                      <label className={styles.label} htmlFor="plan-strike">
+                        Strike ($)
+                      </label>
+                      <input
+                        id="plan-strike"
+                        className={styles.input}
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="100.00"
+                        value={strike}
+                        disabled={!writable}
+                        onChange={(e) => setStrike(e.target.value)}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className={styles.field}>
+                      <label className={styles.label} htmlFor="plan-expiration-rule">
+                        Expiration Rule
+                      </label>
+                      <input
+                        id="plan-expiration-rule"
+                        className={styles.input}
+                        type="text"
+                        placeholder="e.g., 30-45 DTE monthly"
+                        value={expirationRule}
+                        disabled={!writable}
+                        onChange={(e) => setExpirationRule(e.target.value)}
+                      />
+                    </div>
+                    <div className={styles.field}>
+                      <label className={styles.label} htmlFor="plan-strike-rule">
+                        Strike Rule
+                      </label>
+                      <input
+                        id="plan-strike-rule"
+                        className={styles.input}
+                        type="text"
+                        placeholder="e.g., first OTM strike"
+                        value={strikeRule}
+                        disabled={!writable}
+                        onChange={(e) => setStrikeRule(e.target.value)}
+                      />
+                    </div>
+                  </>
+                )}
+
+                {!isShortOption && (
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="plan-exercise-intent">
+                      Exercise Intent
+                    </label>
+                    <select
+                      id="plan-exercise-intent"
+                      className={styles.select}
+                      value={exerciseIntent}
+                      disabled={!writable}
+                      onChange={(e) => setExerciseIntent(e.target.value as ExerciseIntent)}
+                    >
+                      <option value="NotAuthorizedInAdvance">
+                        Not authorized in advance (close/expire only)
+                      </option>
+                      <option value="Authorized">
+                        Authorized (may exercise if ITM)
+                      </option>
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {occPreview && (
+                <div className={styles.muted} style={{ marginTop: 8 }}>
+                  OCC Contract: <span className={styles.mono}>{occPreview}</span> (100x multiplier)
+                </div>
+              )}
+
+              <div
+                style={{
+                  marginTop: 14,
+                  paddingTop: 14,
+                  borderTop: '1px solid var(--line)',
+                }}
+              >
+                <div className={styles.label} style={{ marginBottom: 8 }}>
+                  Exit Conditions (Any triggered condition signals exit — dual OR)
+                </div>
+                <div className={cockpitStyles.formGrid}>
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="plan-option-stop">
+                      Option Stop ($)
+                    </label>
+                    <input
+                      id="plan-option-stop"
+                      className={styles.input}
+                      type="text"
+                      inputMode="decimal"
+                      placeholder={isShortOption ? '6.50' : '2.00'}
+                      value={optionStopPrice}
+                      disabled={!writable}
+                      onChange={(e) => setOptionStopPrice(e.target.value)}
+                    />
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="plan-underlying-stop">
+                      Underlying Stop ($)
+                    </label>
+                    <input
+                      id="plan-underlying-stop"
+                      className={styles.input}
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="95.00"
+                      value={underlyingStopPrice}
+                      disabled={!writable}
+                      onChange={(e) => setUnderlyingStopPrice(e.target.value)}
+                    />
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="plan-underlying-stop-loss">
+                      Underlying Stop Frozen Loss ($)
+                      {contractMode === 'ObjectiveCriteria' && underlyingStopPrice.trim()
+                        ? ' (Required)'
+                        : ' (Optional)'}
+                    </label>
+                    <input
+                      id="plan-underlying-stop-loss"
+                      className={styles.input}
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="Auto (intrinsic)"
+                      value={underlyingStopLossDollars}
+                      disabled={!writable}
+                      onChange={(e) => setUnderlyingStopLossDollars(e.target.value)}
+                    />
+                  </div>
+
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="plan-option-target">
+                      Option Target ($)
+                    </label>
+                    <input
+                      id="plan-option-target"
+                      className={styles.input}
+                      type="text"
+                      inputMode="decimal"
+                      placeholder={isShortOption ? '1.20' : '7.50'}
+                      value={optionTargetPrice}
+                      disabled={!writable}
+                      onChange={(e) => setOptionTargetPrice(e.target.value)}
+                    />
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="plan-underlying-target">
+                      Underlying Target ($)
+                    </label>
+                    <input
+                      id="plan-underlying-target"
+                      className={styles.input}
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="112.00"
+                      value={underlyingTargetPrice}
+                      disabled={!writable}
+                      onChange={(e) => setUnderlyingTargetPrice(e.target.value)}
+                    />
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="plan-underlying-target-reward">
+                      Underlying Target Reward ($)
+                      {contractMode === 'ObjectiveCriteria' && underlyingTargetPrice.trim()
+                        ? ' (Required)'
+                        : ' (Optional)'}
+                    </label>
+                    <input
+                      id="plan-underlying-target-reward"
+                      className={styles.input}
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="Auto (intrinsic)"
+                      value={underlyingTargetRewardDollars}
+                      disabled={!writable}
+                      onChange={(e) => setUnderlyingTargetRewardDollars(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className={cockpitStyles.metricGrid} style={{ marginTop: 14, marginBottom: 0 }}>
             <div className={cockpitStyles.metricBox}>
@@ -392,6 +827,23 @@ export function NewPlanView({
               </div>
             </div>
           </div>
+          {isOption && liveAssessment?.status === 'Accepted' && (
+            <div className={styles.row} style={{ marginTop: 10 }}>
+              {liveAssessment.conditions.map((cond) => (
+                <span key={cond.id} className={styles.pill}>
+                  {cond.role} ({cond.target}):{' '}
+                  {cond.direction === 'AtOrBelow' ? '≤' : '≥'}{' '}
+                  {toMoneyString(ExactNumber.fromJSON(cond.triggerPrice))}
+                  {cond.frozenLossDollars
+                    ? ` (-${toMoneyString(ExactNumber.fromJSON(cond.frozenLossDollars))})`
+                    : ''}
+                  {cond.frozenRewardDollars
+                    ? ` (+${toMoneyString(ExactNumber.fromJSON(cond.frozenRewardDollars))})`
+                    : ''}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className={styles.card}>

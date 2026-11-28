@@ -1,75 +1,10 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Locator, type Page } from '@playwright/test';
-
-async function initWorkspaceWithMarginAccount(page: Page, fixedIso: string): Promise<Locator> {
-  await page.clock.setFixedTime(new Date(fixedIso));
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Initialize Local Workspace' })).toBeVisible({
-    timeout: 15_000,
-  });
-  await page.getByLabel('IANA Time Zone').fill('America/New_York');
-  await page.getByRole('button', { name: 'Initialize Workspace' }).click();
-
-  await page.getByLabel('Institution name').fill('Fidelity');
-  await page.getByRole('button', { name: 'Add Institution' }).click();
-  await page.getByLabel('Add account under Fidelity').fill('Margin');
-  await page.getByRole('button', { name: 'Add Account' }).click();
-  return page.getByRole('navigation', { name: 'Workspace sections' });
-}
-
-async function createAndOpenTrade(
-  page: Page,
-  nav: Locator,
-  params: {
-    readonly symbol: string;
-    readonly shares: string;
-    readonly entry: string;
-    readonly stop: string;
-    readonly target: string;
-    readonly why: string;
-    readonly invalidation: string;
-    readonly openNow?: boolean;
-  },
-): Promise<void> {
-  await nav.getByRole('button', { name: 'New Plan' }).click();
-  await page.getByLabel('Symbol').fill(params.symbol);
-  await page.getByLabel('Shares').fill(params.shares);
-  await page.getByLabel('Intended Entry ($)').fill(params.entry);
-  await page.getByLabel('Stop Price ($)').fill(params.stop);
-  await page.getByLabel('Target Price ($)').fill(params.target);
-  await page.getByLabel(/Why this trade, why now/).fill(params.why);
-  await page.getByLabel(/What would invalidate/).fill(params.invalidation);
-  await page.getByRole('button', { name: 'Confirm Plan' }).click();
-
-  if (!params.openNow) return;
-
-  await page.getByRole('button', { name: 'Record entry' }).click();
-  const entryPanel = page.getByRole('region', { name: /Record Opening Entry/ });
-  await entryPanel.getByLabel(/^Shares/).fill(params.shares);
-  await entryPanel.getByLabel('Fill Price ($)').fill(params.entry);
-  await entryPanel.getByLabel('Fee ($)').fill('0.00');
-  await entryPanel.getByLabel('Complete now').check();
-  await entryPanel.getByLabel('Decision mode').selectOption('As Planned');
-  await entryPanel.getByLabel('Primary emotion').selectOption('Calm');
-  await entryPanel.getByLabel(/Decision confidence/).selectOption('4');
-  await entryPanel.getByRole('button', { name: 'Save Opening Entry' }).click();
-  await expect(entryPanel).toBeHidden();
-  await expect(
-    page.getByText(`${params.shares} of ${params.shares} shares open`, { exact: true }),
-  ).toBeVisible();
-}
-
-function attachRuntimeErrorCollectors(page: Page) {
-  const consoleErrors: string[] = [];
-  const pageErrors: string[] = [];
-  page.on('console', (msg) => {
-    if (msg.type() === 'error') consoleErrors.push(msg.text());
-  });
-  page.on('pageerror', (err) => {
-    pageErrors.push(err.message);
-  });
-  return { consoleErrors, pageErrors };
-}
+import { expect, test } from '@playwright/test';
+import {
+  attachRuntimeErrorCollectors,
+  createAndOpenTrade,
+  initWorkspaceWithMarginAccount,
+} from './helpers/workspace';
 
 test.describe('D7 Interactive Trade Replay — Corridor, Gaps, Moments, Readout, & Continuity', () => {
   test('enforces Open positive control vs Planned exclusion, focus restore, and offline cold-restart Replay data reconstruction', async ({
@@ -372,7 +307,9 @@ test.describe('D7 Interactive Trade Replay — Corridor, Gaps, Moments, Readout,
         'Draft note before opening replay',
       );
       await axioFormDay4.getByRole('button', { name: 'Save Hold' }).click();
-      await expect(page.getByRole('region', { name: 'The day, complete' })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'The day' })).toContainText(
+        '1 Close Review to go',
+      );
     });
 
     await test.step('Inspect Closed BREN card (no Action controls), open Replay, and deep-link to Cockpit Price History', async () => {

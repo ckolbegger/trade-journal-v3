@@ -1,11 +1,12 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { nyseSessionCalendar } from '../../src/market-data/session-calendar';
 import {
   ExactNumber,
   fromDecimalString,
   toDecimalString,
 } from '../../src/shared/exact-number';
-import { replayLongStockTrade, type LongStockReplayModel } from '../../src/trade-analysis/replay';
+import { replayTrade, type TradeReplayModel } from '../../src/trade-analysis/replay';
 import {
   buildCorridorGeometry,
   buildSparklineGeometry,
@@ -26,8 +27,8 @@ function solvePnlY(ticks: readonly { readonly value: number; readonly y: number 
   return t0.y + slope * (value - t0.value);
 }
 
-function buildWorkedCorridorModel(): LongStockReplayModel {
-  return replayLongStockTrade({
+function buildWorkedCorridorModel(): TradeReplayModel {
+  return replayTrade({
     tradeId: 'trd-geom',
     symbol: 'AXIO',
     sessions: ['2026-11-02', '2026-11-03', '2026-11-04'],
@@ -54,6 +55,7 @@ function buildWorkedCorridorModel(): LongStockReplayModel {
       { reviewDate: '2026-11-02', action: 'Hold' },
       { reviewDate: '2026-11-03', action: 'Hold' },
     ],
+    calendar: nyseSessionCalendar,
   });
 }
 
@@ -101,7 +103,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
   });
 
   it('splits price and P&L runs at every missing-Mark index with explicit No Mark bands and zero bridging', () => {
-    const model = replayLongStockTrade({
+    const model = replayTrade({
       tradeId: 'trd-gaps',
       symbol: 'AXIO',
       sessions: ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06'],
@@ -113,6 +115,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
         { sessionDate: '2026-11-03', price: ser('51.00') },
         { sessionDate: '2026-11-05', price: ser('48.50') },
       ],
+      calendar: nyseSessionCalendar,
     });
 
     const geom = buildCorridorGeometry(model, { width: 720, narrow: false, selectedIndex: 3 });
@@ -129,7 +132,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
   });
 
   it('draws exact Plan-slot rails computed from planRails.stop (-$300) and hides live exposure rails on 1-session Closed trades', () => {
-    const model = replayLongStockTrade({
+    const model = replayTrade({
       tradeId: 'trd-1day',
       symbol: 'AXIO',
       sessions: ['2026-11-02'],
@@ -147,6 +150,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
         }),
       ],
       effectiveMarks: [{ sessionDate: '2026-11-02', price: ser('52.00') }],
+      calendar: nyseSessionCalendar,
     });
 
     const geom = buildCorridorGeometry(model, { width: 720, narrow: false, selectedIndex: 0 });
@@ -170,7 +174,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
   });
 
   it('stops Stop/Target rails and overrun clip polygons before Closed slots when closing sale slips past Stop', () => {
-    const model = replayLongStockTrade({
+    const model = replayTrade({
       tradeId: 'trd-closed-slip',
       symbol: 'AXIO',
       sessions: ['2026-11-02', '2026-11-03', '2026-11-04'],
@@ -197,6 +201,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
         { sessionDate: '2026-11-03', price: ser('48.00') },
         { sessionDate: '2026-11-04', price: ser('45.00') },
       ],
+      calendar: nyseSessionCalendar,
     });
 
     const geom = buildCorridorGeometry(model, { width: 720, narrow: false, selectedIndex: 2 });
@@ -211,7 +216,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
   });
 
   it('sets sparkline lastDot tone to flat when latest marked session totalPnl is exactly $0.00', () => {
-    const model = replayLongStockTrade({
+    const model = replayTrade({
       tradeId: 'trd-flat',
       symbol: 'AXIO',
       sessions: ['2026-11-02'],
@@ -219,6 +224,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
       originalPlannedRisk: ser('300.00'),
       executions: [makeExecution({ quantity: '100', fillPrice: '50.00', fee: '0.00' })],
       effectiveMarks: [{ sessionDate: '2026-11-02', price: ser('50.00') }],
+      calendar: nyseSessionCalendar,
     });
 
     const spark = buildSparklineGeometry(model);
@@ -226,7 +232,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
   });
 
   it('handles zero-Mark all-gap trades cleanly without NaN across Corridor and Sparkline', () => {
-    const model = replayLongStockTrade({
+    const model = replayTrade({
       tradeId: 'trd-zero',
       symbol: 'AXIO',
       sessions: ['2026-11-02', '2026-11-03'],
@@ -234,6 +240,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
       originalPlannedRisk: ser('300.00'),
       executions: [makeExecution()],
       effectiveMarks: [],
+      calendar: nyseSessionCalendar,
     });
 
     const geom = buildCorridorGeometry(model, { width: 720, narrow: false, selectedIndex: 0 });
@@ -250,7 +257,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
   });
 
   it('handles a strictly zero-span price domain cleanly without NaN or infinite ticks', () => {
-    const model = replayLongStockTrade({
+    const model = replayTrade({
       tradeId: 'trd-zero-price-span',
       symbol: 'AXIO',
       sessions: ['2026-11-02'],
@@ -262,6 +269,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
       originalPlannedRisk: ser('100.00'),
       executions: [makeExecution({ fillPrice: '50.00' })],
       effectiveMarks: [{ sessionDate: '2026-11-02', price: ser('50.00') }],
+      calendar: nyseSessionCalendar,
     });
 
     const geom = buildCorridorGeometry(model, { width: 720, narrow: false, selectedIndex: 0 });
@@ -271,7 +279,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
   });
 
   it('draws horizontal sparkline Stop/Target rails when open and live.length === 1', () => {
-    const model = replayLongStockTrade({
+    const model = replayTrade({
       tradeId: 'trd-1live',
       symbol: 'AXIO',
       sessions: ['2026-11-02'],
@@ -279,6 +287,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
       originalPlannedRisk: ser('300.00'),
       executions: [makeExecution()],
       effectiveMarks: [{ sessionDate: '2026-11-02', price: ser('51.00') }],
+      calendar: nyseSessionCalendar,
     });
 
     const spark = buildSparklineGeometry(model);
@@ -288,7 +297,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
   });
 
   it('splits bankedRuns on sign flip and deterministically separates rail end labels within 14px', () => {
-    const model = replayLongStockTrade({
+    const model = replayTrade({
       tradeId: 'trd-flip',
       symbol: 'AXIO',
       sessions: ['2026-11-02', '2026-11-03', '2026-11-04'],
@@ -324,6 +333,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
         { sessionDate: '2026-11-03', price: ser('55.00') },
         { sessionDate: '2026-11-04', price: ser('40.00') },
       ],
+      calendar: nyseSessionCalendar,
     });
 
     const geom = buildCorridorGeometry(model, { width: 720, narrow: false, selectedIndex: 2 });
@@ -340,7 +350,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
   });
 
   it('breaks Stop/Target rail subpaths and clip polygons across non-contiguous Oversold or Closed slots', () => {
-    const model = replayLongStockTrade({
+    const model = replayTrade({
       tradeId: 'trd-gap-rail',
       symbol: 'AXIO',
       sessions: ['2026-11-02', '2026-11-03', '2026-11-04'],
@@ -356,6 +366,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
         { sessionDate: '2026-11-03', price: ser('52.00') },
         { sessionDate: '2026-11-04', price: ser('54.00') },
       ],
+      calendar: nyseSessionCalendar,
     });
 
     const geom = buildCorridorGeometry(model, { width: 720, narrow: false, selectedIndex: 2 });
@@ -366,7 +377,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
   });
 
   it('labels out-of-domain Stop/Target rails as off-scale instead of hiding clamping silently', () => {
-    const model = replayLongStockTrade({
+    const model = replayTrade({
       tradeId: 'trd-offscale',
       symbol: 'AXIO',
       sessions: ['2026-11-02', '2026-11-03'],
@@ -380,6 +391,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
         { sessionDate: '2026-11-02', price: ser('50.50') },
         { sessionDate: '2026-11-03', price: ser('50.50') },
       ],
+      calendar: nyseSessionCalendar,
     });
 
     const geom = buildCorridorGeometry(model, { width: 720, narrow: false, selectedIndex: 1 });
@@ -455,7 +467,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
             });
           }
         }
-        const model: LongStockReplayModel = replayLongStockTrade({
+        const model: TradeReplayModel = replayTrade({
           tradeId: 'trd-f',
           symbol: 'AXIO',
           sessions,
@@ -463,6 +475,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
           originalPlannedRisk: ser('300.00'),
           executions: execs,
           effectiveMarks: effMarks,
+          calendar: nyseSessionCalendar,
         });
 
         const geom = buildCorridorGeometry(model, {
@@ -506,7 +519,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
       return { start: m.x - w / 2, end: m.x + w / 2 };
     };
 
-    const twoDayClosed = replayLongStockTrade({
+    const twoDayClosed = replayTrade({
       tradeId: 'trd-bren-overlap',
       symbol: 'BREN',
       sessions: ['2026-11-17', '2026-11-18'],
@@ -520,6 +533,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
         { sessionDate: '2026-11-17', price: ser('82.00') },
         { sessionDate: '2026-11-18', price: ser('89.00') },
       ],
+      calendar: nyseSessionCalendar,
     });
     const desktopGeom = buildCorridorGeometry(twoDayClosed, {
       width: 720,
@@ -533,7 +547,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
     expect(d0Box.end).toBeGreaterThan(d1Box.start);
     expect(d1!.labelY).toBeGreaterThan(d0!.labelY);
 
-    const threeDayMobile = replayLongStockTrade({
+    const threeDayMobile = replayTrade({
       tradeId: 'trd-axio-mobile-overlap',
       symbol: 'AXIO',
       sessions: ['2026-11-17', '2026-11-18', '2026-11-19'],
@@ -547,6 +561,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
         { sessionDate: '2026-11-17', price: ser('46.50') },
         { sessionDate: '2026-11-19', price: ser('53.00') },
       ],
+      calendar: nyseSessionCalendar,
     });
     const mobileGeom = buildCorridorGeometry(threeDayMobile, {
       width: 340,
@@ -559,7 +574,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
   });
 
   it('bounds missingBands separately within Price and P&L panels without spanning the inter-panel gutter', () => {
-    const gapModel = replayLongStockTrade({
+    const gapModel = replayTrade({
       tradeId: 'trd-band-bounds',
       symbol: 'AXIO',
       sessions: ['2026-11-02', '2026-11-03', '2026-11-04'],
@@ -570,6 +585,7 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
         { sessionDate: '2026-11-02', price: ser('49.00') },
         { sessionDate: '2026-11-04', price: ser('53.00') },
       ],
+      calendar: nyseSessionCalendar,
     });
     const geom = buildCorridorGeometry(gapModel, {
       width: 720,

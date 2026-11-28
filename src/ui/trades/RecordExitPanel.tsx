@@ -18,12 +18,17 @@ import type {
 } from '../../persistence/idb';
 import type { Clock } from '../../shared/clock';
 import {
-  cmp,
   ExactNumber,
-  isPositive,
   toDecimalString,
+  toMoneyString,
   type Rational,
 } from '../../shared/exact-number';
+import type {
+  PlanConditionRecord,
+  PositionSide,
+  TradeInstrumentKind,
+} from '../../shared/instrument';
+import { assessExitPlanConformance } from '../../trade-analysis/conditions';
 import type {
   PositionChangeReflectionDisposition,
   TradeWorkflows,
@@ -34,6 +39,11 @@ import cockpitStyles from './Cockpit.module.css';
 export interface RecordExitPanelProps {
   readonly tradeId: string;
   readonly symbol: string;
+  readonly instrumentKind?: TradeInstrumentKind;
+  readonly positionSide?: PositionSide;
+  readonly closingSide?: 'Buy' | 'Sell';
+  readonly contractLabel?: string | null;
+  readonly conditions?: readonly PlanConditionRecord[];
   readonly expectedFactRevision: number;
   readonly openSharesDisplay: string;
   readonly openShares?: Rational;
@@ -59,15 +69,14 @@ export interface RecordExitPanelProps {
   readonly onDirtyChange?: (dirty: boolean) => void;
 }
 
-function tryParseDecimal(raw: string): Rational | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  return ExactNumber.tryFromDecimalString(trimmed);
-}
-
 export function RecordExitPanel({
   tradeId,
   symbol,
+  instrumentKind = 'Stock',
+  positionSide = 'Long',
+  closingSide = 'Sell',
+  contractLabel = null,
+  conditions = [],
   expectedFactRevision,
   openSharesDisplay,
   openShares,
@@ -152,45 +161,32 @@ export function RecordExitPanel({
     return () => onDirtyChange(false);
   }, [quantity, openSharesDisplay, fillPrice, fee, closeReasonId, note, initialNote, declineReason, onDirtyChange]);
 
-  const parsedQty = tryParseDecimal(quantity);
-  const parsedOpen = openShares ?? tryParseDecimal(openSharesDisplay);
-  const parsedPrice = tryParseDecimal(fillPrice);
-  const isClosingAll =
-    parsedQty !== null &&
-    parsedOpen !== null &&
-    isPositive(parsedQty) &&
-    cmp(parsedQty, parsedOpen) === 0;
-  const isPartial =
-    parsedQty !== null &&
-    parsedOpen !== null &&
-    isPositive(parsedQty) &&
-    cmp(parsedQty, parsedOpen) < 0;
-
-  // Plan conformance feedback ("Against the Plan") matching prototypes/review-coach-mockup/index.html
-  const planCheckMessages: string[] = [];
-  let matchesLine: 'Stop' | 'Target' | null = null;
-  if (parsedPrice && isPositive(parsedPrice) && stopPrice && targetPrice) {
-    if (cmp(parsedPrice, stopPrice) <= 0) {
-      matchesLine = 'Stop';
-    } else if (cmp(parsedPrice, targetPrice) >= 0) {
-      matchesLine = 'Target';
-    } else {
-      planCheckMessages.push('Neither the Stop nor the Target is reached at this fill price.');
-    }
-  }
-  if (isPartial) {
-    planCheckMessages.push(
-      `The Plan's exit is all ${openSharesDisplay} shares. This sells ${quantity.trim()}.`,
-    );
-  }
-  const followsPlan = matchesLine !== null && planCheckMessages.length === 0;
+  const isOption = instrumentKind === 'Option';
+  const unitPlural = isOption ? 'contracts' : 'shares';
+  const {
+    isClosingAll,
+    matchesLine,
+    followsPlan,
+    messages: planCheckMessages,
+  } = assessExitPlanConformance({
+    instrumentKind,
+    positionSide,
+    closingSide,
+    quantityRaw: quantity,
+    fillPriceRaw: fillPrice,
+    openShares,
+    openSharesDisplay,
+    stopPrice,
+    targetPrice,
+    conditions,
+  });
 
   function renderPlanCheckStatus() {
     if (followsPlan && matchesLine) {
       return (
         <p style={{ margin: 0 }}>
           <strong className={cockpitStyles.up}>Follows the Plan:</strong> all{' '}
-          {openSharesDisplay} shares, at the {matchesLine}.
+          {openSharesDisplay} {unitPlural}, at the {matchesLine}.
         </p>
       );
     }
@@ -205,8 +201,8 @@ export function RecordExitPanel({
     return (
       <p className={styles.muted} style={{ margin: 0 }}>
         {isClosingAll
-          ? 'Closing all remaining open shares transitions this Trade to Closed.'
-          : 'Partial sale realizes FIFO Lot Matches against your earliest open shares.'}
+          ? `Closing all remaining open ${unitPlural} transitions this Trade to Closed.`
+          : 'Partial disposal realizes FIFO Lot Matches against your earliest open lots.'}
       </p>
     );
   }
@@ -226,7 +222,7 @@ export function RecordExitPanel({
       return;
     }
     if (isClosingAll && !closeReasonId) {
-      setErrors(['Close Reason is required when closing all remaining shares.']);
+      setErrors([`Close Reason is required when closing all remaining ${unitPlural}.`]);
       return;
     }
 
@@ -265,7 +261,7 @@ export function RecordExitPanel({
         economicTime,
         executions: [
           {
-            side: 'Sell',
+            side: closingSide,
             quantity: quantity.trim(),
             fillPrice: fillPrice.trim(),
             fee: fee.trim() || '0.00',
@@ -309,7 +305,8 @@ export function RecordExitPanel({
           className={styles.cardTitle}
           style={{ margin: 0 }}
         >
-          Record Exit — {symbol} ({openSharesDisplay} shares open)
+          Record Exit — {contractLabel ?? symbol} ({openSharesDisplay} {unitPlural} open
+          {isOption ? `, ${positionSide === 'Short' ? 'Buy to close' : 'Sell to close'}` : ''})
         </h2>
         <button type="button" className={styles.btnSecondary} onClick={onCancel}>
           Cancel
@@ -345,7 +342,11 @@ export function RecordExitPanel({
 
           <div className={styles.field}>
             <label className={styles.label} htmlFor={`exit-qty-${tradeId}`}>
-              Shares to Sell
+              {isOption
+                ? closingSide === 'Buy'
+                  ? 'Contracts to Buy'
+                  : 'Contracts to Sell'
+                : 'Shares to Sell'}
             </label>
             <input
               id={`exit-qty-${tradeId}`}
@@ -445,8 +446,18 @@ export function RecordExitPanel({
             Against the Plan
           </div>
           <p className={styles.muted} style={{ margin: '0 0 4px' }}>
-            The Plan&apos;s exit: all {openSharesDisplay} shares at Stop (
-            {stopPriceDisplay ?? '—'}) or Target ({targetPriceDisplay ?? '—'}).
+            {isOption && conditions.length > 0
+              ? `The Plan's exit: all ${openSharesDisplay} ${unitPlural} (${conditions
+                  .map(
+                    (c) =>
+                      `${c.role} ${c.target} ${c.direction === 'AtOrBelow' ? '≤' : '≥'} ${toMoneyString(
+                        ExactNumber.fromJSON(c.triggerPrice),
+                      )}`,
+                  )
+                  .join(' OR ')}).`
+              : `The Plan's exit: all ${openSharesDisplay} ${unitPlural} at Stop (${
+                  stopPriceDisplay ?? '—'
+                }) or Target (${targetPriceDisplay ?? '—'}).`}
           </p>
           {renderPlanCheckStatus()}
           {priorExitAction?.reason && (

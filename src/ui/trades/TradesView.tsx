@@ -41,7 +41,21 @@ function renderPnlCell(item: TradeBrowseItem) {
       </>
     );
   }
-  if (item.evaluation?.availability === 'Unavailable' && item.evaluation.priorContext) {
+  if (item.evaluation?.availability === 'SettlementDue') {
+    return (
+      <>
+        <strong className={styles.warningText}>Settlement Due</strong>
+        <div className={styles.muted}>
+          Expired {formatSessionDateShort(item.evaluation.expirationDate)}
+          {hasPartialRealized ? ` · Realized ${item.realizedPnlDisplay}` : ''}
+        </div>
+      </>
+    );
+  }
+  if (
+    item.evaluation?.availability === 'Unavailable' &&
+    item.evaluation.priorContext
+  ) {
     const prior = item.evaluation.priorContext;
     return (
       <span className={styles.muted}>
@@ -136,7 +150,7 @@ export function TradesView({ views, refreshKey, onSelectTrade, onNewPlan }: Trad
           </p>
         </div>
       ) : (
-        <div className={styles.card} style={{ overflowX: 'auto' }}>
+        <div className={`${styles.card} ${styles.tableScrollCard}`} tabIndex={0} role="region" aria-label="Trades list table">
           <table className={styles.table} aria-label="Trades list">
             <thead>
               <tr>
@@ -151,43 +165,55 @@ export function TradesView({ views, refreshKey, onSelectTrade, onNewPlan }: Trad
               </tr>
             </thead>
             <tbody>
-              {items.map((item) => (
-                <tr key={item.id}>
-                  <td>
-                    <strong>{item.symbol}</strong>
-                    <div className={styles.muted}>{item.strategyLabel}</div>
-                  </td>
-                  <td>
-                    <span
-                      className={`${styles.pill} ${
-                        item.lifecycleState === 'Open' ? styles.pillSuccess : ''
-                      }`}
-                    >
-                      {item.lifecycleState}
-                    </span>
-                  </td>
-                  <td>
-                    {item.accountLabel}
-                    <div className={styles.muted}>{item.institutionLabel}</div>
-                  </td>
-                  <td className={styles.mono}>
-                    {item.openSharesDisplay} / {item.plannedQuantityDisplay} sh @{' '}
-                    {item.intendedEntryDisplay}
-                  </td>
-                  <td className={styles.mono}>{renderPnlCell(item)}</td>
-                  <td className={styles.mono}>{item.oneRDisplay}</td>
-                  <td className={styles.mono}>{item.plannedRRDisplay}</td>
-                  <td>
-                    <button
-                      type="button"
-                      className={styles.btnSecondary}
-                      onClick={() => onSelectTrade(item.id)}
-                    >
-                      Inspect
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {items.map((item) => {
+                const isDue = item.evaluation?.availability === 'SettlementDue';
+                return (
+                  <tr key={item.id}>
+                    <td>
+                      <strong>{item.symbol}</strong>
+                      <div className={styles.muted}>
+                        {item.optionContractShortLabel
+                          ? `${item.optionContractShortLabel} · ${item.strategyLabel}`
+                          : item.strategyLabel}
+                      </div>
+                    </td>
+                    <td>
+                      <span
+                        className={`${styles.pill} ${
+                          isDue
+                            ? styles.pillWarning
+                            : item.lifecycleState === 'Open'
+                              ? styles.pillSuccess
+                              : ''
+                        }`}
+                      >
+                        {isDue ? 'Settlement Due' : item.lifecycleState}
+                      </span>
+                    </td>
+                    <td>
+                      {item.accountLabel}
+                      <div className={styles.muted}>{item.institutionLabel}</div>
+                    </td>
+                    <td className={styles.mono}>
+                      {item.openSharesDisplay} / {item.plannedQuantityDisplay}{' '}
+                      {item.instrumentKind === 'Option' ? 'cts' : 'sh'} @{' '}
+                      {item.intendedEntryDisplay}
+                    </td>
+                    <td className={styles.mono}>{renderPnlCell(item)}</td>
+                    <td className={styles.mono}>{item.oneRDisplay}</td>
+                    <td className={styles.mono}>{item.plannedRRDisplay}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className={styles.btnSecondary}
+                        onClick={() => onSelectTrade(item.id)}
+                      >
+                        Inspect
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

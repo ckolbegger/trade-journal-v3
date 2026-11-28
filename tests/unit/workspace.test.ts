@@ -14,7 +14,14 @@ import {
   type ReadinessProbes,
 } from '../../src/runtime/readiness';
 import { createReferenceCatalog } from '../../src/catalog/reference-catalog';
-import { createJournal } from '../../src/journal/journal';
+import {
+  CLOSE_REVIEW_TYPE_ID,
+  createJournal,
+  DAILY_TRADE_REVIEW_TYPE_ID,
+  JOURNAL_SEED_MANIFEST_VERSION,
+  PLAN_REFLECTION_TYPE_ID,
+  POSITION_CHANGE_REFLECTION_TYPE_ID,
+} from '../../src/journal/journal';
 import { createWorkspace } from '../../src/workspace/workspace';
 import { createManualClock } from '../../src/shared/clock';
 import type { StorageProtectionStatus } from '../../src/shared/result';
@@ -154,22 +161,42 @@ describe('Workspace seam', () => {
     }
   });
 
-  it('advertises the D7 capability manifest while keeping persistence schemaVersion at 6', async () => {
+  it('initializes workspace_meta at schemaVersion 8 and seeds all four Entry Definitions', async () => {
     const { workspace, persistence } = createWorkspaceHarness();
     const opened = await workspace.initialize({ proposedTimeZone: 'America/New_York' });
     expect(opened.status).toBe('Opened');
     if (opened.status !== 'Opened') return;
 
-    const meta = await persistence.runReadTransaction(['workspace_meta'], (tx) =>
-      tx.get('workspace_meta', 'singleton'),
-    );
-    expect(meta?.schemaVersion).toBe(6);
-    expect(opened.workspaceStatus.capabilities.manifestVersion).toBe(7);
-    expect(opened.workspaceStatus.capabilities.releaseDeliverable).toBe('D7');
+    const meta = await persistence.runReadTransaction(['workspace_meta', 'journal_meta', 'journal_definitions'], async (tx) => ({
+      workspaceMeta: await tx.get('workspace_meta', 'singleton'),
+      journalMeta: await tx.get('journal_meta', 'singleton'),
+      defs: await tx.getAll('journal_definitions'),
+    }));
+    expect(meta.workspaceMeta?.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+    expect(meta.workspaceMeta?.schemaVersion).toBe(opened.workspaceStatus.capabilities.schemaVersion);
+    expect(meta.journalMeta?.seedManifestVersion).toBe(JOURNAL_SEED_MANIFEST_VERSION);
+    expect(meta.defs.map((d) => d.entryTypeId).sort()).toEqual([
+      CLOSE_REVIEW_TYPE_ID,
+      DAILY_TRADE_REVIEW_TYPE_ID,
+      PLAN_REFLECTION_TYPE_ID,
+      POSITION_CHANGE_REFLECTION_TYPE_ID,
+    ].sort());
+  });
+
+  it('advertises the D9 capability manifest with schemaVersion 8 and required operations', async () => {
+    const { workspace } = createWorkspaceHarness();
+    const opened = await workspace.initialize({ proposedTimeZone: 'America/New_York' });
+    expect(opened.status).toBe('Opened');
+    if (opened.status !== 'Opened') return;
+
+    expect(opened.workspaceStatus.capabilities.manifestVersion).toBe(9);
+    expect(opened.workspaceStatus.capabilities.releaseDeliverable).toBe('D9');
+    expect(opened.workspaceStatus.capabilities.schemaVersion).toBe(8);
     expect(opened.workspaceStatus.capabilities.operations).toEqual(
       expect.arrayContaining([
         'TradeAnalysis.replay',
         'TradeViewsAndReporting.replayTrade',
+        'DailyReview.save',
       ]),
     );
   });
@@ -338,7 +365,7 @@ describe('Workspace seam', () => {
     const root = await persistence.inspectRoot();
     expect(root.status).toBe('Present');
     if (root.status === 'Present') {
-      expect(root.activeGeneration).toBe(6);
+      expect(root.activeGeneration).toBe(8);
       expect(root.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     }
 
@@ -360,7 +387,7 @@ describe('Workspace seam', () => {
     }
   });
 
-  it('upgrades a genuine v3 workspace to v6 on Workspace.initialize preserving trades and projections', async () => {
+  it('upgrades a genuine v3 workspace to v8 on Workspace.initialize preserving trades and projections', async () => {
     const { idb, persistence, workspace, catalog } = createWorkspaceHarness();
 
     await new Promise<void>((resolve, reject) => {
@@ -429,11 +456,13 @@ describe('Workspace seam', () => {
 
     const opened = await workspace.initialize({});
     expect(opened.status).toBe('Opened');
+    if (opened.status !== 'Opened') return;
     const root = await persistence.inspectRoot();
     expect(root.status).toBe('Present');
     if (root.status === 'Present') {
-      expect(root.activeGeneration).toBe(4);
+      expect(root.activeGeneration).toBe(6);
       expect(root.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+      expect(root.schemaVersion).toBe(opened.workspaceStatus.capabilities.schemaVersion);
     }
 
     const { trade, proj, dtrDefs } = await persistence.runReadTransaction(
@@ -454,5 +483,80 @@ describe('Workspace seam', () => {
     if (upgradedReasons.family === 'CloseReason') {
       expect(upgradedReasons.items).toHaveLength(4);
     }
+    expect(opened.receipt.seedAdditions).toContain('def_plan_reflection_v1');
+    expect(opened.receipt.seedAdditions).toContain('def_close_review_v1');
+  });
+
+  it('returns MigrationBlocked instead of running stale steps if inspectRoot is IntegrityBlocked under migration lock', async () => {
+    const { idb, clock, readiness, catalog } = createWorkspaceHarness();
+    // Seed a valid v3 pointer + v3 gen_1 DB so readiness.evaluate() sees Writable + Present
+    await new Promise<void>((resolve, reject) => {
+      const req = idb.open(BOOTSTRAP_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        req.result.createObjectStore('pointer', { keyPath: 'key' });
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction('pointer', 'readwrite');
+        tx.objectStore('pointer').put({
+          key: 'active',
+          activeGeneration: 1,
+          schemaVersion: SCHEMA_VERSION_V3,
+        });
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => reject(tx.error ?? new Error('seed pointer failed'));
+      };
+    });
+    await new Promise<void>((resolve, reject) => {
+      const req = idb.open(`${WORKSPACE_DB_PREFIX}1`, SCHEMA_VERSION_V3);
+      req.onupgradeneeded = () => ensureWorkspaceV3Stores(req.result);
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction('workspace_meta', 'readwrite');
+        tx.objectStore('workspace_meta').put({
+          key: 'singleton',
+          schemaVersion: SCHEMA_VERSION_V3,
+          timeZone: 'America/New_York',
+          settingsRevision: 1,
+          workspaceRevision: 1,
+          initializedAt: '2026-11-20T15:00:00.000Z',
+          updatedAt: '2026-11-20T15:00:00.000Z',
+        });
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => reject(tx.error ?? new Error('seed v3 gen_1 failed'));
+      };
+    });
+
+    const persistence = createPersistenceSeam({
+      indexedDB: idb,
+      writeGate: { checkWritable: () => ({ writable: true }) },
+    });
+    let inspectCalls = 0;
+    const origInspect = persistence.inspectRoot.bind(persistence);
+    const wrappedPersistence = {
+      ...persistence,
+      inspectRoot: async () => {
+        inspectCalls += 1;
+        if (inspectCalls === 1) {
+          return { status: 'IntegrityBlocked' as const, reason: 'Concurrent corruption' };
+        }
+        return origInspect();
+      },
+    };
+    const ws = createWorkspace({
+      persistence: wrappedPersistence,
+      readiness,
+      catalog,
+      clock,
+      requestPersistentStorage: async () => ({ state: 'Protected' }),
+    });
+    const res = await ws.initialize({});
+    expect(res.status).toBe('MigrationBlocked');
   });
 });

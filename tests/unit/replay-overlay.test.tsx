@@ -2,8 +2,9 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { nyseSessionCalendar } from '../../src/market-data/session-calendar';
 import type { TradeRecordRow } from '../../src/persistence/idb';
-import { replayLongStockTrade } from '../../src/trade-analysis/replay';
+import { replayTrade } from '../../src/trade-analysis/replay';
 import type { TradeReplayView } from '../../src/trade-views/trade-views';
 import { ReplayOverlay } from '../../src/ui/replay/ReplayOverlay';
 import { ReplayStrip } from '../../src/ui/replay/ReplayStrip';
@@ -15,7 +16,7 @@ afterEach(() => {
 
 function buildSampleView(overrides?: { isClosed?: boolean }): TradeReplayView {
   const closed = overrides?.isClosed ?? false;
-  const replay = replayLongStockTrade({
+  const replay = replayTrade({
     tradeId: 'trd-ui-1',
     symbol: 'AXIO',
     sessions: ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05'],
@@ -62,6 +63,7 @@ function buildSampleView(overrides?: { isClosed?: boolean }): TradeReplayView {
       { reviewDate: '2026-11-03', action: 'Hold', reason: 'Wait for close', conviction: 3 },
       { reviewDate: '2026-11-05', action: 'Hold', reason: 'Still holding', conviction: 2 },
     ],
+    calendar: nyseSessionCalendar,
   });
 
   const trade: TradeRecordRow = {
@@ -346,7 +348,7 @@ describe('ReplayOverlay & ReplayStrip components (jsdom)', () => {
   });
 
   it('renders Pending review state and prior Exit review action in Session readout', () => {
-    const openPendingModel = replayLongStockTrade({
+    const openPendingModel = replayTrade({
       tradeId: 'trd-pending',
       symbol: 'AXIO',
       sessions: ['2026-11-02', '2026-11-03'],
@@ -359,6 +361,7 @@ describe('ReplayOverlay & ReplayStrip components (jsdom)', () => {
         { sessionDate: '2026-11-03', price: ser('52.00') },
       ],
       reviewActions: [{ reviewDate: '2026-11-02', action: 'Exit', reason: 'Taking gains' }],
+      calendar: nyseSessionCalendar,
     });
     const pendingView: TradeReplayView = { ...buildSampleView(), replay: openPendingModel };
     render(<ReplayOverlay view={pendingView} returnLabel="Back to Trade" onClose={vi.fn()} />);
@@ -372,7 +375,7 @@ describe('ReplayOverlay & ReplayStrip components (jsdom)', () => {
   });
 
   it('renders zero-overrun At the Stop / At the Target exact boundaries without "$0.00 past" phrasing', () => {
-    const boundaryModel = replayLongStockTrade({
+    const boundaryModel = replayTrade({
       tradeId: 'trd-exact-lines',
       symbol: 'AXIO',
       sessions: ['2026-11-02', '2026-11-03'],
@@ -384,6 +387,7 @@ describe('ReplayOverlay & ReplayStrip components (jsdom)', () => {
         { sessionDate: '2026-11-02', price: ser('47.00') }, // exact Stop
         { sessionDate: '2026-11-03', price: ser('56.00') }, // exact Target
       ],
+      calendar: nyseSessionCalendar,
     });
     const view: TradeReplayView = { ...buildSampleView(), replay: boundaryModel };
     render(<ReplayOverlay view={view} returnLabel="Back to Trade" onClose={vi.fn()} />);
@@ -401,7 +405,7 @@ describe('ReplayOverlay & ReplayStrip components (jsdom)', () => {
   });
 
   it('renders InsideTarget and AtTarget overrun hero copy across target run sessions', () => {
-    const targetModel = replayLongStockTrade({
+    const targetModel = replayTrade({
       tradeId: 'trd-target-copy',
       symbol: 'AXIO',
       sessions: ['2026-11-02', '2026-11-03'],
@@ -413,6 +417,7 @@ describe('ReplayOverlay & ReplayStrip components (jsdom)', () => {
         { sessionDate: '2026-11-02', price: ser('53.00') },
         { sessionDate: '2026-11-03', price: ser('57.50') },
       ],
+      calendar: nyseSessionCalendar,
     });
     const view: TradeReplayView = { ...buildSampleView(), replay: targetModel };
     render(<ReplayOverlay view={view} returnLabel="Back to Trade" onClose={vi.fn()} />);
@@ -423,7 +428,7 @@ describe('ReplayOverlay & ReplayStrip components (jsdom)', () => {
   });
 
   it('renders pre-entry and Oversold sessions that carry Marks as Unavailable instead of No Mark', () => {
-    const preAndOversoldModel = replayLongStockTrade({
+    const preAndOversoldModel = replayTrade({
       tradeId: 'trd-pre-ov',
       symbol: 'AXIO',
       sessions: ['2026-11-02', '2026-11-03'],
@@ -449,6 +454,7 @@ describe('ReplayOverlay & ReplayStrip components (jsdom)', () => {
         { sessionDate: '2026-11-02', price: ser('50.25') },
         { sessionDate: '2026-11-03', price: ser('52.00') },
       ],
+      calendar: nyseSessionCalendar,
     });
     const view: TradeReplayView = { ...buildSampleView(), replay: preAndOversoldModel };
     render(<ReplayOverlay view={view} returnLabel="Back to Trade" onClose={vi.fn()} />);
@@ -462,7 +468,7 @@ describe('ReplayOverlay & ReplayStrip components (jsdom)', () => {
   });
 
   it('renders in-progress live session copy explicitly without calling it No Mark', () => {
-    const liveModel = replayLongStockTrade({
+    const liveModel = replayTrade({
       tradeId: 'trd-live',
       symbol: 'AXIO',
       sessions: ['2026-11-03'],
@@ -472,6 +478,7 @@ describe('ReplayOverlay & ReplayStrip components (jsdom)', () => {
       originalPlannedRisk: ser('300.00'),
       executions: [makeExecution({ economicTime: '2026-11-03T14:45:00.000Z' })],
       effectiveMarks: [],
+      calendar: nyseSessionCalendar,
     });
     const view: TradeReplayView = { ...buildSampleView(), replay: liveModel };
     render(<ReplayOverlay view={view} returnLabel="Back to Trade" onClose={vi.fn()} />);
@@ -562,5 +569,43 @@ describe('ReplayOverlay & ReplayStrip components (jsdom)', () => {
       const bandOverlapsHeadingRow = y <= pnlHeadingY && y + h >= pnlHeadingY - 10;
       expect(bandOverlapsHeadingRow).toBe(false);
     }
+  });
+
+  it('disables Keep it button while Close Review decline submission is in flight', async () => {
+    const view = buildSampleView({ isClosed: true });
+    let resolveDecline!: (v: { ok: true }) => void;
+    const onDecline = vi.fn(
+      () =>
+        new Promise<{ ok: true }>((resolve) => {
+          resolveDecline = resolve;
+        }),
+    );
+
+    render(
+      <ReplayOverlay
+        view={view}
+        returnLabel="Back to the Review"
+        onClose={vi.fn()}
+        closeReview={{
+          debtId: 'debt-keep-disabled',
+          isDue: true,
+          dueSessionDateShort: 'Thu, Nov 5',
+          writable: true,
+          initialSeenMoments: [],
+          onSeenMomentsChange: vi.fn(),
+          onSave: vi.fn().mockResolvedValue({ ok: true as const }),
+          onDecline,
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Decline…' }));
+    const keepItBtn = screen.getByRole('button', { name: 'Keep it' });
+    expect(keepItBtn).not.toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Decline the Close Review' }));
+    expect(screen.getByRole('button', { name: 'Keep it' })).toBeDisabled();
+
+    resolveDecline({ ok: true });
   });
 });

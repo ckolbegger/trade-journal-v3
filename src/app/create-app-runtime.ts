@@ -58,10 +58,28 @@ export function createBrowserAppRuntime(): AppRuntime {
   const catalog = createReferenceCatalog({ persistence, clock: systemClock });
   const journal = createJournal({ persistence, clock: systemClock });
   const marketData = createMarketData({ persistence, clock: systemClock });
-  const dailyReview = createDailyReview({ persistence, clock: systemClock });
   const tradeRecord = createTradeRecord({ persistence });
-  const workflows = createTradeWorkflows({ persistence, clock: systemClock });
-  const views = createTradeViews({ persistence, clock: systemClock });
+  const dailyReview = createDailyReview({
+    persistence,
+    clock: systemClock,
+    tradeRecord,
+    journal,
+    marketData,
+  });
+  const workflows = createTradeWorkflows({
+    persistence,
+    clock: systemClock,
+    tradeRecord,
+    journal,
+    marketData,
+  });
+  const views = createTradeViews({
+    persistence,
+    clock: systemClock,
+    tradeRecord,
+    journal,
+    marketData,
+  });
 
   const workspace = createWorkspace({
     persistence,

@@ -178,3 +178,34 @@ export const ExactNumber = {
     return normalizeRational(BigInt(raw.num), BigInt(raw.den));
   },
 };
+
+function exactTerminatingScale(den: bigint): number | null {
+  let d = den;
+  let p2 = 0;
+  let p5 = 0;
+  while (d % 2n === 0n) {
+    d /= 2n;
+    p2 += 1;
+  }
+  while (d % 5n === 0n) {
+    d /= 5n;
+    p5 += 1;
+  }
+  return d === 1n ? Math.max(p2, p5) : null;
+}
+
+export function formatMarkRaw(price: Rational): string {
+  const exactScale = exactTerminatingScale(price.den);
+  let scale = exactScale !== null ? Math.min(36, Math.max(6, exactScale)) : 6;
+  if (!isZero(price)) {
+    while (scale < 36 && /^0+$/.test(toDecimalString(price, scale).replace(/[.-]/g, ''))) {
+      scale += 1;
+    }
+  }
+  const s = toDecimalString(price, scale);
+  const dot = s.indexOf('.');
+  if (dot === -1) return `${s}.00`;
+  const trimmed = s.replace(/0+$/, '');
+  const decLen = trimmed.length - dot - 1;
+  return decLen < 2 ? `${trimmed}${'0'.repeat(2 - decLen)}` : trimmed;
+}

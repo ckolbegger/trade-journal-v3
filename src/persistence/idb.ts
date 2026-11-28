@@ -1,4 +1,12 @@
 import type { SerializedRational } from '../shared/exact-number';
+import type {
+  ExerciseIntent,
+  ObjectiveSelectionCriteria,
+  OptionContractSpec,
+  PlanConditionRecord,
+  PositionSide,
+  TradeInstrumentKind,
+} from '../shared/instrument';
 import type { ReadinessCheckId, RuntimeNotWritableReason } from '../shared/result';
 
 export const SCHEMA_VERSION_V1 = 1 as const;
@@ -7,7 +15,9 @@ export const SCHEMA_VERSION_V3 = 3 as const;
 export const SCHEMA_VERSION_V4 = 4 as const;
 export const SCHEMA_VERSION_V5 = 5 as const;
 export const SCHEMA_VERSION_V6 = 6 as const;
-export const CURRENT_SCHEMA_VERSION = SCHEMA_VERSION_V6;
+export const SCHEMA_VERSION_V7 = 7 as const;
+export const SCHEMA_VERSION_V8 = 8 as const;
+export const CURRENT_SCHEMA_VERSION = SCHEMA_VERSION_V8;
 export const BOOTSTRAP_DB_NAME = 'tjv3_bootstrap';
 export const DIAGNOSTICS_DB_NAME = 'tjv3_diagnostics';
 export const WORKSPACE_DB_PREFIX = 'tjv3_ws_gen_';
@@ -115,6 +125,13 @@ export interface TradeRecordRow {
   readonly stopPrice: SerializedRational;
   readonly targetPrice: SerializedRational;
   readonly baseline: SerializedPlanBaseline;
+  readonly instrumentKind?: TradeInstrumentKind;
+  readonly positionSide?: PositionSide;
+  readonly multiplier?: 1 | 100;
+  readonly optionContract?: OptionContractSpec | null;
+  readonly selectionCriteria?: ObjectiveSelectionCriteria | null;
+  readonly exerciseIntent?: ExerciseIntent;
+  readonly planConditions?: readonly PlanConditionRecord[];
   readonly closeReasonId?: string;
   readonly closedAt?: string;
   readonly terminalDisposition?: string;
@@ -134,6 +151,13 @@ export interface PlanVersionFactRecord {
   readonly thesis: string;
   readonly invalidation: string;
   readonly baseline: SerializedPlanBaseline;
+  readonly instrumentKind?: TradeInstrumentKind;
+  readonly positionSide?: PositionSide;
+  readonly multiplier?: 1 | 100;
+  readonly optionContract?: OptionContractSpec | null;
+  readonly selectionCriteria?: ObjectiveSelectionCriteria | null;
+  readonly exerciseIntent?: ExerciseIntent;
+  readonly planConditions?: readonly PlanConditionRecord[];
   readonly recordedAt: string;
 }
 
@@ -159,10 +183,14 @@ export interface EntryDefinitionRecord {
   readonly createdAt: string;
 }
 
+export type JournalObligationOrigin =
+  | { readonly kind: 'PositionChange'; readonly factId: string }
+  | { readonly kind: 'TradeClose'; readonly tradeId: string; readonly positionChangeId: string };
+
 export type JournalEntryOrigin =
   | { readonly kind: 'Plan'; readonly factId: string }
-  | { readonly kind: 'PositionChange'; readonly factId: string }
-  | { readonly kind: 'DailyReview'; readonly reviewDate: string };
+  | { readonly kind: 'DailyReview'; readonly reviewDate: string }
+  | JournalObligationOrigin;
 
 export interface JournalEntryRecord {
   readonly id: string;
@@ -170,11 +198,12 @@ export interface JournalEntryRecord {
   readonly definitionId: string;
   readonly definitionRevision: number;
   readonly definitionSnapshot: EntryDefinitionRecord;
-  readonly source: 'PlanConfirmation' | 'PositionChange' | 'DailyReview';
+  readonly source: 'PlanConfirmation' | 'PositionChange' | 'DailyReview' | 'TradeClose';
   readonly anchor: { readonly kind: 'Trade'; readonly tradeId: string };
   readonly tradeId: string;
   readonly origin: JournalEntryOrigin;
   readonly obligationKey?: string;
+  readonly settledDebtId?: string;
   readonly responses: Record<string, string | number | undefined>;
   readonly recordedAt: string;
 }
@@ -222,6 +251,7 @@ export interface ExecutionRecord {
   readonly fillPrice: SerializedRational;
   readonly fee: SerializedRational;
   readonly plannedLegIntent: PlannedLegIntent;
+  readonly optionContract?: OptionContractSpec;
   readonly economicTime: string;
   readonly recordedSequence: number;
   readonly recordedAt: string;
@@ -230,7 +260,7 @@ export interface ExecutionRecord {
 export interface DeviationRecord {
   readonly id: string;
   readonly tradeId: string;
-  readonly kind: 'EntrySize' | 'UnplannedExposure' | 'StopDiscipline';
+  readonly kind: 'PlannedLegTerms' | 'EntrySize' | 'UnplannedExposure' | 'StopDiscipline';
   readonly message: string;
   readonly episodeFingerprint?: string;
   readonly startSessionDate?: string;
@@ -241,23 +271,43 @@ export interface DeviationRecord {
   readonly recordedAt: string;
 }
 
-export interface JournalDebtRecord {
+interface JournalDebtBase {
   readonly id: string;
   readonly tradeId: string;
   readonly entryTypeId: string;
   readonly definitionSnapshot: EntryDefinitionRecord;
-  readonly source: 'PositionChange';
-  readonly origin: { readonly kind: 'PositionChange'; readonly factId: string };
   readonly status: 'Outstanding' | 'Settled' | 'Declined';
+  readonly settledEntryId?: string;
+  readonly declineId?: string;
   readonly createdAt: string;
 }
+
+export type JournalDebtRecord =
+  | (JournalDebtBase & {
+      readonly source: 'PositionChange';
+      readonly origin: { readonly kind: 'PositionChange'; readonly factId: string };
+      readonly obligationKey?: string;
+      readonly dueSessionDate?: string;
+    })
+  | (JournalDebtBase & {
+      readonly source: 'TradeClose';
+      readonly origin: {
+        readonly kind: 'TradeClose';
+        readonly tradeId: string;
+        readonly positionChangeId: string;
+      };
+      readonly obligationKey: string;
+      readonly dueSessionDate: string;
+    });
 
 export interface JournalDeclineRecord {
   readonly id: string;
   readonly tradeId: string;
   readonly entryTypeId: string;
-  readonly source: 'PositionChange';
-  readonly origin: { readonly kind: 'PositionChange'; readonly factId: string };
+  readonly source: 'PositionChange' | 'TradeClose';
+  readonly origin: JournalObligationOrigin;
+  readonly obligationKey?: string;
+  readonly settledDebtId?: string;
   readonly reason?: string;
   readonly recordedAt: string;
 }
@@ -554,14 +604,39 @@ export function ensureWorkspaceV6Stores(db: IDBDatabase): void {
   }
 }
 
-function isSupportedSchemaVersion(v: unknown): v is 1 | 2 | 3 | 4 | 5 | 6 {
+/**
+ * Must create `journal_debt` and `journal_declines` before delegating to
+ * `ensureWorkspaceV6Stores` (which invokes V3 store creation without `by_obligation_key`),
+ * guaranteeing the unique `by_obligation_key` index exists on fresh v7 candidates.
+ */
+export function ensureWorkspaceV7Stores(db: IDBDatabase): void {
+  if (!db.objectStoreNames.contains('journal_debt')) {
+    const debt = db.createObjectStore('journal_debt', { keyPath: 'id' });
+    debt.createIndex('by_trade', 'tradeId', { unique: false });
+    debt.createIndex('by_obligation_key', 'obligationKey', { unique: true });
+  }
+  if (!db.objectStoreNames.contains('journal_declines')) {
+    const dec = db.createObjectStore('journal_declines', { keyPath: 'id' });
+    dec.createIndex('by_trade', 'tradeId', { unique: false });
+    dec.createIndex('by_obligation_key', 'obligationKey', { unique: true });
+  }
+  ensureWorkspaceV6Stores(db);
+}
+
+export function ensureWorkspaceV8Stores(db: IDBDatabase): void {
+  ensureWorkspaceV7Stores(db);
+}
+
+function isSupportedSchemaVersion(v: unknown): v is 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 {
   return (
     v === SCHEMA_VERSION_V1 ||
     v === SCHEMA_VERSION_V2 ||
     v === SCHEMA_VERSION_V3 ||
     v === SCHEMA_VERSION_V4 ||
     v === SCHEMA_VERSION_V5 ||
-    v === SCHEMA_VERSION_V6
+    v === SCHEMA_VERSION_V6 ||
+    v === SCHEMA_VERSION_V7 ||
+    v === SCHEMA_VERSION_V8
   );
 }
 
@@ -681,6 +756,12 @@ export function createPersistenceSeam(options: {
         break;
       case SCHEMA_VERSION_V6:
         ensureFn = ensureWorkspaceV6Stores;
+        break;
+      case SCHEMA_VERSION_V7:
+        ensureFn = ensureWorkspaceV7Stores;
+        break;
+      case SCHEMA_VERSION_V8:
+        ensureFn = ensureWorkspaceV8Stores;
         break;
       default:
         throw new Error(`Unsupported workspace schema version: ${schemaVersion}`);

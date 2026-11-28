@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { nyseSessionCalendar } from '../../src/market-data/session-calendar';
 import { ExactNumber, fromDecimalString } from '../../src/shared/exact-number';
 import {
   diffStopDisciplineDeviationRecords,
@@ -51,6 +52,7 @@ describe('TradeAnalysis.replay (Continuous Stop-Discipline Episodes — AC-REV-0
       executions: execs,
       effectiveMarks: marks,
       reviewActions: actions,
+      calendar: nyseSessionCalendar,
     });
 
     expect(episodes).toHaveLength(2);
@@ -78,6 +80,7 @@ describe('TradeAnalysis.replay (Continuous Stop-Discipline Episodes — AC-REV-0
       reviewActions: actions.map((a) =>
         a.reviewDate === '2026-11-09' ? { reviewDate: a.reviewDate, action: 'Exit' as const } : a,
       ),
+      calendar: nyseSessionCalendar,
     });
     expect(afterExit).toHaveLength(1);
     expect(afterExit[0]?.episodeFingerprint).toBe('trd-axio::stop::2026-11-03');
@@ -117,6 +120,7 @@ describe('TradeAnalysis.replay (Continuous Stop-Discipline Episodes — AC-REV-0
       executions: execs,
       effectiveMarks: marks,
       reviewActions: actions,
+      calendar: nyseSessionCalendar,
     });
 
     expect(episodes).toHaveLength(2);
@@ -160,6 +164,7 @@ describe('TradeAnalysis.replay (Continuous Stop-Discipline Episodes — AC-REV-0
       executions: execs,
       effectiveMarks: marks,
       reviewActions: actions,
+      calendar: nyseSessionCalendar,
     });
     expect(episodes).toHaveLength(2);
     expect(episodes[0]?.sessionCount).toBe(1);
@@ -199,6 +204,7 @@ describe('TradeAnalysis.replay (Continuous Stop-Discipline Episodes — AC-REV-0
       existingDeviations: [],
       nowIso: '2026-11-03T22:00:00.000Z',
       generateId: genId,
+      calendar: nyseSessionCalendar,
     });
     expect(initialWrites).toHaveLength(1);
     const created = initialWrites[0]!;
@@ -224,6 +230,7 @@ describe('TradeAnalysis.replay (Continuous Stop-Discipline Episodes — AC-REV-0
       ],
       nowIso: '2026-11-04T22:00:00.000Z',
       generateId: genId,
+      calendar: nyseSessionCalendar,
     });
     expect(noOpWrites).toHaveLength(0);
 
@@ -246,6 +253,7 @@ describe('TradeAnalysis.replay (Continuous Stop-Discipline Episodes — AC-REV-0
       ],
       nowIso: '2026-11-04T22:00:00.000Z',
       generateId: genId,
+      calendar: nyseSessionCalendar,
     });
     expect(voidWrites).toHaveLength(2);
     expect(voidWrites.every((w) => w.voided === true)).toBe(true);
@@ -260,6 +268,7 @@ describe('TradeAnalysis.replay (Continuous Stop-Discipline Episodes — AC-REV-0
       existingDeviations: [voidWrites[0]!],
       nowIso: '2026-11-05T22:00:00.000Z',
       generateId: genId,
+      calendar: nyseSessionCalendar,
     });
     expect(unvoidWrites).toHaveLength(1);
     expect(unvoidWrites[0]?.id).toBe(created.id);

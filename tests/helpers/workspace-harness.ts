@@ -1,5 +1,9 @@
 import { IDBFactory } from 'fake-indexeddb';
-import { createReferenceCatalog, type ReferenceCatalog } from '../../src/catalog/reference-catalog';
+import {
+  createReferenceCatalog,
+  LONG_STOCK_PRODUCT_KEY,
+  type ReferenceCatalog,
+} from '../../src/catalog/reference-catalog';
 import { createDailyReview, type DailyReview } from '../../src/daily-review/daily-review';
 import {
   createJournal,
@@ -12,6 +16,7 @@ import { createPersistenceSeam, type PersistenceSeam } from '../../src/persisten
 import { createRuntimeReadinessController } from '../../src/runtime/readiness';
 import { createManualClock } from '../../src/shared/clock';
 import type { WriteGateDecision } from '../../src/persistence/idb';
+import { createTradeRecord, type TradeRecord } from '../../src/trade-record/trade-record';
 import { createTradeViews, type TradeViewsAndReporting } from '../../src/trade-views/trade-views';
 import { createTradeWorkflows, type TradeWorkflows } from '../../src/trade-workflows/trade-workflows';
 import { createWorkspace, type Workspace } from '../../src/workspace/workspace';
@@ -23,6 +28,7 @@ export interface TestJournalHarness {
   readonly catalog: ReferenceCatalog;
   readonly journal: Journal;
   readonly workspace: Workspace;
+  readonly tradeRecord: TradeRecord;
   readonly workflows: TradeWorkflows;
   readonly marketData: MarketData;
   readonly dailyReview: DailyReview;
@@ -115,10 +121,11 @@ export async function createTestJournalHarness(
     clock,
     requestPersistentStorage: async () => ({ state: 'Protected' }),
   });
-  const workflows = createTradeWorkflows({ persistence, clock });
+  const tradeRecord = createTradeRecord({ persistence });
   const marketData = createMarketData({ persistence, clock });
-  const dailyReview = createDailyReview({ persistence, clock });
-  const views = createTradeViews({ persistence, clock });
+  const workflows = createTradeWorkflows({ persistence, clock, tradeRecord, journal, marketData });
+  const dailyReview = createDailyReview({ persistence, clock, tradeRecord, journal, marketData });
+  const views = createTradeViews({ persistence, clock, tradeRecord, journal, marketData });
 
   const initRes = await workspace.initialize({ proposedTimeZone: 'America/New_York' });
   if (initRes.status !== 'Opened') {
@@ -138,7 +145,11 @@ export async function createTestJournalHarness(
     throw new Error(`CreateAccount failed: ${acct.status}`);
   }
   const strats = await catalog.query({ family: 'Strategy', includeInactive: false });
-  if (strats.family !== 'Strategy' || !strats.items[0]) {
+  const longStockStrat =
+    strats.family === 'Strategy'
+      ? strats.items.find((s) => s.productKey === LONG_STOCK_PRODUCT_KEY)
+      : undefined;
+  if (!longStockStrat) {
     throw new Error(`Strategy query failed: ${strats.family}`);
   }
   const closeReasons = await catalog.query({ family: 'CloseReason', includeInactive: false });
@@ -170,7 +181,7 @@ export async function createTestJournalHarness(
 
   const accountId = acct.record.id;
   const institutionId = inst.record.id;
-  const strategyId = strats.items[0].id;
+  const strategyId = longStockStrat.id;
 
   async function createPlannedLongStock(opts: {
     symbol: string;
@@ -293,6 +304,7 @@ export async function createTestJournalHarness(
     catalog,
     journal,
     workspace,
+    tradeRecord,
     workflows,
     marketData,
     dailyReview,

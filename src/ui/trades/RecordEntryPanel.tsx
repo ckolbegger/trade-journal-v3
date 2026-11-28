@@ -10,6 +10,12 @@ import {
 import { getExchangeDateForInstant } from '../../market-data/session-calendar';
 import type { EntryDefinitionRecord, PlannedLegIntent } from '../../persistence/idb';
 import type { Clock } from '../../shared/clock';
+import {
+  buildValidatedOptionContractSpec,
+  type OptionContractSpec,
+  type OptionRight,
+  type TradeInstrumentKind,
+} from '../../shared/instrument';
 import type {
   PositionChangeReflectionDisposition,
   TradeWorkflows,
@@ -27,6 +33,10 @@ interface FillRowDraft {
 interface RecordEntryPanelProps {
   readonly tradeId: string;
   readonly symbol: string;
+  readonly instrumentKind?: TradeInstrumentKind;
+  readonly openingSide?: 'Buy' | 'Sell';
+  readonly right?: OptionRight | null;
+  readonly requiresContractSpec?: boolean;
   readonly expectedFactRevision: number;
   readonly defaultQuantity: string;
   readonly defaultPrice: string;
@@ -43,6 +53,10 @@ interface RecordEntryPanelProps {
 export function RecordEntryPanel({
   tradeId,
   symbol,
+  instrumentKind = 'Stock',
+  openingSide = 'Buy',
+  right = null,
+  requiresContractSpec = false,
   expectedFactRevision,
   defaultQuantity,
   defaultPrice,
@@ -55,9 +69,12 @@ export function RecordEntryPanel({
   onCancel,
   onDirtyChange,
 }: RecordEntryPanelProps) {
+  const isOption = instrumentKind === 'Option';
   const [pcDef, setPcDef] = useState<EntryDefinitionRecord | null>(null);
   const initialDate = getExchangeDateForInstant(clock.now());
   const [executionDate, setExecutionDate] = useState<string>(initialDate);
+  const [contractExpirationDate, setContractExpirationDate] = useState<string>('');
+  const [contractStrike, setContractStrike] = useState<string>('');
   const [fills, setFills] = useState<readonly FillRowDraft[]>([
     {
       quantity: defaultQuantity,
@@ -106,12 +123,24 @@ export function RecordEntryPanel({
       fills[0]?.fillPrice !== defaultPrice ||
       fills[0]?.fee !== '0.00' ||
       fills[0]?.plannedLegIntent !== 'PlannedLeg' ||
+      contractExpirationDate.trim().length > 0 ||
+      contractStrike.trim().length > 0 ||
       disposition !== 'Defer' ||
       note.trim().length > 0 ||
       declineReason.trim().length > 0;
     onDirtyChange(edited);
     return () => onDirtyChange(false);
-  }, [fills, defaultQuantity, defaultPrice, disposition, note, declineReason, onDirtyChange]);
+  }, [
+    fills,
+    defaultQuantity,
+    defaultPrice,
+    contractExpirationDate,
+    contractStrike,
+    disposition,
+    note,
+    declineReason,
+    onDirtyChange,
+  ]);
 
   const updateFill = (idx: number, patch: Partial<FillRowDraft>) => {
     setFills((prev) => prev.map((row, i) => (i === idx ? { ...row, ...patch } : row)));
@@ -154,6 +183,26 @@ export function RecordEntryPanel({
       };
     }
 
+    let optionContractSpec: OptionContractSpec | undefined;
+    if (isOption && requiresContractSpec) {
+      if (!right) {
+        setErrors(['Missing option right (Call/Put) on Strategy.']);
+        return;
+      }
+      const contractRes = buildValidatedOptionContractSpec({
+        underlyingSymbol: symbol,
+        expirationDate: contractExpirationDate,
+        strike: contractStrike,
+        right,
+        minExpirationDate: executionDate,
+      });
+      if (!contractRes.ok) {
+        setErrors(contractRes.errors.map((err) => err.message));
+        return;
+      }
+      optionContractSpec = contractRes.spec;
+    }
+
     setSubmitting(true);
     const economicTime =
       executionDate === initialDate
@@ -165,7 +214,11 @@ export function RecordEntryPanel({
         tradeId,
         expectedFactRevision,
         economicTime,
-        executions: fills,
+        executions: fills.map((row) => ({
+          ...row,
+          side: openingSide,
+          ...(optionContractSpec ? { optionContract: optionContractSpec } : {}),
+        })),
         reflection,
       });
 
@@ -195,6 +248,7 @@ export function RecordEntryPanel({
       <div className={styles.spaceBetween} style={{ marginBottom: 12 }}>
         <h2 id="record-entry-heading" className={styles.cardTitle} style={{ margin: 0 }}>
           Record Opening Entry — {symbol}
+          {isOption ? ` (${openingSide === 'Sell' ? 'Sell to open' : 'Buy to open'})` : ''}
         </h2>
         <button type="button" className={styles.btnSecondary} onClick={onCancel}>
           Cancel
@@ -212,24 +266,58 @@ export function RecordEntryPanel({
       )}
 
       <form onSubmit={handleSubmit}>
-        <div className={styles.field} style={{ maxWidth: 220, marginBottom: 12 }}>
-          <label className={styles.label} htmlFor="entry-exec-date">
-            Execution Date
-          </label>
-          <input
-            id="entry-exec-date"
-            className={styles.input}
-            type="date"
-            value={executionDate}
-            disabled={!writable}
-            onChange={(e) => setExecutionDate(e.target.value)}
-          />
+        <div className={cockpitStyles.formGrid} style={{ marginBottom: 12 }}>
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor="entry-exec-date">
+              Execution Date
+            </label>
+            <input
+              id="entry-exec-date"
+              className={styles.input}
+              type="date"
+              value={executionDate}
+              disabled={!writable}
+              onChange={(e) => setExecutionDate(e.target.value)}
+            />
+          </div>
+          {isOption && requiresContractSpec && (
+            <>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="entry-option-expiration">
+                  Contract Expiration Date
+                </label>
+                <input
+                  id="entry-option-expiration"
+                  className={styles.input}
+                  type="date"
+                  value={contractExpirationDate}
+                  disabled={!writable}
+                  onChange={(e) => setContractExpirationDate(e.target.value)}
+                />
+              </div>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="entry-option-strike">
+                  Contract Strike ($)
+                </label>
+                <input
+                  id="entry-option-strike"
+                  className={styles.input}
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="e.g., 100.00"
+                  value={contractStrike}
+                  disabled={!writable}
+                  onChange={(e) => setContractStrike(e.target.value)}
+                />
+              </div>
+            </>
+          )}
         </div>
         {fills.map((row, idx) => (
           <div key={idx} className={cockpitStyles.formGrid} style={{ marginBottom: 10 }}>
             <div className={styles.field}>
               <label className={styles.label} htmlFor={`fill-qty-${idx}`}>
-                Shares {fills.length > 1 ? `#${idx + 1}` : ''}
+                {isOption ? 'Contracts' : 'Shares'} {fills.length > 1 ? `#${idx + 1}` : ''}
               </label>
               <input
                 id={`fill-qty-${idx}`}

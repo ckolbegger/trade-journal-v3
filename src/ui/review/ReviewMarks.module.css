@@ -29,16 +29,21 @@
 }
 
 .mkTable td {
-  padding: 5px 10px;
+  padding: 10px 10px;
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  height: 44px;
+  vertical-align: top;
   border-bottom: 1px solid var(--tint);
 }
 
 .mkInst {
   font-weight: 650;
+  padding-top: 15px !important;
+}
+
+.mkPrior {
+  padding-top: 15px !important;
 }
 
 .mkInst small {
@@ -47,11 +52,20 @@
   margin-left: 6px;
 }
 
+.mkGrpRow td {
+  background: var(--tint);
+}
+
+.mkOptRow td:first-child {
+  padding-left: 20px;
+}
+
 .mkFeedback {
   text-align: left !important;
   white-space: normal !important;
   font-size: 0.88rem;
   width: 44%;
+  padding-top: 15px !important;
 }
 
 .mkInput {
@@ -128,6 +142,24 @@
   font-weight: 450;
 }
 
+.mkSubAction {
+  font-size: 0.78rem;
+  line-height: 1.25;
+}
+
+.mkCellStack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.mkMobileDate {
+  display: none;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
 .faded {
   opacity: 0.6;
 }
@@ -163,6 +195,22 @@
 
   .mkTable td {
     border-bottom: 0;
+    padding: 4px 0 !important;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .mkInst small {
+    display: block;
+    margin: 2px 0 0;
+  }
+
+  .mkCellStack {
+    align-items: flex-start;
+  }
+
+  .mkMobileDate {
+    display: block;
   }
 
   .mkFeedback {

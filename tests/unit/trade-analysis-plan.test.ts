@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { assessLongStockPlan } from '../../src/trade-analysis/assess-plan';
+import { assessTradePlan } from '../../src/trade-analysis/assess-plan';
 import { toMoneyString, toRatioString } from '../../src/shared/exact-number';
 
-describe('TradeAnalysis.assessPlan (Long Stock) seam', () => {
+describe('TradeAnalysis.assessTradePlan (Long Stock) seam', () => {
   it('computes exact 1R, Original Planned Reward, and Planned R:R for a valid Long Stock plan', () => {
-    const res = assessLongStockPlan({
+    const res = assessTradePlan({
       symbol: ' aapl ',
       quantity: '100',
       intendedEntryPrice: '185.50',
@@ -21,7 +21,7 @@ describe('TradeAnalysis.assessPlan (Long Stock) seam', () => {
   });
 
   it('returns typed field-level rejections for incoherent Stop/Target, non-positive quantity, or missing symbol', () => {
-    const stopAboveEntry = assessLongStockPlan({
+    const stopAboveEntry = assessTradePlan({
       symbol: 'MSFT',
       quantity: '50',
       intendedEntryPrice: '400',
@@ -33,7 +33,7 @@ describe('TradeAnalysis.assessPlan (Long Stock) seam', () => {
       expect(stopAboveEntry.errors.some((e) => e.field === 'stopPrice')).toBe(true);
     }
 
-    const targetBelowEntry = assessLongStockPlan({
+    const targetBelowEntry = assessTradePlan({
       symbol: 'MSFT',
       quantity: '50',
       intendedEntryPrice: '400',
@@ -45,7 +45,7 @@ describe('TradeAnalysis.assessPlan (Long Stock) seam', () => {
       expect(targetBelowEntry.errors.some((e) => e.field === 'targetPrice')).toBe(true);
     }
 
-    const badQty = assessLongStockPlan({
+    const badQty = assessTradePlan({
       symbol: '',
       quantity: '0',
       intendedEntryPrice: '100',
@@ -61,7 +61,7 @@ describe('TradeAnalysis.assessPlan (Long Stock) seam', () => {
   });
 
   it('rejects equal Stop/Target prices, negative/malformed numbers, invalid symbols, and accepts exact fractional quantities', () => {
-    const equalLines = assessLongStockPlan({
+    const equalLines = assessTradePlan({
       symbol: 'BRK.B',
       quantity: '10',
       intendedEntryPrice: '400',
@@ -75,7 +75,7 @@ describe('TradeAnalysis.assessPlan (Long Stock) seam', () => {
       );
     }
 
-    const negativeAndBadSymbol = assessLongStockPlan({
+    const negativeAndBadSymbol = assessTradePlan({
       symbol: 'TOOLONGSYMBOL1',
       quantity: '-5',
       intendedEntryPrice: '-10',
@@ -89,7 +89,7 @@ describe('TradeAnalysis.assessPlan (Long Stock) seam', () => {
       );
     }
 
-    const fractional = assessLongStockPlan({
+    const fractional = assessTradePlan({
       symbol: 'brk.b',
       quantity: '12.5',
       intendedEntryPrice: '100.00',

@@ -11,9 +11,15 @@ import type {
 import type { Clock } from '../shared/clock';
 import type { RuntimeNotWritableResult } from '../shared/result';
 
-export const CATALOG_SEED_MANIFEST_VERSION = 3 as const;
+export const CATALOG_SEED_MANIFEST_VERSION = 4 as const;
 export const LONG_STOCK_STRATEGY_ID = 'strat_long_stock' as const;
 export const LONG_STOCK_PRODUCT_KEY = 'long-stock' as const;
+export const LONG_CALL_STRATEGY_ID = 'strat_long_call' as const;
+export const LONG_CALL_PRODUCT_KEY = 'long-call' as const;
+export const LONG_PUT_STRATEGY_ID = 'strat_long_put' as const;
+export const LONG_PUT_PRODUCT_KEY = 'long-put' as const;
+export const CASH_SECURED_PUT_STRATEGY_ID = 'strat_cash_secured_put' as const;
+export const CASH_SECURED_PUT_PRODUCT_KEY = 'cash-secured-put' as const;
 
 export const CLOSE_REASON_SEEDS = [
   { id: 'cr_target_reached', productKey: 'target-reached', label: 'Target Reached' },
@@ -283,29 +289,98 @@ async function readSnapshotFromTx(tx: ReadTxHandle) {
   };
 }
 
-export function buildLongStockStrategySeed(now: string): StrategyRecord {
+function buildStrategySeed(params: {
+  readonly id: string;
+  readonly productKey: string;
+  readonly label: string;
+  readonly roles: StrategyRecord['shape']['roles'];
+  readonly now: string;
+}): StrategyRecord {
+  const { id, productKey, label, roles, now } = params;
   return {
-    id: LONG_STOCK_STRATEGY_ID,
-    productKey: LONG_STOCK_PRODUCT_KEY,
-    currentLabel: 'Long Stock',
-    normalizedLabel: 'long stock',
+    id,
+    productKey,
+    currentLabel: label,
+    normalizedLabel: label.toLowerCase(),
     status: 'Active',
     revision: 1,
-    shape: {
-      roles: [{ instrument: 'Stock', side: 'Long', relativeQuantity: 1 }],
-    },
+    shape: { roles },
     createdAt: now,
     updatedAt: now,
     history: [
       {
         revision: 1,
         action: 'Created',
-        label: 'Long Stock',
+        label,
         status: 'Active',
         recordedAt: now,
       },
     ],
   };
+}
+
+export function buildLongStockStrategySeed(now: string): StrategyRecord {
+  return buildStrategySeed({
+    id: LONG_STOCK_STRATEGY_ID,
+    productKey: LONG_STOCK_PRODUCT_KEY,
+    label: 'Long Stock',
+    roles: [{ instrument: 'Stock', side: 'Long', relativeQuantity: 1 }],
+    now,
+  });
+}
+
+export function buildAllStrategySeeds(now: string): StrategyRecord[] {
+  return [
+    buildLongStockStrategySeed(now),
+    buildStrategySeed({
+      id: LONG_CALL_STRATEGY_ID,
+      productKey: LONG_CALL_PRODUCT_KEY,
+      label: 'Long Call',
+      roles: [{ instrument: 'Call', side: 'Long', relativeQuantity: 1 }],
+      now,
+    }),
+    buildStrategySeed({
+      id: LONG_PUT_STRATEGY_ID,
+      productKey: LONG_PUT_PRODUCT_KEY,
+      label: 'Long Put',
+      roles: [{ instrument: 'Put', side: 'Long', relativeQuantity: 1 }],
+      now,
+    }),
+    buildStrategySeed({
+      id: CASH_SECURED_PUT_STRATEGY_ID,
+      productKey: CASH_SECURED_PUT_PRODUCT_KEY,
+      label: 'Cash-Secured Put',
+      roles: [{ instrument: 'Put', side: 'Short', relativeQuantity: 1 }],
+      now,
+    }),
+  ];
+}
+
+/**
+ * Seeds default active strategies and close reasons in a write transaction.
+ * Shared between `catalog.seedDefaults()` and `workspace.initialize()`.
+ */
+export function seedCatalogRecords(
+  putStrategy: (record: StrategyRecord) => void,
+  putCloseReason: (record: CloseReasonRecord) => void,
+  existingStrategies: readonly StrategyRecord[],
+  existingCloseReasons: readonly CloseReasonRecord[],
+  now: string,
+): string[] {
+  const additions: string[] = [];
+  for (const seedRecord of buildAllStrategySeeds(now)) {
+    if (!existingStrategies.some((s) => s.productKey === seedRecord.productKey)) {
+      putStrategy(seedRecord);
+      additions.push(seedRecord.id);
+    }
+  }
+  for (const seedRecord of buildCloseReasonSeeds(now)) {
+    if (!existingCloseReasons.some((c) => c.productKey === seedRecord.productKey)) {
+      putCloseReason(seedRecord);
+      additions.push(seedRecord.id);
+    }
+  }
+  return additions;
 }
 
 export function createReferenceCatalog(options: {
@@ -334,23 +409,14 @@ export function createReferenceCatalog(options: {
             snapshot.accounts,
           );
 
-          const additions: string[] = [];
           const now = clock.nowIso();
-
-          const hasLongStock = snapshot.strategies.some(
-            (s) => s.productKey === LONG_STOCK_PRODUCT_KEY,
+          const additions = seedCatalogRecords(
+            (record) => tx.put('catalog_strategies', record),
+            (record) => tx.put('catalog_close_reasons', record),
+            snapshot.strategies,
+            closeReasons,
+            now,
           );
-          if (!hasLongStock) {
-            tx.put('catalog_strategies', buildLongStockStrategySeed(now));
-            additions.push(LONG_STOCK_STRATEGY_ID);
-          }
-
-          for (const seedRecord of buildCloseReasonSeeds(now)) {
-            if (!closeReasons.some((c) => c.productKey === seedRecord.productKey)) {
-              tx.put('catalog_close_reasons', seedRecord);
-              additions.push(seedRecord.id);
-            }
-          }
 
           if (
             snapshot.meta.seedManifestVersion >= CATALOG_SEED_MANIFEST_VERSION &&

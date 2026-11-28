@@ -4,6 +4,7 @@ import {
   add,
   cmp,
   div,
+  formatMarkRaw,
   formatQuantityString,
   fromDecimalString,
   fromInteger,
@@ -77,5 +78,15 @@ describe('ExactNumber (BigInt Rational) seam', () => {
     expect(formatQuantityString(fromInteger(100))).toBe('100');
     expect(formatQuantityString(fromDecimalString('10.2500'))).toBe('10.25');
     expect(formatQuantityString(fromDecimalString('10.12345'))).toBe('10.1235');
+  });
+
+  it('preserves positive non-zero representation in formatMarkRaw for sub-micro Marks smaller than 0.000001', () => {
+    expect(formatMarkRaw(fromDecimalString('0.0000004'))).toBe('0.0000004');
+    expect(formatMarkRaw(fromDecimalString('0.000000005'))).toBe('0.000000005');
+    expect(formatMarkRaw(fromDecimalString('0.00000000000000000004'))).toBe(
+      '0.00000000000000000004',
+    );
+    expect(formatMarkRaw(fromDecimalString('142.5'))).toBe('142.50');
+    expect(formatMarkRaw(fromInteger(0))).toBe('0.00');
   });
 });

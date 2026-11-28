@@ -47,6 +47,11 @@
   color: var(--muted);
 }
 
+.overlayHeader button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .overlayBody {
   max-width: 1220px;
   margin: 0 auto;
@@ -64,11 +69,157 @@
   min-width: 0;
 }
 
-.readout {
+.rightCol {
   position: sticky;
   top: 68px;
   max-height: calc(100vh - 84px);
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.readout {
+  min-width: 0;
+}
+
+.momentProgress {
+  font-size: 0.86rem;
+  font-weight: 650;
+}
+
+.crFieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.crFieldset:disabled {
+  opacity: 0.45;
+}
+
+.crField {
+  margin-top: 10px;
+}
+
+.crLabel {
+  display: block;
+  font-weight: 650;
+  font-size: 0.9rem;
+  margin-bottom: 4px;
+}
+
+.crTextarea {
+  width: 100%;
+  border: 1.5px solid var(--ink);
+  border-radius: 9px;
+  padding: 6px 9px;
+  resize: vertical;
+  min-height: 54px;
+  background: var(--card);
+  font: inherit;
+}
+
+.crTextareaBad {
+  border-color: var(--stop);
+  background: var(--stop-ground);
+}
+
+.crSeg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.crSegBtn {
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 6px 11px;
+  min-height: 36px;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.crSegBtn[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--card);
+  border-color: var(--ink);
+}
+
+.crError {
+  color: var(--stop);
+  font-weight: 650;
+  font-size: 0.86rem;
+  margin: 4px 0 0;
+}
+
+.crActions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.quietLink {
+  background: none;
+  border: 0;
+  padding: 6px 2px;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.88rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.quietLink:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.crDeclineBox {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px dashed var(--ghost);
+  border-radius: 10px;
+}
+
+.crHint {
+  margin: 2px 0 6px;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.crAlertSpace {
+  margin-bottom: 8px;
+}
+
+.crOptionalTag {
+  font-weight: 450;
+  color: var(--muted);
+}
+
+.crDeclineToggleRow {
+  margin-top: 8px;
+}
+
+.crDeclineLead {
+  margin: 0 0 8px;
+}
+
+.crDeclineField {
+  margin-top: 4px;
+}
+
+.crDeclineActions {
+  margin-top: 8px;
 }
 
 .readoutHeading {
@@ -349,9 +500,10 @@
     padding: 12px 12px 48px;
   }
 
-  .readout {
+  .rightCol {
     position: static;
     max-height: none;
+    overflow-y: visible;
   }
 }
 

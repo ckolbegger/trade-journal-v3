@@ -69,14 +69,18 @@ async function setupD3Harness() {
   });
   if (acct.status !== 'Saved' || acct.family !== 'Account') throw new Error('acct');
   const strats = await catalog.query({ family: 'Strategy', includeInactive: false });
-  if (strats.family !== 'Strategy' || !strats.items[0]) throw new Error('strat');
+  const longStock =
+    strats.family === 'Strategy'
+      ? strats.items.find((s) => s.productKey === 'long-stock')
+      : undefined;
+  if (!longStock) throw new Error('strat');
   const defs = await journal.getDefinitions();
   const planDef = defs.definitions.find((d) => d.entryTypeId === PLAN_REFLECTION_TYPE_ID)!;
   const pcDef = defs.definitions.find((d) => d.entryTypeId === POSITION_CHANGE_REFLECTION_TYPE_ID)!;
 
   const planRes = await workflows.confirmPlan({
     accountId: acct.record.id,
-    strategyId: strats.items[0].id,
+    strategyId: longStock.id,
     symbol: 'NVDA',
     quantity: '100',
     intendedEntryPrice: '140.00',
@@ -365,13 +369,17 @@ describe('TradeWorkflows.recordPositionChange (D3 Opening Execution) seam', () =
     });
     if (acct.status !== 'Saved' || acct.family !== 'Account') throw new Error('acct failed');
     const strats = await catalog.query({ family: 'Strategy', includeInactive: false });
-    if (strats.family !== 'Strategy' || !strats.items[0]) throw new Error('strat missing');
+    const longStock =
+      strats.family === 'Strategy'
+        ? strats.items.find((s) => s.productKey === 'long-stock')
+        : undefined;
+    if (!longStock) throw new Error('strat missing');
     const defs = await journal.getDefinitions();
     const planDef = defs.definitions.find((d) => d.entryTypeId === PLAN_REFLECTION_TYPE_ID)!;
 
     const confirmed = await workflows.confirmPlan({
       accountId: acct.record.id,
-      strategyId: strats.items[0].id,
+      strategyId: longStock.id,
       symbol: 'AAPL',
       quantity: '10',
       intendedEntryPrice: '100.00',

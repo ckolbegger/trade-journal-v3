@@ -1,17 +1,55 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { toMoneyString } from '../../shared/exact-number';
-import type { ReplaySessionPoint } from '../../trade-analysis/replay';
+import {
+  CLOSE_REVIEW_TAKE_AGAIN_OPTIONS,
+  type CloseReviewTakeAgain,
+} from '../../journal/journal';
+import { formatOptionContractShort } from '../../shared/instrument';
+import type {
+  LongStockReplayModel,
+  ReplayKeyMoment,
+  ReplaySessionPoint,
+} from '../../trade-analysis/replay';
 import type { TradeReplayView } from '../../trade-views/trade-views';
 import styles from '../shell/AppShell.module.css';
 import { CorridorChart } from './CorridorChart';
 import rpStyles from './Replay.module.css';
 import { useModalDialog } from './useModalDialog';
 
+export function getKeyMomentId(moment: ReplayKeyMoment): string {
+  return `${moment.sessionDate}::${moment.kinds.join(',')}::${moment.label}`;
+}
+
+export interface CloseReviewDraft {
+  readonly takeAgain: CloseReviewTakeAgain | null;
+  readonly workedAndNot: string;
+  readonly keyLesson: string;
+}
+
+export interface ReplayOverlayCloseReviewProps {
+  readonly debtId: string;
+  readonly isDue: boolean;
+  readonly dueSessionDateShort: string;
+  readonly writable: boolean;
+  readonly draft?: CloseReviewDraft;
+  readonly initialSeenMoments?: readonly string[];
+  readonly onSeenMomentsChange?: (momentIds: readonly string[]) => void;
+  readonly onDraftChange?: (draft: CloseReviewDraft) => void;
+  readonly onSave: (input: {
+    readonly takeAgain: CloseReviewTakeAgain;
+    readonly workedAndNot?: string;
+    readonly keyLesson: string;
+  }) => Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }>;
+  readonly onDecline: (
+    reason?: string,
+  ) => Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }>;
+}
+
 interface ReplayOverlayProps {
   readonly view: TradeReplayView;
   readonly returnLabel: string;
   readonly onClose: () => void;
   readonly onOpenPriceHistory?: (tradeId: string) => void;
+  readonly closeReview?: ReplayOverlayCloseReviewProps;
 }
 
 function buildHeroLine(session: ReplaySessionPoint): string {
@@ -57,7 +95,10 @@ function formatHeroFallbackFigure(session: ReplaySessionPoint): string {
   return 'No Mark';
 }
 
-function buildStakeSentence(session: ReplaySessionPoint): string | null {
+function buildStakeSentence(
+  session: ReplaySessionPoint,
+  model: LongStockReplayModel,
+): string | null {
   if (session.isClosed || session.totalPnl === null) {
     return null;
   }
@@ -66,7 +107,10 @@ function buildStakeSentence(session: ReplaySessionPoint): string | null {
       session.stopOverrun && session.stopOverrun.num > 0n && session.stopOverrunDisplay
         ? `already ${session.stopOverrunDisplay} past the Stop`
         : 'at the Stop';
-    return `From here: ${pastClause}. Each $1.00 lower costs ${toMoneyString(session.openShares)} more.`;
+    if (model.instrumentKind === 'Option') {
+      return `From here: ${pastClause}. Each $1.00 adverse option move adds ${session.adversePointExposureDisplay} loss.`;
+    }
+    return `From here: ${pastClause}. Each $1.00 lower costs ${session.adversePointExposureDisplay} more.`;
   }
   const parts: string[] = [];
   if (session.riskToStopDisplay) {
@@ -162,34 +206,111 @@ export function ReplayOverlay({
   returnLabel,
   onClose,
   onOpenPriceHistory,
+  closeReview,
 }: ReplayOverlayProps) {
   const { replay, trade } = view;
   const uid = useId().replace(/:/g, '');
   const momentsId = `replay-moments-${uid}`;
   const sliderId = `replay-slider-${uid}`;
+  const takeAgainLabelId = `cr-take-again-${uid}`;
+  const workedId = `cr-worked-${uid}`;
+  const lessonId = `cr-lesson-${uid}`;
+  const declineWhyId = `cr-decline-why-${uid}`;
   const maxIdx = replay.sessions.length - 1;
   const [selectedIndex, setSelectedIndex] = useState<number>(() => replay.initialSelectedIndex);
+  const [seenMoments, setSeenMoments] = useState<ReadonlySet<string>>(() => {
+    const validIds = new Set(replay.keyMoments.map(getKeyMomentId));
+    return new Set<string>(
+      (closeReview?.initialSeenMoments ?? []).filter((id) => validIds.has(id)),
+    );
+  });
+  const [localDraft, setLocalDraft] = useState<CloseReviewDraft>(
+    () => closeReview?.draft ?? { takeAgain: null, workedAndNot: '', keyLesson: '' },
+  );
+  const [fieldErrors, setFieldErrors] = useState<{
+    takeAgain?: string;
+    keyLesson?: string;
+  }>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [showDecline, setShowDecline] = useState(false);
+  const [declineReason, setDeclineReason] = useState('');
+
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const sliderRef = useRef<HTMLInputElement | null>(null);
   const prevBtnRef = useRef<HTMLButtonElement | null>(null);
   const nextBtnRef = useRef<HTMLButtonElement | null>(null);
+  const firstTakeAgainRef = useRef<HTMLButtonElement | null>(null);
   const pendingStepFocusRef = useRef<'prev' | 'next' | null>(null);
+  const closeReviewDraftRef = useRef(closeReview?.draft);
+  closeReviewDraftRef.current = closeReview?.draft;
+  const initialSeenMomentsRef = useRef(closeReview?.initialSeenMoments);
+  initialSeenMomentsRef.current = closeReview?.initialSeenMoments;
+  const onSeenMomentsChangeRef = useRef(closeReview?.onSeenMomentsChange);
+  onSeenMomentsChangeRef.current = closeReview?.onSeenMomentsChange;
+  const keyMomentsRef = useRef(replay.keyMoments);
+  keyMomentsRef.current = replay.keyMoments;
+
+  const draft = closeReview?.draft ?? localDraft;
+  const updateDraft = (patch: Partial<CloseReviewDraft>) => {
+    const next: CloseReviewDraft = { ...draft, ...patch };
+    setLocalDraft(next);
+    closeReview?.onDraftChange?.(next);
+  };
 
   useEffect(() => {
     setSelectedIndex(replay.initialSelectedIndex);
-  }, [replay.tradeId, replay.initialSelectedIndex]);
+    const validIds = new Set(keyMomentsRef.current.map(getKeyMomentId));
+    const initialSeen = new Set<string>(
+      (initialSeenMomentsRef.current ?? []).filter((id) => validIds.has(id)),
+    );
+    setSeenMoments(initialSeen);
+    setFieldErrors({});
+    setSubmitError(null);
+    setShowDecline(false);
+    setDeclineReason('');
+    setLocalDraft(closeReviewDraftRef.current ?? { takeAgain: null, workedAndNot: '', keyLesson: '' });
+  }, [replay.tradeId, replay.initialSelectedIndex, closeReview?.debtId]);
 
   useModalDialog({
     dialogRef,
     initialFocusRef: sliderRef,
     onClose,
-    focusKey: replay.tradeId,
+    focusKey: `${replay.tradeId}:${closeReview?.debtId ?? ''}`,
   });
 
   const clampIndex = useCallback(
     (idx: number) => Math.max(0, Math.min(maxIdx, idx)),
     [maxIdx],
   );
+
+  const session = replay.sessions[clampIndex(selectedIndex)] ?? replay.sessions[0]!;
+  const activeMomentIdx = replay.keyMoments.findIndex((m) => m.sessionIndex === session.index);
+  const activeMoment = activeMomentIdx >= 0 ? replay.keyMoments[activeMomentIdx]! : null;
+  const activeMomentId = activeMoment ? getKeyMomentId(activeMoment) : null;
+  const totalMoments = replay.keyMoments.length;
+  const seenCount = closeReview
+    ? seenMoments.size + (activeMomentId !== null && !seenMoments.has(activeMomentId) ? 1 : 0)
+    : 0;
+  const allSeen = !closeReview || totalMoments === 0 || seenCount >= totalMoments;
+  const prevAllSeenRef = useRef<boolean>(allSeen);
+
+  useEffect(() => {
+    if (closeReview && activeMomentId !== null && !seenMoments.has(activeMomentId)) {
+      const next = new Set(seenMoments);
+      next.add(activeMomentId);
+      setSeenMoments(next);
+      onSeenMomentsChangeRef.current?.([...next]);
+    }
+  }, [closeReview, activeMomentId, seenMoments]);
+
+  useEffect(() => {
+    const wasAllSeen = prevAllSeenRef.current;
+    prevAllSeenRef.current = allSeen;
+    if (closeReview && !wasAllSeen && allSeen && totalMoments > 1) {
+      firstTakeAgainRef.current?.focus();
+    }
+  }, [closeReview, allSeen, totalMoments]);
 
   useEffect(() => {
     const pending = pendingStepFocusRef.current;
@@ -239,22 +360,86 @@ export function ReplayOverlay({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [clampIndex, maxIdx]);
 
-  const session = replay.sessions[clampIndex(selectedIndex)] ?? replay.sessions[0]!;
-  const activeMomentIdx = replay.keyMoments.findIndex((m) => m.sessionIndex === session.index);
-  const activeMoment = activeMomentIdx >= 0 ? replay.keyMoments[activeMomentIdx]! : null;
-
   const headerPositionText = replay.isClosed
-    ? (view.terminalDisposition ?? 'Closed')
-    : `Long ${replay.sessions[maxIdx]?.openSharesDisplay ?? '0'} shares`;
+    ? `${replay.optionContract ? `${formatOptionContractShort(replay.optionContract)} · ` : ''}${view.terminalDisposition ?? 'Closed'}`
+    : replay.instrumentKind === 'Option'
+      ? `${replay.positionSide} ${replay.sessions[maxIdx]?.openSharesDisplay ?? '0'} ${
+          replay.optionContract
+            ? formatOptionContractShort(replay.optionContract)
+            : 'contracts'
+        }`
+      : `Long ${replay.sessions[maxIdx]?.openSharesDisplay ?? '0'} shares`;
 
   const heroToneClass = getHeroToneClass(session);
   const heroFigureClass = getHeroFigureClass(session);
 
-  const stakeSentence = buildStakeSentence(session);
+  const stakeSentence = buildStakeSentence(session, replay);
   const matchingEpisode = replay.stopDisciplineEpisodes.find(
     (ep) =>
       session.sessionDate >= ep.startSessionDate && session.sessionDate <= ep.endSessionDate,
   );
+
+  const handleNextMoment = () => {
+    if (totalMoments === 0) return;
+    for (let offset = 1; offset <= totalMoments; offset += 1) {
+      const candidate = (Math.max(activeMomentIdx, -1) + offset) % totalMoments;
+      const km = replay.keyMoments[candidate];
+      if (km && !seenMoments.has(getKeyMomentId(km)) && candidate !== activeMomentIdx) {
+        setSelectedIndex(km.sessionIndex);
+        return;
+      }
+    }
+  };
+
+  const handleSaveCloseReview = async () => {
+    if (!closeReview || submitting) return;
+    const errs: { takeAgain?: string; keyLesson?: string } = {};
+    if (!draft.takeAgain) {
+      errs.takeAgain = 'Choose one.';
+    }
+    const lesson = draft.keyLesson.trim();
+    if (!lesson) {
+      errs.keyLesson = 'Write the lesson.';
+    }
+    if (errs.takeAgain || errs.keyLesson) {
+      setFieldErrors(errs);
+      setSubmitError(null);
+      return;
+    }
+    setFieldErrors({});
+    setSubmitError(null);
+    setSubmitting(true);
+    try {
+      const result = await closeReview.onSave({
+        takeAgain: draft.takeAgain!,
+        workedAndNot: draft.workedAndNot.trim() || undefined,
+        keyLesson: lesson,
+      });
+      if (!result.ok) {
+        setSubmitError(result.message);
+      }
+    } catch {
+      setSubmitError('Could not save the Close Review. Your draft is kept; try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmDecline = async () => {
+    if (!closeReview || submitting) return;
+    setSubmitError(null);
+    setSubmitting(true);
+    try {
+      const result = await closeReview.onDecline(declineReason.trim() || undefined);
+      if (!result.ok) {
+        setSubmitError(result.message);
+      }
+    } catch {
+      setSubmitError('Could not decline the Close Review. Try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <div
@@ -263,11 +448,11 @@ export function ReplayOverlay({
       className={rpStyles.overlay}
       role="dialog"
       aria-modal="true"
-      aria-label={`Replay, ${replay.symbol}`}
+      aria-label={closeReview ? `Close Review, ${replay.symbol}` : `Replay, ${replay.symbol}`}
     >
       <header className={rpStyles.overlayHeader}>
         <span className={rpStyles.overlayTitle}>
-          Replay · {replay.symbol} · {headerPositionText}
+          {closeReview ? 'Close Review' : 'Replay'} · {replay.symbol} · {headerPositionText}
         </span>
         <button type="button" className={styles.btnSecondary} onClick={onClose}>
           {returnLabel}
@@ -309,12 +494,37 @@ export function ReplayOverlay({
                 }}
               >
                 {activeMomentIdx < 0 && <option value="">Choose a moment</option>}
-                {replay.keyMoments.map((m, idx) => (
-                  <option key={`${m.sessionDate}-${idx}`} value={String(idx)}>
-                    {idx + 1}. {m.label} · {m.sessionDateShort}
-                  </option>
-                ))}
+                {replay.keyMoments.map((m, idx) => {
+                  const momentId = getKeyMomentId(m);
+                  const seen = closeReview && (seenMoments.has(momentId) || idx === activeMomentIdx);
+                  return (
+                    <option key={momentId} value={String(idx)}>
+                      {seen ? '✓ ' : ''}
+                      {idx + 1}. {m.label} · {m.sessionDateShort}
+                    </option>
+                  );
+                })}
               </select>
+              {closeReview &&
+                totalMoments > 0 &&
+                (allSeen ? (
+                  <span className={`${rpStyles.up} ${rpStyles.momentProgress}`}>
+                    All {totalMoments} seen. Now write.
+                  </span>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className={styles.btnSecondary}
+                      onClick={handleNextMoment}
+                    >
+                      Next moment
+                    </button>
+                    <span className={`${styles.muted} ${rpStyles.momentProgress}`}>
+                      {seenCount} of {totalMoments} seen
+                    </span>
+                  </>
+                ))}
             </div>
 
             <p
@@ -451,6 +661,9 @@ export function ReplayOverlay({
                     <tr>
                       <th>Session</th>
                       <th>{replay.symbol} Mark</th>
+                      {replay.instrumentKind === 'Option' && (
+                        <th>{replay.optionContract?.right ?? 'Option'} Mark</th>
+                      )}
                       <th>Executions</th>
                       <th>Action</th>
                       <th>Held</th>
@@ -482,6 +695,11 @@ export function ReplayOverlay({
                             </button>
                           </td>
                           <td>{row.markDisplay ?? (row.inProgress ? 'Market open' : 'No Mark')}</td>
+                          {replay.instrumentKind === 'Option' && (
+                            <td>
+                              {row.optionMarkDisplay ?? (row.inProgress ? 'Market open' : 'No Mark')}
+                            </td>
+                          )}
                           <td>{execSummary}</td>
                           <td>{formatActionCell(row)}</td>
                           <td>{row.openSharesDisplay}</td>
@@ -511,70 +729,263 @@ export function ReplayOverlay({
           </section>
         </div>
 
-        {/* Sticky right readout column */}
-        <aside className={`${styles.card} ${rpStyles.readout}`} aria-label="Session readout">
-          <h2 className={`${rpStyles.readoutHeading} ${rpStyles.readoutHeadingFirst}`}>
-            What you did that day
-          </h2>
-          {session.executionsToday.length > 0 && (
-            <p className={rpStyles.readoutLineBold}>
-              {session.executionsToday
-                .map((ex) => `${ex.side === 'Buy' ? 'Bought' : 'Sold'} ${ex.quantityDisplay} at ${ex.fillPriceDisplay}`)
-                .join('. ')}
-              .
-            </p>
-          )}
-          {renderActionReadout(session)}
+        {/* Sticky right readout column (+ guided Close Review card when opened for Close Review) */}
+        <div className={rpStyles.rightCol}>
+          <aside className={`${styles.card} ${rpStyles.readout} ${rpStyles.cardTight}`} aria-label="Session readout">
+            <h2 className={`${rpStyles.readoutHeading} ${rpStyles.readoutHeadingFirst}`}>
+              What you did that day
+            </h2>
+            {session.executionsToday.length > 0 && (
+              <p className={rpStyles.readoutLineBold}>
+                {session.executionsToday
+                  .map((ex) => `${ex.side === 'Buy' ? 'Bought' : 'Sold'} ${ex.quantityDisplay} at ${ex.fillPriceDisplay}`)
+                  .join('. ')}
+                .
+              </p>
+            )}
+            {renderActionReadout(session)}
 
-          {matchingEpisode && (
-            <div className={`${styles.alertError} ${rpStyles.episodeAlert}`}>
-              <strong>StopDiscipline:</strong> {matchingEpisode.message}
-            </div>
-          )}
+            {matchingEpisode && (
+              <div className={`${styles.alertError} ${rpStyles.episodeAlert}`}>
+                <strong>StopDiscipline:</strong> {matchingEpisode.message}
+              </div>
+            )}
 
-          <h2 className={rpStyles.readoutHeading}>How it stood</h2>
-          <dl className={rpStyles.kv}>
-            <dt>Trade P&amp;L</dt>
-            <dd className={heroFigureClass}>
-              {session.totalPnlDisplay
-                ? `${session.totalPnlDisplay}${session.totalPnlRDisplay ? ` · ${session.totalPnlRDisplay}` : ''}`
-                : 'Unavailable'}
-            </dd>
-            {session.changeSincePriorPnlDisplay && session.priorMarkedSessionDateShort && (
-              <dd className={rpStyles.kvSub}>
-                {session.changeSincePriorPnlDisplay} since {session.priorMarkedSessionDateShort}
+            <h2 className={rpStyles.readoutHeading}>How it stood</h2>
+            <dl className={rpStyles.kv}>
+              <dt>Trade P&amp;L</dt>
+              <dd className={heroFigureClass}>
+                {session.totalPnlDisplay
+                  ? `${session.totalPnlDisplay}${session.totalPnlRDisplay ? ` · ${session.totalPnlRDisplay}` : ''}`
+                  : 'Unavailable'}
               </dd>
-            )}
-            <dt>Realized</dt>
-            <dd>{session.realizedPnlDisplay}</dd>
-            <dt>Open</dt>
-            <dd>{session.openPnlDisplay ?? 'Unavailable'}</dd>
-            <dt>{replay.symbol} Mark</dt>
-            <dd>{session.markDisplay ?? (session.inProgress ? 'Market open' : 'No Mark')}</dd>
-            <dt>Held</dt>
-            <dd>
-              {session.openSharesDisplay} of {replay.plannedQuantityDisplay} shares
-            </dd>
-            {!session.isClosed && (
-              <>
-                <dt>Stop ({replay.stopPriceDisplay})</dt>
-                <dd className={session.stopStatus === 'Breached' ? rpStyles.down : ''}>
-                  {formatStopReadoutCell(session)}
+              {session.changeSincePriorPnlDisplay && session.priorMarkedSessionDateShort && (
+                <dd className={rpStyles.kvSub}>
+                  {session.changeSincePriorPnlDisplay} since {session.priorMarkedSessionDateShort}
                 </dd>
-                <dt>Target ({replay.targetPriceDisplay})</dt>
-                <dd className={session.targetStatus === 'Reached' ? rpStyles.up : ''}>
-                  {formatTargetReadoutCell(session)}
-                </dd>
-              </>
-            )}
-            {replay.isClosed && view.closeReasonLabel && (
-              <>
-                <dt>Close Reason</dt>
-                <dd>{view.closeReasonLabel}</dd>
-              </>
-            )}
-          </dl>
-        </aside>
+              )}
+              <dt>Realized</dt>
+              <dd>{session.realizedPnlDisplay}</dd>
+              <dt>Open</dt>
+              <dd>{session.openPnlDisplay ?? 'Unavailable'}</dd>
+              <dt>{replay.symbol} Mark</dt>
+              <dd>{session.markDisplay ?? (session.inProgress ? 'Market open' : 'No Mark')}</dd>
+              {replay.instrumentKind === 'Option' && (
+                <>
+                  <dt>{replay.optionContract?.right ?? 'Option'} Mark</dt>
+                  <dd>
+                    {session.optionMarkDisplay ?? (session.inProgress ? 'Market open' : 'No Mark')}
+                  </dd>
+                  {session.sessionsToExpiration !== null && (
+                    <>
+                      <dt>Expiration</dt>
+                      <dd>
+                        {session.sessionsToExpiration === 0
+                          ? 'Expires today'
+                          : session.sessionsToExpiration < 0
+                            ? 'Expired'
+                            : `${session.sessionsToExpiration} ${
+                                session.sessionsToExpiration === 1 ? 'session' : 'sessions'
+                              } left`}
+                      </dd>
+                    </>
+                  )}
+                </>
+              )}
+              <dt>Held</dt>
+              <dd>
+                {session.openSharesDisplay} of {replay.plannedQuantityDisplay}{' '}
+                {replay.instrumentKind === 'Option' ? 'contracts' : 'shares'}
+              </dd>
+              {!session.isClosed && (
+                <>
+                  <dt>
+                    Stop
+                    {replay.instrumentKind === 'Stock' ? ` (${replay.stopPriceDisplay})` : ''}
+                  </dt>
+                  <dd className={session.stopStatus === 'Breached' ? rpStyles.down : ''}>
+                    {formatStopReadoutCell(session)}
+                  </dd>
+                  <dt>
+                    Target
+                    {replay.instrumentKind === 'Stock' ? ` (${replay.targetPriceDisplay})` : ''}
+                  </dt>
+                  <dd className={session.targetStatus === 'Reached' ? rpStyles.up : ''}>
+                    {formatTargetReadoutCell(session)}
+                  </dd>
+                </>
+              )}
+              {replay.isClosed && view.closeReasonLabel && (
+                <>
+                  <dt>Close Reason</dt>
+                  <dd>{view.closeReasonLabel}</dd>
+                </>
+              )}
+            </dl>
+          </aside>
+
+          {closeReview && (
+            <section className={`${styles.card} ${rpStyles.cardTight}`} aria-label="Close Review form">
+              <h2 className={`${rpStyles.readoutHeading} ${rpStyles.readoutHeadingFirst}`}>
+                Close Review
+              </h2>
+              {!closeReview.isDue && (
+                <p className={rpStyles.crHint}>
+                  Not due until {closeReview.dueSessionDateShort}&apos;s Review.
+                </p>
+              )}
+              {!allSeen && (
+                <p className={rpStyles.crHint}>
+                  See the {totalMoments} key moments first, then answer.
+                </p>
+              )}
+              {submitError && (
+                <div className={`${styles.alertError} ${rpStyles.crAlertSpace}`} role="alert">
+                  {submitError}
+                </div>
+              )}
+
+              <fieldset
+                className={rpStyles.crFieldset}
+                disabled={!allSeen || !closeReview.writable || submitting}
+              >
+                <div className={rpStyles.crField}>
+                  <span id={takeAgainLabelId} className={rpStyles.crLabel}>
+                    Would you take this Trade again under similar conditions?
+                  </span>
+                  <div className={rpStyles.crSeg} role="group" aria-labelledby={takeAgainLabelId}>
+                    {CLOSE_REVIEW_TAKE_AGAIN_OPTIONS.map((opt, idx) => (
+                      <button
+                        key={opt}
+                        ref={idx === 0 ? firstTakeAgainRef : undefined}
+                        type="button"
+                        className={rpStyles.crSegBtn}
+                        aria-pressed={draft.takeAgain === opt}
+                        onClick={() => {
+                          updateDraft({ takeAgain: opt });
+                          setFieldErrors((prev) => ({ ...prev, takeAgain: undefined }));
+                        }}
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                  {fieldErrors.takeAgain && (
+                    <p className={rpStyles.crError} role="alert">
+                      {fieldErrors.takeAgain}
+                    </p>
+                  )}
+                </div>
+
+                <div className={rpStyles.crField}>
+                  <label htmlFor={workedId} className={rpStyles.crLabel}>
+                    What worked, and what did not?{' '}
+                    <span className={rpStyles.crOptionalTag}>(optional)</span>
+                  </label>
+                  <textarea
+                    id={workedId}
+                    rows={2}
+                    className={rpStyles.crTextarea}
+                    value={draft.workedAndNot}
+                    onChange={(e) => updateDraft({ workedAndNot: e.target.value })}
+                  />
+                </div>
+
+                <div className={rpStyles.crField}>
+                  <label htmlFor={lessonId} className={rpStyles.crLabel}>
+                    What is the key lesson?
+                  </label>
+                  <textarea
+                    id={lessonId}
+                    rows={2}
+                    className={`${rpStyles.crTextarea} ${
+                      fieldErrors.keyLesson ? rpStyles.crTextareaBad : ''
+                    }`}
+                    value={draft.keyLesson}
+                    onChange={(e) => {
+                      updateDraft({ keyLesson: e.target.value });
+                      if (e.target.value.trim()) {
+                        setFieldErrors((prev) => ({ ...prev, keyLesson: undefined }));
+                      }
+                    }}
+                  />
+                  {fieldErrors.keyLesson && (
+                    <p className={rpStyles.crError} role="alert">
+                      {fieldErrors.keyLesson}
+                    </p>
+                  )}
+                </div>
+
+                <div className={rpStyles.crActions}>
+                  <button
+                    type="button"
+                    className={styles.btnPrimary}
+                    onClick={() => {
+                      void handleSaveCloseReview();
+                    }}
+                  >
+                    Save Close Review
+                  </button>
+                </div>
+              </fieldset>
+
+              {!showDecline ? (
+                <div className={rpStyles.crDeclineToggleRow}>
+                  <button
+                    type="button"
+                    className={rpStyles.quietLink}
+                    disabled={!closeReview.writable || submitting}
+                    onClick={() => {
+                      setShowDecline(true);
+                      setSubmitError(null);
+                    }}
+                  >
+                    Decline…
+                  </button>
+                </div>
+              ) : (
+                <div className={rpStyles.crDeclineBox}>
+                  <p className={rpStyles.crDeclineLead}>
+                    <strong>Decline this Close Review?</strong> The Journal will show it as
+                    declined.
+                  </p>
+                  <div className={`${rpStyles.crField} ${rpStyles.crDeclineField}`}>
+                    <label htmlFor={declineWhyId} className={rpStyles.crLabel}>
+                      Why? <span className={rpStyles.crOptionalTag}>(optional)</span>
+                    </label>
+                    <textarea
+                      id={declineWhyId}
+                      rows={2}
+                      className={rpStyles.crTextarea}
+                      value={declineReason}
+                      onChange={(e) => setDeclineReason(e.target.value)}
+                    />
+                  </div>
+                  <div className={`${styles.row} ${rpStyles.crDeclineActions}`}>
+                    <button
+                      type="button"
+                      className={styles.btnSecondary}
+                      disabled={!closeReview.writable || submitting}
+                      onClick={() => {
+                        void handleConfirmDecline();
+                      }}
+                    >
+                      Decline the Close Review
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.btnSecondary}
+                      disabled={submitting}
+                      onClick={() => setShowDecline(false)}
+                    >
+                      Keep it
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+        </div>
       </div>
     </div>
   );

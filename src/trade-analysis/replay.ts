@@ -1,8 +1,5 @@
-import {
-  formatSessionDateShort,
-  getExchangeDateForInstant,
-} from '../market-data/session-calendar';
 import type { DeviationRecord, ExecutionRecord, JournalEntryRecord } from '../persistence/idb';
+import type { TradeAnalysisCalendar } from './calendar-port';
 import {
   add,
   cmp,
@@ -16,35 +13,56 @@ import {
   mul,
   neg,
   sub,
-  toDecimalString,
   toMoneyString,
   toRatioString,
   type Rational,
   type SerializedRational,
 } from '../shared/exact-number';
-import { deriveLongStockPosition } from './derive';
+import {
+  type OptionContractSpec,
+  type PlanConditionRecord,
+  type PositionSide,
+  type TradeInstrumentKind,
+} from '../shared/instrument';
+import {
+  isPlanConditionTriggered,
+  resolveEffectivePlanConditions,
+} from './conditions';
+import { deriveTradePosition } from './derive';
+import {
+  evaluateOpenCorridorSnapshot,
+  evaluateStopBreachSnapshot,
+} from './session-valuation';
 
 export interface StopDisciplineEpisode {
   readonly episodeFingerprint: string;
   readonly startSessionDate: string;
   readonly endSessionDate: string;
   readonly sessionCount: number;
-  readonly maxOverrunDollars: Rational;
+  readonly maxOverrunDollars: Rational | null;
   readonly maxOverrunDisplay: string;
   readonly message: string;
 }
 
 /**
  * Pure TradeAnalysis.replay reconciler for continuous Stop-Discipline episodes (AC-REV-004).
- * Groups consecutive sessions where the Trader held (`Hold` Review Action) while the Trade was
- * open at cutoff and its effective close Mark was at or below Stop into ONE Deviation episode.
- * Recovering above Stop or choosing Exit/closing ends or removes the episode cleanly.
+ * Supports both Long Stock and Single-Leg Options (checking independent OR Stops across Underlying & Option Marks).
  */
 export function reconcileStopDisciplineEpisodes(input: {
   readonly tradeId: string;
+  readonly instrumentKind?: TradeInstrumentKind;
+  readonly positionSide?: PositionSide;
+  readonly multiplier?: 1 | 100;
+  readonly optionContract?: OptionContractSpec | null;
+  readonly plannedQuantity?: SerializedRational;
   readonly stopPrice: SerializedRational;
+  readonly planConditions?: readonly PlanConditionRecord[];
   readonly executions: readonly ExecutionRecord[];
   readonly effectiveMarks: readonly {
+    readonly sessionDate: string;
+    readonly price: SerializedRational;
+  }[];
+  readonly effectiveOptionMarks?: readonly {
     readonly sessionDate: string;
     readonly price: SerializedRational;
   }[];
@@ -52,9 +70,24 @@ export function reconcileStopDisciplineEpisodes(input: {
     readonly reviewDate: string;
     readonly action: 'Hold' | 'Exit';
   }[];
+  readonly calendar: Pick<TradeAnalysisCalendar, 'getExchangeDateForInstant'>;
 }): readonly StopDisciplineEpisode[] {
-  const stopPrice = ExactNumber.fromJSON(input.stopPrice);
-  const markByDate = new Map(input.effectiveMarks.map((m) => [m.sessionDate, m]));
+  const instrumentKind: TradeInstrumentKind =
+    input.instrumentKind ?? (input.optionContract ? 'Option' : 'Stock');
+  const positionSide: PositionSide = input.positionSide ?? 'Long';
+  const multiplier: 1 | 100 = input.multiplier ?? (instrumentKind === 'Option' ? 100 : 1);
+  const sideMult = fromInteger(BigInt(multiplier) * (positionSide === 'Short' ? -1n : 1n));
+
+  const stopConds = resolveEffectivePlanConditions({
+    instrumentKind,
+    positionSide,
+    stopPrice: input.stopPrice,
+    targetPrice: input.stopPrice,
+    planConditions: input.planConditions,
+  }).filter((c) => c.role === 'Stop');
+
+  const uMarkByDate = new Map(input.effectiveMarks.map((m) => [m.sessionDate, m]));
+  const oMarkByDate = new Map((input.effectiveOptionMarks ?? []).map((m) => [m.sessionDate, m]));
   const actionByDate = new Map(input.reviewActions.map((a) => [a.reviewDate, a.action]));
 
   const sortedExecs = [...input.executions].sort((a, b) => {
@@ -62,24 +95,43 @@ export function reconcileStopDisciplineEpisodes(input: {
     return byTime !== 0 ? byTime : a.recordedSequence - b.recordedSequence;
   });
 
+  const plannedQuantityJson = input.plannedQuantity ?? ExactNumber.toJSON(fromInteger(1));
   const dummyPlan = {
-    plannedQuantity: ExactNumber.toJSON(ExactNumber.fromInteger(1)),
+    instrumentKind,
+    positionSide,
+    multiplier,
+    optionContract: input.optionContract ?? null,
+    plannedQuantity: plannedQuantityJson,
     intendedEntryPrice: input.stopPrice,
     stopPrice: input.stopPrice,
     targetPrice: input.stopPrice,
+    planConditions: input.planConditions,
   };
 
-  const sortedDates = [...new Set([...markByDate.keys(), ...actionByDate.keys()])].sort();
+  const sortedDates = [
+    ...new Set([...uMarkByDate.keys(), ...oMarkByDate.keys(), ...actionByDate.keys()]),
+  ].sort();
 
   const episodes: StopDisciplineEpisode[] = [];
   let activeStart: string | null = null;
   let activeEnd: string | null = null;
   let activeCount = 0;
   let activeMaxOverrun: Rational | null = null;
+  let activeHadBreach = false;
+  let activeHadGap = false;
 
   const flush = () => {
-    if (activeStart && activeEnd && activeMaxOverrun !== null) {
-      const display = toMoneyString(activeMaxOverrun, true);
+    if (activeStart && activeEnd && activeHadBreach) {
+      const hasMeasuredOverrun = activeMaxOverrun !== null;
+      const display = hasMeasuredOverrun
+        ? toMoneyString(activeMaxOverrun!, true)
+        : 'overrun unavailable';
+      const sessionWord = activeCount === 1 ? 'session' : 'sessions';
+      const msg = activeHadGap
+        ? `Held past Stop across ${activeCount} observed ${sessionWord} (${activeStart} to ${activeEnd}, with missing Mark gap, ${hasMeasuredOverrun ? `max overrun ${display}` : display}).`
+        : activeCount === 1
+          ? `Held past Stop on ${activeStart} (${hasMeasuredOverrun ? `overrun ${display}` : display}).`
+          : `Held past Stop for ${activeCount} consecutive sessions (${activeStart} to ${activeEnd}, ${hasMeasuredOverrun ? `max overrun ${display}` : display}).`;
       episodes.push({
         episodeFingerprint: `${input.tradeId}::stop::${activeStart}`,
         startSessionDate: activeStart,
@@ -87,73 +139,94 @@ export function reconcileStopDisciplineEpisodes(input: {
         sessionCount: activeCount,
         maxOverrunDollars: activeMaxOverrun,
         maxOverrunDisplay: display,
-        message:
-          activeCount === 1
-            ? `Held past Stop on ${activeStart} (overrun ${display}).`
-            : `Held past Stop for ${activeCount} consecutive sessions (${activeStart} to ${activeEnd}, max overrun ${display}).`,
+        message: msg,
       });
     }
     activeStart = null;
     activeEnd = null;
     activeCount = 0;
     activeMaxOverrun = null;
+    activeHadBreach = false;
+    activeHadGap = false;
   };
 
   for (const sessionDate of sortedDates) {
     const execsAsOf = sortedExecs.filter(
-      (ex) => getExchangeDateForInstant(new Date(ex.economicTime)) <= sessionDate,
+      (ex) => input.calendar.getExchangeDateForInstant(new Date(ex.economicTime)) <= sessionDate,
     );
     if (execsAsOf.length === 0) {
       flush();
       continue;
     }
 
-    const derived = deriveLongStockPosition({
+    const derived = deriveTradePosition({
       storedLifecycleState: 'Open',
       plan: dummyPlan,
       executions: execsAsOf,
+      calendar: input.calendar,
     });
-    if (!isPositive(derived.openShares)) {
+    if (!isPositive(derived.openShares) || !derived.averageEntryPrice) {
       flush();
       continue;
     }
 
-    const mark = markByDate.get(sessionDate);
+    const uMark = uMarkByDate.get(sessionDate);
+    const oMark = oMarkByDate.get(sessionDate);
+    const uPrice = uMark ? ExactNumber.fromJSON(uMark.price) : null;
+    const oPrice = oMark ? ExactNumber.fromJSON(oMark.price) : null;
+
+    const { anyBreached, allRelevantKnownAndUnbreached, worstOverrunNeg } =
+      evaluateStopBreachSnapshot({
+        stopConds,
+        instrumentKind,
+        uPrice,
+        oPrice,
+        realizedPnl: derived.realizedPnl,
+        avgEntry: derived.averageEntryPrice,
+        openQty: derived.openShares,
+        plannedQty: ExactNumber.fromJSON(plannedQuantityJson),
+        unconsumedFee: derived.feeReconciliation.openingFeesUnconsumed,
+        sideMult,
+        contract: derived.activeOptionContract ?? input.optionContract ?? null,
+      });
+
+    if (allRelevantKnownAndUnbreached) {
+      // Price recovered across all Stops: ends any active breach episode
+      flush();
+      continue;
+    }
+
     const action = actionByDate.get(sessionDate);
-    if (mark) {
-      const markPrice = ExactNumber.fromJSON(mark.price);
-      if (cmp(markPrice, stopPrice) > 0) {
-        // Mark recovered above Stop: ends any active breach episode regardless of whether reviewed
+    if (!anyBreached) {
+      if (action === 'Exit') {
         flush();
-        continue;
+      } else if (activeStart !== null) {
+        activeEnd = sessionDate;
+        activeHadGap = true;
       }
+      continue;
     }
     if (!action) {
-      // An unreviewed session (no Daily Review Action) ends a consecutive Hold-past-Stop streak
       flush();
       continue;
     }
-    if (!mark) {
-      if (action === 'Exit') flush();
-      continue;
-    }
 
-    const markPrice = ExactNumber.fromJSON(mark.price);
-    const breached = cmp(markPrice, stopPrice) <= 0;
-
-    if (breached && action === 'Hold') {
-      // Negative overrun relative to Stop = (markPrice - stopPrice) * openShares (<= 0)
-      const overrun = mul(sub(markPrice, stopPrice), derived.openShares);
+    if (action === 'Hold') {
       if (!activeStart) {
         activeStart = sessionDate;
         activeEnd = sessionDate;
         activeCount = 1;
-        activeMaxOverrun = overrun;
+        activeHadBreach = true;
+        activeMaxOverrun = worstOverrunNeg;
       } else {
         activeEnd = sessionDate;
         activeCount += 1;
-        if (activeMaxOverrun === null || cmp(overrun, activeMaxOverrun) < 0) {
-          activeMaxOverrun = overrun;
+        activeHadBreach = true;
+        if (
+          worstOverrunNeg !== null &&
+          (activeMaxOverrun === null || cmp(worstOverrunNeg, activeMaxOverrun) < 0)
+        ) {
+          activeMaxOverrun = worstOverrunNeg;
         }
       }
     } else {
@@ -216,15 +289,21 @@ export function extractDailyReviewActions(
   }));
 }
 
-/**
- * Pure helper to diff reconciled Stop-Discipline episodes against existing DeviationRecords,
- * producing exact put records (updates/inserts + voids) for atomic persistence in any coordinator.
- */
 export function diffStopDisciplineDeviationRecords(input: {
   readonly tradeId: string;
+  readonly instrumentKind?: TradeInstrumentKind;
+  readonly positionSide?: PositionSide;
+  readonly multiplier?: 1 | 100;
+  readonly optionContract?: OptionContractSpec | null;
+  readonly plannedQuantity?: SerializedRational;
   readonly stopPrice: SerializedRational;
+  readonly planConditions?: readonly PlanConditionRecord[];
   readonly executions: readonly ExecutionRecord[];
   readonly effectiveMarks: readonly {
+    readonly sessionDate: string;
+    readonly price: SerializedRational;
+  }[];
+  readonly effectiveOptionMarks?: readonly {
     readonly sessionDate: string;
     readonly price: SerializedRational;
   }[];
@@ -235,13 +314,22 @@ export function diffStopDisciplineDeviationRecords(input: {
   readonly existingDeviations: readonly DeviationRecord[];
   readonly nowIso: string;
   readonly generateId: (prefix: string) => string;
+  readonly calendar: Pick<TradeAnalysisCalendar, 'getExchangeDateForInstant'>;
 }): readonly DeviationRecord[] {
   const desiredEpisodes = reconcileStopDisciplineEpisodes({
     tradeId: input.tradeId,
+    instrumentKind: input.instrumentKind,
+    positionSide: input.positionSide,
+    multiplier: input.multiplier,
+    optionContract: input.optionContract,
+    plannedQuantity: input.plannedQuantity,
     stopPrice: input.stopPrice,
+    planConditions: input.planConditions,
     executions: input.executions,
     effectiveMarks: input.effectiveMarks,
+    effectiveOptionMarks: input.effectiveOptionMarks,
     reviewActions: input.reviewActions,
+    calendar: input.calendar,
   });
 
   const existingStopDevs = input.existingDeviations.filter((d) => d.kind === 'StopDiscipline');
@@ -327,11 +415,15 @@ export interface ReplaySessionPoint {
   readonly inProgress: boolean;
   readonly mark: Rational | null;
   readonly markDisplay: string | null;
+  readonly optionMark: Rational | null;
+  readonly optionMarkDisplay: string | null;
+  readonly sessionsToExpiration: number | null;
   readonly missingMark: boolean;
   readonly unavailableAcknowledged: boolean;
   readonly executionsToday: readonly ReplayExecutionEvent[];
   readonly openShares: Rational;
   readonly openSharesDisplay: string;
+  readonly adversePointExposureDisplay: string;
   readonly isClosed: boolean;
   readonly realizedPnl: Rational;
   readonly realizedPnlDisplay: string;
@@ -377,17 +469,27 @@ export interface ReplayKeyMoment {
   readonly text: string;
 }
 
-export interface LongStockReplayInput {
+export interface TradeReplayInput {
   readonly tradeId: string;
   readonly symbol: string;
+  readonly instrumentKind?: TradeInstrumentKind;
+  readonly positionSide?: PositionSide;
+  readonly multiplier?: 1 | 100;
+  readonly optionContract?: OptionContractSpec | null;
   readonly sessions: readonly string[];
   readonly reviewDate?: string;
   readonly inProgressSessionDate?: string;
   readonly plan: {
+    readonly strategyProductKey?: string | null;
+    readonly instrumentKind?: TradeInstrumentKind;
+    readonly positionSide?: PositionSide;
+    readonly multiplier?: 1 | 100;
+    readonly optionContract?: OptionContractSpec | null;
     readonly plannedQuantity: SerializedRational;
     readonly intendedEntryPrice: SerializedRational;
     readonly stopPrice: SerializedRational;
     readonly targetPrice: SerializedRational;
+    readonly planConditions?: readonly PlanConditionRecord[];
   };
   readonly originalPlannedRisk: SerializedRational;
   readonly originalPlannedReward?: SerializedRational;
@@ -396,7 +498,12 @@ export interface LongStockReplayInput {
     readonly sessionDate: string;
     readonly price: SerializedRational;
   }[];
+  readonly effectiveOptionMarks?: readonly {
+    readonly sessionDate: string;
+    readonly price: SerializedRational;
+  }[];
   readonly acknowledgedUnavailableDates?: readonly string[];
+  readonly acknowledgedOptionUnavailableDates?: readonly string[];
   readonly reviewActions?: readonly {
     readonly reviewDate: string;
     readonly action: 'Hold' | 'Exit';
@@ -404,16 +511,22 @@ export interface LongStockReplayInput {
     readonly conviction?: number | null;
     readonly recordedAt?: string;
   }[];
+  readonly calendar: Pick<
+    TradeAnalysisCalendar,
+    'getExchangeDateForInstant' | 'countTradingSessionsBetween' | 'formatSessionDateShort'
+  >;
 }
 
-/**
- * Shared input assembler for `replayLongStockTrade`, ensuring Daily Review and Trade Views
- * apply identical cutoff filtering, Mark/Ack projections, and session bounds.
- */
-export function assembleLongStockReplayInput(params: {
+export type LongStockReplayInput = TradeReplayInput;
+
+export function assembleTradeReplayInput(params: {
   readonly tradeId: string;
   readonly symbol: string;
-  readonly plan: LongStockReplayInput['plan'];
+  readonly instrumentKind?: TradeInstrumentKind;
+  readonly positionSide?: PositionSide;
+  readonly multiplier?: 1 | 100;
+  readonly optionContract?: OptionContractSpec | null;
+  readonly plan: TradeReplayInput['plan'];
   readonly originalPlannedRisk: SerializedRational;
   readonly originalPlannedReward?: SerializedRational;
   readonly sortedExecutions: readonly ExecutionRecord[];
@@ -424,15 +537,28 @@ export function assembleLongStockReplayInput(params: {
     readonly sessionDate: string;
     readonly price: SerializedRational;
   }[];
+  readonly effectiveOptionMarks?: readonly {
+    readonly sessionDate: string;
+    readonly price: SerializedRational;
+  }[];
   readonly acknowledgedUnavailableDates: readonly string[];
+  readonly acknowledgedOptionUnavailableDates?: readonly string[];
   readonly reviewActions: readonly ReplayExtractedReviewAction[];
-}): LongStockReplayInput {
-  const firstExecDate = getExchangeDateForInstant(
+  readonly calendar: Pick<
+    TradeAnalysisCalendar,
+    'getExchangeDateForInstant' | 'countTradingSessionsBetween' | 'formatSessionDateShort'
+  >;
+}): TradeReplayInput {
+  const firstExecDate = params.calendar.getExchangeDateForInstant(
     new Date(params.sortedExecutions[0]!.economicTime),
   );
   return {
     tradeId: params.tradeId,
     symbol: params.symbol,
+    ...(params.instrumentKind !== undefined ? { instrumentKind: params.instrumentKind } : {}),
+    ...(params.positionSide !== undefined ? { positionSide: params.positionSide } : {}),
+    ...(params.multiplier !== undefined ? { multiplier: params.multiplier } : {}),
+    optionContract: params.optionContract ?? null,
     sessions: params.sessions.length > 0 ? params.sessions : [firstExecDate],
     reviewDate: params.cutoffDate,
     ...(params.inProgressSessionDate ? { inProgressSessionDate: params.inProgressSessionDate } : {}),
@@ -441,16 +567,30 @@ export function assembleLongStockReplayInput(params: {
     originalPlannedReward: params.originalPlannedReward,
     executions: params.sortedExecutions,
     effectiveMarks: params.effectiveMarks.filter((m) => m.sessionDate <= params.cutoffDate),
+    effectiveOptionMarks: (params.effectiveOptionMarks ?? []).filter(
+      (m) => m.sessionDate <= params.cutoffDate,
+    ),
     acknowledgedUnavailableDates: params.acknowledgedUnavailableDates.filter(
       (d) => d <= params.cutoffDate,
     ),
+    acknowledgedOptionUnavailableDates: (params.acknowledgedOptionUnavailableDates ?? []).filter(
+      (d) => d <= params.cutoffDate,
+    ),
     reviewActions: params.reviewActions.filter((a) => a.reviewDate <= params.cutoffDate),
+    calendar: params.calendar,
   };
 }
 
 export interface LongStockReplayModel {
   readonly tradeId: string;
   readonly symbol: string;
+  readonly instrumentKind: TradeInstrumentKind;
+  readonly positionSide: PositionSide;
+  readonly optionContract: OptionContractSpec | null;
+  readonly strikePrice: Rational | null;
+  readonly strikePriceDisplay: string | null;
+  readonly underlyingStopPrice: Rational | null;
+  readonly underlyingTargetPrice: Rational | null;
   readonly isClosed: boolean;
   readonly plannedQuantityDisplay: string;
   readonly intendedEntryPrice: Rational;
@@ -474,11 +614,7 @@ export interface LongStockReplayModel {
   readonly missingMarkCount: number;
 }
 
-function clampStandingPct(part: Rational, whole: Rational): number {
-  if (!isPositive(whole)) return 0;
-  const raw = Number(toDecimalString(div(part, whole), 4));
-  return Math.max(0, Math.min(99, Math.round(raw * 100)));
-}
+export type TradeReplayModel = LongStockReplayModel;
 
 function computeBankedPart(realizedPnl: Rational, totalPnl: Rational | null): Rational {
   if (totalPnl === null) return fromInteger(0);
@@ -525,10 +661,7 @@ function buildNowSentence(point: ReplaySessionPoint): string {
   if (point.realizedPnl.num !== 0n && point.openPnlDisplay) {
     text += ` Realized ${point.realizedPnlDisplay}, open ${point.openPnlDisplay}.`;
   }
-  if (
-    point.changeSincePriorPnl !== null &&
-    point.priorMarkedSessionDateShort
-  ) {
+  if (point.changeSincePriorPnl !== null && point.priorMarkedSessionDateShort) {
     let dir = 'Unchanged';
     if (isPositive(point.changeSincePriorPnl)) {
       dir = `Up ${toMoneyString(point.changeSincePriorPnl)}`;
@@ -547,28 +680,40 @@ interface ExecWithDate {
 
 function buildReplayKeyMoments(params: {
   readonly symbol: string;
+  readonly instrumentKind: TradeInstrumentKind;
+  readonly positionSide: PositionSide;
+  readonly unitSingular: 'share' | 'contract';
+  readonly unitPlural: 'shares' | 'contracts';
   readonly sessions: readonly ReplaySessionPoint[];
   readonly execsWithDates: readonly ExecWithDate[];
-  readonly stopPrice: Rational;
-  readonly stopPriceDisplay: string;
-  readonly targetPrice: Rational;
-  readonly targetPriceDisplay: string;
+  readonly stopConds: readonly PlanConditionRecord[];
+  readonly targetConds: readonly PlanConditionRecord[];
+  readonly stopSummary: string;
+  readonly targetSummary: string;
   readonly oneR: Rational;
   readonly isClosed: boolean;
-}): {
-  readonly keyMoments: readonly ReplayKeyMoment[];
-} {
+}): { readonly keyMoments: readonly ReplayKeyMoment[] } {
   const {
-    symbol,
+    instrumentKind,
+    positionSide,
+    unitSingular,
+    unitPlural,
     sessions,
     execsWithDates,
-    stopPrice,
-    stopPriceDisplay,
-    targetPrice,
-    targetPriceDisplay,
+    stopConds,
+    targetConds,
+    stopSummary,
+    targetSummary,
     oneR,
     isClosed,
   } = params;
+  const isShort = positionSide === 'Short';
+  const openSide: 'Buy' | 'Sell' = isShort ? 'Sell' : 'Buy';
+  const closeSide: 'Buy' | 'Sell' = isShort ? 'Buy' : 'Sell';
+  const openVerb = isShort ? 'Sold' : 'Bought';
+  const closeVerb = isShort ? 'Bought back' : 'Sold';
+  const unitWord = (q: string) => (q === '1' ? unitSingular : unitPlural);
+
   const endIndex = sessions.length - 1;
   const sessionIndexByDate = new Map(sessions.map((s) => [s.sessionDate, s.index]));
   const buckets = new Map<number, { kinds: ReplayMomentKind[]; texts: string[] }>();
@@ -592,7 +737,7 @@ function buildReplayKeyMoments(params: {
   addMoment(
     firstIdx,
     'Entry',
-    `Bought ${firstQty} ${firstQty === '1' ? 'share' : 'shares'} at ${firstPrice}. Out if ${symbol} at or below ${stopPriceDisplay}. Target: ${symbol} at or above ${targetPriceDisplay}.`,
+    `${openVerb} ${firstQty} ${unitWord(firstQty)} at ${firstPrice}. Out if ${stopSummary}. Target: ${targetSummary}.`,
   );
 
   const endPoint = sessions[endIndex]!;
@@ -625,25 +770,27 @@ function buildReplayKeyMoments(params: {
   let firstStopIndex: number | null = null;
   let firstTargetIndex: number | null = null;
   for (const s of sessions) {
+    const closeDayHasExec =
+      isClosed && s.index === endIndex && execsWithDates.some((e) => e.sessionDate === s.sessionDate);
     if (
       firstStopIndex === null &&
       (s.stopStatus === 'Breached' ||
-        (isClosed &&
-          s.index === endIndex &&
-          s.mark !== null &&
-          cmp(s.mark, stopPrice) <= 0 &&
-          execsWithDates.some((e) => e.sessionDate === s.sessionDate)))
+        (closeDayHasExec &&
+          stopConds.some((sc) => {
+            const rel = sc.target === 'Option' ? s.optionMark : s.mark;
+            return rel !== null && isPlanConditionTriggered(rel, sc);
+          })))
     ) {
       firstStopIndex = s.index;
     }
     if (
       firstTargetIndex === null &&
       (s.targetStatus === 'Reached' ||
-        (isClosed &&
-          s.index === endIndex &&
-          s.mark !== null &&
-          cmp(s.mark, targetPrice) >= 0 &&
-          execsWithDates.some((e) => e.sessionDate === s.sessionDate)))
+        (closeDayHasExec &&
+          targetConds.some((tc) => {
+            const rel = tc.target === 'Option' ? s.optionMark : s.mark;
+            return rel !== null && isPlanConditionTriggered(rel, tc);
+          })))
     ) {
       firstTargetIndex = s.index;
     }
@@ -668,40 +815,47 @@ function buildReplayKeyMoments(params: {
   for (const { exec, sessionDate } of execsWithDates.slice(1)) {
     const idx = sessionIndexByDate.get(sessionDate);
     if (idx === undefined) continue;
-    if (idx === endIndex && isClosed && exec.side === 'Sell') continue;
+    if (idx === endIndex && isClosed && exec.side === closeSide) continue;
     const qty = formatQuantityString(ExactNumber.fromJSON(exec.quantity));
     const price = toMoneyString(ExactNumber.fromJSON(exec.fillPrice));
-    addMoment(
-      idx,
-      exec.side === 'Sell' ? 'Sale' : 'Buy',
-      `${exec.side === 'Sell' ? 'Sold' : 'Bought'} ${qty} ${qty === '1' ? 'share' : 'shares'} at ${price}.`,
-    );
+    const isClose = exec.side === closeSide;
+    const verb = isClose ? closeVerb : openVerb;
+    const kind: ReplayMomentKind = isClose ? 'Sale' : 'Buy';
+    const labelUnit = instrumentKind === 'Option' ? unitWord(qty) : unitWord(qty);
+    addMoment(idx, kind, `${verb} ${qty} ${labelUnit} at ${price}.`);
   }
 
   if (!isClosed) {
     addMoment(endIndex, 'Now', buildNowSentence(endPoint));
   } else {
-    const endDaySells = execsWithDates
-      .filter(({ exec, sessionDate }) => exec.side === 'Sell' && sessionIndexByDate.get(sessionDate) === endIndex)
+    const endDayCloses = execsWithDates
+      .filter(
+        ({ exec, sessionDate }) =>
+          exec.side === closeSide && sessionIndexByDate.get(sessionDate) === endIndex,
+      )
       .map(({ exec }) => exec);
     const resStr = endPoint.totalPnlDisplay ?? '$0.00';
     const resR = endPoint.totalPnlRDisplay ? ` (${endPoint.totalPnlRDisplay})` : '';
-    if (endDaySells.length > 1) {
-      const parts = endDaySells.map((ex) => {
+    if (endDayCloses.length > 1) {
+      const parts = endDayCloses.map((ex) => {
         const q = formatQuantityString(ExactNumber.fromJSON(ex.quantity));
         const p = toMoneyString(ExactNumber.fromJSON(ex.fillPrice));
         return `${q} at ${p}`;
       });
-      addMoment(endIndex, 'End', `Sold ${parts.join(', ')}. Result ${resStr}${resR}.`);
+      addMoment(endIndex, 'End', `${closeVerb} ${parts.join(', ')}. Result ${resStr}${resR}.`);
     } else {
-      const closingSell =
-        endDaySells[0] ??
-        [...execsWithDates].reverse().find(({ exec }) => exec.side === 'Sell')?.exec ??
+      const closingExec =
+        endDayCloses[0] ??
+        [...execsWithDates].reverse().find(({ exec }) => exec.side === closeSide && exec.side !== openSide)?.exec ??
         null;
-      if (closingSell) {
-        const lastQty = formatQuantityString(ExactNumber.fromJSON(closingSell.quantity));
-        const lastPrice = toMoneyString(ExactNumber.fromJSON(closingSell.fillPrice));
-        addMoment(endIndex, 'End', `Sold the last ${lastQty} at ${lastPrice}. Result ${resStr}${resR}.`);
+      if (closingExec) {
+        const lastQty = formatQuantityString(ExactNumber.fromJSON(closingExec.quantity));
+        const lastPrice = toMoneyString(ExactNumber.fromJSON(closingExec.fillPrice));
+        addMoment(
+          endIndex,
+          'End',
+          `${closeVerb} the last ${lastQty} at ${lastPrice}. Result ${resStr}${resR}.`,
+        );
       } else {
         addMoment(endIndex, 'End', `Closed. Result ${resStr}${resR}.`);
       }
@@ -734,7 +888,7 @@ function findTrailingStandingRun(
   let streak = 0;
   for (let i = endIdx; i >= 0; i -= 1) {
     const s = sessions[i]!;
-    if (s.missingMark || s.standing !== kind) {
+    if (s.standing !== kind) {
       break;
     }
     runStartIdx = i;
@@ -820,12 +974,39 @@ function buildReplaySummary(params: {
 
 /**
  * Pure TradeAnalysis.replay Corridor model over a caller-supplied completed-session lifetime.
- * Never selects dates, interpolates across missing Marks, or mutates durable state.
+ * OV-08: Uses observed Marks only — never Black-Scholes, IV, or delta estimates.
  */
-export function replayLongStockTrade(input: LongStockReplayInput): LongStockReplayModel {
+export function replayTrade(input: TradeReplayInput): TradeReplayModel {
   if (input.sessions.length === 0 || input.executions.length === 0) {
     throw new Error('TradeAnalysis.replay requires at least one session and one execution.');
   }
+
+  const sortedExecs = [...input.executions].sort((a, b) => {
+    const byTime = a.economicTime.localeCompare(b.economicTime);
+    return byTime !== 0 ? byTime : a.recordedSequence - b.recordedSequence;
+  });
+  const execsWithDates: readonly ExecWithDate[] = sortedExecs.map((exec) => ({
+    exec,
+    sessionDate: input.calendar.getExchangeDateForInstant(new Date(exec.economicTime)),
+  }));
+
+  const resolvedContract =
+    input.optionContract ??
+    input.plan.optionContract ??
+    sortedExecs.find((e) => e.optionContract)?.optionContract ??
+    null;
+
+  const instrumentKind: TradeInstrumentKind =
+    input.instrumentKind ??
+    input.plan.instrumentKind ??
+    (resolvedContract ? 'Option' : 'Stock');
+  const positionSide: PositionSide =
+    input.positionSide ??
+    input.plan.positionSide ??
+    (input.plan.strategyProductKey === 'cash-secured-put' ? 'Short' : 'Long');
+  const multiplier: 1 | 100 =
+    input.multiplier ?? input.plan.multiplier ?? (instrumentKind === 'Option' ? 100 : 1);
+  const sideMult = fromInteger(BigInt(multiplier) * (positionSide === 'Short' ? -1n : 1n));
 
   const plannedQty = ExactNumber.fromJSON(input.plan.plannedQuantity);
   const intendedEntryPrice = ExactNumber.fromJSON(input.plan.intendedEntryPrice);
@@ -834,19 +1015,22 @@ export function replayLongStockTrade(input: LongStockReplayInput): LongStockRepl
   const oneR = ExactNumber.fromJSON(input.originalPlannedRisk);
   const plannedReward = input.originalPlannedReward
     ? ExactNumber.fromJSON(input.originalPlannedReward)
-    : mul(sub(targetPrice, intendedEntryPrice), plannedQty);
+    : mul(mul(sub(targetPrice, intendedEntryPrice), plannedQty), sideMult);
 
-  const sortedExecs = [...input.executions].sort((a, b) => {
-    const byTime = a.economicTime.localeCompare(b.economicTime);
-    return byTime !== 0 ? byTime : a.recordedSequence - b.recordedSequence;
+  const conds = resolveEffectivePlanConditions({
+    instrumentKind,
+    positionSide,
+    stopPrice: input.plan.stopPrice,
+    targetPrice: input.plan.targetPrice,
+    planConditions: input.plan.planConditions,
   });
-  const execsWithDates: readonly ExecWithDate[] = sortedExecs.map((exec) => ({
-    exec,
-    sessionDate: getExchangeDateForInstant(new Date(exec.economicTime)),
-  }));
+  const stopConds = conds.filter((c) => c.role === 'Stop');
+  const targetConds = conds.filter((c) => c.role === 'Target');
 
-  const markByDate = new Map(input.effectiveMarks.map((m) => [m.sessionDate, m]));
-  const ackSet = new Set(input.acknowledgedUnavailableDates ?? []);
+  const uMarkByDate = new Map(input.effectiveMarks.map((m) => [m.sessionDate, m]));
+  const oMarkByDate = new Map((input.effectiveOptionMarks ?? []).map((m) => [m.sessionDate, m]));
+  const uAckSet = new Set(input.acknowledgedUnavailableDates ?? []);
+  const oAckSet = new Set(input.acknowledgedOptionUnavailableDates ?? []);
   const sortedReviewActions = [...(input.reviewActions ?? [])].sort((a, b) => {
     const byRec = (a.recordedAt ?? '').localeCompare(b.recordedAt ?? '');
     if (byRec !== 0) return byRec;
@@ -867,7 +1051,7 @@ export function replayLongStockTrade(input: LongStockReplayInput): LongStockRepl
   } | null = null;
 
   const sessions: ReplaySessionPoint[] = input.sessions.map((sessionDate, index) => {
-    const sessionDateShort = formatSessionDateShort(sessionDate);
+    const sessionDateShort = input.calendar.formatSessionDateShort(sessionDate);
     const execsAsOf: ExecutionRecord[] = [];
     const executionsToday: ReplayExecutionEvent[] = [];
     for (const item of execsWithDates) {
@@ -893,21 +1077,47 @@ export function replayLongStockTrade(input: LongStockReplayInput): LongStockRepl
       }
     }
 
-    const derived = deriveLongStockPosition({
+    const derived = deriveTradePosition({
       storedLifecycleState: 'Open',
-      plan: input.plan,
+      plan: {
+        strategyProductKey: input.plan.strategyProductKey,
+        instrumentKind,
+        positionSide,
+        multiplier,
+        optionContract: resolvedContract,
+        plannedQuantity: input.plan.plannedQuantity,
+        intendedEntryPrice: input.plan.intendedEntryPrice,
+        stopPrice: input.plan.stopPrice,
+        targetPrice: input.plan.targetPrice,
+        planConditions: input.plan.planConditions,
+      },
       originalPlannedRisk: input.originalPlannedRisk,
       executions: execsAsOf,
+      calendar: input.calendar,
     });
 
     const hasEntered = execsAsOf.length > 0;
     const isOversold = hasEntered && derived.oversold;
     const isClosed = hasEntered && !isPositive(derived.openShares) && !derived.oversold;
     const inProgress = !isClosed && sessionDate === input.inProgressSessionDate;
-    const markRec = markByDate.get(sessionDate);
-    const mark = !inProgress && markRec ? ExactNumber.fromJSON(markRec.price) : null;
-    const missingMark = hasEntered && !isClosed && !inProgress && mark === null;
-    const unavailableAcknowledged = missingMark && ackSet.has(sessionDate);
+
+    const uMarkRec = uMarkByDate.get(sessionDate);
+    const oMarkRec = oMarkByDate.get(sessionDate);
+    const underlyingMark = !inProgress && uMarkRec ? ExactNumber.fromJSON(uMarkRec.price) : null;
+    const optionMark =
+      instrumentKind === 'Option' && !inProgress && oMarkRec
+        ? ExactNumber.fromJSON(oMarkRec.price)
+        : null;
+
+    const hasAllRequiredMarks =
+      instrumentKind === 'Option'
+        ? underlyingMark !== null && optionMark !== null
+        : underlyingMark !== null;
+    const missingMark = hasEntered && !isClosed && !inProgress && !hasAllRequiredMarks;
+    const unavailableAcknowledged =
+      missingMark &&
+      (underlyingMark !== null || uAckSet.has(sessionDate)) &&
+      (instrumentKind === 'Stock' || optionMark !== null || oAckSet.has(sessionDate));
     const realizedPnl = derived.realizedPnl;
 
     let openPnl: Rational | null = null;
@@ -935,43 +1145,32 @@ export function replayLongStockTrade(input: LongStockReplayInput): LongStockRepl
       targetStatus = 'Closed';
       standing = 'Closed';
     } else if (derived.averageEntryPrice && isPositive(derived.openShares)) {
-      const avg = derived.averageEntryPrice;
-      const qty = derived.openShares;
-      const unconsumedFee = derived.feeReconciliation.openingFeesUnconsumed;
-      atStopPnl = add(realizedPnl, sub(mul(sub(stopPrice, avg), qty), unconsumedFee));
-      atTargetPnl = add(realizedPnl, sub(mul(sub(targetPrice, avg), qty), unconsumedFee));
-
-      if (mark !== null) {
-        openPnl = sub(mul(sub(mark, avg), qty), unconsumedFee);
-        totalPnl = add(realizedPnl, openPnl);
-        const stopBreached = cmp(mark, stopPrice) <= 0;
-        const targetReached = cmp(mark, targetPrice) >= 0;
-        stopStatus = stopBreached ? 'Breached' : 'Active';
-        targetStatus = targetReached ? 'Reached' : 'Active';
-        if (stopBreached) {
-          stopOverrun = sub(atStopPnl, totalPnl);
-        } else {
-          riskToStop = sub(totalPnl, atStopPnl);
-        }
-        if (targetReached) {
-          targetOverrun = sub(totalPnl, atTargetPnl);
-        } else {
-          rewardToTarget = sub(atTargetPnl, totalPnl);
-        }
-
-        if (stopBreached) {
-          standing = 'PastStop';
-        } else if (targetReached) {
-          standing = 'AtTarget';
-        } else if (isNegative(openPnl)) {
-          standing = 'InsideStop';
-          const negOpen = neg(openPnl);
-          standingPct = clampStandingPct(negOpen, add(negOpen, riskToStop!));
-        } else {
-          standing = 'InsideTarget';
-          standingPct = clampStandingPct(openPnl, add(openPnl, rewardToTarget!));
-        }
-      }
+      const snap = evaluateOpenCorridorSnapshot({
+        stopConds,
+        targetConds,
+        instrumentKind,
+        underlyingMark,
+        optionMark,
+        realizedPnl,
+        avgEntry: derived.averageEntryPrice,
+        openQty: derived.openShares,
+        plannedQty,
+        unconsumedFee: derived.feeReconciliation.openingFeesUnconsumed,
+        sideMult,
+        contract: resolvedContract,
+      });
+      atStopPnl = snap.atStopPnl;
+      atTargetPnl = snap.atTargetPnl;
+      openPnl = snap.openPnl;
+      totalPnl = snap.totalPnl;
+      stopStatus = snap.stopStatus;
+      targetStatus = snap.targetStatus;
+      riskToStop = snap.riskToStop;
+      stopOverrun = snap.stopOverrun;
+      rewardToTarget = snap.rewardToTarget;
+      targetOverrun = snap.targetOverrun;
+      standing = snap.standing;
+      standingPct = snap.standingPct;
     }
 
     const totalPnlR =
@@ -1011,19 +1210,30 @@ export function replayLongStockTrade(input: LongStockReplayInput): LongStockRepl
       actionCode = '';
     }
 
+    const sessionsToExpiration =
+      instrumentKind === 'Option' && resolvedContract
+        ? input.calendar.countTradingSessionsBetween(sessionDate, resolvedContract.expirationDate)
+        : null;
+
     return {
       index,
       sessionDate,
       sessionDateShort,
       hasEntered,
       inProgress,
-      mark,
-      markDisplay: mark ? toMoneyString(mark) : null,
+      mark: underlyingMark,
+      markDisplay: underlyingMark ? toMoneyString(underlyingMark) : null,
+      optionMark,
+      optionMarkDisplay: optionMark ? toMoneyString(optionMark) : null,
+      sessionsToExpiration,
       missingMark,
       unavailableAcknowledged,
       executionsToday,
       openShares: derived.openShares,
       openSharesDisplay: derived.openSharesDisplay,
+      adversePointExposureDisplay: toMoneyString(
+        mul(derived.openShares, fromInteger(multiplier)),
+      ),
       isClosed,
       realizedPnl,
       realizedPnlDisplay: toMoneyString(realizedPnl, true),
@@ -1063,14 +1273,30 @@ export function replayLongStockTrade(input: LongStockReplayInput): LongStockRepl
   const endSession = sessions[sessions.length - 1]!;
   const tradeIsClosed = endSession.isClosed;
 
+  const formatCondMoment = (c: PlanConditionRecord) => {
+    const subj = c.target === 'Option' ? 'Option' : input.symbol;
+    const dir = c.direction === 'AtOrBelow' ? 'at or below' : 'at or above';
+    return `${subj} ${dir} ${toMoneyString(ExactNumber.fromJSON(c.triggerPrice))}`;
+  };
+  const stopSummary =
+    stopConds.map(formatCondMoment).join(' or ') ||
+    `${input.symbol} at or below ${toMoneyString(stopPrice)}`;
+  const targetSummary =
+    targetConds.map(formatCondMoment).join(' or ') ||
+    `${input.symbol} at or above ${toMoneyString(targetPrice)}`;
+
   const { keyMoments } = buildReplayKeyMoments({
     symbol: input.symbol,
+    instrumentKind,
+    positionSide,
+    unitSingular: instrumentKind === 'Option' ? 'contract' : 'share',
+    unitPlural: instrumentKind === 'Option' ? 'contracts' : 'shares',
     sessions,
     execsWithDates,
-    stopPrice,
-    stopPriceDisplay: toMoneyString(stopPrice),
-    targetPrice,
-    targetPriceDisplay: toMoneyString(targetPrice),
+    stopConds,
+    targetConds,
+    stopSummary,
+    targetSummary,
     oneR,
     isClosed: tradeIsClosed,
   });
@@ -1089,20 +1315,52 @@ export function replayLongStockTrade(input: LongStockReplayInput): LongStockRepl
     isClosed: tradeIsClosed,
   });
 
+  const excludedInProgress = !tradeIsClosed ? input.inProgressSessionDate : undefined;
   const stopDisciplineEpisodes = reconcileStopDisciplineEpisodes({
     tradeId: input.tradeId,
+    instrumentKind,
+    positionSide,
+    multiplier,
+    optionContract: resolvedContract,
+    plannedQuantity: input.plan.plannedQuantity,
     stopPrice: input.plan.stopPrice,
+    planConditions: input.plan.planConditions,
     executions: sortedExecs,
-    effectiveMarks: input.effectiveMarks,
-    reviewActions: sortedReviewActions.map((a) => ({
-      reviewDate: a.reviewDate,
-      action: a.action,
-    })),
+    effectiveMarks: excludedInProgress
+      ? input.effectiveMarks.filter((m) => m.sessionDate !== excludedInProgress)
+      : input.effectiveMarks,
+    effectiveOptionMarks: excludedInProgress
+      ? input.effectiveOptionMarks?.filter((m) => m.sessionDate !== excludedInProgress)
+      : input.effectiveOptionMarks,
+    reviewActions: sortedReviewActions
+      .filter((a) => !excludedInProgress || a.reviewDate !== excludedInProgress)
+      .map((a) => ({
+        reviewDate: a.reviewDate,
+        action: a.action,
+      })),
+    calendar: input.calendar,
   });
+
+  const strikePrice = resolvedContract ? ExactNumber.fromJSON(resolvedContract.strike) : null;
+  const uStopCond =
+    instrumentKind === 'Stock'
+      ? stopConds[0]
+      : stopConds.find((c) => c.target === 'Underlying');
+  const uTargetCond =
+    instrumentKind === 'Stock'
+      ? targetConds[0]
+      : targetConds.find((c) => c.target === 'Underlying');
 
   return {
     tradeId: input.tradeId,
     symbol: input.symbol,
+    instrumentKind,
+    positionSide,
+    optionContract: resolvedContract,
+    strikePrice,
+    strikePriceDisplay: strikePrice ? toMoneyString(strikePrice) : null,
+    underlyingStopPrice: uStopCond ? ExactNumber.fromJSON(uStopCond.triggerPrice) : null,
+    underlyingTargetPrice: uTargetCond ? ExactNumber.fromJSON(uTargetCond.triggerPrice) : null,
     isClosed: tradeIsClosed,
     plannedQuantityDisplay: formatQuantityString(plannedQty),
     intendedEntryPrice,

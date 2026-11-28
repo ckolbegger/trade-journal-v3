@@ -68,13 +68,17 @@ async function createD5Harness() {
   });
   if (acct.status !== 'Saved' || acct.family !== 'Account') throw new Error('acct');
   const strats = await catalog.query({ family: 'Strategy', includeInactive: false });
-  if (strats.family !== 'Strategy' || !strats.items[0]) throw new Error('strat');
+  const longStock =
+    strats.family === 'Strategy'
+      ? strats.items.find((s) => s.productKey === 'long-stock')
+      : undefined;
+  if (!longStock) throw new Error('strat');
   const defs = await journal.getDefinitions();
   const planDef = defs.definitions.find((d) => d.entryTypeId === PLAN_REFLECTION_TYPE_ID)!;
   const pcDef = defs.definitions.find((d) => d.entryTypeId === POSITION_CHANGE_REFLECTION_TYPE_ID)!;
 
   const accountId = acct.record.id;
-  const strategyId = strats.items[0].id;
+  const strategyId = longStock.id;
 
   async function openLongStock(opts: {
     symbol: string;
@@ -135,7 +139,7 @@ async function createD5Harness() {
     dailyReview,
     openLongStock,
     accountId: acct.record.id,
-    strategyId: strats.items[0].id,
+    strategyId: longStock.id,
     planDef,
   };
 }
@@ -203,7 +207,21 @@ describe('D5 DailyReview coordinator seam', () => {
     });
     expect(blockedBeforeMark.status).toBe('Rejected');
 
-    // 3. Enter Marks: AXIO = $45.50 (Past Stop!), NVDA = $144.00 (Inside lines)
+    // 3. Enter Marks: AXIO for missed 2026-11-18 & 2026-11-19 plus 2026-11-20; NVDA for 2026-11-20
+    await h.marketData.save({
+      kind: 'SaveManualMark',
+      symbol: 'AXIO',
+      sessionDate: '2026-11-18',
+      price: '50.00',
+      intent: 'Initial',
+    });
+    await h.marketData.save({
+      kind: 'SaveManualMark',
+      symbol: 'AXIO',
+      sessionDate: '2026-11-19',
+      price: '48.00',
+      intent: 'Initial',
+    });
     await h.marketData.save({
       kind: 'SaveManualMark',
       symbol: 'AXIO',
@@ -301,13 +319,19 @@ describe('D5 DailyReview coordinator seam', () => {
     });
 
     h.clock.setIso('2026-11-20T22:00:00.000Z');
-    await h.marketData.save({
-      kind: 'SaveManualMark',
-      symbol: 'MSFT',
-      sessionDate: '2026-11-20',
-      price: '410.00',
-      intent: 'Initial',
-    });
+    for (const [d, p] of [
+      ['2026-11-18', '402.00'],
+      ['2026-11-19', '405.00'],
+      ['2026-11-20', '410.00'],
+    ] as const) {
+      await h.marketData.save({
+        kind: 'SaveManualMark',
+        symbol: 'MSFT',
+        sessionDate: d,
+        price: p,
+        intent: 'Initial',
+      });
+    }
 
     const staleView = await h.dailyReview.open();
 
@@ -354,12 +378,14 @@ describe('D5 DailyReview coordinator seam', () => {
       economicTime: '2026-11-18T15:00:00.000Z',
       deferReflection: false,
     });
-    await h.marketData.save({
-      kind: 'AssertUnavailable',
-      symbol: 'TSLA',
-      sessionDate: '2026-11-20',
-      reason: 'Halted',
-    });
+    for (const d of ['2026-11-18', '2026-11-19', '2026-11-20'] as const) {
+      await h.marketData.save({
+        kind: 'AssertUnavailable',
+        symbol: 'TSLA',
+        sessionDate: d,
+        reason: 'Halted',
+      });
+    }
 
     const v2 = await h.dailyReview.open();
     await h.dailyReview.save({
@@ -876,13 +902,17 @@ describe('D5 DailyReview coordinator seam', () => {
     });
     if (acct.status !== 'Saved' || acct.family !== 'Account') throw new Error('acct failed');
     const strats = await catalog.query({ family: 'Strategy', includeInactive: false });
-    if (strats.family !== 'Strategy' || !strats.items[0]) throw new Error('strat missing');
+    const longStock =
+      strats.family === 'Strategy'
+        ? strats.items.find((s) => s.productKey === 'long-stock')
+        : undefined;
+    if (!longStock) throw new Error('strat missing');
     const defs = await journal.getDefinitions();
     const planDef = defs.definitions.find((d) => d.entryTypeId === PLAN_REFLECTION_TYPE_ID)!;
 
     const conf = await workflows.confirmPlan({
       accountId: acct.record.id,
-      strategyId: strats.items[0].id,
+      strategyId: longStock.id,
       symbol: 'AXIO',
       quantity: '100',
       intendedEntryPrice: '50.00',
@@ -964,6 +994,13 @@ describe('D5 DailyReview coordinator seam', () => {
     await h.marketData.save({
       kind: 'SaveManualMark',
       symbol: 'AXIO',
+      sessionDate: '2026-11-18',
+      price: '50.20',
+      intent: 'Initial',
+    });
+    await h.marketData.save({
+      kind: 'SaveManualMark',
+      symbol: 'AXIO',
       sessionDate: '2026-11-19',
       price: '49.00',
       intent: 'Initial',
@@ -1015,5 +1052,129 @@ describe('D5 DailyReview coordinator seam', () => {
     expect(rev3.completionState).toBe('Complete');
     expect(rev3.trades.find((t) => t.tradeId === axioSafeId)?.todayAction?.action).toBe('Hold');
     expect(rev3.trades.find((t) => t.tradeId === axioBreachId)?.todayAction?.action).toBe('Exit');
+  });
+
+  it('automatically surfaces and requires unmarked prior sessions since entry (Nov 23 + Nov 24), even when another trade already has a Nov 23 Review', async () => {
+    const h = await createD5Harness();
+
+    // First trade (AXIO) entered and reviewed cleanly on Mon Nov 23
+    const axioId = await h.openLongStock({
+      symbol: 'AXIO',
+      entry: '50.00',
+      stop: '47.00',
+      target: '56.00',
+      economicTime: '2026-11-23T15:00:00.000Z',
+      deferReflection: false,
+    });
+    h.clock.setIso('2026-11-23T22:00:00.000Z');
+    await h.marketData.save({
+      kind: 'SaveManualMark',
+      symbol: 'AXIO',
+      sessionDate: '2026-11-23',
+      price: '50.50',
+      intent: 'Initial',
+    });
+    const rev23 = await h.dailyReview.open('2026-11-23');
+    await h.dailyReview.save({
+      kind: 'SaveTradeAction',
+      tradeId: axioId,
+      reviewDate: '2026-11-23',
+      action: 'Hold',
+      expectedSnapshot: rev23.expectedSnapshot,
+    });
+
+    // Now on Tue Nov 24 after close, user records a trade (BREN) backdated to Mon Nov 23
+    h.clock.setIso('2026-11-24T22:00:00.000Z');
+    const brenId = await h.openLongStock({
+      symbol: 'BREN',
+      entry: '80.00',
+      stop: '76.00',
+      target: '88.00',
+      economicTime: '2026-11-23T15:00:00.000Z',
+      deferReflection: false,
+    });
+
+    // Opening Nov 24 Review MUST surface BOTH 2026-11-23 (skippedSessions) and 2026-11-24!
+    const beforeMarks = await h.dailyReview.open('2026-11-24');
+    expect(beforeMarks.skippedSessions).toEqual([{ date: '2026-11-23', short: 'Mon, Nov 23' }]);
+    const axioRow = beforeMarks.marks.find((m) => m.symbol === 'AXIO')!;
+    const brenRow = beforeMarks.marks.find((m) => m.symbol === 'BREN')!;
+    expect(axioRow.skippedMarksByDate['2026-11-23']).toBe('50.50');
+    expect(brenRow.skippedMarksByDate['2026-11-23']).toBe('');
+    expect(brenRow.earliestEntryDate).toBe('2026-11-23');
+
+    // Marking and acting ONLY on Nov 24 leaves Review Incomplete until BREN's Nov 23 Mark is saved
+    await h.marketData.save({
+      kind: 'SaveManualMark',
+      symbol: 'AXIO',
+      sessionDate: '2026-11-24',
+      price: '51.00',
+      intent: 'Initial',
+    });
+    await h.marketData.save({
+      kind: 'SaveManualMark',
+      symbol: 'BREN',
+      sessionDate: '2026-11-24',
+      price: '81.00',
+      intent: 'Initial',
+    });
+    const revOnly24 = await h.dailyReview.open('2026-11-24');
+    await h.dailyReview.save({
+      kind: 'SaveTradeAction',
+      tradeId: axioId,
+      reviewDate: '2026-11-24',
+      action: 'Hold',
+      expectedSnapshot: revOnly24.expectedSnapshot,
+    });
+    const revOnly24b = await h.dailyReview.open('2026-11-24');
+    await h.dailyReview.save({
+      kind: 'SaveTradeAction',
+      tradeId: brenId,
+      reviewDate: '2026-11-24',
+      action: 'Hold',
+      expectedSnapshot: revOnly24b.expectedSnapshot,
+    });
+
+    const stillIncomplete = await h.dailyReview.open('2026-11-24');
+    expect(stillIncomplete.completionState).toBe('Incomplete');
+    expect(stillIncomplete.skippedSessions).toEqual([{ date: '2026-11-23', short: 'Mon, Nov 23' }]);
+
+    // Resolving BREN for 2026-11-23 (or SaveManualMark) completes the Review cleanly
+    await h.marketData.save({
+      kind: 'SaveManualMark',
+      symbol: 'BREN',
+      sessionDate: '2026-11-23',
+      price: '80.50',
+      intent: 'Initial',
+    });
+    const completeNow = await h.dailyReview.open('2026-11-24');
+    expect(completeNow.skippedSessions).toEqual([]);
+    expect(completeNow.completionState).toBe('Complete');
+  });
+
+  it('surfaces up to 20 prior unmarked sessions without truncating at 5 and caps >20 at the latest 20', async () => {
+    const h = await createD5Harness();
+    h.clock.setIso('2026-11-02T15:00:00.000Z');
+    await h.openLongStock({
+      symbol: 'AXIO',
+      entry: '50.00',
+      stop: '47.00',
+      target: '56.00',
+      economicTime: '2026-11-02T15:00:00.000Z',
+      deferReflection: true,
+    });
+
+    // 8 unmarked prior trading sessions (Nov 2-6, Nov 9-11) before Nov 12 -> all 8 returned
+    h.clock.setIso('2026-11-12T22:00:00.000Z');
+    const eightSkipped = await h.dailyReview.open('2026-11-12');
+    expect(eightSkipped.skippedSessions).toHaveLength(8);
+    expect(eightSkipped.skippedSessions[0]?.date).toBe('2026-11-02');
+    expect(eightSkipped.skippedSessions[7]?.date).toBe('2026-11-11');
+
+    // >20 unmarked prior trading sessions before Dec 9 -> capped at latest 20 ending Dec 8
+    h.clock.setIso('2026-12-09T22:00:00.000Z');
+    const cappedTwenty = await h.dailyReview.open('2026-12-09');
+    expect(cappedTwenty.skippedSessions).toHaveLength(20);
+    expect(cappedTwenty.skippedSessions[19]?.date).toBe('2026-12-08');
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ExactNumber, fromDecimalString, toMoneyString } from '../../src/shared/exact-number';
-import { deriveLongStockPosition } from '../../src/trade-analysis/derive';
-import { evaluateLongStockTrade } from '../../src/trade-analysis/evaluate';
+import { deriveTradePosition } from '../../src/trade-analysis/derive';
+import { evaluateTrade } from '../../src/trade-analysis/evaluate';
 
 const basePlan = {
   plannedQuantity: ExactNumber.toJSON(fromDecimalString('100')),
@@ -22,7 +22,7 @@ describe('TradeAnalysis.derive (FIFO Lot Matches, Lot-Aware Fees, & Closed Trans
     // LotMatch 1 (60 sh): (55 - 50)*60 - 1.20 - 1.20 = $300 - $2.40 = +$297.60
     // LotMatch 2 (10 sh): (55 - 52)*10 - 0.20 - 0.20 = $30 - $0.40 = +$29.60
     // Total Realized P&L = +$327.20
-    const derived = deriveLongStockPosition({
+    const derived = deriveTradePosition({
       storedLifecycleState: 'Open',
       plan: basePlan,
       originalPlannedRisk: oneR,
@@ -94,9 +94,15 @@ describe('TradeAnalysis.derive (FIFO Lot Matches, Lot-Aware Fees, & Closed Trans
     expect(derived.entryExitScaling).toBeNull(); // still Open
 
     // Evaluate at $54.00: remaining 30 shares bought at $52.00 with $0.60 unconsumed open fee -> (54 - 52)*30 - 0.60 = +$59.40
-    const ev = evaluateLongStockTrade({
+    const ev = evaluateTrade({
       derived,
-      plan: { stopPrice: basePlan.stopPrice, targetPrice: basePlan.targetPrice },
+      plan: {
+        instrumentKind: 'Stock',
+        positionSide: 'Long',
+        multiplier: 1,
+        stopPrice: basePlan.stopPrice,
+        targetPrice: basePlan.targetPrice,
+      },
       originalPlannedRisk: oneR,
       expectedSessionDate: '2026-11-19',
       todayMark: {
@@ -117,7 +123,7 @@ describe('TradeAnalysis.derive (FIFO Lot Matches, Lot-Aware Fees, & Closed Trans
   });
 
   it('transitions Open -> Closed on full exit with Terminal Disposition, Realized R, SingleEntrySingleExit vs Scaled, and detects oversell', () => {
-    const singleClosed = deriveLongStockPosition({
+    const singleClosed = deriveTradePosition({
       storedLifecycleState: 'Closed',
       plan: basePlan,
       originalPlannedRisk: oneR,
@@ -163,7 +169,7 @@ describe('TradeAnalysis.derive (FIFO Lot Matches, Lot-Aware Fees, & Closed Trans
     expect(singleClosed.entryQuality?.actualInitialRiskDisplay).toBe('$301.00');
 
     // Oversell flagged cleanly
-    const oversold = deriveLongStockPosition({
+    const oversold = deriveTradePosition({
       storedLifecycleState: 'Open',
       plan: basePlan,
       executions: [
@@ -200,7 +206,7 @@ describe('TradeAnalysis.derive (FIFO Lot Matches, Lot-Aware Fees, & Closed Trans
 
   it('handles >4-decimal fractional shares, exact $0.00 breakeven partial exits, and post-partial re-entry Buys in FIFO order', () => {
     // (a) >4-decimal fractional quantity closes cleanly with exact unrounded matching
-    const fracClosed = deriveLongStockPosition({
+    const fracClosed = deriveTradePosition({
       storedLifecycleState: 'Closed',
       plan: {
         plannedQuantity: ExactNumber.toJSON(fromDecimalString('10.12345')),
@@ -247,7 +253,7 @@ describe('TradeAnalysis.derive (FIFO Lot Matches, Lot-Aware Fees, & Closed Trans
     expect(fracClosed.realizedPnlDisplay).toBe('+$20.25'); // 2 * 10.12345 = 20.2469 -> $20.25
 
     // (b) Exact $0.00 breakeven partial exit preserves non-empty lotMatches and zero realizedPnl
-    const breakeven = deriveLongStockPosition({
+    const breakeven = deriveTradePosition({
       storedLifecycleState: 'Open',
       plan: basePlan,
       originalPlannedRisk: oneR,
@@ -286,7 +292,7 @@ describe('TradeAnalysis.derive (FIFO Lot Matches, Lot-Aware Fees, & Closed Trans
     expect(breakeven.openSharesDisplay).toBe('60');
 
     // (c) Re-entry Buy after partial Sell preserves remaining FIFO Lot 1 + new Lot 2
-    const reentry = deriveLongStockPosition({
+    const reentry = deriveTradePosition({
       storedLifecycleState: 'Open',
       plan: basePlan,
       originalPlannedRisk: oneR,

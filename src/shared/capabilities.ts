@@ -1,7 +1,7 @@
 export interface InstalledCapabilityManifest {
-  readonly manifestVersion: 7;
-  readonly releaseDeliverable: 'D7';
-  readonly schemaVersion: 6;
+  readonly manifestVersion: 9;
+  readonly releaseDeliverable: 'D9';
+  readonly schemaVersion: 8;
   readonly operations: readonly string[];
   readonly reportFamilies: readonly string[];
   readonly providerAdapters: readonly string[];
@@ -9,9 +9,9 @@ export interface InstalledCapabilityManifest {
 }
 
 export const INSTALLED_CAPABILITY_MANIFEST: InstalledCapabilityManifest = Object.freeze({
-  manifestVersion: 7,
-  releaseDeliverable: 'D7',
-  schemaVersion: 6,
+  manifestVersion: 9,
+  releaseDeliverable: 'D9',
+  schemaVersion: 8,
   operations: Object.freeze([
     'Workspace.initialize',
     'Workspace.getStatus',

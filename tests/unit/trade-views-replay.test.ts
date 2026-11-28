@@ -284,7 +284,7 @@ describe('TradeViewsAndReporting.replayTrade seam', () => {
     expect(res.status).toBe('Ready');
     if (res.status !== 'Ready') return;
 
-    expect(res.view.strategyLabel).toBe('Long Stock');
+    expect(res.view.strategyLabel).toBe('Unknown Strategy');
     expect(res.view.accountLabel).toBe('Account');
     expect(res.view.institutionLabel).toBe('Institution');
   });

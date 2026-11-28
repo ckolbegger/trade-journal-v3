@@ -2,13 +2,17 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import type { ReferenceCatalog } from '../../catalog/reference-catalog';
 import type {
   DailyReview,
+  DailyReviewClosedTradeItem,
+  DailyReviewCloseReviewState,
   DailyReviewDebtItem,
+  DailyReviewExpectedSnapshot,
   DailyReviewMarkRow,
   DailyReviewTradeItem,
   DailyReviewViewModel,
   TradeStanding,
 } from '../../daily-review/daily-review';
 import {
+  CLOSE_REVIEW_TYPE_ID,
   DAILY_REVIEW_ACTION_OPTIONS,
   DECISION_MODE_OPTIONS,
   PRIMARY_EMOTION_OPTIONS,
@@ -18,13 +22,18 @@ import {
   type PrimaryEmotion,
 } from '../../journal/journal';
 import {
-  checkStockMarkSanity,
+  checkMarkBatchSanity,
   type MarketData,
   type MarkSanityCheck,
 } from '../../market-data/market-data';
 import { formatSessionDateShort } from '../../market-data/session-calendar';
 import type { CloseReasonRecord } from '../../persistence/idb';
 import type { Clock } from '../../shared/clock';
+import {
+  ExactNumber,
+  toMoneyString,
+} from '../../shared/exact-number';
+import { formatOptionContractLabel } from '../../shared/instrument';
 import type { TradeWorkflows } from '../../trade-workflows/trade-workflows';
 import styles from '../shell/AppShell.module.css';
 import { ReplayStrip } from '../replay/ReplayStrip';
@@ -32,6 +41,15 @@ import { RecordExitPanel } from '../trades/RecordExitPanel';
 import drStyles from './DailyReview.module.css';
 import { GaugeMeter } from './GaugeMeter';
 import mkStyles from './ReviewMarks.module.css';
+
+export interface CloseReviewOpenRequest {
+  readonly tradeId: string;
+  readonly debtId: string;
+  readonly isDue: boolean;
+  readonly dueSessionDateShort: string;
+  readonly reviewDate: string;
+  readonly expectedSnapshot: DailyReviewExpectedSnapshot;
+}
 
 interface DailyReviewViewProps {
   readonly dailyReview: DailyReview;
@@ -49,6 +67,11 @@ interface DailyReviewViewProps {
     triggerEl?: HTMLElement | null,
     asOfSessionDate?: string,
   ) => void;
+  readonly onOpenCloseReview?: (
+    request: CloseReviewOpenRequest,
+    triggerEl?: HTMLElement | null,
+  ) => void;
+  readonly onOpenCloseReviewDebtIdsChange?: (debtIds: readonly string[]) => void;
   readonly onDirtyChange: (dirty: boolean) => void;
 }
 
@@ -155,6 +178,58 @@ function isActionDraftDirty(draft: ActionDraft | undefined, trade: DailyReviewTr
   );
 }
 
+function formatDayCount(tradesCount: number, todoParts: readonly string[]): string {
+  if (tradesCount > 0) {
+    const label = `${tradesCount} ${tradesCount === 1 ? 'Trade' : 'Trades'}`;
+    return todoParts.length > 0 ? `${label} · ${todoParts.join(', ')} to go` : label;
+  }
+  return todoParts.length > 0 ? `${todoParts.join(', ')} to go` : 'Nothing due today';
+}
+
+function renderCloseReviewHint(hasReplay: boolean, isDue: boolean) {
+  if (!hasReplay) {
+    return (
+      <span className={styles.muted}>
+        Facts can&apos;t be replayed — inspect or decline this Close Review.
+      </span>
+    );
+  }
+  if (!isDue) {
+    return <span className={styles.muted}>Not due until the next Review.</span>;
+  }
+  return null;
+}
+
+function renderCloseReviewChip(cr: DailyReviewCloseReviewState, fallbackLabel: string) {
+  switch (cr.kind) {
+    case 'Owed':
+      return (
+        <span className={`${drStyles.chip} ${cr.isDue ? drStyles.chipAmber : drStyles.chipQuiet}`}>
+          {cr.isDue ? 'Close Review due' : 'Close Review · next Review'}
+        </span>
+      );
+    case 'Saved':
+      return <span className={`${drStyles.chip} ${drStyles.chipToward}`}>Close Review saved</span>;
+    case 'Declined':
+      return <span className={`${drStyles.chip} ${drStyles.chipQuiet}`}>Close Review declined</span>;
+    case 'HistoricalNotTracked':
+      return <span className={`${drStyles.chip} ${drStyles.chipQuiet}`}>{fallbackLabel}</span>;
+  }
+}
+
+function getCloseReviewTodo(cr: DailyReviewCloseReviewState): { text: string; ok: boolean } {
+  switch (cr.kind) {
+    case 'Owed':
+      return { text: cr.isDue ? 'To do: Close Review' : 'Due next Review', ok: false };
+    case 'Saved':
+      return { text: 'Done', ok: true };
+    case 'Declined':
+      return { text: 'Declined', ok: false };
+    case 'HistoricalNotTracked':
+      return { text: 'Closed', ok: true };
+  }
+}
+
 export function DailyReviewView({
   dailyReview,
   marketData,
@@ -167,6 +242,8 @@ export function DailyReviewView({
   onReviewMutated,
   onInspectTrade,
   onOpenReplay,
+  onOpenCloseReview,
+  onOpenCloseReviewDebtIdsChange,
   onDirtyChange,
 }: DailyReviewViewProps) {
   const [model, setModel] = useState<DailyReviewViewModel | null>(null);
@@ -178,10 +255,12 @@ export function DailyReviewView({
   // Marks grid state
   const [markDrafts, setMarkDrafts] = useState<Record<string, string>>({});
   const [skippedDrafts, setSkippedDrafts] = useState<Record<string, string>>({});
-  const [showSkippedCols, setShowSkippedCols] = useState(false);
   const [sanityBySymbol, setSanityBySymbol] = useState<Record<string, MarkSanityCheck>>({});
+  const [skippedSanityByKey, setSkippedSanityByKey] = useState<Record<string, MarkSanityCheck>>({});
   const [confirmedOutlier, setConfirmedOutlier] = useState<Record<string, boolean>>({});
+  const [confirmedSkippedOutlier, setConfirmedSkippedOutlier] = useState<Record<string, boolean>>({});
   const [editingMarks, setEditingMarks] = useState(false);
+  const skippedInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   // Trade accordion & action form state
   const [openTradeId, setOpenTradeId] = useState<string | null>(null);
@@ -202,6 +281,11 @@ export function DailyReviewView({
   // Due Debt state
   const [debtForms, setDebtForms] = useState<Record<string, DebtFormState>>({});
 
+  // Close Review Decline state
+  const [closeDeclineOpenId, setCloseDeclineOpenId] = useState<string | null>(null);
+  const [closeDeclineReasons, setCloseDeclineReasons] = useState<Record<string, string>>({});
+  const [closeDeclineErrors, setCloseDeclineErrors] = useState<Record<string, string>>({});
+
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const loadSeqRef = useRef(0);
@@ -219,6 +303,11 @@ export function DailyReviewView({
       ]);
       if (seq !== loadSeqRef.current) return;
       setModel(res);
+      onOpenCloseReviewDebtIdsChange?.(
+        res.closedTrades
+          .map((c) => (c.closeReview.kind === 'Owed' ? c.closeReview.debtId : null))
+          .filter((id): id is string => id !== null),
+      );
       if (crRes.ok) {
         if (crRes.r.family === 'CloseReason') {
           setCloseReasons(crRes.r.items);
@@ -255,15 +344,20 @@ export function DailyReviewView({
         setLoading(false);
       }
     }
-  }, [dailyReview, catalog]);
+  }, [dailyReview, catalog, onOpenCloseReviewDebtIdsChange]);
 
   useEffect(() => {
     void loadView();
   }, [loadView, refreshKey]);
 
   const loadedReviewDate = model?.reviewDate ?? null;
+  const prevLoadedReviewDateRef = useRef<string | null>(null);
   useEffect(() => {
-    setOpenClosedTradeId(null);
+    const prev = prevLoadedReviewDateRef.current;
+    prevLoadedReviewDateRef.current = loadedReviewDate;
+    if (prev !== null && loadedReviewDate !== null && prev !== loadedReviewDate) {
+      setOpenClosedTradeId(null);
+    }
   }, [loadedReviewDate]);
 
   // Track unsaved edits for App navigation / SW update deferral guardrails
@@ -275,97 +369,234 @@ export function DailyReviewView({
     const marksDirty = model.marks.some(
       (row) => (markDrafts[row.symbol] ?? '').trim() !== row.todayMarkRaw,
     );
-    const skippedDirty =
-      showSkippedCols &&
-      model.marks.some((row) =>
-        model.skippedSessions.some(
-          (sk) =>
-            (skippedDrafts[`${row.symbol}::${sk.date}`] ?? '').trim() !==
+    const skippedDirty = model.marks.some((row) =>
+      model.skippedSessions.some(
+        (sk) =>
+          sk.date >= row.earliestEntryDate &&
+          (skippedDrafts[`${row.symbol}::${sk.date}`] ?? '').trim() !==
             (row.skippedMarksByDate[sk.date] ?? ''),
-        ),
-      );
+      ),
+    );
     const actionsDirty = model.trades.some((t) => isActionDraftDirty(actionDrafts[t.tradeId], t));
     const debtDirty = Object.values(debtForms).some(
       (f) => f.note.trim().length > 0 || f.declineReason.trim().length > 0 || f.mode === 'Decline',
     );
-    onDirtyChange(marksDirty || skippedDirty || actionsDirty || debtDirty || exitPanelDirty);
+    const closeDeclineDirty = Object.values(closeDeclineReasons).some(
+      (v) => v.trim().length > 0,
+    );
+    onDirtyChange(
+      marksDirty || skippedDirty || actionsDirty || debtDirty || exitPanelDirty || closeDeclineDirty,
+    );
     return () => onDirtyChange(false);
   }, [
     model,
     markDrafts,
     skippedDrafts,
-    showSkippedCols,
     actionDrafts,
     debtForms,
     exitPanelDirty,
+    closeDeclineReasons,
     onDirtyChange,
   ]);
 
-  const handleMarkDraftChange = (row: DailyReviewMarkRow, value: string) => {
-    setMarkDrafts((prev) => ({ ...prev, [row.symbol]: value }));
-    setConfirmedOutlier((prev) => ({ ...prev, [row.symbol]: false }));
-    if (value.trim() === '') {
-      setSanityBySymbol((prev) => {
-        const next = { ...prev };
+  const syncRowBatchChecks = (
+    row: DailyReviewMarkRow,
+    nextSkippedDrafts: Readonly<Record<string, string>>,
+    nextTodayDrafts: Readonly<Record<string, string>>,
+  ) => {
+    if (!model) return;
+    const res = checkMarkBatchSanity({
+      reviewDate: model.reviewDate,
+      rows: [row],
+      skippedSessionDates: model.skippedSessions.map((s) => s.date),
+      skippedDrafts: nextSkippedDrafts,
+      todayDrafts: nextTodayDrafts,
+    });
+    setSkippedSanityByKey((prev) => {
+      const next = { ...prev };
+      for (const sk of model.skippedSessions) {
+        const skKey = `${row.symbol}::${sk.date}`;
+        const check = res.checksByKey[skKey];
+        if (check) {
+          next[skKey] = check;
+        } else {
+          delete next[skKey];
+        }
+      }
+      return next;
+    });
+    const todayCheck = res.checksByKey[`${row.symbol}::${model.reviewDate}`];
+    setSanityBySymbol((prev) => {
+      const next = { ...prev };
+      if (todayCheck) {
+        next[row.symbol] = todayCheck;
+      } else {
         delete next[row.symbol];
-        return next;
-      });
-      return;
-    }
-    setSanityBySymbol((prev) => ({
-      ...prev,
-      [row.symbol]: checkStockMarkSanity(value, row.referencePrice),
-    }));
+      }
+      return next;
+    });
   };
 
-  const saveOneMark = async (
-    row: DailyReviewMarkRow,
-    overrideValue?: string,
-    bypassConfirm = false,
-  ): Promise<boolean> => {
-    if (!model || !writable || savingRef.current) return false;
-    const raw = (overrideValue ?? markDrafts[row.symbol] ?? '').trim();
-    if (!raw) return false;
+  const handleSkippedDraftChange = (row: DailyReviewMarkRow, skDate: string, value: string) => {
+    const skKey = `${row.symbol}::${skDate}`;
+    const nextDrafts = { ...skippedDrafts, [skKey]: value };
+    setSkippedDrafts(nextDrafts);
+    setConfirmedSkippedOutlier((prev) => ({ ...prev, [skKey]: false }));
+    syncRowBatchChecks(row, nextDrafts, markDrafts);
+  };
 
-    const check = checkStockMarkSanity(raw, row.referencePrice);
-    setSanityBySymbol((prev) => ({ ...prev, [row.symbol]: check }));
-    if (check.status === 'Error') return false;
-    if (
-      (check.status === 'ConfirmOutlier' || check.status === 'ConfirmDecimalSlip') &&
-      !bypassConfirm &&
-      !confirmedOutlier[row.symbol]
-    ) {
+  const handleMarkDraftChange = (row: DailyReviewMarkRow, value: string) => {
+    const nextTodayDrafts = { ...markDrafts, [row.symbol]: value };
+    setMarkDrafts(nextTodayDrafts);
+    setConfirmedOutlier((prev) => ({ ...prev, [row.symbol]: false }));
+    syncRowBatchChecks(row, skippedDrafts, nextTodayDrafts);
+  };
+
+  const handleSaveAllMarks = async (opts?: {
+    readonly skippedOverrides?: Readonly<Record<string, string>>;
+    readonly todayOverrides?: Readonly<Record<string, string>>;
+    readonly bypassSkippedKeys?: ReadonlySet<string>;
+    readonly bypassKeys?: ReadonlySet<string>;
+    readonly rowsSubset?: readonly DailyReviewMarkRow[];
+  }): Promise<boolean> => {
+    if (!model || !writable || savingRef.current) return false;
+    setError(null);
+
+    const activeModel = model;
+    const targetRows = opts?.rowsSubset ?? activeModel.marks;
+    const mergedSkippedDrafts = opts?.skippedOverrides
+      ? { ...skippedDrafts, ...opts.skippedOverrides }
+      : skippedDrafts;
+    const mergedTodayDrafts = opts?.todayOverrides
+      ? { ...markDrafts, ...opts.todayOverrides }
+      : markDrafts;
+
+    const confirmedKeys = new Set<string>();
+    for (const [k, ok] of Object.entries(confirmedSkippedOutlier)) {
+      if (ok) confirmedKeys.add(k);
+    }
+    for (const [sym, ok] of Object.entries(confirmedOutlier)) {
+      if (ok) confirmedKeys.add(`${sym}::${activeModel.reviewDate}`);
+    }
+    if (opts?.bypassSkippedKeys) {
+      for (const k of opts.bypassSkippedKeys) confirmedKeys.add(k);
+    }
+    if (opts?.bypassKeys) {
+      for (const k of opts.bypassKeys) confirmedKeys.add(k);
+    }
+
+    const batchCheck = checkMarkBatchSanity({
+      reviewDate: activeModel.reviewDate,
+      rows: targetRows,
+      skippedSessionDates: activeModel.skippedSessions.map((s) => s.date),
+      skippedDrafts: mergedSkippedDrafts,
+      todayDrafts: mergedTodayDrafts,
+      confirmedKeys,
+    });
+
+    setSkippedSanityByKey((prev) => {
+      const next = { ...prev };
+      for (const row of targetRows) {
+        for (const sk of activeModel.skippedSessions) {
+          const skKey = `${row.symbol}::${sk.date}`;
+          const check = batchCheck.checksByKey[skKey];
+          if (check) {
+            next[skKey] = check;
+          } else {
+            delete next[skKey];
+          }
+        }
+      }
+      return next;
+    });
+    setSanityBySymbol((prev) => {
+      const next = { ...prev };
+      for (const row of targetRows) {
+        const todayKey = `${row.symbol}::${activeModel.reviewDate}`;
+        const check = batchCheck.checksByKey[todayKey];
+        if (check) {
+          next[row.symbol] = check;
+        } else {
+          delete next[row.symbol];
+        }
+      }
+      return next;
+    });
+
+    if (!batchCheck.readyToSave) {
+      if (
+        batchCheck.errors.length === 0 &&
+        Object.keys(batchCheck.pendingConfirmations).length === 0
+      ) {
+        setError('Enter a Mark price to save (blank cells do not clear a saved Mark).');
+      }
       return false;
     }
 
     savingRef.current = true;
     setSaving(true);
-    setError(null);
     try {
       const res = await marketData.save({
-        kind: 'SaveManualMark',
-        symbol: row.symbol,
-        sessionDate: model.reviewDate,
-        price: raw,
-        intent: row.todayMarkRaw ? 'Correction' : 'Initial',
+        kind: 'SaveManualMarkBatch',
+        entries: batchCheck.entries.map(({ symbol, sessionDate, price, intent }) => ({
+          symbol,
+          sessionDate,
+          price,
+          intent,
+        })),
       });
+
       if (res.status === 'Saved') {
+        setSkippedDrafts((prev) => {
+          const next = { ...prev };
+          for (const e of batchCheck.entries) {
+            if (e.sessionDate !== activeModel.reviewDate) delete next[e.key];
+          }
+          return next;
+        });
         setMarkDrafts((prev) => {
           const next = { ...prev };
-          delete next[row.symbol];
+          for (const e of batchCheck.entries) {
+            if (e.sessionDate === activeModel.reviewDate) delete next[e.symbol];
+          }
+          return next;
+        });
+        setSkippedSanityByKey((prev) => {
+          const next = { ...prev };
+          for (const e of batchCheck.entries) {
+            if (e.sessionDate !== activeModel.reviewDate) delete next[e.key];
+          }
           return next;
         });
         setSanityBySymbol((prev) => {
           const next = { ...prev };
-          delete next[row.symbol];
+          for (const e of batchCheck.entries) {
+            if (e.sessionDate === activeModel.reviewDate) delete next[e.symbol];
+          }
           return next;
         });
-        setConfirmedOutlier((prev) => ({ ...prev, [row.symbol]: false }));
+        setConfirmedSkippedOutlier((prev) => {
+          const next = { ...prev };
+          for (const e of batchCheck.entries) {
+            if (e.sessionDate !== activeModel.reviewDate) next[e.key] = false;
+          }
+          return next;
+        });
+        setConfirmedOutlier((prev) => {
+          const next = { ...prev };
+          for (const e of batchCheck.entries) {
+            if (e.sessionDate === activeModel.reviewDate) next[e.symbol] = false;
+          }
+          return next;
+        });
+        if (!opts?.rowsSubset) {
+          setEditingMarks(false);
+        }
         await loadView();
         onReviewMutated();
         return true;
       }
-      setConfirmedOutlier((prev) => ({ ...prev, [row.symbol]: false }));
+
       if (res.status === 'Rejected') {
         setError(res.message);
         return false;
@@ -373,8 +604,7 @@ export function DailyReviewView({
       setError(`Write blocked: runtime is ${res.reason}.`);
       return false;
     } catch (err) {
-      setConfirmedOutlier((prev) => ({ ...prev, [row.symbol]: false }));
-      setError(err instanceof Error ? err.message : 'Unable to save Mark.');
+      setError(err instanceof Error ? err.message : 'Unable to save Marks.');
       return false;
     } finally {
       savingRef.current = false;
@@ -382,72 +612,10 @@ export function DailyReviewView({
     }
   };
 
-  const handleSaveAllMarks = async () => {
+  const handleMarkUnavailable = async (row: DailyReviewMarkRow, sessionDateOverride?: string) => {
     if (!model || !writable || savingRef.current) return;
-    setError(null);
-    let savedAnySkipped = false;
-    // Save any optional skipped-session marks first
-    if (showSkippedCols) {
-      for (const row of model.marks) {
-        for (const sk of model.skippedSessions) {
-          const key = `${row.symbol}::${sk.date}`;
-          const raw = (skippedDrafts[key] ?? '').trim();
-          const saved = row.skippedMarksByDate[sk.date] ?? '';
-          if (raw && raw !== saved) {
-            savingRef.current = true;
-            setSaving(true);
-            try {
-              const res = await marketData.save({
-                kind: 'SaveManualMark',
-                symbol: row.symbol,
-                sessionDate: sk.date,
-                price: raw,
-                intent: saved ? 'Correction' : 'Initial',
-              });
-              if (res.status === 'Saved') {
-                savedAnySkipped = true;
-                setSkippedDrafts((prev) => {
-                  const next = { ...prev };
-                  delete next[key];
-                  return next;
-                });
-              } else if (res.status === 'Rejected') {
-                setError(res.message);
-                return;
-              } else {
-                setError(`Write blocked: runtime is ${res.reason}.`);
-                return;
-              }
-            } catch (err) {
-              setError(err instanceof Error ? err.message : 'Unable to save skipped-session Mark.');
-              return;
-            } finally {
-              savingRef.current = false;
-              setSaving(false);
-            }
-          }
-        }
-      }
-    }
-
-    let savedAnyToday = false;
-    for (const row of model.marks) {
-      const raw = (markDrafts[row.symbol] ?? '').trim();
-      if (raw && raw !== row.todayMarkRaw) {
-        const ok = await saveOneMark(row, raw, false);
-        if (!ok) return;
-        savedAnyToday = true;
-      }
-    }
-    if (savedAnySkipped && !savedAnyToday) {
-      await loadView();
-      onReviewMutated();
-    }
-    setEditingMarks(false);
-  };
-
-  const handleMarkUnavailable = async (row: DailyReviewMarkRow) => {
-    if (!model || !writable || savingRef.current) return;
+    const targetDate = sessionDateOverride ?? model.reviewDate;
+    const isToday = targetDate === model.reviewDate;
     savingRef.current = true;
     setSaving(true);
     setError(null);
@@ -455,15 +623,30 @@ export function DailyReviewView({
       const res = await marketData.save({
         kind: 'AssertUnavailable',
         symbol: row.symbol,
-        sessionDate: model.reviewDate,
+        sessionDate: targetDate,
       });
       if (res.status === 'Saved') {
-        setMarkDrafts((prev) => ({ ...prev, [row.symbol]: '' }));
-        setSanityBySymbol((prev) => {
-          const next = { ...prev };
-          delete next[row.symbol];
-          return next;
-        });
+        if (isToday) {
+          setMarkDrafts((prev) => ({ ...prev, [row.symbol]: '' }));
+          setSanityBySymbol((prev) => {
+            const next = { ...prev };
+            delete next[row.symbol];
+            return next;
+          });
+        } else {
+          const skKey = `${row.symbol}::${targetDate}`;
+          setSkippedDrafts((prev) => {
+            const next = { ...prev };
+            delete next[skKey];
+            return next;
+          });
+          setSkippedSanityByKey((prev) => {
+            const next = { ...prev };
+            delete next[skKey];
+            return next;
+          });
+          setConfirmedSkippedOutlier((prev) => ({ ...prev, [skKey]: false }));
+        }
         await loadView();
         onReviewMutated();
       } else if (res.status === 'Rejected') {
@@ -479,8 +662,12 @@ export function DailyReviewView({
     }
   };
 
-  const handleWithdrawUnavailable = async (row: DailyReviewMarkRow) => {
+  const handleWithdrawUnavailable = async (
+    row: DailyReviewMarkRow,
+    sessionDateOverride?: string,
+  ) => {
     if (!model || !writable || savingRef.current) return;
+    const targetDate = sessionDateOverride ?? model.reviewDate;
     savingRef.current = true;
     setSaving(true);
     setError(null);
@@ -488,7 +675,7 @@ export function DailyReviewView({
       const res = await marketData.save({
         kind: 'WithdrawAcknowledgment',
         symbol: row.symbol,
-        sessionDate: model.reviewDate,
+        sessionDate: targetDate,
       });
       if (res.status === 'Saved') {
         await loadView();
@@ -549,7 +736,7 @@ export function DailyReviewView({
       e.preventDefault();
       const raw = (markDrafts[row.symbol] ?? '').trim();
       if (raw && raw !== row.todayMarkRaw) {
-        const ok = await saveOneMark(row, raw, false);
+        const ok = await handleSaveAllMarks({ rowsSubset: [row] });
         if (!ok) return;
       }
       if (idx + 1 < model.marks.length) {
@@ -597,15 +784,6 @@ export function DailyReviewView({
     }
   };
 
-  const actionRequiresReason = (
-    trade: DailyReviewTradeItem,
-    action: DailyReviewAction | null,
-  ): boolean => {
-    if (trade.staleExit !== null) return true;
-    if (action === 'Exit') return !trade.planCheck.exitFollowsPlan;
-    return trade.strict;
-  };
-
   const handleSaveAction = async (trade: DailyReviewTradeItem): Promise<boolean> => {
     if (!model || !writable || savingRef.current) return false;
     const draft = getDraftFor(trade);
@@ -613,15 +791,9 @@ export function DailyReviewView({
       updateDraft(trade, { error: 'Choose an Action.' });
       return false;
     }
-    if (actionRequiresReason(trade, draft.action) && draft.reason.trim().length === 0) {
-      updateDraft(trade, {
-        error:
-          trade.staleExit !== null
-            ? 'Say what happened and why.'
-            : draft.action === 'Exit'
-              ? (trade.planCheck.reasonIfLeaving ?? 'Say why you are leaving the Plan.')
-              : 'Say why you are holding past your Plan line.',
-      });
+    const requiredReason = trade.reasonRequirementByAction[draft.action];
+    if (requiredReason !== null && draft.reason.trim().length === 0) {
+      updateDraft(trade, { error: requiredReason });
       return false;
     }
 
@@ -748,6 +920,55 @@ export function DailyReviewView({
     }
   };
 
+  const handleDeclineCloseReview = async (closed: DailyReviewClosedTradeItem, debtId: string) => {
+    if (!model || !writable || savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    setError(null);
+    setCloseDeclineErrors((prev) => {
+      const next = { ...prev };
+      delete next[closed.tradeId];
+      return next;
+    });
+    try {
+      const reason = (closeDeclineReasons[closed.tradeId] ?? '').trim() || undefined;
+      const res = await dailyReview.save({
+        kind: 'ResolveReviewDebt',
+        debtId,
+        reviewDate: model.reviewDate,
+        mode: 'Decline',
+        declineReason: reason,
+        expectedSnapshot: model.expectedSnapshot,
+      });
+      if (res.status === 'Saved') {
+        setCloseDeclineOpenId(null);
+        setCloseDeclineReasons((prev) => {
+          const next = { ...prev };
+          delete next[closed.tradeId];
+          return next;
+        });
+        await loadView();
+        onReviewMutated();
+        return;
+      }
+      if (res.status === 'Conflict' || res.status === 'ReviewChanged') {
+        setError(res.reason);
+        await loadView();
+        return;
+      }
+      if (res.status === 'Rejected') {
+        setCloseDeclineErrors((prev) => ({ ...prev, [closed.tradeId]: res.message }));
+        return;
+      }
+      setError(`Write blocked: runtime is ${res.reason}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to decline Close Review.');
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+
   if (loading) {
     return (
       <section className={styles.card} aria-busy="true">
@@ -763,39 +984,72 @@ export function DailyReviewView({
     );
   }
 
-  const missingMarksCount = model.marks.filter(
+  const missingTodayCount = model.marks.filter(
     (m) => m.todayMarkDisplay === null && !m.todayUnavailableAcknowledged,
   ).length;
-  const remainingActionsCount = model.trades.filter((t) => t.todayAction === null).length;
+  const missingPriorCount = model.marks.reduce(
+    (sum, m) =>
+      sum +
+      model.skippedSessions.filter(
+        (sk) =>
+          sk.date >= m.earliestEntryDate &&
+          (m.skippedMarksByDate[sk.date] ?? '') === '' &&
+          !(m.skippedUnavailableByDate[sk.date] ?? false),
+      ).length,
+    0,
+  );
+  const missingMarksCount = missingTodayCount + missingPriorCount;
+  const remainingActionsCount = model.trades.filter(
+    (t) => t.settlementDue === null && t.todayAction === null,
+  ).length;
+  const settlementDueCount = model.trades.filter((t) => t.settlementDue !== null).length;
+  const duePcrDebt = model.dueDebt.filter((d) => d.debt.entryTypeId !== CLOSE_REVIEW_TYPE_ID);
+  const dueCloseReviewTrades = model.closedTrades.filter(
+    (c) => c.closeReview.kind === 'Owed' && c.closeReview.isDue,
+  );
+  const owedCloseReviewTrades = model.closedTrades.filter((c) => c.closeReview.kind === 'Owed');
+  const duePcrCount = duePcrDebt.length;
+  const dueCloseReviewCount = dueCloseReviewTrades.length;
   const dueDebtCount = model.dueDebt.length;
   const allMarksResolved = model.marks.length > 0 && missingMarksCount === 0;
   const showMarksCollapsed = allMarksResolved && !editingMarks;
   const isComplete = model.completionState !== 'Incomplete';
   const hasUnsavedMarkDrafts =
     model.marks.some((row) => (markDrafts[row.symbol] ?? '').trim() !== row.todayMarkRaw) ||
-    (showSkippedCols &&
-      model.marks.some((row) =>
-        model.skippedSessions.some(
-          (sk) =>
-            (skippedDrafts[`${row.symbol}::${sk.date}`] ?? '').trim() !==
+    model.marks.some((row) =>
+      model.skippedSessions.some(
+        (sk) =>
+          sk.date >= row.earliestEntryDate &&
+          (skippedDrafts[`${row.symbol}::${sk.date}`] ?? '').trim() !==
             (row.skippedMarksByDate[sk.date] ?? ''),
-        ),
-      ));
+      ),
+    );
 
   const nextActionableTrade = model.trades.find(
     (t) => t.isResolvedForToday && t.todayAction === null,
   );
+  const nextDueCloseReview = dueCloseReviewTrades[0] ?? null;
 
   const todoParts: string[] = [];
   if (missingMarksCount > 0) {
     todoParts.push(`${missingMarksCount} ${missingMarksCount === 1 ? 'Mark' : 'Marks'}`);
   }
-  if (dueDebtCount > 0) {
-    todoParts.push(`${dueDebtCount} deferred ${dueDebtCount === 1 ? 'reflection' : 'reflections'}`);
+  if (duePcrCount > 0) {
+    todoParts.push(`${duePcrCount} deferred ${duePcrCount === 1 ? 'reflection' : 'reflections'}`);
+  }
+  if (settlementDueCount > 0) {
+    todoParts.push(
+      `${settlementDueCount} ${settlementDueCount === 1 ? 'settlement' : 'settlements'}`,
+    );
   }
   if (remainingActionsCount > 0) {
     todoParts.push(
       `${remainingActionsCount} ${remainingActionsCount === 1 ? 'Action' : 'Actions'}`,
+    );
+  }
+  if (dueCloseReviewCount > 0) {
+    todoParts.push(
+      `${dueCloseReviewCount} Close ${dueCloseReviewCount === 1 ? 'Review' : 'Reviews'}`,
     );
   }
 
@@ -812,7 +1066,7 @@ export function DailyReviewView({
         className={`${drStyles.stepPill} ${
           missingMarksCount > 0
             ? ''
-            : remainingActionsCount + dueDebtCount > 0
+            : remainingActionsCount + settlementDueCount + dueDebtCount > 0
               ? drStyles.stepNow
               : drStyles.stepOk
         }`}
@@ -841,7 +1095,7 @@ export function DailyReviewView({
       )}
 
       {/* THE DAY CARD */}
-      {model.trades.length === 0 && model.dueDebt.length === 0 ? (
+      {model.trades.length === 0 && model.dueDebt.length === 0 && model.closedTrades.length === 0 ? (
         <section className={styles.card} aria-label="The day">
           <div className={drStyles.dayTop}>
             <div>
@@ -994,10 +1248,7 @@ export function DailyReviewView({
           <div className={drStyles.dayTop}>
             <div>
               <p className={drStyles.dayDate}>{model.reviewDateShort}</p>
-              <p className={drStyles.dayCount}>
-                {model.trades.length} {model.trades.length === 1 ? 'Trade' : 'Trades'} ·{' '}
-                {todoParts.join(', ')} to go
-              </p>
+              <p className={drStyles.dayCount}>{formatDayCount(model.trades.length, todoParts)}</p>
             </div>
             {renderProgressPills()}
           </div>
@@ -1026,6 +1277,17 @@ export function DailyReviewView({
                 onClick={() => requestOpenTrade(nextActionableTrade.tradeId)}
               >
                 Next: {nextActionableTrade.symbol}
+              </button>
+            ) : nextDueCloseReview ? (
+              <button
+                type="button"
+                className={styles.btnPrimary}
+                onClick={() => {
+                  setOpenClosedTradeId(nextDueCloseReview.tradeId);
+                  setCloseDeclineOpenId(null);
+                }}
+              >
+                Next: {nextDueCloseReview.symbol}&apos;s Close Review
               </button>
             ) : null}
 
@@ -1084,25 +1346,13 @@ export function DailyReviewView({
           {model.skippedSessions.length > 0 && (
             <p className={drStyles.notePlain}>
               <strong>
-                No Review for {model.skippedSessions.map((s) => s.short).join(', ')}.
+                Missing Marks for {model.skippedSessions.map((s) => s.short).join(', ')}.
               </strong>{' '}
-              Their Marks are optional.{' '}
-              {!showSkippedCols && (
-                <button
-                  type="button"
-                  className={mkStyles.linkBtn}
-                  onClick={() => {
-                    setShowSkippedCols(true);
-                    setEditingMarks(true);
-                  }}
-                >
-                  Add them
-                </button>
-              )}
+              Enter them below (or mark &quot;Can&apos;t get a price&quot;) to complete the Review.
             </p>
           )}
 
-          {model.trades.length > 0 && (
+          {(model.trades.length > 0 || owedCloseReviewTrades.length > 0) && (
             <ul className={drStyles.tlist}>
               {model.trades.map((t) => (
                 <li key={t.tradeId}>
@@ -1120,15 +1370,43 @@ export function DailyReviewView({
                       ? formatSessionDateShort(t.evaluation.priorContext.asOfSessionDate)
                       : undefined,
                   )}
+                  {t.settlementDue && (
+                    <span className={`${drStyles.chip} ${drStyles.chipAmber}`}>Settlement Due</span>
+                  )}
                   <span className={styles.muted}>
-                    {t.todayAction
-                      ? `Done · ${t.todayAction.action}`
-                      : t.isResolvedForToday
-                        ? 'To do: Action'
-                        : 'To do: Mark, Action'}
+                    {t.settlementDue
+                      ? 'To do: Settle expired contract'
+                      : t.todayAction
+                        ? `Done · ${t.todayAction.action}`
+                        : t.isResolvedForToday
+                          ? 'To do: Action'
+                          : 'To do: Mark, Action'}
                   </span>
                 </li>
               ))}
+              {owedCloseReviewTrades.map((c) => {
+                const due = c.closeReview.kind === 'Owed' && c.closeReview.isDue;
+                return (
+                  <li key={`cr-${c.tradeId}`}>
+                    <button
+                      type="button"
+                      className={drStyles.tlistBtn}
+                      onClick={() => {
+                        setOpenClosedTradeId(c.tradeId);
+                        setCloseDeclineOpenId(null);
+                      }}
+                    >
+                      {c.symbol}
+                    </button>
+                    <span className={`${drStyles.chip} ${due ? drStyles.chipAmber : drStyles.chipQuiet}`}>
+                      Closed
+                    </span>
+                    <span className={styles.muted}>
+                      {due ? 'To do: Close Review' : 'Close Review due next Review'}
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
@@ -1143,11 +1421,12 @@ export function DailyReviewView({
                 <strong>1 · Marks saved for {model.reviewDateShort}</strong>
                 <span className={styles.muted} style={{ marginLeft: 10 }}>
                   {model.marks
-                    .map((r) =>
-                      r.todayMarkDisplay
-                        ? `${r.symbol} ${r.todayMarkDisplay}`
-                        : `${r.symbol} No price today`,
-                    )
+                    .map((r) => {
+                      const label = r.instrumentKind === 'Option' ? r.displayLabel : r.symbol;
+                      return r.todayMarkDisplay
+                        ? `${label} ${r.todayMarkDisplay}`
+                        : `${label} No price today`;
+                    })
                     .join(' · ')}
                 </span>
               </div>
@@ -1165,27 +1444,37 @@ export function DailyReviewView({
           <div className={styles.card}>
             <div className={mkStyles.mkTitle}>
               <h2 className={styles.cardTitle} style={{ margin: 0 }}>
-                1 · Closing Marks ({model.reviewDateShort})
+                1 · Closing Marks (
+                {model.skippedSessions.length > 0
+                  ? [...model.skippedSessions.map((s) => s.short), model.reviewDateShort].join(' · ')
+                  : model.reviewDateShort}
+                )
               </h2>
-              {allMarksResolved && (
-                <button
-                  type="button"
-                  className={mkStyles.linkBtn}
-                  onClick={() => setEditingMarks(false)}
-                >
-                  Done editing
-                </button>
-              )}
+              <div className={styles.row}>
+                <span className={styles.muted} style={{ fontSize: '0.8rem' }}>
+                  Sanity check: 5% (stock), +100% / −50% or $0.00 (option)
+                </span>
+                {allMarksResolved && (
+                  <button
+                    type="button"
+                    className={mkStyles.linkBtn}
+                    onClick={() => setEditingMarks(false)}
+                  >
+                    Done editing
+                  </button>
+                )}
+              </div>
             </div>
 
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{ overflowX: 'auto' }} tabIndex={0} role="region" aria-label="Closing marks table">
               <table className={mkStyles.mkTable} aria-label="Closing marks grid">
                 <thead>
                   <tr>
                     <th>Instrument</th>
                     <th>Prior close</th>
-                    {showSkippedCols &&
-                      model.skippedSessions.map((sk) => <th key={sk.date}>{sk.short}</th>)}
+                    {model.skippedSessions.map((sk) => (
+                      <th key={sk.date}>{sk.short} close</th>
+                    ))}
                     <th>{model.reviewDateShort} close</th>
                     <th style={{ textAlign: 'left' }}>Status &amp; checks</th>
                   </tr>
@@ -1195,12 +1484,21 @@ export function DailyReviewView({
                     const raw = markDrafts[row.symbol] ?? '';
                     const sanity = sanityBySymbol[row.symbol];
                     const isSaved = row.todayMarkRaw !== '' && raw.trim() === row.todayMarkRaw;
+                    const isOptionRow = row.instrumentKind === 'Option';
+                    const hasChildOptions =
+                      !isOptionRow &&
+                      model.marks.some(
+                        (other) =>
+                          other.instrumentKind === 'Option' &&
+                          other.underlyingSymbol === row.symbol,
+                      );
                     let inputClass = mkStyles.mkInput;
                     if (sanity?.status === 'Error') {
                       inputClass = `${mkStyles.mkInput} ${mkStyles.mkInputBad}`;
                     } else if (
                       sanity?.status === 'ConfirmOutlier' ||
-                      sanity?.status === 'ConfirmDecimalSlip'
+                      sanity?.status === 'ConfirmDecimalSlip' ||
+                      sanity?.status === 'ConfirmZeroOption'
                     ) {
                       inputClass = `${mkStyles.mkInput} ${mkStyles.mkInputWarn}`;
                     } else if (isSaved) {
@@ -1210,14 +1508,24 @@ export function DailyReviewView({
                     }
 
                     return (
-                      <tr key={row.symbol}>
+                      <tr
+                        key={row.symbol}
+                        className={
+                          isOptionRow
+                            ? mkStyles.mkOptRow
+                            : hasChildOptions
+                              ? mkStyles.mkGrpRow
+                              : undefined
+                        }
+                      >
                         <td className={mkStyles.mkInst}>
-                          {row.symbol}
+                          {row.displayLabel}
                           <small>
+                            {isOptionRow ? `${row.underlyingSymbol} · ` : ''}
                             {row.openTradeCount} open {row.openTradeCount === 1 ? 'trade' : 'trades'}
                           </small>
                         </td>
-                        <td className={styles.muted}>
+                        <td className={`${styles.muted} ${mkStyles.mkPrior}`}>
                           {row.priorMarkDisplay ? (
                             <>
                               {row.priorMarkDisplay}
@@ -1231,36 +1539,107 @@ export function DailyReviewView({
                             '—'
                           )}
                         </td>
-                        {showSkippedCols &&
-                          model.skippedSessions.map((sk) => {
-                            const skKey = `${row.symbol}::${sk.date}`;
+                        {model.skippedSessions.map((sk) => {
+                          if (sk.date < row.earliestEntryDate) {
                             return (
-                              <td key={sk.date}>
-                                <input
-                                  aria-label={`${row.symbol} optional mark ${sk.short}`}
-                                  className={mkStyles.mkInput}
-                                  type="text"
-                                  inputMode="decimal"
-                                  placeholder="opt"
-                                  value={skippedDrafts[skKey] ?? ''}
-                                  disabled={!writable}
-                                  onChange={(e) =>
-                                    setSkippedDrafts((prev) => ({
-                                      ...prev,
-                                      [skKey]: e.target.value,
-                                    }))
-                                  }
-                                />
+                              <td key={sk.date} className={`${styles.muted} ${mkStyles.mkPrior}`}>
+                                —
                               </td>
                             );
-                          })}
+                          }
+                          const skKey = `${row.symbol}::${sk.date}`;
+                          const skSaved = row.skippedMarksByDate[sk.date] ?? '';
+                          const skVal = skippedDrafts[skKey] ?? '';
+                          const skUnavail = row.skippedUnavailableByDate[sk.date] ?? false;
+                          const skClass =
+                            skSaved !== '' && skVal.trim() === skSaved
+                              ? `${mkStyles.mkInput} ${mkStyles.mkInputSaved}`
+                              : skVal.trim() !== ''
+                                ? `${mkStyles.mkInput} ${mkStyles.mkInputHas}`
+                                : mkStyles.mkInput;
+                          return (
+                            <td key={sk.date}>
+                              {skUnavail ? (
+                                <div className={mkStyles.mkCellStack}>
+                                  <span className={mkStyles.mkMobileDate}>{sk.short} close</span>
+                                  <span className={`${styles.pill} ${styles.pillWarning}`}>
+                                    No price
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className={`${mkStyles.linkBtn} ${mkStyles.mkSubAction}`}
+                                    aria-label={`Undo no price for ${row.symbol} ${sk.short}`}
+                                    disabled={!writable || saving}
+                                    onClick={() => {
+                                      void handleWithdrawUnavailable(row, sk.date);
+                                    }}
+                                  >
+                                    Undo
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className={mkStyles.mkCellStack}>
+                                  <span className={mkStyles.mkMobileDate}>{sk.short} close</span>
+                                  <input
+                                    ref={(el) => {
+                                      skippedInputRefs.current[skKey] = el;
+                                    }}
+                                    aria-label={`${row.symbol} closing mark ${sk.short}`}
+                                    className={skClass}
+                                    type="text"
+                                    inputMode="decimal"
+                                    placeholder="0.00"
+                                    value={skVal}
+                                    disabled={!writable}
+                                    onChange={(e) => handleSkippedDraftChange(row, sk.date, e.target.value)}
+                                  />
+                                  {skSaved === '' && (
+                                    <button
+                                      type="button"
+                                      className={`${mkStyles.linkBtn} ${mkStyles.linkBtnMuted} ${mkStyles.mkSubAction}`}
+                                      aria-label={`Can't get a price for ${row.symbol} ${sk.short}`}
+                                      disabled={!writable || saving}
+                                      onClick={() => {
+                                        void handleMarkUnavailable(row, sk.date);
+                                      }}
+                                    >
+                                      Can&apos;t get a price
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </td>
+                          );
+                        })}
                         <td>
                           {row.todayUnavailableAcknowledged ? (
-                            <span className={`${styles.pill} ${styles.pillWarning}`}>
-                              No price today
-                            </span>
+                            <div className={mkStyles.mkCellStack}>
+                              {model.skippedSessions.length > 0 && (
+                                <span className={mkStyles.mkMobileDate}>
+                                  {model.reviewDateShort} close
+                                </span>
+                              )}
+                              <span className={`${styles.pill} ${styles.pillWarning}`}>
+                                No price today
+                              </span>
+                              <button
+                                type="button"
+                                className={`${mkStyles.linkBtn} ${mkStyles.mkSubAction}`}
+                                disabled={!writable || saving}
+                                onClick={() => {
+                                  void handleWithdrawUnavailable(row);
+                                }}
+                              >
+                                Undo
+                              </button>
+                            </div>
                           ) : (
-                            <>
+                            <div className={mkStyles.mkCellStack}>
+                              {model.skippedSessions.length > 0 && (
+                                <span className={mkStyles.mkMobileDate}>
+                                  {model.reviewDateShort} close
+                                </span>
+                              )}
                               <label className="sr-only" htmlFor={`mark-${row.symbol}`}>
                                 {row.symbol} closing mark
                               </label>
@@ -1280,22 +1659,134 @@ export function DailyReviewView({
                                   void handleMarkKeyDown(e, row, idx);
                                 }}
                               />
-                            </>
+                              {row.todayMarkRaw === '' && (
+                                <button
+                                  type="button"
+                                  className={`${mkStyles.linkBtn} ${mkStyles.linkBtnMuted} ${mkStyles.mkSubAction}`}
+                                  disabled={!writable || saving}
+                                  onClick={() => {
+                                    void handleMarkUnavailable(row);
+                                  }}
+                                >
+                                  Can&apos;t get a price
+                                </button>
+                              )}
+                            </div>
                           )}
                         </td>
                         <td className={mkStyles.mkFeedback}>
-                          {row.todayUnavailableAcknowledged ? (
-                            <button
-                              type="button"
-                              className={mkStyles.linkBtn}
-                              disabled={!writable || saving}
-                              onClick={() => {
-                                void handleWithdrawUnavailable(row);
-                              }}
-                            >
-                              Undo
-                            </button>
-                          ) : sanity?.status === 'Error' ? (
+                          {model.skippedSessions.map((sk) => {
+                            const skKey = `${row.symbol}::${sk.date}`;
+                            const skSanity = skippedSanityByKey[skKey];
+                            const skRaw = skippedDrafts[skKey] ?? '';
+                            if (!skSanity || skSanity.status === 'Ok') return null;
+                            if (skSanity.status === 'Error') {
+                              return (
+                                <span key={skKey} className={mkStyles.down} role="alert">
+                                  {sk.short}: {skSanity.message}
+                                </span>
+                              );
+                            }
+                            if (skSanity.status === 'ConfirmDecimalSlip') {
+                              return (
+                                <span key={skKey} className={styles.row} role="alert">
+                                  <span>
+                                    {sk.short}: {skSanity.message}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className={styles.btnSecondary}
+                                    disabled={!writable || saving}
+                                    onClick={() => {
+                                      handleSkippedDraftChange(row, sk.date, skSanity.suggestedRaw);
+                                      void handleSaveAllMarks({
+                                        skippedOverrides: { [skKey]: skSanity.suggestedRaw },
+                                        bypassSkippedKeys: new Set([skKey]),
+                                      });
+                                    }}
+                                  >
+                                    Use {skSanity.suggestedDisplay}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={styles.btnSecondary}
+                                    disabled={!writable || saving}
+                                    onClick={() => {
+                                      setConfirmedSkippedOutlier((prev) => ({
+                                        ...prev,
+                                        [skKey]: true,
+                                      }));
+                                      void handleSaveAllMarks({
+                                        bypassSkippedKeys: new Set([skKey]),
+                                      });
+                                    }}
+                                  >
+                                    Keep {skSanity.enteredDisplay}
+                                  </button>
+                                </span>
+                              );
+                            }
+                            if (skSanity.status === 'ConfirmZeroOption') {
+                              return (
+                                <span key={skKey} className={styles.row} role="alert">
+                                  <span>
+                                    {sk.short}: {skSanity.message}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className={styles.btnSecondary}
+                                    disabled={!writable || saving}
+                                    onClick={() => {
+                                      setConfirmedSkippedOutlier((prev) => ({
+                                        ...prev,
+                                        [skKey]: true,
+                                      }));
+                                      void handleSaveAllMarks({
+                                        bypassSkippedKeys: new Set([skKey]),
+                                      });
+                                    }}
+                                  >
+                                    Yes, $0.00
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={styles.btnSecondary}
+                                    disabled={!writable || saving}
+                                    onClick={() => {
+                                      handleSkippedDraftChange(row, sk.date, '');
+                                      skippedInputRefs.current[skKey]?.focus();
+                                    }}
+                                  >
+                                    Retype
+                                  </button>
+                                </span>
+                              );
+                            }
+                            return (
+                              <span key={skKey} className={styles.row} role="alert">
+                                <span>
+                                  {sk.short}: {skSanity.message}
+                                </span>
+                                <button
+                                  type="button"
+                                  className={styles.btnSecondary}
+                                  disabled={!writable || saving}
+                                  onClick={() => {
+                                    setConfirmedSkippedOutlier((prev) => ({
+                                      ...prev,
+                                      [skKey]: true,
+                                    }));
+                                    void handleSaveAllMarks({
+                                      bypassSkippedKeys: new Set([skKey]),
+                                    });
+                                  }}
+                                >
+                                  Confirm {skRaw}
+                                </button>
+                              </span>
+                            );
+                          })}
+                          {sanity?.status === 'Error' ? (
                             <span className={mkStyles.down} role="alert">
                               {sanity.message}
                             </span>
@@ -1308,7 +1799,10 @@ export function DailyReviewView({
                                 disabled={!writable || saving}
                                 onClick={() => {
                                   handleMarkDraftChange(row, sanity.suggestedRaw);
-                                  void saveOneMark(row, sanity.suggestedRaw, true);
+                                  void handleSaveAllMarks({
+                                    todayOverrides: { [row.symbol]: sanity.suggestedRaw },
+                                    bypassKeys: new Set([`${row.symbol}::${model.reviewDate}`]),
+                                  });
                                 }}
                               >
                                 Use {sanity.suggestedDisplay}
@@ -1319,10 +1813,42 @@ export function DailyReviewView({
                                 disabled={!writable || saving}
                                 onClick={() => {
                                   setConfirmedOutlier((prev) => ({ ...prev, [row.symbol]: true }));
-                                  void saveOneMark(row, raw, true);
+                                  void handleSaveAllMarks({
+                                    todayOverrides: { [row.symbol]: raw },
+                                    bypassKeys: new Set([`${row.symbol}::${model.reviewDate}`]),
+                                  });
                                 }}
                               >
                                 Keep {sanity.enteredDisplay}
+                              </button>
+                            </span>
+                          ) : sanity?.status === 'ConfirmZeroOption' ? (
+                            <span className={styles.row} role="alert">
+                              <span>{sanity.message}</span>
+                              <button
+                                type="button"
+                                className={styles.btnSecondary}
+                                disabled={!writable || saving}
+                                onClick={() => {
+                                  setConfirmedOutlier((prev) => ({ ...prev, [row.symbol]: true }));
+                                  void handleSaveAllMarks({
+                                    todayOverrides: { [row.symbol]: raw },
+                                    bypassKeys: new Set([`${row.symbol}::${model.reviewDate}`]),
+                                  });
+                                }}
+                              >
+                                Yes, $0.00
+                              </button>
+                              <button
+                                type="button"
+                                className={styles.btnSecondary}
+                                disabled={!writable || saving}
+                                onClick={() => {
+                                  handleMarkDraftChange(row, '');
+                                  inputRefs.current[row.symbol]?.focus();
+                                }}
+                              >
+                                Retype
                               </button>
                             </span>
                           ) : sanity?.status === 'ConfirmOutlier' ? (
@@ -1334,7 +1860,10 @@ export function DailyReviewView({
                                 disabled={!writable || saving}
                                 onClick={() => {
                                   setConfirmedOutlier((prev) => ({ ...prev, [row.symbol]: true }));
-                                  void saveOneMark(row, raw, true);
+                                  void handleSaveAllMarks({
+                                    todayOverrides: { [row.symbol]: raw },
+                                    bypassKeys: new Set([`${row.symbol}::${model.reviewDate}`]),
+                                  });
                                 }}
                               >
                                 Confirm {raw}
@@ -1342,18 +1871,7 @@ export function DailyReviewView({
                             </span>
                           ) : isSaved ? (
                             <span className={mkStyles.up}>Saved</span>
-                          ) : (
-                            <button
-                              type="button"
-                              className={`${mkStyles.linkBtn} ${mkStyles.linkBtnMuted}`}
-                              disabled={!writable || saving}
-                              onClick={() => {
-                                void handleMarkUnavailable(row);
-                              }}
-                            >
-                              Can&apos;t get a price
-                            </button>
-                          )}
+                          ) : null}
                         </td>
                       </tr>
                     );
@@ -1381,13 +1899,13 @@ export function DailyReviewView({
           </div>
         ))}
 
-      {/* DUE JOURNAL DEBT SECTION */}
-      {model.dueDebt.length > 0 && (
+      {/* DUE JOURNAL DEBT SECTION (Position Change Reflections; Close Reviews live in Closed cards) */}
+      {duePcrDebt.length > 0 && (
         <section aria-label="Due reflections">
           <h2 className={drStyles.grpTitle}>
-            Due Reflections ({model.dueDebt.length}) — Required Before Review Completes
+            Due Reflections ({duePcrDebt.length}) — Required Before Review Completes
           </h2>
-          {model.dueDebt.map((item) => {
+          {duePcrDebt.map((item) => {
             const form = getDebtForm(item.debt.id);
             return (
               <div key={item.debt.id} className={drStyles.debtCard}>
@@ -1546,13 +2064,22 @@ export function DailyReviewView({
           <h2 className={drStyles.grpTitle}>2 · Trades (Attention Order)</h2>
           {model.trades.map((trade) => {
             const isOpen = openTradeId === trade.tradeId;
+            const isOption = trade.instrumentKind === 'Option';
+            const unitPlural = isOption ? 'contracts' : 'shares';
+            const unitShort = isOption ? 'cts' : 'sh';
+            const contractLabel = trade.activeOptionContract
+              ? formatOptionContractLabel(trade.activeOptionContract)
+              : null;
             const liveEval =
               trade.evaluation.availability === 'Available' ? trade.evaluation : null;
             const priorCtx =
-              trade.evaluation.availability === 'Unavailable'
+              trade.evaluation.availability === 'Unavailable' ||
+              trade.evaluation.availability === 'SettlementDue'
                 ? trade.evaluation.priorContext
                 : null;
             const displayEval = liveEval ?? priorCtx?.evaluation ?? null;
+            const partialEval =
+              trade.evaluation.availability === 'Unavailable' ? trade.evaluation.partial : null;
             const draft = getDraftFor(trade);
             const showActionForm = !trade.todayAction || changingTradeId === trade.tradeId;
 
@@ -1569,13 +2096,20 @@ export function DailyReviewView({
                 >
                   <span className={drStyles.sym}>{trade.symbol}</span>
                   <span className={drStyles.pos}>
-                    Long {trade.openSharesDisplay} shares
+                    {trade.positionSide} {trade.openSharesDisplay}{' '}
+                    {contractLabel ?? unitPlural}
                   </span>
                   <span>
-                    {renderStandingChip(
-                      trade.standing,
-                      !liveEval,
-                      priorCtx ? formatSessionDateShort(priorCtx.asOfSessionDate) : undefined,
+                    {trade.settlementDue ? (
+                      <span className={`${drStyles.chip} ${drStyles.chipAmber}`}>
+                        Settlement Due
+                      </span>
+                    ) : (
+                      renderStandingChip(
+                        trade.standing,
+                        !liveEval,
+                        priorCtx ? formatSessionDateShort(priorCtx.asOfSessionDate) : undefined,
+                      )
                     )}
                   </span>
                   <span />
@@ -1604,7 +2138,9 @@ export function DailyReviewView({
                   >
                     {liveEval?.dailyChangeDisplay ? `${liveEval.dailyChangeDisplay} today` : ''}
                   </span>
-                  <span className={`${drStyles.theadMeter} ${liveEval ? '' : drStyles.faded}`}>
+                  <span
+                    className={`${drStyles.theadMeter} ${!liveEval && displayEval ? drStyles.faded : ''}`}
+                  >
                     <GaugeMeter
                       symbol={trade.symbol}
                       evaluation={displayEval}
@@ -1613,11 +2149,13 @@ export function DailyReviewView({
                     />
                   </span>
                   <span className={`${drStyles.todo} ${trade.todayAction ? drStyles.todoOk : ''}`}>
-                    {trade.todayAction
-                      ? `Done · ${trade.todayAction.action}`
-                      : trade.isResolvedForToday
-                        ? 'To do: Action'
-                        : 'To do: Mark, Action'}
+                    {trade.settlementDue
+                      ? 'To do: Settle expired contract'
+                      : trade.todayAction
+                        ? `Done · ${trade.todayAction.action}`
+                        : trade.isResolvedForToday
+                          ? 'To do: Action'
+                          : 'To do: Mark, Action'}
                   </span>
                 </button>
 
@@ -1706,12 +2244,49 @@ export function DailyReviewView({
                           <dl className={drStyles.kv}>
                             <dt>Entry</dt>
                             <dd>
-                              {trade.plannedQuantityDisplay} sh @ {trade.intendedEntryDisplay}
+                              {trade.plannedQuantityDisplay} {unitShort} @ {trade.intendedEntryDisplay}
                             </dd>
-                            <dt>Stop</dt>
-                            <dd>{trade.symbol} ≤ {trade.stopPriceDisplay}</dd>
-                            <dt>Target</dt>
-                            <dd>{trade.symbol} ≥ {trade.targetPriceDisplay}</dd>
+                            {contractLabel && (
+                              <>
+                                <dt>Contract</dt>
+                                <dd>{contractLabel}</dd>
+                              </>
+                            )}
+                            {isOption && trade.planConditions && trade.planConditions.length > 0 ? (
+                              <>
+                                <dt>Stop</dt>
+                                <dd>
+                                  {trade.planConditions
+                                    .filter((c) => c.role === 'Stop')
+                                    .map(
+                                      (c) =>
+                                        `${c.target === 'Option' ? 'Opt' : trade.symbol} ${
+                                          c.direction === 'AtOrAbove' ? '≥' : '≤'
+                                        } ${toMoneyString(ExactNumber.fromJSON(c.triggerPrice))}`,
+                                    )
+                                    .join(' OR ')}
+                                </dd>
+                                <dt>Target</dt>
+                                <dd>
+                                  {trade.planConditions
+                                    .filter((c) => c.role === 'Target')
+                                    .map(
+                                      (c) =>
+                                        `${c.target === 'Option' ? 'Opt' : trade.symbol} ${
+                                          c.direction === 'AtOrBelow' ? '≤' : '≥'
+                                        } ${toMoneyString(ExactNumber.fromJSON(c.triggerPrice))}`,
+                                    )
+                                    .join(' OR ')}
+                                </dd>
+                              </>
+                            ) : (
+                              <>
+                                <dt>Stop</dt>
+                                <dd>{trade.symbol} ≤ {trade.stopPriceDisplay}</dd>
+                                <dt>Target</dt>
+                                <dd>{trade.symbol} ≥ {trade.targetPriceDisplay}</dd>
+                              </>
+                            )}
                             <dt>Risk</dt>
                             <dd>{trade.oneRDisplay} (1R)</dd>
                             <dt>Reward</dt>
@@ -1728,12 +2303,52 @@ export function DailyReviewView({
 
                       <div className={drStyles.meterBlk}>
                         <h3 className={drStyles.subHead}>
-                          {liveEval
-                            ? `Now · ${model.reviewDateShort}`
-                            : priorCtx
-                              ? `At the ${formatSessionDateShort(priorCtx.asOfSessionDate)} Marks (today Unavailable)`
-                              : 'Now'}
+                          {trade.settlementDue
+                            ? `Settlement Due · ${trade.settlementDue.expirationDateShort}`
+                            : liveEval
+                              ? `Now · ${model.reviewDateShort}`
+                              : priorCtx
+                                ? `At the ${formatSessionDateShort(priorCtx.asOfSessionDate)} Marks (today Unavailable)`
+                                : 'Now'}
                         </h3>
+                        {trade.settlementDue && (
+                          <p className={drStyles.staleNote} style={{ margin: '0 0 8px' }}>
+                            Contract expired {trade.settlementDue.expirationDateShort}. Record closing
+                            fill, expiration ($0.00), or exercise/assignment to settle.
+                          </p>
+                        )}
+                        {partialEval && (
+                          <div className={styles.muted} style={{ margin: '0 0 8px', fontSize: '0.84rem' }}>
+                            {partialEval.missingInstruments.length > 0 && (
+                              <div>
+                                Missing for {model.reviewDateShort}:{' '}
+                                {partialEval.missingInstruments
+                                  .map((m) => `${m} Mark`)
+                                  .join(', ')}
+                                .
+                              </div>
+                            )}
+                            {partialEval.openPnlDisplay !== null && (
+                              <div>
+                                Partial Option Open P&amp;L: {partialEval.openPnlDisplay}.
+                              </div>
+                            )}
+                            {partialEval.conditions
+                              .filter((c) => c.status === 'Breached' || c.status === 'Reached')
+                              .map((c, cIdx) => (
+                                <div
+                                  key={c.id ?? `partial-trig-${cIdx}`}
+                                  className={c.status === 'Breached' ? drStyles.down : drStyles.up}
+                                >
+                                  {c.status === 'Breached' ? 'Stop Breached' : 'Target Reached'}:{' '}
+                                  {c.conditionText ?? ''}
+                                  {'unavailableReason' in c && c.unavailableReason
+                                    ? ` — ${c.unavailableReason}`
+                                    : ''}
+                                </div>
+                              ))}
+                          </div>
+                        )}
                         {displayEval ? (
                           <>
                             <p style={{ margin: '0 0 6px', fontSize: '0.92rem' }}>
@@ -1743,7 +2358,42 @@ export function DailyReviewView({
                                   ({displayEval.markChangeDisplay})
                                 </span>
                               ) : null}
+                              {isOption && displayEval.currentOptionMarkDisplay ? (
+                                <>
+                                  {' · '}
+                                  {trade.activeOptionContract?.right.toLowerCase() ?? 'option'}{' '}
+                                  <strong>{displayEval.currentOptionMarkDisplay}</strong>
+                                  {displayEval.optionMarkChangeDisplay ? (
+                                    <span className={styles.muted} style={{ marginLeft: 4 }}>
+                                      ({displayEval.optionMarkChangeDisplay})
+                                    </span>
+                                  ) : null}
+                                </>
+                              ) : null}
                             </p>
+                            {isOption && trade.expirationCountdown && (
+                              <p className={styles.muted} style={{ margin: '0 0 6px', fontSize: '0.84rem' }}>
+                                {trade.settlementDue?.expiredPast ||
+                                trade.expirationCountdown.sessionsLeft < 0 ? (
+                                  <>Expired {trade.expirationCountdown.expirationDateShort}</>
+                                ) : (
+                                  <>
+                                    Expires {trade.expirationCountdown.expirationDateShort} (
+                                    {trade.expirationCountdown.isToday
+                                      ? 'today'
+                                      : `${trade.expirationCountdown.sessionsLeft} trading ${
+                                          trade.expirationCountdown.sessionsLeft === 1
+                                            ? 'session'
+                                            : 'sessions'
+                                        }`}
+                                    )
+                                    {displayEval.expirationPnlAtUnderlyingDisplay
+                                      ? ` · with ${trade.symbol} at ${displayEval.currentMarkDisplay} then: ${displayEval.expirationPnlAtUnderlyingDisplay}`
+                                      : ''}
+                                  </>
+                                )}
+                              </p>
+                            )}
                             <GaugeMeter
                               symbol={trade.symbol}
                               evaluation={displayEval}
@@ -1751,14 +2401,18 @@ export function DailyReviewView({
                               hasLotMatches={trade.derived.lotMatches.length > 0}
                             />
                             <div className={drStyles.legs}>
-                              <span className={drStyles.down}>
-                                Stop: {displayEval.stopCondition.impactDisplay} (
-                                {displayEval.stopCondition.impactRDisplay})
-                              </span>
-                              <span className={drStyles.up}>
-                                Target: {displayEval.targetCondition.impactDisplay} (
-                                {displayEval.targetCondition.impactRDisplay})
-                              </span>
+                              {displayEval.stopConditions.map((sc, sIdx) => (
+                                <span key={sc.id ?? sIdx} className={drStyles.down}>
+                                  Stop{sc.target ? ` (${sc.target})` : ''}: {sc.impactDisplay} (
+                                  {sc.impactRDisplay})
+                                </span>
+                              ))}
+                              {displayEval.targetConditions.map((tc, tIdx) => (
+                                <span key={tc.id ?? tIdx} className={drStyles.up}>
+                                  Target{tc.target ? ` (${tc.target})` : ''}: {tc.impactDisplay} (
+                                  {tc.impactRDisplay})
+                                </span>
+                              ))}
                             </div>
                             <dl className={drStyles.kv}>
                               <dt>Worst case</dt>
@@ -1767,7 +2421,13 @@ export function DailyReviewView({
                                 {displayEval.worstCaseRiskRDisplay}
                               </dd>
                               <dt>Max reward</dt>
-                              <dd>No cap</dd>
+                              <dd>
+                                {displayEval.maxReward.kind === 'Value'
+                                  ? displayEval.maxReward.display
+                                  : displayEval.maxReward.kind === 'Unbounded'
+                                    ? 'No cap'
+                                    : displayEval.maxReward.reason}
+                              </dd>
                             </dl>
                             <div className={drStyles.key}>
                               {displayEval.realizedPnl.num !== 0n && (
@@ -1843,7 +2503,9 @@ export function DailyReviewView({
                           disabled={!writable}
                           onClick={() => setRecordingExitTradeId(trade.tradeId)}
                         >
-                          I sold: record it
+                          {trade.positionSide === 'Short'
+                            ? 'I bought back: record it'
+                            : 'I sold: record it'}
                         </button>
                       </div>
                     )}
@@ -1854,6 +2516,11 @@ export function DailyReviewView({
                           <RecordExitPanel
                             tradeId={trade.tradeId}
                             symbol={trade.symbol}
+                            instrumentKind={trade.instrumentKind}
+                            positionSide={trade.positionSide}
+                            closingSide={trade.positionSide === 'Short' ? 'Buy' : 'Sell'}
+                            contractLabel={contractLabel}
+                            conditions={trade.planConditions ?? []}
                             expectedFactRevision={
                               model.expectedSnapshot.tradeFactRevisions[trade.tradeId]!
                             }
@@ -1905,8 +2572,26 @@ export function DailyReviewView({
                         </div>
                       ))}
 
-                    {/* MARKS-BEFORE-ACTION GATE OR ACTION AREA */}
-                    {!trade.isResolvedForToday ? (
+                    {/* SETTLEMENT DUE / MARKS-BEFORE-ACTION GATE / ACTION AREA */}
+                    {trade.settlementDue ? (
+                      <div className={drStyles.locked}>
+                        <strong>Settlement Due:</strong>{' '}
+                        {trade.settlementDue.contractLabel} expired{' '}
+                        {trade.settlementDue.expirationDateShort}. Record an exit, expiration
+                        ($0.00), or assignment below instead of Hold/Exit Action.{' '}
+                        {recordingExitTradeId !== trade.tradeId && (
+                          <button
+                            type="button"
+                            className={styles.btnPrimary}
+                            style={{ marginLeft: 8 }}
+                            disabled={!writable}
+                            onClick={() => setRecordingExitTradeId(trade.tradeId)}
+                          >
+                            Record exit / settlement
+                          </button>
+                        )}
+                      </div>
+                    ) : !trade.isResolvedForToday ? (
                       <div className={drStyles.locked}>
                         No Action until today&apos;s Mark is in.{' '}
                         <button
@@ -1977,11 +2662,17 @@ export function DailyReviewView({
                           <h3 className={drStyles.subHead}>Action</h3>
                           <p className={drStyles.ask}>
                             {trade.staleExit
-                              ? `You chose ${trade.staleExit.priorAction} and still hold ${trade.openSharesDisplay} shares. What happened, and what now?`
+                              ? `You chose ${trade.staleExit.priorAction} and still hold ${trade.openSharesDisplay} ${unitPlural}. What happened, and what now?`
                               : trade.standing.kind === 'PastStop'
-                                ? `Past your Stop (${trade.symbol} ≤ ${trade.stopPriceDisplay}). The Plan says out.`
+                                ? `${
+                                    displayEval?.stopConditions.find((c) => c.status === 'Breached')
+                                      ?.conditionText ?? `Past your Stop (${trade.symbol} ≤ ${trade.stopPriceDisplay})`
+                                  }. The Plan says out.`
                                 : trade.standing.kind === 'AtTarget'
-                                  ? `At your Target (${trade.symbol} ≥ ${trade.targetPriceDisplay}). The Plan says out.`
+                                  ? `${
+                                      displayEval?.targetConditions.find((c) => c.status === 'Reached')
+                                        ?.conditionText ?? `At your Target (${trade.symbol} ≥ ${trade.targetPriceDisplay})`
+                                    }. The Plan says out.`
                                   : 'Inside its lines. The Plan says hold.'}
                           </p>
                           <div className={drStyles.seg} role="group" aria-label="Action choice">
@@ -2009,7 +2700,7 @@ export function DailyReviewView({
                           ) : draft.action === 'Exit' ? (
                             <p className={styles.muted} style={{ margin: '6px 0 0', fontSize: '0.88rem' }}>
                               {trade.planCheck.exitFollowsPlan
-                                ? `The Plan's exit: sell all ${trade.openSharesDisplay} shares. No reason needed.`
+                                ? `The Plan's exit: ${trade.positionSide === 'Short' ? 'buy' : 'sell'} all ${trade.openSharesDisplay} ${unitPlural}. No reason needed.`
                                 : `${trade.planCheck.reasonIfLeaving ?? 'Exiting now leaves the Plan.'}`}{' '}
                               Record the exit once it is done.
                             </p>
@@ -2023,7 +2714,9 @@ export function DailyReviewView({
                             <span>
                               {trade.staleExit
                                 ? 'What happened, and why this?'
-                                : actionRequiresReason(trade, draft.action)
+                                : (draft.action
+                                      ? trade.reasonRequirementByAction[draft.action] !== null
+                                      : trade.strict)
                                   ? 'Why leave the Plan?'
                                   : 'Why? (optional)'}
                             </span>
@@ -2138,12 +2831,20 @@ export function DailyReviewView({
         </section>
       )}
 
-      {/* CLOSED TRADES (Replayable in D7; Close Review obligations arrive in D8) */}
+      {/* CLOSED TRADES (Replay + Guided Close Review) */}
       {model.closedTrades.length > 0 && (
         <section aria-label="Closed trades">
-          <h2 className={drStyles.grpTitle}>Closed</h2>
+          <h2 className={drStyles.grpTitle}>
+            {model.closedTrades.some((c) => c.closeReview.kind === 'Owed')
+              ? 'Closed · Close Review'
+              : 'Closed'}
+          </h2>
           {model.closedTrades.map((closed) => {
             const isClosedOpen = openClosedTradeId === closed.tradeId;
+            const cr = closed.closeReview;
+            const crTodo = getCloseReviewTodo(cr);
+            const declineOpen = closeDeclineOpenId === closed.tradeId;
+            const declineError = closeDeclineErrors[closed.tradeId];
             return (
               <div
                 key={closed.tradeId}
@@ -2153,27 +2854,26 @@ export function DailyReviewView({
                   type="button"
                   className={drStyles.thead}
                   aria-expanded={isClosedOpen}
-                  onClick={() =>
-                    setOpenClosedTradeId(isClosedOpen ? null : closed.tradeId)
-                  }
+                  onClick={() => {
+                    setOpenClosedTradeId(isClosedOpen ? null : closed.tradeId);
+                    setCloseDeclineOpenId(null);
+                  }}
                 >
                   <span className={drStyles.sym}>{closed.symbol}</span>
                   <span className={drStyles.pos}>
                     {closed.terminalDisposition} · {closed.closedAtShort}
                   </span>
-                  <span>
-                    <span className={`${drStyles.chip} ${drStyles.chipQuiet}`}>
-                      {closed.closeReasonLabel ?? 'Closed'}
-                    </span>
-                  </span>
+                  <span>{renderCloseReviewChip(cr, closed.closeReasonLabel ?? 'Closed')}</span>
                   <span />
                   <span className={`${drStyles.hp} ${getClosedPnlToneClass(closed.realizedPnl.num)}`}>
                     {closed.realizedPnlDisplay}
                     {closed.realizedRDisplay ? ` · ${closed.realizedRDisplay}` : ''}
                   </span>
                   <span className={drStyles.hd} />
-                  <span />
-                  <span className={`${drStyles.todo} ${drStyles.todoOk}`}>Closed</span>
+                  <span className={drStyles.theadMeter} />
+                  <span className={`${drStyles.todo} ${crTodo.ok ? drStyles.todoOk : ''}`}>
+                    {crTodo.text}
+                  </span>
                 </button>
 
                 {isClosedOpen && (
@@ -2192,6 +2892,76 @@ export function DailyReviewView({
                         Inspect
                       </button>
                     </div>
+
+                    {closed.planVsActual && (
+                      <div className={drStyles.prTableWrap}>
+                        <table className={drStyles.prTable} aria-label="Plan vs. What happened">
+                          <thead>
+                            <tr>
+                              <th>Item</th>
+                              <th>Plan</th>
+                              <th>What happened</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <tr>
+                              <td>Entry</td>
+                              <td className={styles.mono}>{closed.planVsActual.plannedEntrySummary}</td>
+                              <td className={styles.mono}>{closed.planVsActual.actualEntrySummary}</td>
+                            </tr>
+                            <tr>
+                              <td>Stop</td>
+                              <td className={styles.mono}>
+                                {closed.instrumentKind === 'Option'
+                                  ? closed.planVsActual.plannedStopDisplay
+                                  : `${closed.symbol} ≤ ${closed.planVsActual.plannedStopDisplay}`}
+                              </td>
+                              <td
+                                className={
+                                  closed.planVsActual.stopFirstReachedShort ? drStyles.down : ''
+                                }
+                              >
+                                {closed.planVsActual.stopFirstReachedShort
+                                  ? `Reached ${closed.planVsActual.stopFirstReachedShort}`
+                                  : 'Never reached'}
+                              </td>
+                            </tr>
+                            <tr>
+                              <td>Target</td>
+                              <td className={styles.mono}>
+                                {closed.instrumentKind === 'Option'
+                                  ? closed.planVsActual.plannedTargetDisplay
+                                  : `${closed.symbol} ≥ ${closed.planVsActual.plannedTargetDisplay}`}
+                              </td>
+                              <td
+                                className={
+                                  closed.planVsActual.targetFirstReachedShort ? drStyles.up : ''
+                                }
+                              >
+                                {closed.planVsActual.targetFirstReachedShort
+                                  ? `Reached ${closed.planVsActual.targetFirstReachedShort}`
+                                  : 'Never reached'}
+                              </td>
+                            </tr>
+                            <tr>
+                              <td>Exit</td>
+                              <td>All at Stop or Target</td>
+                              <td className={styles.mono}>{closed.planVsActual.exitSummary}</td>
+                            </tr>
+                            <tr>
+                              <td>Result</td>
+                              <td className={styles.mono}>{closed.planVsActual.plannedResultSummary}</td>
+                              <td
+                                className={`${styles.mono} ${getClosedPnlToneClass(closed.realizedPnl.num)}`}
+                              >
+                                <strong>{closed.planVsActual.actualResultSummary}</strong>
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+
                     {closed.replay ? (
                       <ReplayStrip
                         model={closed.replay}
@@ -2202,6 +2972,131 @@ export function DailyReviewView({
                         <strong>Facts can&apos;t be replayed:</strong>{' '}
                         {closed.integrityBlockedReason ?? 'Position integrity disagreement.'}
                       </div>
+                    )}
+
+                    {cr.kind === 'Owed' && (
+                      <>
+                        {declineError && (
+                          <div className={`${styles.alertError} ${drStyles.crInlineAlert}`} role="alert">
+                            {declineError}
+                          </div>
+                        )}
+                        <div className={drStyles.crFoot}>
+                          <div className={styles.row}>
+                            <button
+                              type="button"
+                              className={styles.btnPrimary}
+                              disabled={!writable || saving || !closed.replay || !onOpenCloseReview}
+                              onClick={(e) => {
+                                onOpenCloseReview?.(
+                                  {
+                                    tradeId: closed.tradeId,
+                                    debtId: cr.debtId,
+                                    isDue: cr.isDue,
+                                    dueSessionDateShort: cr.dueSessionDateShort,
+                                    reviewDate: model.reviewDate,
+                                    expectedSnapshot: model.expectedSnapshot,
+                                  },
+                                  e.currentTarget,
+                                );
+                              }}
+                            >
+                              Write the Close Review
+                            </button>
+                            {renderCloseReviewHint(Boolean(closed.replay), cr.isDue)}
+                          </div>
+                          {!declineOpen && (
+                            <button
+                              type="button"
+                              className={`${mkStyles.linkBtn} ${mkStyles.linkBtnMuted}`}
+                              disabled={!writable || saving}
+                              onClick={() => setCloseDeclineOpenId(closed.tradeId)}
+                            >
+                              Decline…
+                            </button>
+                          )}
+                        </div>
+                        {declineOpen && (
+                          <div className={drStyles.declBox}>
+                            <p className={drStyles.crDeclineHeading}>
+                              <strong>Decline this Close Review?</strong> The Journal will show it
+                              as declined.
+                            </p>
+                            <label className={`${styles.field} ${drStyles.crDeclineField}`}>
+                              <span>Why? (optional)</span>
+                              <textarea
+                                rows={2}
+                                value={closeDeclineReasons[closed.tradeId] ?? ''}
+                                onChange={(e) =>
+                                  setCloseDeclineReasons((prev) => ({
+                                    ...prev,
+                                    [closed.tradeId]: e.target.value,
+                                  }))
+                                }
+                              />
+                            </label>
+                            <div className={styles.row}>
+                              <button
+                                type="button"
+                                className={styles.btnSecondary}
+                                disabled={!writable || saving}
+                                onClick={() => {
+                                  void handleDeclineCloseReview(closed, cr.debtId);
+                                }}
+                              >
+                                Decline the Close Review
+                              </button>
+                              <button
+                                type="button"
+                                className={styles.btnSecondary}
+                                onClick={() => {
+                                  setCloseDeclineOpenId(null);
+                                  setCloseDeclineReasons((prev) => {
+                                    const next = { ...prev };
+                                    delete next[closed.tradeId];
+                                    return next;
+                                  });
+                                  setCloseDeclineErrors((prev) => {
+                                    const next = { ...prev };
+                                    delete next[closed.tradeId];
+                                    return next;
+                                  });
+                                }}
+                              >
+                                Keep it
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
+
+                    {cr.kind === 'Saved' && (
+                      <div className={drStyles.savedAct}>
+                        <span>
+                          <strong>Close Review saved.</strong> Take it again:{' '}
+                          {cr.takeAgain ?? 'Recorded'}.
+                          {cr.workedAndNot
+                            ? ` Worked / did not: ${cr.workedAndNot}${cr.workedAndNot.endsWith('.') ? '' : '.'}`
+                            : ''}{' '}
+                          Key lesson: &ldquo;{cr.keyLesson}&rdquo;
+                        </span>
+                      </div>
+                    )}
+
+                    {cr.kind === 'Declined' && (
+                      <div className={`${drStyles.savedAct} ${drStyles.savedActMuted}`}>
+                        <span>
+                          <strong>Close Review declined.</strong>
+                          {cr.reason ? ` "${cr.reason}"` : ''}
+                        </span>
+                      </div>
+                    )}
+
+                    {cr.kind === 'HistoricalNotTracked' && (
+                      <p className={drStyles.crHistoricalNote}>
+                        Closed before Close Review tracking began — no Close Review owed.
+                      </p>
                     )}
                   </div>
                 )}

@@ -69,7 +69,7 @@ async function setupD2Harness() {
 
   const strategies = await catalog.query({ family: 'Strategy', includeInactive: false });
   if (strategies.family !== 'Strategy') throw new Error('expected Strategy query');
-  const longStock = strategies.items[0];
+  const longStock = strategies.items.find((s) => s.productKey === 'long-stock');
   if (!longStock) throw new Error('expected seeded Long Stock strategy');
 
   const defs = await journal.getDefinitions();
@@ -281,7 +281,11 @@ describe('TradeWorkflows.confirmPlan & TradeViews (D2) seam', () => {
     });
     if (acct.status !== 'Saved' || acct.family !== 'Account') throw new Error('acct failed');
     const strats = await catalog.query({ family: 'Strategy', includeInactive: false });
-    if (strats.family !== 'Strategy' || !strats.items[0]) throw new Error('strat missing');
+    const longStockStrat =
+      strats.family === 'Strategy'
+        ? strats.items.find((s) => s.productKey === 'long-stock')
+        : undefined;
+    if (!longStockStrat) throw new Error('strat missing');
     const defs = await journal.getDefinitions();
     const planDef = defs.definitions.find((d) => d.entryTypeId === PLAN_REFLECTION_TYPE_ID)!;
 
@@ -293,7 +297,7 @@ describe('TradeWorkflows.confirmPlan & TradeViews (D2) seam', () => {
 
     const rejected = await workflows.confirmPlan({
       accountId: acct.record.id,
-      strategyId: strats.items[0].id,
+      strategyId: longStockStrat.id,
       symbol: 'AAPL',
       quantity: '100',
       intendedEntryPrice: '150.00',

@@ -69,13 +69,17 @@ async function setupD6WorkflowsHarness(autoOpen = true) {
   });
   if (acct.status !== 'Saved' || acct.family !== 'Account') throw new Error('acct');
   const strats = await catalog.query({ family: 'Strategy', includeInactive: false });
-  if (strats.family !== 'Strategy' || !strats.items[0]) throw new Error('strat');
+  const longStock =
+    strats.family === 'Strategy'
+      ? strats.items.find((s) => s.productKey === 'long-stock')
+      : undefined;
+  if (!longStock) throw new Error('strat');
   const defs = await journal.getDefinitions();
   const planDef = defs.definitions.find((d) => d.entryTypeId === PLAN_REFLECTION_TYPE_ID)!;
 
   const plan = await workflows.confirmPlan({
     accountId: acct.record.id,
-    strategyId: strats.items[0].id,
+    strategyId: longStock.id,
     symbol: 'NVDA',
     quantity: '100',
     intendedEntryPrice: '140.00',

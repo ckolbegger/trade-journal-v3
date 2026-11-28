@@ -1,9 +1,13 @@
-import { DAILY_TRADE_REVIEW_TYPE_ID } from '../journal/journal';
+import { createJournal, DAILY_TRADE_REVIEW_TYPE_ID, type Journal } from '../journal/journal';
+import { createMarketData, type MarketData } from '../market-data/market-data';
 import {
+  calendarDaysBetween,
+  countTradingSessionsBetween,
   formatSessionDateShort,
   getCompletedSessionsBetween,
   getExchangeDateForInstant,
   getLatestCompletedSessionDate,
+  nyseSessionCalendar,
 } from '../market-data/session-calendar';
 import type {
   DeviationRecord,
@@ -11,35 +15,59 @@ import type {
   JournalDebtRecord,
   JournalDeclineRecord,
   JournalEntryRecord,
-  MarketMarkRecord,
   PersistenceSeam,
   PlanVersionFactRecord,
   TradeLifecycleState,
   TradeRecordRow,
 } from '../persistence/idb';
 import type { Clock } from '../shared/clock';
+import { systemClock } from '../shared/clock';
 import {
   add,
-  cmp,
   ExactNumber,
-  mul,
+  formatQuantityString,
+  fromInteger,
+  isPositive,
   sub,
   toDecimalString,
   toMoneyString,
   type Rational,
 } from '../shared/exact-number';
-import { deriveLongStockPosition, type DerivedLongStockState } from '../trade-analysis/derive';
-import { evaluateLongStockTrade, type LongStockEvaluation } from '../trade-analysis/evaluate';
 import {
-  assembleLongStockReplayInput,
-  extractReplayReviewActions,
-  replayLongStockTrade,
-  type LongStockReplayModel,
-} from '../trade-analysis/replay';
+  formatOptionContractShort,
+  type OptionContractSpec,
+  type OptionRight,
+  type PositionSide,
+  type TradeInstrumentKind,
+} from '../shared/instrument';
+import {
+  analyzeTradeAsOfSession,
+  buildTradeReplayForSession,
+  resolveRequiredMarkTargets,
+  resolveTradeShapeAndContract,
+} from '../trade-analysis/analyze-session';
+import { createTradeRecord, type TradeRecord } from '../trade-record/trade-record';
+import {
+  deriveTradePositionAsOfSession,
+  type DerivedLongStockState,
+} from '../trade-analysis/derive';
+import type { LongStockEvaluation } from '../trade-analysis/evaluate';
+import {
+  buildTradePlanVsActual,
+  type PlanVsActualSummary,
+} from '../trade-analysis/plan-vs-actual';
+import type { LongStockReplayModel } from '../trade-analysis/replay';
+import { computeOpenPositionPnl } from '../trade-analysis/session-valuation';
+
+export type { PlanVsActualSummary };
 
 export interface TradeBrowseItem {
   readonly id: string;
   readonly symbol: string;
+  readonly instrumentKind: TradeInstrumentKind;
+  readonly positionSide: PositionSide;
+  readonly activeOptionContract: OptionContractSpec | null;
+  readonly optionContractShortLabel: string | null;
   readonly lifecycleState: TradeLifecycleState;
   readonly strategyLabel: string;
   readonly accountLabel: string;
@@ -61,30 +89,40 @@ export interface PriceHistoryRow {
   readonly sessionDate: string;
   readonly sessionDateShort: string;
   readonly markDisplay: string | null;
+  readonly optionMarkDisplay: string | null;
   readonly unavailableAcknowledged: boolean;
+  readonly optionUnavailableAcknowledged: boolean;
   readonly tradePnlDisplay: string | null;
   readonly tradePnlPositive: boolean | null;
 }
 
-export interface PlanVsActualSummary {
-  readonly plannedEntrySummary: string;
-  readonly actualEntrySummary: string;
-  readonly stopFirstReachedShort: string | null;
-  readonly targetFirstReachedShort: string | null;
-  readonly exitSummary: string;
-  readonly plannedResultSummary: string;
-  readonly actualResultSummary: string;
-  readonly actualResultPositive: boolean;
+export interface ExpirationCountdownView {
+  readonly expirationDate: string;
+  readonly expirationDateShort: string;
+  readonly sessionsLeft: number;
+  readonly calendarDaysLeft: number;
+  readonly isExpiredOrDue: boolean;
 }
 
 export interface TradeDetailCockpitViewModel {
   readonly trade: TradeRecordRow;
+  readonly instrumentKind: TradeInstrumentKind;
+  readonly positionSide: PositionSide;
+  readonly openingSide: 'Buy' | 'Sell';
+  readonly closingSide: 'Buy' | 'Sell';
+  readonly unitSingular: 'share' | 'contract';
+  readonly unitPlural: 'shares' | 'contracts';
+  readonly optionRight: OptionRight | null;
+  readonly activeOptionContract: OptionContractSpec | null;
+  readonly expirationCountdown: ExpirationCountdownView | null;
   readonly strategyLabel: string;
   readonly accountLabel: string;
   readonly institutionLabel: string;
   readonly closeReasonLabel: string | null;
   readonly closedAtShort: string | null;
   readonly plannedQuantityDisplay: string;
+  readonly defaultEntryQuantityDisplay: string;
+  readonly defaultEntryPriceNumeric: string;
   readonly intendedEntryDisplay: string;
   readonly stopPriceDisplay: string;
   readonly targetPriceDisplay: string;
@@ -104,6 +142,10 @@ export interface TradeDetailCockpitViewModel {
 
 export interface ReviewMarkSymbolRow {
   readonly symbol: string;
+  readonly instrumentKind: TradeInstrumentKind;
+  readonly underlyingSymbol: string;
+  readonly displayLabel: string;
+  readonly expirationDate: string | null;
   readonly openTradeCount: number;
   readonly priorSessionDate: string | null;
   readonly priorMarkDisplay: string | null;
@@ -160,58 +202,38 @@ export interface TradeViewsAndReporting {
   ): Promise<TradeReplayViewResult>;
 }
 
-function formatShares(raw: { num: string; den: string }): string {
-  const rat = ExactNumber.fromJSON(raw);
-  return rat.den === 1n ? rat.num.toString() : toDecimalString(rat, 4).replace(/\.?0+$/, '');
-}
-
-function formatMarkRaw(price: Rational): string {
-  const s = toDecimalString(price, 6);
-  const dot = s.indexOf('.');
-  if (dot === -1) return `${s}.00`;
-  const trimmed = s.replace(/0+$/, '');
-  const decLen = trimmed.length - dot - 1;
-  return decLen < 2 ? `${trimmed}${'0'.repeat(2 - decLen)}` : trimmed;
-}
-
-function groupEffectiveMarksBySymbol(
-  allMarks: readonly MarketMarkRecord[],
-): Map<string, MarketMarkRecord[]> {
-  const map = new Map<string, MarketMarkRecord[]>();
-  for (const m of allMarks) {
-    if (!m.effective) continue;
-    const list = map.get(m.symbol) ?? [];
-    list.push(m);
-    map.set(m.symbol, list);
+function collectTradeMarkSymbols(
+  trades: readonly TradeRecordRow[],
+  executionsByTrade: ReadonlyMap<string, readonly ExecutionRecord[]>,
+): string[] {
+  const symbols = new Set<string>();
+  for (const t of trades) {
+    symbols.add(t.symbol);
+    if (t.optionContract) {
+      symbols.add(t.optionContract.occKey);
+    }
+    for (const ex of executionsByTrade.get(t.id) ?? []) {
+      if (ex.optionContract) {
+        symbols.add(ex.optionContract.occKey);
+      }
+    }
   }
-  return map;
-}
-
-function resolveSymbolFrame(
-  symbol: string,
-  expectedSessionDate: string,
-  marksBySymbol: ReadonlyMap<string, readonly MarketMarkRecord[]>,
-  ackSet: ReadonlySet<string>,
-) {
-  const symMarks = marksBySymbol.get(symbol) ?? [];
-  const todayMark = symMarks.find((m) => m.sessionDate === expectedSessionDate) ?? null;
-  const priorMarks = symMarks
-    .filter((m) => m.sessionDate < expectedSessionDate)
-    .sort((a, b) => b.sessionDate.localeCompare(a.sessionDate));
-  const priorMark = priorMarks[0] ?? null;
-  return {
-    todayMark,
-    priorMark,
-    todayUnavailableAcknowledged: ackSet.has(`${symbol}::${expectedSessionDate}`),
-  };
+  return [...symbols];
 }
 
 export function createTradeViews(options: {
   readonly persistence: PersistenceSeam;
   readonly clock?: Clock;
+  readonly tradeRecord?: TradeRecord;
+  readonly journal?: Journal;
+  readonly marketData?: MarketData;
 }): TradeViewsAndReporting {
   const { persistence } = options;
-  const getNow = () => (options.clock ? options.clock.now() : new Date());
+  const effectiveClock = options.clock ?? systemClock;
+  const getNow = () => effectiveClock.now();
+  const tradeRecord = options.tradeRecord ?? createTradeRecord({ persistence });
+  const journal = options.journal ?? createJournal({ persistence, clock: effectiveClock });
+  const marketData = options.marketData ?? createMarketData({ persistence, clock: effectiveClock });
 
   return {
     async browseTrades(filter = {}) {
@@ -225,122 +247,81 @@ export function createTradeViews(options: {
           'catalog_strategies',
           'catalog_close_reasons',
           'proj_trade_analysis_input',
+          'market_meta',
           'market_marks',
           'market_acknowledgments',
         ],
         async (tx) => {
-          const [
-            trades,
-            executions,
-            institutions,
-            accounts,
-            strategies,
-            closeReasons,
-            projections,
-            allMarks,
-            allAcks,
-          ] = await Promise.all([
-            tx.getAll('trades'),
-            tx.getAll('executions'),
+          const [batch, institutions, accounts, strategies, closeReasons] = await Promise.all([
+            tradeRecord.loadTradesWithExecutionsInTx(tx, {
+              lifecycleState: filter.lifecycleState,
+              includeProjections: true,
+            }),
             tx.getAll('catalog_institutions'),
             tx.getAll('catalog_accounts'),
             tx.getAll('catalog_strategies'),
             tx.getAll('catalog_close_reasons'),
-            tx.getAll('proj_trade_analysis_input'),
-            tx.getAll('market_marks'),
-            tx.getAll('market_acknowledgments'),
           ]);
+
+          const marketSeries = await marketData.loadEffectiveSeriesForSymbolsInTx(
+            tx,
+            collectTradeMarkSymbols(batch.trades, batch.executionsByTrade),
+          );
 
           const instMap = new Map(institutions.map((i) => [i.id, i.currentLabel]));
           const acctMap = new Map(accounts.map((a) => [a.id, a.currentLabel]));
-          const stratMap = new Map(strategies.map((s) => [s.id, s.currentLabel]));
+          const stratObjMap = new Map(strategies.map((s) => [s.id, s]));
           const closeReasonMap = new Map(closeReasons.map((c) => [c.id, c.currentLabel]));
-          const projMap = new Map(projections.map((p) => [p.tradeId, p]));
-          const ackSet = new Set(
-            allAcks
-              .filter((a) => a.status === 'Active')
-              .map((a) => `${a.symbol}::${a.sessionDate}`),
-          );
+          const { marksBySymbol, activeAckSet: ackSet } = marketSeries;
 
-          const marksBySymbol = groupEffectiveMarksBySymbol(allMarks);
-
-          const execsByTrade = new Map<string, ExecutionRecord[]>();
-          for (const ex of executions) {
-            const list = execsByTrade.get(ex.tradeId) ?? [];
-            list.push(ex);
-            execsByTrade.set(ex.tradeId, list);
-          }
-
-          const items: TradeBrowseItem[] = trades
+          const items: TradeBrowseItem[] = [...batch.trades]
             .filter((t) => !filter.lifecycleState || t.lifecycleState === filter.lifecycleState)
             .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
             .map((t) => {
-              let evaluation: LongStockEvaluation | null = null;
+              const strat = stratObjMap.get(t.strategyId);
+              const tradeExecs = batch.executionsByTrade.get(t.id) ?? [];
+              const analysis = analyzeTradeAsOfSession({
+                trade: t,
+                strategy: strat,
+                sortedExecutions: tradeExecs,
+                asOfSessionDate: expectedSessionDate,
+                marksBySymbol,
+                ackSet,
+                calendar: nyseSessionCalendar,
+                evaluateOpen: t.lifecycleState === 'Open',
+              });
+              const { instrumentKind, positionSide, activeOptionContract } = analysis.shape;
+
               let realizedPnlDisplay: string | null = null;
               let realizedRDisplay: string | null = null;
-
               if (t.lifecycleState === 'Open' || t.lifecycleState === 'Closed') {
-                const tradeExecs = [...(execsByTrade.get(t.id) ?? [])].sort((a, b) => {
-                  const byTime = a.economicTime.localeCompare(b.economicTime);
-                  return byTime !== 0 ? byTime : a.recordedSequence - b.recordedSequence;
-                });
-                const derived = deriveLongStockPosition({
-                  storedLifecycleState: t.lifecycleState,
-                  plan: {
-                    plannedQuantity: t.plannedQuantity,
-                    intendedEntryPrice: t.intendedEntryPrice,
-                    stopPrice: t.stopPrice,
-                    targetPrice: t.targetPrice,
-                  },
-                  originalPlannedRisk: t.baseline.originalPlannedRisk,
-                  executions: tradeExecs,
-                });
-                if (t.lifecycleState === 'Closed' || derived.lotMatches.length > 0) {
-                  realizedPnlDisplay = derived.realizedPnlDisplay;
-                  realizedRDisplay = derived.realizedRDisplay;
-                }
-                if (t.lifecycleState === 'Open') {
-                  const entrySessionDate =
-                    tradeExecs.length > 0
-                      ? getExchangeDateForInstant(new Date(tradeExecs[0]!.economicTime))
-                      : undefined;
-                  const frame = resolveSymbolFrame(
-                    t.symbol,
-                    expectedSessionDate,
-                    marksBySymbol,
-                    ackSet,
-                  );
-                  evaluation = evaluateLongStockTrade({
-                    derived,
-                    plan: { stopPrice: t.stopPrice, targetPrice: t.targetPrice },
-                    originalPlannedRisk: t.baseline.originalPlannedRisk,
-                    expectedSessionDate,
-                    entrySessionDate,
-                    todayMark: frame.todayMark
-                      ? { sessionDate: frame.todayMark.sessionDate, price: frame.todayMark.price }
-                      : null,
-                    priorMark: frame.priorMark
-                      ? { sessionDate: frame.priorMark.sessionDate, price: frame.priorMark.price }
-                      : null,
-                    todayUnavailableAcknowledged: frame.todayUnavailableAcknowledged,
-                  });
+                if (t.lifecycleState === 'Closed' || analysis.derived.lotMatches.length > 0) {
+                  realizedPnlDisplay = analysis.derived.realizedPnlDisplay;
+                  realizedRDisplay = analysis.derived.realizedRDisplay;
                 }
               }
 
               return {
                 id: t.id,
                 symbol: t.symbol,
+                instrumentKind,
+                positionSide,
+                activeOptionContract,
+                optionContractShortLabel: activeOptionContract
+                  ? formatOptionContractShort(activeOptionContract)
+                  : null,
                 lifecycleState: t.lifecycleState,
-                strategyLabel: stratMap.get(t.strategyId) ?? 'Unknown Strategy',
+                strategyLabel: strat?.currentLabel ?? 'Unknown Strategy',
                 accountLabel: acctMap.get(t.accountId) ?? 'Unknown Account',
                 institutionLabel: instMap.get(t.institutionId) ?? 'Unknown Institution',
-                plannedQuantityDisplay: formatShares(t.plannedQuantity),
-                openSharesDisplay: projMap.get(t.id)?.openSharesDisplay ?? '0',
+                plannedQuantityDisplay: formatQuantityString(ExactNumber.fromJSON(t.plannedQuantity)),
+                openSharesDisplay:
+                  batch.projectionsByTrade.get(t.id)?.openSharesDisplay ?? '0',
                 intendedEntryDisplay: toMoneyString(ExactNumber.fromJSON(t.intendedEntryPrice)),
                 oneRDisplay: t.baseline.originalPlannedRiskDisplay,
                 plannedRewardDisplay: t.baseline.originalPlannedRewardDisplay,
                 plannedRRDisplay: t.baseline.plannedRewardToRiskDisplay,
-                evaluation,
+                evaluation: analysis.evaluation,
                 realizedPnlDisplay,
                 realizedRDisplay,
                 closeReasonLabel: t.closeReasonId
@@ -370,175 +351,180 @@ export function createTradeViews(options: {
           'catalog_accounts',
           'catalog_strategies',
           'catalog_close_reasons',
+          'market_meta',
           'market_marks',
           'market_acknowledgments',
         ],
         async (tx) => {
-          const trade = await tx.get('trades', tradeId);
-          if (!trade) {
+          const bundle = await tradeRecord.loadTradeBundleInTx(tx, tradeId, {
+            includeFacts: true,
+            includeDeviations: true,
+          });
+          if (!bundle) {
             return null;
           }
 
-          const [
-            facts,
-            executions,
-            deviations,
-            entries,
-            debt,
-            declines,
-            institution,
-            account,
-            strategy,
-            closeReason,
-            symMarks,
-            symAcks,
-          ] = await Promise.all([
-            tx.getAllByIndex('trade_facts', 'by_trade', tradeId),
-            tx.getAllByIndex('executions', 'by_trade', tradeId),
-            tx.getAllByIndex('deviations', 'by_trade', tradeId),
-            tx.getAllByIndex('journal_entries', 'by_trade', tradeId),
-            tx.getAllByIndex('journal_debt', 'by_trade', tradeId),
-            tx.getAllByIndex('journal_declines', 'by_trade', tradeId),
-            tx.get('catalog_institutions', trade.institutionId),
-            tx.get('catalog_accounts', trade.accountId),
-            tx.get('catalog_strategies', trade.strategyId),
-            trade.closeReasonId ? tx.get('catalog_close_reasons', trade.closeReasonId) : undefined,
-            tx.getAllByIndex('market_marks', 'by_symbol', trade.symbol),
-            tx.getAllByIndex('market_acknowledgments', 'by_symbol', trade.symbol),
-          ]);
-
-          const tradeFacts = [...facts].sort((a, b) => a.recordedSequence - b.recordedSequence);
+          const { trade, facts: tradeFacts, executions: sortedExecs, deviations } = bundle;
           const planFact = tradeFacts.find((f) => f.kind === 'PlanVersion');
           if (!planFact) {
             return null;
           }
 
-          const sortedExecs = [...executions].sort((a, b) => {
-            const byTime = a.economicTime.localeCompare(b.economicTime);
-            return byTime !== 0 ? byTime : a.recordedSequence - b.recordedSequence;
+          const [journalHistory, institution, account, strategy, closeReason] = await Promise.all([
+            journal.loadTradeJournalHistoryInTx(tx, tradeId),
+            tx.get('catalog_institutions', trade.institutionId),
+            tx.get('catalog_accounts', trade.accountId),
+            tx.get('catalog_strategies', trade.strategyId),
+            trade.closeReasonId ? tx.get('catalog_close_reasons', trade.closeReasonId) : undefined,
+          ]);
+          const { entries, debt, declines } = journalHistory;
+
+          const { instrumentKind, positionSide, multiplier, activeOptionContract } =
+            resolveTradeShapeAndContract(trade, strategy, sortedExecs);
+
+          const symToLoad =
+            instrumentKind === 'Option' && activeOptionContract
+              ? [trade.symbol, activeOptionContract.occKey]
+              : [trade.symbol];
+          const marketSeries = await marketData.loadEffectiveSeriesForSymbolsInTx(tx, symToLoad);
+          const { marksBySymbol, activeAckSet: ackSet } = marketSeries;
+          const symMarks = marksBySymbol.get(trade.symbol) ?? [];
+          const optMarks =
+            instrumentKind === 'Option' && activeOptionContract
+              ? (marksBySymbol.get(activeOptionContract.occKey) ?? [])
+              : [];
+          const analysis = analyzeTradeAsOfSession({
+            trade,
+            strategy,
+            sortedExecutions: sortedExecs,
+            asOfSessionDate: expectedSessionDate,
+            marksBySymbol,
+            ackSet,
+            calendar: nyseSessionCalendar,
+            evaluateOpen: trade.lifecycleState === 'Open',
           });
-
-          const derived = deriveLongStockPosition({
-            storedLifecycleState: trade.lifecycleState,
-            plan: {
-              plannedQuantity: trade.plannedQuantity,
-              intendedEntryPrice: trade.intendedEntryPrice,
-              stopPrice: trade.stopPrice,
-              targetPrice: trade.targetPrice,
-            },
-            originalPlannedRisk: trade.baseline.originalPlannedRisk,
-            executions: sortedExecs,
-          });
-
-          const ackSet = new Set(
-            symAcks
-              .filter((a) => a.status === 'Active')
-              .map((a) => `${a.symbol}::${a.sessionDate}`),
-          );
-          const marksBySymbol = groupEffectiveMarksBySymbol(symMarks);
-          const frame = resolveSymbolFrame(trade.symbol, expectedSessionDate, marksBySymbol, ackSet);
-          const entrySessionDate =
-            sortedExecs.length > 0
-              ? getExchangeDateForInstant(new Date(sortedExecs[0]!.economicTime))
-              : undefined;
-
-          const evaluation =
-            trade.lifecycleState === 'Open'
-              ? evaluateLongStockTrade({
-                  derived,
-                  plan: { stopPrice: trade.stopPrice, targetPrice: trade.targetPrice },
-                  originalPlannedRisk: trade.baseline.originalPlannedRisk,
-                  expectedSessionDate,
-                  entrySessionDate,
-                  todayMark: frame.todayMark
-                    ? { sessionDate: frame.todayMark.sessionDate, price: frame.todayMark.price }
-                    : null,
-                  priorMark: frame.priorMark
-                    ? { sessionDate: frame.priorMark.sessionDate, price: frame.priorMark.price }
-                    : null,
-                  todayUnavailableAcknowledged: frame.todayUnavailableAcknowledged,
-                })
-              : null;
+          const { derived, evaluation, entrySessionDate } = analysis;
+          const { optionRight } = analysis.shape;
 
           // Build read-only Price History completed-session grid preserving explicit gaps,
-          // stopping at closure date for Closed trades and computing Open+Realized or final Realized P&L.
+          // capped at closure date OR contract expirationDate for expired options.
           const priceHistory: PriceHistoryRow[] = [];
           const closedSessionDate =
             trade.lifecycleState === 'Closed' && trade.closedAt
               ? getExchangeDateForInstant(new Date(trade.closedAt))
               : null;
-          const historyEndDate =
+          let historyEndDate =
             closedSessionDate && closedSessionDate < expectedSessionDate
               ? closedSessionDate
               : expectedSessionDate;
+          if (
+            instrumentKind === 'Option' &&
+            activeOptionContract &&
+            closedSessionDate === null &&
+            activeOptionContract.expirationDate < historyEndDate
+          ) {
+            historyEndDate = activeOptionContract.expirationDate;
+          } else if (
+            instrumentKind === 'Option' &&
+            activeOptionContract &&
+            closedSessionDate !== null
+          ) {
+            const capDate =
+              closedSessionDate > activeOptionContract.expirationDate
+                ? closedSessionDate
+                : activeOptionContract.expirationDate;
+            if (capDate < historyEndDate) {
+              historyEndDate = capDate;
+            }
+          }
+
           if (sortedExecs.length > 0) {
             const firstExecDate = entrySessionDate!;
-            const effectiveMarks = new Map(
+            const uEffectiveMarks = new Map(
               symMarks.filter((m) => m.effective).map((m) => [m.sessionDate, m]),
+            );
+            const oEffectiveMarks = new Map(
+              optMarks.filter((m) => m.effective).map((m) => [m.sessionDate, m]),
             );
             const fromDate = firstExecDate <= historyEndDate ? firstExecDate : historyEndDate;
             const sessions = getCompletedSessionsBetween(fromDate, historyEndDate).reverse();
+            const sideSign = positionSide === 'Short' ? -1n : 1n;
+            const sideMultRat = fromInteger(BigInt(multiplier) * sideSign);
+
             for (const sessionDate of sessions) {
-              const mrk = effectiveMarks.get(sessionDate);
-              if (mrk) {
-                const execsAsOfSession = sortedExecs.filter(
-                  (ex) => getExchangeDateForInstant(new Date(ex.economicTime)) <= sessionDate,
-                );
-                const derivedAsOf = deriveLongStockPosition({
-                  storedLifecycleState: trade.lifecycleState,
-                  plan: {
-                    plannedQuantity: trade.plannedQuantity,
-                    intendedEntryPrice: trade.intendedEntryPrice,
-                    stopPrice: trade.stopPrice,
-                    targetPrice: trade.targetPrice,
-                  },
-                  originalPlannedRisk: trade.baseline.originalPlannedRisk,
-                  executions: execsAsOfSession,
-                });
-                const price = ExactNumber.fromJSON(mrk.price);
-                if (derivedAsOf.averageEntryPrice && derivedAsOf.openShares.num > 0n) {
-                  const openPnl = sub(
-                    mul(sub(price, derivedAsOf.averageEntryPrice), derivedAsOf.openShares),
-                    derivedAsOf.feeReconciliation.openingFeesUnconsumed,
-                  );
-                  const pnl = add(derivedAsOf.realizedPnl, openPnl);
-                  priceHistory.push({
-                    sessionDate,
-                    sessionDateShort: formatSessionDateShort(sessionDate),
-                    markDisplay: toMoneyString(price),
-                    unavailableAcknowledged: false,
-                    tradePnlDisplay: toMoneyString(pnl, true),
-                    tradePnlPositive: pnl.num >= 0n,
-                  });
-                } else if (derivedAsOf.lotMatches.length > 0) {
-                  priceHistory.push({
-                    sessionDate,
-                    sessionDateShort: formatSessionDateShort(sessionDate),
-                    markDisplay: toMoneyString(price),
-                    unavailableAcknowledged: false,
-                    tradePnlDisplay: derivedAsOf.realizedPnlDisplay,
-                    tradePnlPositive: derivedAsOf.realizedPnl.num >= 0n,
-                  });
-                } else {
-                  priceHistory.push({
-                    sessionDate,
-                    sessionDateShort: formatSessionDateShort(sessionDate),
-                    markDisplay: toMoneyString(price),
-                    unavailableAcknowledged: false,
-                    tradePnlDisplay: null,
-                    tradePnlPositive: null,
-                  });
-                }
-              } else {
-                priceHistory.push({
-                  sessionDate,
-                  sessionDateShort: formatSessionDateShort(sessionDate),
-                  markDisplay: null,
-                  unavailableAcknowledged: ackSet.has(`${trade.symbol}::${sessionDate}`),
-                  tradePnlDisplay: null,
-                  tradePnlPositive: null,
-                });
+              const uMrk = uEffectiveMarks.get(sessionDate);
+              const oMrk = oEffectiveMarks.get(sessionDate);
+              let markDisplay: string | null = null;
+              if (uMrk) {
+                const uPrice = ExactNumber.fromJSON(uMrk.price);
+                markDisplay =
+                  instrumentKind === 'Option' ? toDecimalString(uPrice, 2) : toMoneyString(uPrice);
               }
+              const oDisplay = oMrk ? toMoneyString(ExactNumber.fromJSON(oMrk.price)) : null;
+              const uAcked = !uMrk && ackSet.has(`${trade.symbol}::${sessionDate}`);
+              const oAcked =
+                instrumentKind === 'Option' &&
+                activeOptionContract !== null &&
+                !oMrk &&
+                ackSet.has(`${activeOptionContract.occKey}::${sessionDate}`);
+
+              const valMrk = instrumentKind === 'Option' ? oMrk : uMrk;
+              const hasAllRequired = valMrk !== undefined;
+
+              let tradePnlDisplay: string | null = null;
+              let tradePnlPositive: boolean | null = null;
+
+              const derivedAsOf = deriveTradePositionAsOfSession({
+                storedLifecycleState: trade.lifecycleState,
+                plan: {
+                  strategyProductKey: strategy?.productKey ?? null,
+                  instrumentKind,
+                  positionSide,
+                  multiplier,
+                  optionContract: trade.optionContract ?? null,
+                  plannedQuantity: trade.plannedQuantity,
+                  intendedEntryPrice: trade.intendedEntryPrice,
+                  stopPrice: trade.stopPrice,
+                  targetPrice: trade.targetPrice,
+                  planConditions: trade.planConditions,
+                },
+                originalPlannedRisk: trade.baseline.originalPlannedRisk,
+                executions: sortedExecs,
+                asOfSessionDate: sessionDate,
+                calendar: nyseSessionCalendar,
+              });
+              if (derivedAsOf.openShares.num === 0n && derivedAsOf.lotMatches.length > 0) {
+                tradePnlDisplay = derivedAsOf.realizedPnlDisplay;
+                tradePnlPositive = derivedAsOf.realizedPnl.num >= 0n;
+              } else if (
+                hasAllRequired &&
+                valMrk &&
+                derivedAsOf.averageEntryPrice &&
+                derivedAsOf.openShares.num > 0n
+              ) {
+                const price = ExactNumber.fromJSON(valMrk.price);
+                const openPnl = computeOpenPositionPnl({
+                  valuationPrice: price,
+                  avgEntry: derivedAsOf.averageEntryPrice,
+                  openQty: derivedAsOf.openShares,
+                  sideMult: sideMultRat,
+                  unconsumedFee: derivedAsOf.feeReconciliation.openingFeesUnconsumed,
+                });
+                const pnl = add(derivedAsOf.realizedPnl, openPnl);
+                tradePnlDisplay = toMoneyString(pnl, true);
+                tradePnlPositive = pnl.num >= 0n;
+              }
+
+              priceHistory.push({
+                sessionDate,
+                sessionDateShort: formatSessionDateShort(sessionDate),
+                markDisplay,
+                optionMarkDisplay: oDisplay,
+                unavailableAcknowledged: uAcked,
+                optionUnavailableAcknowledged: oAcked,
+                tradePnlDisplay,
+                tradePnlPositive,
+              });
             }
           }
 
@@ -548,57 +534,74 @@ export function createTradeViews(options: {
             .filter((d) => d.kind === 'StopDiscipline' && !d.voided)
             .sort((a, b) => (a.startSessionDate ?? '').localeCompare(b.startSessionDate ?? ''));
 
-          let planVsActual: PlanVsActualSummary | null = null;
-          if (trade.lifecycleState === 'Closed') {
-            const buyExecs = sortedExecs.filter((e) => e.side === 'Buy');
-            const sellExecs = sortedExecs.filter((e) => e.side === 'Sell');
-            const effectiveSortedMarks = symMarks
-              .filter(
-                (m) =>
-                  m.effective &&
-                  (!entrySessionDate || m.sessionDate >= entrySessionDate) &&
-                  (!closedSessionDate || m.sessionDate <= closedSessionDate),
-              )
-              .sort((a, b) => a.sessionDate.localeCompare(b.sessionDate));
-            const firstStopSession =
-              effectiveSortedMarks.find(
-                (m) => cmp(ExactNumber.fromJSON(m.price), stopPriceRat) <= 0,
-              )?.sessionDate ?? null;
-            const firstTargetSession =
-              effectiveSortedMarks.find(
-                (m) => cmp(ExactNumber.fromJSON(m.price), targetPriceRat) >= 0,
-              )?.sessionDate ?? null;
+          const planVsActual: PlanVsActualSummary | null =
+            trade.lifecycleState === 'Closed'
+              ? buildTradePlanVsActual({
+                  trade,
+                  sortedExecutions: sortedExecs,
+                  symMarks,
+                  optMarks,
+                  entrySessionDate: entrySessionDate ?? null,
+                  closedSessionDate: closedSessionDate ?? null,
+                  realizedPnlDisplay: derived.realizedPnlDisplay,
+                  realizedRDisplay: derived.realizedRDisplay,
+                  realizedPnlPositive: derived.realizedPnl.num >= 0n,
+                  averageEntryPriceDisplay: derived.entryQuality?.averageEntryPriceDisplay ?? '—',
+                  derivedOptionDispositionDisplay:
+                    derived.optionDispositionTiming.status !== 'NotApplicable'
+                      ? derived.optionDispositionTiming.display
+                      : null,
+                  calendar: nyseSessionCalendar,
+                })
+              : null;
 
-            const plannedEntrySummary = `${formatShares(trade.plannedQuantity)} shares at ${toMoneyString(ExactNumber.fromJSON(trade.intendedEntryPrice))}`;
-            const actualEntrySummary =
-              buyExecs.length === 1 && derived.entryQuality
-                ? `Bought ${formatShares(buyExecs[0]!.quantity)} at ${toMoneyString(derived.entryQuality.averageEntryPrice)} (${formatSessionDateShort(getExchangeDateForInstant(new Date(buyExecs[0]!.economicTime)))})`
-                : `${buyExecs.length} fills, avg ${derived.entryQuality?.averageEntryPriceDisplay ?? '—'}`;
-            const exitSummary = sellExecs
-              .map(
-                (e) =>
-                  `Sold ${formatShares(e.quantity)} at ${toMoneyString(ExactNumber.fromJSON(e.fillPrice))} (${formatSessionDateShort(getExchangeDateForInstant(new Date(e.economicTime)))})`,
-              )
-              .join('; ');
+          const expirationCountdown: ExpirationCountdownView | null =
+            instrumentKind === 'Option' &&
+            activeOptionContract &&
+            trade.lifecycleState !== 'Closed' &&
+            trade.lifecycleState !== 'Abandoned'
+              ? {
+                  expirationDate: activeOptionContract.expirationDate,
+                  expirationDateShort: formatSessionDateShort(activeOptionContract.expirationDate),
+                  sessionsLeft: countTradingSessionsBetween(
+                    expectedSessionDate,
+                    activeOptionContract.expirationDate,
+                  ),
+                  calendarDaysLeft: calendarDaysBetween(
+                    expectedSessionDate,
+                    activeOptionContract.expirationDate,
+                  ),
+                  isExpiredOrDue: expectedSessionDate >= activeOptionContract.expirationDate,
+                }
+              : null;
 
-            planVsActual = {
-              plannedEntrySummary,
-              actualEntrySummary,
-              stopFirstReachedShort: firstStopSession
-                ? formatSessionDateShort(firstStopSession)
-                : null,
-              targetFirstReachedShort: firstTargetSession
-                ? formatSessionDateShort(firstTargetSession)
-                : null,
-              exitSummary: exitSummary || (trade.terminalDisposition ?? 'Closed'),
-              plannedResultSummary: `+${trade.baseline.originalPlannedRewardDisplay} · +${trade.baseline.plannedRewardToRiskDisplay}`,
-              actualResultSummary: `${derived.realizedPnlDisplay}${derived.realizedRDisplay ? ` · ${derived.realizedRDisplay}` : ''}`,
-              actualResultPositive: derived.realizedPnl.num >= 0n,
-            };
-          }
+          const openingSide = positionSide === 'Short' ? 'Sell' : 'Buy';
+          const totalOpenedQty = sortedExecs
+            .filter((ex) => ex.side === openingSide)
+            .reduce((acc, ex) => add(acc, ExactNumber.fromJSON(ex.quantity)), fromInteger(0));
+          const remainingPlanned = sub(
+            ExactNumber.fromJSON(trade.plannedQuantity),
+            totalOpenedQty,
+          );
+          const defaultEntryQuantityDisplay = isPositive(remainingPlanned)
+            ? formatQuantityString(remainingPlanned)
+            : '';
+          const defaultEntryPriceNumeric = toDecimalString(
+            ExactNumber.fromJSON(trade.intendedEntryPrice),
+            2,
+          );
 
           return {
             trade,
+            instrumentKind,
+            positionSide,
+            openingSide: positionSide === 'Short' ? 'Sell' : 'Buy',
+            closingSide: positionSide === 'Short' ? 'Buy' : 'Sell',
+            unitSingular: instrumentKind === 'Option' ? 'contract' : 'share',
+            unitPlural: instrumentKind === 'Option' ? 'contracts' : 'shares',
+            optionRight,
+            activeOptionContract,
+            expirationCountdown,
             strategyLabel: strategy?.currentLabel ?? 'Unknown Strategy',
             accountLabel: account?.currentLabel ?? 'Unknown Account',
             institutionLabel: institution?.currentLabel ?? 'Unknown Institution',
@@ -606,7 +609,9 @@ export function createTradeViews(options: {
             closedAtShort: trade.closedAt
               ? formatSessionDateShort(getExchangeDateForInstant(new Date(trade.closedAt)))
               : null,
-            plannedQuantityDisplay: formatShares(trade.plannedQuantity),
+            plannedQuantityDisplay: formatQuantityString(ExactNumber.fromJSON(trade.plannedQuantity)),
+            defaultEntryQuantityDisplay,
+            defaultEntryPriceNumeric,
             intendedEntryDisplay: toMoneyString(ExactNumber.fromJSON(trade.intendedEntryPrice)),
             stopPriceDisplay: toMoneyString(stopPriceRat),
             targetPriceDisplay: toMoneyString(targetPriceRat),
@@ -643,107 +648,73 @@ export function createTradeViews(options: {
           'market_acknowledgments',
         ],
         async (tx) => {
-          const [
-            trades,
-            executions,
-            institutions,
-            accounts,
-            strategies,
-            projections,
-            meta,
-            allMarks,
-            allAcks,
-          ] = await Promise.all([
-            tx.getAll('trades'),
-            tx.getAll('executions'),
+          const [batch, institutions, accounts, strategies] = await Promise.all([
+            tradeRecord.loadTradesWithExecutionsInTx(tx, {
+              lifecycleState: 'Open',
+              includeProjections: true,
+            }),
             tx.getAll('catalog_institutions'),
             tx.getAll('catalog_accounts'),
             tx.getAll('catalog_strategies'),
-            tx.getAll('proj_trade_analysis_input'),
-            tx.get('market_meta', 'singleton'),
-            tx.getAll('market_marks'),
-            tx.getAll('market_acknowledgments'),
           ]);
+
+          const marketSeries = await marketData.loadEffectiveSeriesForSymbolsInTx(
+            tx,
+            collectTradeMarkSymbols(batch.trades, batch.executionsByTrade),
+          );
 
           const instMap = new Map(institutions.map((i) => [i.id, i.currentLabel]));
           const acctMap = new Map(accounts.map((a) => [a.id, a.currentLabel]));
-          const stratMap = new Map(strategies.map((s) => [s.id, s.currentLabel]));
-          const projMap = new Map(projections.map((p) => [p.tradeId, p]));
-          const marksBySymbol = groupEffectiveMarksBySymbol(allMarks);
-          const ackSet = new Set(
-            allAcks
-              .filter((a) => a.status === 'Active')
-              .map((a) => `${a.symbol}::${a.sessionDate}`),
-          );
+          const stratObjMap = new Map(strategies.map((s) => [s.id, s]));
+          const { marksBySymbol, activeAckSet: ackSet } = marketSeries;
 
-          const execsByTrade = new Map<string, ExecutionRecord[]>();
-          for (const ex of executions) {
-            const list = execsByTrade.get(ex.tradeId) ?? [];
-            list.push(ex);
-            execsByTrade.set(ex.tradeId, list);
-          }
-
-          const openRecords = trades
+          const openRecords = [...batch.trades]
             .filter((t) => t.lifecycleState === 'Open')
             .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-          const symbolMap = new Map<string, { count: number; fallbackEntry: Rational }>();
-          const openTrades: TradeBrowseItem[] = openRecords.map((t) => {
-            const tradeExecs = [...(execsByTrade.get(t.id) ?? [])].sort((a, b) => {
-              const byTime = a.economicTime.localeCompare(b.economicTime);
-              return byTime !== 0 ? byTime : a.recordedSequence - b.recordedSequence;
-            });
-            const derived = deriveLongStockPosition({
-              storedLifecycleState: t.lifecycleState,
-              plan: {
-                plannedQuantity: t.plannedQuantity,
-                intendedEntryPrice: t.intendedEntryPrice,
-                stopPrice: t.stopPrice,
-                targetPrice: t.targetPrice,
-              },
-              originalPlannedRisk: t.baseline.originalPlannedRisk,
-              executions: tradeExecs,
-            });
-            const entrySessionDate =
-              tradeExecs.length > 0
-                ? getExchangeDateForInstant(new Date(tradeExecs[0]!.economicTime))
-                : undefined;
-            const frame = resolveSymbolFrame(t.symbol, sessionDate, marksBySymbol, ackSet);
-            const evaluation = evaluateLongStockTrade({
-              derived,
-              plan: { stopPrice: t.stopPrice, targetPrice: t.targetPrice },
-              originalPlannedRisk: t.baseline.originalPlannedRisk,
-              expectedSessionDate: sessionDate,
-              entrySessionDate,
-              todayMark: frame.todayMark
-                ? { sessionDate: frame.todayMark.sessionDate, price: frame.todayMark.price }
-                : null,
-              priorMark: frame.priorMark
-                ? { sessionDate: frame.priorMark.sessionDate, price: frame.priorMark.price }
-                : null,
-              todayUnavailableAcknowledged: frame.todayUnavailableAcknowledged,
-            });
+          const requiredTargetInputs: {
+            trade: TradeRecordRow;
+            shape: ReturnType<typeof analyzeTradeAsOfSession>['shape'];
+            derived: ReturnType<typeof analyzeTradeAsOfSession>['derived'];
+            entrySessionDate?: string;
+          }[] = [];
 
-            const existing = symbolMap.get(t.symbol);
-            if (existing) {
-              existing.count += 1;
-            } else {
-              symbolMap.set(t.symbol, {
-                count: 1,
-                fallbackEntry:
-                  derived.averageEntryPrice ?? ExactNumber.fromJSON(t.intendedEntryPrice),
-              });
-            }
+          const openTrades: TradeBrowseItem[] = openRecords.map((t) => {
+            const strat = stratObjMap.get(t.strategyId);
+            const tradeExecs = batch.executionsByTrade.get(t.id) ?? [];
+            const analysis = analyzeTradeAsOfSession({
+              trade: t,
+              strategy: strat,
+              sortedExecutions: tradeExecs,
+              asOfSessionDate: sessionDate,
+              marksBySymbol,
+              ackSet,
+              calendar: nyseSessionCalendar,
+              evaluateOpen: true,
+            });
+            const { shape, derived, evaluation, entrySessionDate } = analysis;
+            requiredTargetInputs.push({
+              trade: t,
+              shape,
+              derived,
+              entrySessionDate,
+            });
 
             return {
               id: t.id,
               symbol: t.symbol,
+              instrumentKind: shape.instrumentKind,
+              positionSide: shape.positionSide,
+              activeOptionContract: shape.activeOptionContract,
+              optionContractShortLabel: shape.activeOptionContract
+                ? formatOptionContractShort(shape.activeOptionContract)
+                : null,
               lifecycleState: t.lifecycleState,
-              strategyLabel: stratMap.get(t.strategyId) ?? 'Unknown Strategy',
+              strategyLabel: strat?.currentLabel ?? 'Unknown Strategy',
               accountLabel: acctMap.get(t.accountId) ?? 'Unknown Account',
               institutionLabel: instMap.get(t.institutionId) ?? 'Unknown Institution',
-              plannedQuantityDisplay: formatShares(t.plannedQuantity),
-              openSharesDisplay: projMap.get(t.id)?.openSharesDisplay ?? '0',
+              plannedQuantityDisplay: formatQuantityString(ExactNumber.fromJSON(t.plannedQuantity)),
+              openSharesDisplay: batch.projectionsByTrade.get(t.id)?.openSharesDisplay ?? '0',
               intendedEntryDisplay: toMoneyString(ExactNumber.fromJSON(t.intendedEntryPrice)),
               oneRDisplay: t.baseline.originalPlannedRiskDisplay,
               plannedRewardDisplay: t.baseline.originalPlannedRewardDisplay,
@@ -758,28 +729,30 @@ export function createTradeViews(options: {
             };
           });
 
-          const rows: ReviewMarkSymbolRow[] = [...symbolMap.entries()]
-            .sort(([a], [b]) => a.localeCompare(b))
-            .map(([symbol, info]) => {
-              const frame = resolveSymbolFrame(symbol, sessionDate, marksBySymbol, ackSet);
-              const priorPrice = frame.priorMark ? ExactNumber.fromJSON(frame.priorMark.price) : null;
-              const todayPrice = frame.todayMark ? ExactNumber.fromJSON(frame.todayMark.price) : null;
-              return {
-                symbol,
-                openTradeCount: info.count,
-                priorSessionDate: frame.priorMark?.sessionDate ?? null,
-                priorMarkDisplay: priorPrice ? toMoneyString(priorPrice) : null,
-                referencePrice: priorPrice ?? info.fallbackEntry,
-                todayMarkDisplay: todayPrice ? toMoneyString(todayPrice) : null,
-                todayMarkRaw: todayPrice ? formatMarkRaw(todayPrice) : '',
-                todayUnavailableAcknowledged: frame.todayUnavailableAcknowledged,
-              };
-            });
+          const rows: ReviewMarkSymbolRow[] = resolveRequiredMarkTargets({
+            openTrades: requiredTargetInputs,
+            asOfSessionDate: sessionDate,
+            marksBySymbol,
+            ackSet,
+          }).map((t) => ({
+            symbol: t.symbol,
+            instrumentKind: t.instrumentKind,
+            underlyingSymbol: t.underlyingSymbol,
+            displayLabel: t.displayLabel,
+            expirationDate: t.expirationDate,
+            openTradeCount: t.openTradeCount,
+            priorSessionDate: t.priorSessionDate,
+            priorMarkDisplay: t.priorMarkDisplay,
+            referencePrice: t.referencePrice,
+            todayMarkDisplay: t.todayMarkDisplay,
+            todayMarkRaw: t.todayMarkRaw,
+            todayUnavailableAcknowledged: t.todayUnavailableAcknowledged,
+          }));
 
           return {
             sessionDate,
             sessionDateShort: formatSessionDateShort(sessionDate),
-            snapshotId: meta?.snapshotId ?? 0,
+            snapshotId: marketSeries.snapshotId,
             rows,
             openTrades,
           };
@@ -806,42 +779,35 @@ export function createTradeViews(options: {
           'trade_facts',
           'executions',
           'journal_entries',
+          'journal_debt',
+          'journal_declines',
           'catalog_institutions',
           'catalog_accounts',
           'catalog_strategies',
           'catalog_close_reasons',
+          'market_meta',
           'market_marks',
           'market_acknowledgments',
         ],
         async (tx) => {
-          const trade = await tx.get('trades', tradeId);
-          if (!trade) {
+          const bundle = await tradeRecord.loadTradeBundleInTx(tx, tradeId, {
+            includeFacts: true,
+          });
+          if (!bundle) {
             return { status: 'NotFound', tradeId };
           }
 
-          const [
-            facts,
-            executions,
-            entries,
-            institution,
-            account,
-            strategy,
-            closeReason,
-            symMarks,
-            symAcks,
-          ] = await Promise.all([
-            tx.getAllByIndex('trade_facts', 'by_trade', tradeId),
-            tx.getAllByIndex('executions', 'by_trade', tradeId),
-            tx.getAllByIndex('journal_entries', 'by_trade', tradeId),
+          const { trade, facts, executions: sortedExecs } = bundle;
+          const [journalHistory, institution, account, strategy, closeReason] = await Promise.all([
+            journal.loadTradeJournalHistoryInTx(tx, tradeId),
             tx.get('catalog_institutions', trade.institutionId),
             tx.get('catalog_accounts', trade.accountId),
             tx.get('catalog_strategies', trade.strategyId),
             trade.closeReasonId
               ? tx.get('catalog_close_reasons', trade.closeReasonId)
               : undefined,
-            tx.getAllByIndex('market_marks', 'by_symbol', trade.symbol),
-            tx.getAllByIndex('market_acknowledgments', 'by_symbol', trade.symbol),
           ]);
+          const { entries } = journalHistory;
 
           const hasPlanVersion = facts.some((f) => f.kind === 'PlanVersion');
           if (!hasPlanVersion) {
@@ -852,26 +818,23 @@ export function createTradeViews(options: {
             };
           }
 
-          const sortedExecs = [...executions].sort((a, b) => {
-            const byTime = a.economicTime.localeCompare(b.economicTime);
-            return byTime !== 0 ? byTime : a.recordedSequence - b.recordedSequence;
-          });
-
           if (sortedExecs.length === 0) {
             return { status: 'NotApplicable', tradeId, reason: 'UnenteredTrade' };
           }
 
-          const derived = deriveLongStockPosition({
-            storedLifecycleState: trade.lifecycleState,
-            plan: {
-              plannedQuantity: trade.plannedQuantity,
-              intendedEntryPrice: trade.intendedEntryPrice,
-              stopPrice: trade.stopPrice,
-              targetPrice: trade.targetPrice,
-            },
-            originalPlannedRisk: trade.baseline.originalPlannedRisk,
-            executions: sortedExecs,
+          const fullAnalysis = analyzeTradeAsOfSession({
+            trade,
+            strategy,
+            sortedExecutions: sortedExecs,
+            asOfSessionDate: expectedSessionDate,
+            marksBySymbol: new Map(),
+            ackSet: new Set(),
+            calendar: nyseSessionCalendar,
+            evaluateOpen: false,
           });
+          const { instrumentKind, activeOptionContract } = fullAnalysis.shape;
+
+          const { derived } = fullAnalysis;
           if (derived.integrityDisagreement) {
             return {
               status: 'IntegrityBlocked',
@@ -889,70 +852,69 @@ export function createTradeViews(options: {
             return { status: 'NotApplicable', tradeId, reason: 'NotEnteredAsOf' };
           }
 
-          const firstExecDate = getExchangeDateForInstant(
-            new Date(replayExecs[0]!.economicTime),
+          const replaySymbols =
+            instrumentKind === 'Option' && activeOptionContract
+              ? [trade.symbol, activeOptionContract.occKey]
+              : [trade.symbol];
+          const marketSeries = await marketData.loadEffectiveSeriesForSymbolsInTx(
+            tx,
+            replaySymbols,
           );
-          const rawClosedSessionDate =
-            trade.lifecycleState === 'Closed'
-              ? getExchangeDateForInstant(
-                  new Date(
-                    trade.closedAt ?? sortedExecs[sortedExecs.length - 1]!.economicTime,
-                  ),
-                )
-              : null;
+          const symMarks = marketSeries.marksBySymbol.get(trade.symbol) ?? [];
+          const optMarks =
+            instrumentKind === 'Option' && activeOptionContract
+              ? (marketSeries.marksBySymbol.get(activeOptionContract.occKey) ?? [])
+              : [];
+          const symAcks = marketSeries.activeAckDatesBySymbol.get(trade.symbol) ?? [];
+          const optAcks =
+            instrumentKind === 'Option' && activeOptionContract
+              ? (marketSeries.activeAckDatesBySymbol.get(activeOptionContract.occKey) ?? [])
+              : [];
 
-          const closedSessionDate =
-            rawClosedSessionDate !== null &&
-            (asOfDate === null || rawClosedSessionDate <= asOfDate)
-              ? rawClosedSessionDate
-              : null;
-
-          let endSessionDate: string;
-          if (closedSessionDate !== null) {
-            endSessionDate = closedSessionDate;
-          } else if (expectedSessionDate >= firstExecDate) {
-            endSessionDate = expectedSessionDate;
-          } else {
-            endSessionDate = firstExecDate;
-          }
-
-          const isUnfinishedToday =
-            asOfDate === null &&
-            closedSessionDate === null &&
-            endSessionDate > expectedSessionDate;
-
-          const sessions = getCompletedSessionsBetween(firstExecDate, endSessionDate);
-          const replayInput = assembleLongStockReplayInput({
-            tradeId: trade.id,
-            symbol: trade.symbol,
-            plan: {
-              plannedQuantity: trade.plannedQuantity,
-              intendedEntryPrice: trade.intendedEntryPrice,
-              stopPrice: trade.stopPrice,
-              targetPrice: trade.targetPrice,
-            },
-            originalPlannedRisk: trade.baseline.originalPlannedRisk,
-            originalPlannedReward: trade.baseline.originalPlannedReward,
+          const replayRes = buildTradeReplayForSession({
+            trade,
+            strategy,
             sortedExecutions: replayExecs,
-            sessions,
-            cutoffDate: endSessionDate,
-            ...(isUnfinishedToday ? { inProgressSessionDate: endSessionDate } : {}),
-            effectiveMarks: symMarks
-              .filter((m) => m.effective)
-              .map((m) => ({ sessionDate: m.sessionDate, price: m.price })),
-            acknowledgedUnavailableDates: symAcks
-              .filter((a) => a.status === 'Active')
-              .map((a) => a.sessionDate),
-            reviewActions: extractReplayReviewActions(entries, DAILY_TRADE_REVIEW_TYPE_ID),
+            asOfSessionDate: expectedSessionDate,
+            expectedLatestCompletedSessionDate: latestCompleted,
+            effectiveUnderlyingMarks: symMarks.map((m) => ({
+              sessionDate: m.sessionDate,
+              price: m.price,
+            })),
+            effectiveOptionMarks: optMarks.map((m) => ({
+              sessionDate: m.sessionDate,
+              price: m.price,
+            })),
+            acknowledgedUnderlyingDates: symAcks,
+            acknowledgedOptionDates: optAcks,
+            reviewEntries: entries,
+            dailyReviewEntryTypeId: DAILY_TRADE_REVIEW_TYPE_ID,
+            calendar: nyseSessionCalendar,
+            closedSessionDateOverride:
+              trade.lifecycleState === 'Closed'
+                ? (() => {
+                    const closedDate = getExchangeDateForInstant(
+                      new Date(trade.closedAt ?? sortedExecs[sortedExecs.length - 1]!.economicTime),
+                    );
+                    return asOfDate !== null && closedDate > asOfDate ? null : closedDate;
+                  })()
+                : null,
           });
-          const replay = replayLongStockTrade(replayInput);
+          if (replayRes.status !== 'Ready') {
+            return {
+              status: 'NotApplicable',
+              tradeId,
+              reason: asOfDate !== null ? 'NotEnteredAsOf' : 'UnenteredTrade',
+            };
+          }
+          const { closedSessionDate, model: replay } = replayRes;
 
           const isClosedAsOf = closedSessionDate !== null;
           return {
             status: 'Ready',
             view: {
               trade,
-              strategyLabel: strategy?.currentLabel ?? 'Long Stock',
+              strategyLabel: strategy?.currentLabel ?? 'Unknown Strategy',
               accountLabel: account?.currentLabel ?? 'Account',
               institutionLabel: institution?.currentLabel ?? 'Institution',
               closeReasonLabel: isClosedAsOf ? (closeReason?.currentLabel ?? null) : null,

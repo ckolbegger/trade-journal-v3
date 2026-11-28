@@ -1,58 +1,165 @@
-export const SESSION_POLICY_REVISION = 'nyse-2025-2027-v1' as const;
+export const SESSION_POLICY_REVISION = 'nyse-algorithmic-v1' as const;
 const EXCHANGE_TIME_ZONE = 'America/New_York';
 
 /**
- * Deterministic NYSE full-day holidays (2025–2027).
+ * One-off historical NYSE full-day closures outside recurring annual rules.
  * Regular close: 16:00 ET. Early close: 13:00 ET.
  */
-const NYSE_HOLIDAYS = new Set<string>([
-  // 2025
-  '2025-01-01', // New Year's Day
+const NYSE_SPECIAL_HOLIDAYS = new Set<string>([
   '2025-01-09', // National Day of Mourning (Jimmy Carter)
-  '2025-01-20', // MLK Day
-  '2025-02-17', // Presidents' Day
-  '2025-04-18', // Good Friday
-  '2025-05-26', // Memorial Day
-  '2025-06-19', // Juneteenth
-  '2025-07-04', // Independence Day
-  '2025-09-01', // Labor Day
-  '2025-11-27', // Thanksgiving
-  '2025-12-25', // Christmas
-  // 2026
-  '2026-01-01', // New Year's Day
-  '2026-01-19', // MLK Day
-  '2026-02-16', // Presidents' Day
-  '2026-04-03', // Good Friday
-  '2026-05-25', // Memorial Day
-  '2026-06-19', // Juneteenth
-  '2026-07-03', // Independence Day (observed)
-  '2026-09-07', // Labor Day
-  '2026-11-26', // Thanksgiving
-  '2026-12-25', // Christmas
-  // 2027
-  '2027-01-01', // New Year's Day
-  '2027-01-18', // MLK Day
-  '2027-02-15', // Presidents' Day
-  '2027-03-26', // Good Friday
-  '2027-05-31', // Memorial Day
-  '2027-06-18', // Juneteenth (observed)
-  '2027-07-05', // Independence Day (observed)
-  '2027-09-06', // Labor Day
-  '2027-11-25', // Thanksgiving
-  '2027-12-24', // Christmas (observed)
 ]);
 
-const NYSE_EARLY_CLOSES = new Set<string>([
-  '2025-07-03',
-  '2025-11-28',
-  '2025-12-24',
-  '2026-11-27',
-  '2026-12-24',
-  '2027-11-26',
-]);
+const NYSE_HOLIDAYS_BY_YEAR = new Map<number, ReadonlySet<string>>();
+const NYSE_EARLY_CLOSES_BY_YEAR = new Map<number, ReadonlySet<string>>();
+const TRADING_DAYS_BY_YEAR = new Map<number, number>();
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
+}
+
+function formatYmdUtc(dt: Date): string {
+  return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
+}
+
+function nthWeekdayOfMonthYmd(
+  year: number,
+  month: number,
+  targetDow: number,
+  nth: number,
+): string {
+  const firstDow = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+  const offset = (targetDow - firstDow + 7) % 7;
+  const day = 1 + offset + (nth - 1) * 7;
+  return `${year}-${pad2(month)}-${pad2(day)}`;
+}
+
+function lastWeekdayOfMonthYmd(year: number, month: number, targetDow: number): string {
+  const lastDate = new Date(Date.UTC(year, month, 0));
+  const lastDow = lastDate.getUTCDay();
+  const back = (lastDow - targetDow + 7) % 7;
+  return `${year}-${pad2(month)}-${pad2(lastDate.getUTCDate() - back)}`;
+}
+
+/** Anonymous Gregorian Computus for Easter Sunday, returning YYYY-MM-DD for Easter Sunday. */
+function computeEasterSundayYmd(year: number): string {
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${year}-${pad2(month)}-${pad2(day)}`;
+}
+
+function addObservedFixedHoliday(
+  holidays: Set<string>,
+  year: number,
+  month: number,
+  day: number,
+  observeSaturday: boolean,
+): void {
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  const dow = dt.getUTCDay();
+  if (dow === 6) {
+    if (observeSaturday) {
+      holidays.add(formatYmdUtc(new Date(Date.UTC(year, month - 1, day - 1))));
+    }
+    return;
+  }
+  if (dow === 0) {
+    holidays.add(formatYmdUtc(new Date(Date.UTC(year, month - 1, day + 1))));
+    return;
+  }
+  holidays.add(`${year}-${pad2(month)}-${pad2(day)}`);
+}
+
+function getNyseHolidaysForYear(year: number): ReadonlySet<string> {
+  const cached = NYSE_HOLIDAYS_BY_YEAR.get(year);
+  if (cached) return cached;
+
+  const holidays = new Set<string>();
+  // NYSE Rule 7.2: New Year's Day falling on Saturday is not observed on Dec 31.
+  addObservedFixedHoliday(holidays, year, 1, 1, false);
+  // MLK Day (3rd Monday in January; observed by NYSE since 1998)
+  if (year >= 1998) {
+    holidays.add(nthWeekdayOfMonthYmd(year, 1, 1, 3));
+  }
+  // Presidents' Day / Washington's Birthday (3rd Monday in February)
+  holidays.add(nthWeekdayOfMonthYmd(year, 2, 1, 3));
+  // Good Friday (Easter Sunday minus 2 days)
+  const easter = computeEasterSundayYmd(year);
+  holidays.add(addDaysYmd(easter, -2));
+  // Memorial Day (last Monday in May)
+  holidays.add(lastWeekdayOfMonthYmd(year, 5, 1));
+  // Juneteenth (June 19; observed by NYSE starting 2022)
+  if (year >= 2022) {
+    addObservedFixedHoliday(holidays, year, 6, 19, true);
+  }
+  // Independence Day (July 4)
+  addObservedFixedHoliday(holidays, year, 7, 4, true);
+  // Labor Day (1st Monday in September)
+  holidays.add(nthWeekdayOfMonthYmd(year, 9, 1, 1));
+  // Thanksgiving Day (4th Thursday in November)
+  holidays.add(nthWeekdayOfMonthYmd(year, 11, 4, 4));
+  // Christmas Day (December 25)
+  addObservedFixedHoliday(holidays, year, 12, 25, true);
+
+  for (const special of NYSE_SPECIAL_HOLIDAYS) {
+    if (special.startsWith(`${year}-`)) {
+      holidays.add(special);
+    }
+  }
+
+  NYSE_HOLIDAYS_BY_YEAR.set(year, holidays);
+  return holidays;
+}
+
+function getNyseEarlyClosesForYear(year: number): ReadonlySet<string> {
+  const cached = NYSE_EARLY_CLOSES_BY_YEAR.get(year);
+  if (cached) return cached;
+
+  const earlyCloses = new Set<string>();
+  // July 3 closes early at 13:00 ET when July 4 falls on Tue-Fri (dow 2..5)
+  const jul4Dow = new Date(Date.UTC(year, 6, 4)).getUTCDay();
+  if (jul4Dow >= 2 && jul4Dow <= 5) {
+    earlyCloses.add(`${year}-07-03`);
+  }
+  // Friday after Thanksgiving always closes at 13:00 ET
+  const thanksgiving = nthWeekdayOfMonthYmd(year, 11, 4, 4);
+  earlyCloses.add(addDaysYmd(thanksgiving, 1));
+  // Dec 24 closes early at 13:00 ET when Dec 25 falls on Tue-Fri (dow 2..5)
+  const dec25Dow = new Date(Date.UTC(year, 11, 25)).getUTCDay();
+  if (dec25Dow >= 2 && dec25Dow <= 5) {
+    earlyCloses.add(`${year}-12-24`);
+  }
+
+  NYSE_EARLY_CLOSES_BY_YEAR.set(year, earlyCloses);
+  return earlyCloses;
+}
+
+function getTradingDaysInYear(year: number): number {
+  const cached = TRADING_DAYS_BY_YEAR.get(year);
+  if (cached !== undefined) return cached;
+
+  let count = 0;
+  let cursor = `${year}-01-01`;
+  const end = `${year}-12-31`;
+  while (cursor <= end) {
+    if (isUsTradingDay(cursor)) {
+      count += 1;
+    }
+    cursor = addDaysYmd(cursor, 1);
+  }
+  TRADING_DAYS_BY_YEAR.set(year, count);
+  return count;
 }
 
 function parseYmd(ymd: string): { year: number; month: number; day: number } {
@@ -70,7 +177,7 @@ function parseYmd(ymd: string): { year: number; month: number; day: number } {
 function addDaysYmd(ymd: string, deltaDays: number): string {
   const { year, month, day } = parseYmd(ymd);
   const dt = new Date(Date.UTC(year, month - 1, day + deltaDays));
-  return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
+  return formatYmdUtc(dt);
 }
 
 function getDayOfWeekUtc(ymd: string): number {
@@ -79,13 +186,15 @@ function getDayOfWeekUtc(ymd: string): number {
 }
 
 export function isUsTradingDay(ymd: string): boolean {
+  const { year } = parseYmd(ymd);
   const dow = getDayOfWeekUtc(ymd);
   if (dow === 0 || dow === 6) return false;
-  return !NYSE_HOLIDAYS.has(ymd);
+  return !getNyseHolidaysForYear(year).has(ymd);
 }
 
 export function getSessionCloseMinutesEt(ymd: string): number {
-  return NYSE_EARLY_CLOSES.has(ymd) ? 13 * 60 : 16 * 60;
+  const { year } = parseYmd(ymd);
+  return getNyseEarlyClosesForYear(year).has(ymd) ? 13 * 60 : 16 * 60;
 }
 
 export function getPreviousTradingDate(ymd: string): string {
@@ -168,6 +277,62 @@ export function getNextTradingDate(ymd: string): string {
   return cursor;
 }
 
+/**
+ * Counts U.S. trading sessions strictly after `fromYmd` up to `toYmd`.
+ * Returns 0 when equal and a negative count when `fromYmd > toYmd`.
+ */
+export function countTradingSessionsBetween(fromYmd: string, toYmd: string): number {
+  if (fromYmd === toYmd) return 0;
+  if (fromYmd > toYmd) {
+    return -countTradingSessionsBetween(toYmd, fromYmd);
+  }
+  const fromYear = parseYmd(fromYmd).year;
+  const toYear = parseYmd(toYmd).year;
+  let count = 0;
+
+  if (fromYear === toYear) {
+    let cursor = addDaysYmd(fromYmd, 1);
+    while (cursor <= toYmd) {
+      if (isUsTradingDay(cursor)) {
+        count += 1;
+      }
+      cursor = addDaysYmd(cursor, 1);
+    }
+    return count;
+  }
+
+  let tailCursor = addDaysYmd(fromYmd, 1);
+  const fromYearEnd = `${fromYear}-12-31`;
+  while (tailCursor <= fromYearEnd) {
+    if (isUsTradingDay(tailCursor)) {
+      count += 1;
+    }
+    tailCursor = addDaysYmd(tailCursor, 1);
+  }
+
+  for (let year = fromYear + 1; year < toYear; year += 1) {
+    count += getTradingDaysInYear(year);
+  }
+
+  let headCursor = `${toYear}-01-01`;
+  while (headCursor <= toYmd) {
+    if (isUsTradingDay(headCursor)) {
+      count += 1;
+    }
+    headCursor = addDaysYmd(headCursor, 1);
+  }
+
+  return count;
+}
+
+export function calendarDaysBetween(fromYmd: string, toYmd: string): number {
+  const from = parseYmd(fromYmd);
+  const to = parseYmd(toYmd);
+  const fromMs = Date.UTC(from.year, from.month - 1, from.day);
+  const toMs = Date.UTC(to.year, to.month - 1, to.day);
+  return Math.round((toMs - fromMs) / 86_400_000);
+}
+
 export function formatSessionDateShort(ymd: string): string {
   const { year, month, day } = parseYmd(ymd);
   const dt = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
@@ -217,3 +382,11 @@ export function resolveExecutionEconomicIso(
   }
   return new Date(targetMs).toISOString();
 }
+
+export const nyseSessionCalendar = {
+  getExchangeDateForInstant,
+  countTradingSessionsBetween,
+  calendarDaysBetween,
+  formatSessionDateShort,
+  getCompletedSessionsBetween,
+} as const;

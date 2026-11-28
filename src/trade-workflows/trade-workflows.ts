@@ -1,19 +1,28 @@
 import {
+  CLOSE_REVIEW_TYPE_ID,
+  createJournal,
   DAILY_TRADE_REVIEW_TYPE_ID,
   PLAN_REFLECTION_TYPE_ID,
   POSITION_CHANGE_REFLECTION_TYPE_ID,
   validatePlanReflectionInput,
   validatePositionChangeReflectionInput,
+  type Journal,
   type PlanReflectionInput,
   type PositionChangeReflectionInput,
 } from '../journal/journal';
+import {
+  createMarketData,
+  type MarketData,
+} from '../market-data/market-data';
+import {
+  getExchangeDateForInstant,
+  nyseSessionCalendar,
+} from '../market-data/session-calendar';
 import type {
-  DeviationRecord,
   ExecutionRecord,
   JournalDebtRecord,
   JournalDeclineRecord,
   JournalEntryRecord,
-  LotMatchRecord,
   PersistenceSeam,
   PlannedLegIntent,
   PlanVersionFactRecord,
@@ -23,9 +32,16 @@ import type {
 } from '../persistence/idb';
 import type { Clock } from '../shared/clock';
 import { ExactNumber, isNegative, isPositive, tryFromDecimalString } from '../shared/exact-number';
+import {
+  buildValidatedOptionContractSpec,
+  getStrategyShapeMeta,
+  type ExerciseIntent,
+  type OptionContractSpec,
+} from '../shared/instrument';
 import type { RuntimeNotWritableResult } from '../shared/result';
-import { assessLongStockPlan } from '../trade-analysis/assess-plan';
-import { deriveLongStockPosition, type DerivedLongStockState } from '../trade-analysis/derive';
+import { createTradeRecord, type TradeRecord } from '../trade-record/trade-record';
+import { assessTradePlan } from '../trade-analysis/assess-plan';
+import { deriveTradePosition, type DerivedLongStockState } from '../trade-analysis/derive';
 import {
   diffStopDisciplineDeviationRecords,
   extractDailyReviewActions,
@@ -37,8 +53,20 @@ export interface ConfirmPlanCommand {
   readonly symbol: string;
   readonly quantity: string;
   readonly intendedEntryPrice: string;
-  readonly stopPrice: string;
-  readonly targetPrice: string;
+  readonly stopPrice?: string;
+  readonly targetPrice?: string;
+  readonly contractMode?: 'Exact' | 'ObjectiveCriteria';
+  readonly expirationDate?: string;
+  readonly strike?: string;
+  readonly expirationRule?: string;
+  readonly strikeRule?: string;
+  readonly exerciseIntent?: ExerciseIntent;
+  readonly optionStopPrice?: string;
+  readonly underlyingStopPrice?: string;
+  readonly underlyingStopLossDollars?: string;
+  readonly optionTargetPrice?: string;
+  readonly underlyingTargetPrice?: string;
+  readonly underlyingTargetRewardDollars?: string;
   readonly economicTime: string;
   readonly planReflection: PlanReflectionInput;
 }
@@ -69,6 +97,7 @@ export interface OpeningExecutionInput {
   readonly fillPrice: string;
   readonly fee: string;
   readonly plannedLegIntent: PlannedLegIntent;
+  readonly optionContract?: OptionContractSpec;
 }
 
 export type PositionChangeReflectionDisposition =
@@ -99,6 +128,7 @@ export type RecordPositionChangeResult =
         readonly executions: readonly ExecutionRecord[];
         readonly derived: DerivedLongStockState;
         readonly journalOutcome: PositionChangeJournalOutcome;
+        readonly closeReviewDebt?: JournalDebtRecord;
       };
     }
   | {
@@ -127,8 +157,14 @@ function genId(prefix: string): string {
 export function createTradeWorkflows(options: {
   readonly persistence: PersistenceSeam;
   readonly clock: Clock;
+  readonly tradeRecord?: TradeRecord;
+  readonly journal?: Journal;
+  readonly marketData?: MarketData;
 }): TradeWorkflows {
   const { persistence, clock } = options;
+  const tradeRecord = options.tradeRecord ?? createTradeRecord({ persistence });
+  const journal = options.journal ?? createJournal({ persistence, clock });
+  const marketData = options.marketData ?? createMarketData({ persistence, clock });
 
   return {
     async confirmPlan(command: ConfirmPlanCommand): Promise<ConfirmPlanResult> {
@@ -150,7 +186,7 @@ export function createTradeWorkflows(options: {
             tx.getAll('catalog_institutions'),
             tx.getAll('catalog_accounts'),
             tx.getAll('catalog_strategies'),
-            tx.getAll('journal_definitions'),
+            journal.loadDefinitionsInTx(tx),
           ]);
 
           const account = accounts.find((a) => a.id === command.accountId);
@@ -172,13 +208,36 @@ export function createTradeWorkflows(options: {
             });
           }
 
-          const planAssessment = assessLongStockPlan({
-            symbol: command.symbol,
-            quantity: command.quantity,
-            intendedEntryPrice: command.intendedEntryPrice,
-            stopPrice: command.stopPrice,
-            targetPrice: command.targetPrice,
-          });
+          const planAssessment = strategy
+            ? assessTradePlan({
+                strategyProductKey: strategy.productKey,
+                strategyRoles: strategy.shape.roles,
+                symbol: command.symbol,
+                quantity: command.quantity,
+                intendedEntryPrice: command.intendedEntryPrice,
+                stopPrice: command.stopPrice,
+                targetPrice: command.targetPrice,
+                contractMode: command.contractMode,
+                expirationDate: command.expirationDate,
+                strike: command.strike,
+                expirationRule: command.expirationRule,
+                strikeRule: command.strikeRule,
+                exerciseIntent: command.exerciseIntent,
+                optionStopPrice: command.optionStopPrice,
+                underlyingStopPrice: command.underlyingStopPrice,
+                underlyingStopLossDollars: command.underlyingStopLossDollars,
+                optionTargetPrice: command.optionTargetPrice,
+                underlyingTargetPrice: command.underlyingTargetPrice,
+                underlyingTargetRewardDollars: command.underlyingTargetRewardDollars,
+              })
+            : assessTradePlan({
+                strategyProductKey: 'long-stock',
+                symbol: command.symbol,
+                quantity: command.quantity,
+                intendedEntryPrice: command.intendedEntryPrice,
+                stopPrice: command.stopPrice,
+                targetPrice: command.targetPrice,
+              });
           if (planAssessment.status === 'Rejected') {
             errors.push(...planAssessment.errors);
           }
@@ -228,6 +287,25 @@ export function createTradeWorkflows(options: {
           const stopPrice = ExactNumber.toJSON(planAssessment.stopPrice);
           const targetPrice = ExactNumber.toJSON(planAssessment.targetPrice);
 
+          const optionMetaFields =
+            planAssessment.instrumentKind === 'Option'
+              ? {
+                  instrumentKind: planAssessment.instrumentKind,
+                  positionSide: planAssessment.positionSide,
+                  multiplier: planAssessment.multiplier,
+                  optionContract: planAssessment.optionContract,
+                  selectionCriteria: planAssessment.selectionCriteria,
+                  ...(planAssessment.exerciseIntent
+                    ? { exerciseIntent: planAssessment.exerciseIntent }
+                    : {}),
+                  planConditions: planAssessment.conditions,
+                }
+              : {
+                  instrumentKind: 'Stock' as const,
+                  positionSide: 'Long' as const,
+                  multiplier: 1 as const,
+                };
+
           const trade: TradeRecordRow = {
             id: tradeId,
             accountId: account.id,
@@ -243,6 +321,7 @@ export function createTradeWorkflows(options: {
             stopPrice,
             targetPrice,
             baseline: serializedBaseline,
+            ...optionMetaFields,
           };
 
           const planFact: PlanVersionFactRecord = {
@@ -259,38 +338,25 @@ export function createTradeWorkflows(options: {
             thesis: reflectionCheck.thesis,
             invalidation: reflectionCheck.invalidation,
             baseline: serializedBaseline,
+            ...optionMetaFields,
             recordedAt: now,
           };
 
-          const journalEntry: JournalEntryRecord = {
-            id: entryId,
-            entryTypeId: PLAN_REFLECTION_TYPE_ID,
-            definitionId: definition.id,
-            definitionRevision: definition.revision,
-            definitionSnapshot: definition,
-            source: 'PlanConfirmation',
-            anchor: { kind: 'Trade', tradeId },
+          tradeRecord.stagePlanConfirmationInTx(tx, {
+            trade,
+            planFact,
+            nowIso: now,
+          });
+          const journalEntry = journal.stagePlanReflectionInTx(tx, {
+            entryId,
             tradeId,
-            origin: { kind: 'Plan', factId: planFactId },
-            responses: {
-              thesis: reflectionCheck.thesis,
-              invalidation: reflectionCheck.invalidation,
-              conviction: command.planReflection.conviction,
-              primaryEmotion: command.planReflection.primaryEmotion,
-            },
-            recordedAt: now,
-          };
-
-          tx.put('trades', trade);
-          tx.put('trade_facts', planFact);
-          tx.put('journal_entries', journalEntry);
-          tx.put('proj_trade_analysis_input', {
-            tradeId,
-            factRevision: 1,
-            lifecycleState: 'Planned',
-            openSharesDisplay: '0',
-            executionCount: 0,
-            updatedAt: now,
+            planFactId,
+            definition,
+            thesis: reflectionCheck.thesis,
+            invalidation: reflectionCheck.invalidation,
+            conviction: command.planReflection.conviction,
+            primaryEmotion: command.planReflection.primaryEmotion,
+            nowIso: now,
           });
 
           return {
@@ -316,11 +382,15 @@ export function createTradeWorkflows(options: {
       const txResult = await persistence.runWriteTransaction(
         [
           'trades',
+          'trade_facts',
+          'catalog_strategies',
           'position_changes',
           'executions',
           'lot_matches',
           'catalog_close_reasons',
+          'market_meta',
           'market_marks',
+          'market_acknowledgments',
           'deviations',
           'journal_definitions',
           'journal_entries',
@@ -329,13 +399,22 @@ export function createTradeWorkflows(options: {
           'proj_trade_analysis_input',
         ],
         async (tx): Promise<Exclude<RecordPositionChangeResult, RuntimeNotWritableResult>> => {
-          const trade = await tx.get('trades', command.tradeId);
-          if (!trade) {
+          const bundle = await tradeRecord.loadTradeBundleInTx(tx, command.tradeId, {
+            includeLotMatches: true,
+            includeDeviations: true,
+          });
+          if (!bundle) {
             return {
               status: 'Rejected',
               errors: [{ field: 'tradeId', message: 'Trade not found.' }],
             };
           }
+          const {
+            trade,
+            executions: existingExecs,
+            lotMatches: existingLotMatches,
+            deviations: existingDevs,
+          } = bundle;
 
           if (trade.factRevision !== command.expectedFactRevision) {
             return {
@@ -365,28 +444,168 @@ export function createTradeWorkflows(options: {
             });
           }
 
+          const [strategy, closeReasons, definitions, journalHistory] = await Promise.all([
+            tx.get('catalog_strategies', trade.strategyId),
+            tx.getAll('catalog_close_reasons'),
+            journal.loadDefinitionsInTx(tx),
+            journal.loadTradeJournalHistoryInTx(tx, trade.id),
+          ]);
+          const tradeJournalEntries = journalHistory.entries;
+
+          const stratMeta = getStrategyShapeMeta(strategy);
+          const isOption =
+            (trade.instrumentKind ?? stratMeta.instrumentKind) === 'Option';
+          const positionSide = trade.positionSide ?? stratMeta.positionSide;
+          const multiplier = trade.multiplier ?? stratMeta.multiplier;
+          const openingSide: 'Buy' | 'Sell' = positionSide === 'Short' ? 'Sell' : 'Buy';
+          const closingSide: 'Buy' | 'Sell' = positionSide === 'Short' ? 'Buy' : 'Sell';
+          const plannedContract = trade.optionContract ?? null;
+          const heldContract =
+            existingExecs.find((e) => e.side === openingSide && e.optionContract)
+              ?.optionContract ??
+            (existingExecs.length > 0 ? plannedContract : null);
+          const effectivePreCheckContract = heldContract ?? plannedContract;
+
+          const parsedEconMs = Date.parse(command.economicTime);
+          if (Number.isNaN(parsedEconMs)) {
+            errors.push({
+              field: 'economicTime',
+              message: 'Execution Economic Time must be a valid timestamp.',
+            });
+          }
+          const canonicalEconomicTime = Number.isNaN(parsedEconMs)
+            ? command.economicTime
+            : new Date(parsedEconMs).toISOString();
+          const executionExchangeDate = Number.isNaN(parsedEconMs)
+            ? null
+            : getExchangeDateForInstant(new Date(parsedEconMs));
+
           const parsedExecs: {
             side: 'Buy' | 'Sell';
             quantity: ReturnType<typeof ExactNumber.toJSON>;
             fillPrice: ReturnType<typeof ExactNumber.toJSON>;
             fee: ReturnType<typeof ExactNumber.toJSON>;
             plannedLegIntent: PlannedLegIntent;
+            optionContract?: OptionContractSpec;
           }[] = [];
 
+          let resolvedContractKey: string | null = heldContract?.occKey ?? null;
+          let resolvedHeldContract: OptionContractSpec | null = heldContract;
+
           command.executions.forEach((ex, idx) => {
-            const side: 'Buy' | 'Sell' = ex.side ?? 'Buy';
+            const side: 'Buy' | 'Sell' = ex.side ?? openingSide;
+            if (existingExecs.length === 0 && side !== openingSide) {
+              errors.push({
+                field: 'executions',
+                message: `${strategy?.currentLabel ?? 'Strategy'} opens with ${openingSide} fills.`,
+              });
+            }
             const qty = tryFromDecimalString(ex.quantity);
             if (!qty || !isPositive(qty)) {
               errors.push({
                 field: `executions[${idx}].quantity`,
-                message: `Fill #${idx + 1}: Share quantity must be positive.`,
+                message: `Fill #${idx + 1}: ${isOption ? 'Contract' : 'Share'} quantity must be positive.`,
+              });
+            } else if (isOption && qty.den !== 1n) {
+              errors.push({
+                field: `executions[${idx}].quantity`,
+                message: `Fill #${idx + 1}: Contract quantity must be a whole number.`,
               });
             }
+
+            let execContract = ex.optionContract;
+            let contractFieldInvalid = false;
+            if (isOption) {
+              if (execContract) {
+                const expectedRight =
+                  stratMeta.right ?? effectivePreCheckContract?.right ?? null;
+                const contractRes = buildValidatedOptionContractSpec({
+                  underlyingSymbol: execContract.underlyingSymbol,
+                  expirationDate: execContract.expirationDate,
+                  strike: execContract.strike,
+                  right: execContract.right,
+                  minExpirationDate: side === openingSide ? executionExchangeDate : null,
+                });
+                const matchesTrade =
+                  expectedRight !== null &&
+                  execContract.underlyingSymbol.trim().toUpperCase() === trade.symbol &&
+                  execContract.right === expectedRight;
+                if (!contractRes.ok || !matchesTrade) {
+                  contractFieldInvalid = true;
+                  const onlyExpiredBeforeExec =
+                    matchesTrade &&
+                    !contractRes.ok &&
+                    contractRes.errors.length === 1 &&
+                    contractRes.errors[0]!.code === 'ExpirationBeforeMinDate';
+                  errors.push({
+                    field: `executions[${idx}].optionContract`,
+                    message: !expectedRight
+                      ? `Fill #${idx + 1}: Option strategy metadata is missing expected option right.`
+                      : onlyExpiredBeforeExec
+                        ? `Fill #${idx + 1}: ${contractRes.errors[0]!.message}`
+                        : `Fill #${idx + 1}: Option contract must be a valid ${trade.symbol} ${expectedRight} contract with positive strike.`,
+                  });
+                } else if (
+                  resolvedContractKey !== null &&
+                  contractRes.spec.occKey !== resolvedContractKey
+                ) {
+                  contractFieldInvalid = true;
+                  errors.push({
+                    field: `executions[${idx}].optionContract`,
+                    message: `Fill #${idx + 1}: Option contract ${contractRes.spec.occKey} does not match held contract ${resolvedContractKey}.`,
+                  });
+                } else {
+                  execContract = {
+                    ...execContract,
+                    ...contractRes.spec,
+                  };
+                  resolvedContractKey = resolvedContractKey ?? contractRes.spec.occKey;
+                  resolvedHeldContract = resolvedHeldContract ?? execContract;
+                }
+              } else if (side === openingSide) {
+                const inheritedContract =
+                  resolvedHeldContract ?? (resolvedContractKey === null ? plannedContract : null);
+                if (!inheritedContract) {
+                  contractFieldInvalid = true;
+                  errors.push({
+                    field: `executions[${idx}].optionContract`,
+                    message: `Fill #${idx + 1}: Specify the exact option contract filled.`,
+                  });
+                } else if (
+                  executionExchangeDate &&
+                  inheritedContract.expirationDate < executionExchangeDate
+                ) {
+                  contractFieldInvalid = true;
+                  errors.push({
+                    field: `executions[${idx}].optionContract`,
+                    message: `Fill #${idx + 1}: Contract expiration date cannot be earlier than execution date.`,
+                  });
+                } else {
+                  execContract = inheritedContract;
+                  resolvedContractKey = resolvedContractKey ?? inheritedContract.occKey;
+                  resolvedHeldContract = resolvedHeldContract ?? inheritedContract;
+                }
+              }
+            }
+
+            const expForZeroCheck =
+              resolvedHeldContract?.expirationDate ?? effectivePreCheckContract?.expirationDate ?? null;
+            const allowZeroPrice =
+              isOption &&
+              side === closingSide &&
+              expForZeroCheck !== null &&
+              executionExchangeDate !== null &&
+              executionExchangeDate >= expForZeroCheck;
             const price = tryFromDecimalString(ex.fillPrice);
-            if (!price || !isPositive(price)) {
+            const validPrice =
+              price !== null && (allowZeroPrice ? !isNegative(price) : isPositive(price));
+            if (!validPrice) {
               errors.push({
                 field: `executions[${idx}].fillPrice`,
-                message: `Fill #${idx + 1}: Fill price must be greater than zero.`,
+                message:
+                  isOption && side === closingSide && price !== null && !isNegative(price)
+                    ? `Fill #${idx + 1}: $0.00 option closing fill is only allowed on or after expiration.`
+                    : `Fill #${idx + 1}: Fill price must be greater than zero.`,
               });
             }
             const fee = tryFromDecimalString(ex.fee.trim() === '' ? '0' : ex.fee);
@@ -396,46 +615,45 @@ export function createTradeWorkflows(options: {
                 message: `Fill #${idx + 1}: Fee cannot be negative.`,
               });
             }
-            if (qty && isPositive(qty) && price && isPositive(price) && fee && !isNegative(fee)) {
+
+            if (
+              !contractFieldInvalid &&
+              qty &&
+              isPositive(qty) &&
+              validPrice &&
+              price &&
+              fee &&
+              !isNegative(fee)
+            ) {
               parsedExecs.push({
                 side,
                 quantity: ExactNumber.toJSON(qty),
                 fillPrice: ExactNumber.toJSON(price),
                 fee: ExactNumber.toJSON(fee),
                 plannedLegIntent: ex.plannedLegIntent,
+                ...(isOption && execContract ? { optionContract: execContract } : {}),
               });
             }
           });
 
-          const [
-            existingExecs,
-            existingLotMatches,
-            existingDevs,
-            closeReasons,
-            definitions,
-            symMarks,
-            tradeJournalEntries,
-          ] = await Promise.all([
-            tx.getAllByIndex('executions', 'by_trade', trade.id),
-            tx.getAllByIndex('lot_matches', 'by_trade', trade.id),
-            tx.getAllByIndex('deviations', 'by_trade', trade.id),
-            tx.getAll('catalog_close_reasons'),
-            tx.getAll('journal_definitions'),
-            tx.getAllByIndex('market_marks', 'by_symbol', trade.symbol),
-            tx.getAllByIndex('journal_entries', 'by_trade', trade.id),
-          ]);
-
           // Pre-mutation integrity agreement check: never auto-repair disagreeing stored state
-          const preCheck = deriveLongStockPosition({
+          const preCheck = deriveTradePosition({
             storedLifecycleState: trade.lifecycleState,
             plan: {
+              strategyProductKey: strategy?.productKey ?? null,
+              instrumentKind: isOption ? 'Option' : 'Stock',
+              positionSide,
+              multiplier,
+              optionContract: effectivePreCheckContract,
               plannedQuantity: trade.plannedQuantity,
               intendedEntryPrice: trade.intendedEntryPrice,
               stopPrice: trade.stopPrice,
               targetPrice: trade.targetPrice,
+              planConditions: trade.planConditions,
             },
             originalPlannedRisk: trade.baseline.originalPlannedRisk,
             executions: existingExecs,
+            calendar: nyseSessionCalendar,
           });
           if (preCheck.integrityDisagreement) {
             return {
@@ -448,17 +666,6 @@ export function createTradeWorkflows(options: {
               ],
             };
           }
-
-          const parsedEconMs = Date.parse(command.economicTime);
-          if (Number.isNaN(parsedEconMs)) {
-            errors.push({
-              field: 'economicTime',
-              message: 'Execution Economic Time must be a valid timestamp.',
-            });
-          }
-          const canonicalEconomicTime = Number.isNaN(parsedEconMs)
-            ? command.economicTime
-            : new Date(parsedEconMs).toISOString();
 
           const pcDefinition = [...definitions]
             .filter((d) => d.entryTypeId === POSITION_CHANGE_REFLECTION_TYPE_ID)
@@ -497,22 +704,30 @@ export function createTradeWorkflows(options: {
             fillPrice: p.fillPrice,
             fee: p.fee,
             plannedLegIntent: p.plannedLegIntent,
+            ...(p.optionContract ? { optionContract: p.optionContract } : {}),
             economicTime: canonicalEconomicTime,
             recordedSequence: seq++,
             recordedAt: now,
           }));
 
           const allExecs = [...existingExecs, ...newExecRecords];
-          const derived = deriveLongStockPosition({
+          const derived = deriveTradePosition({
             storedLifecycleState: 'Open',
             plan: {
+              strategyProductKey: strategy?.productKey ?? null,
+              instrumentKind: isOption ? 'Option' : 'Stock',
+              positionSide,
+              multiplier,
+              optionContract: plannedContract ?? resolvedHeldContract,
               plannedQuantity: trade.plannedQuantity,
               intendedEntryPrice: trade.intendedEntryPrice,
               stopPrice: trade.stopPrice,
               targetPrice: trade.targetPrice,
+              planConditions: trade.planConditions,
             },
             originalPlannedRisk: trade.baseline.originalPlannedRisk,
             executions: allExecs,
+            calendar: nyseSessionCalendar,
           });
 
           if (derived.oversold) {
@@ -521,7 +736,7 @@ export function createTradeWorkflows(options: {
               errors: [
                 {
                   field: 'executions',
-                  message: 'Sell quantity exceeds shares open at that execution time.',
+                  message: `Closing quantity exceeds ${isOption ? 'contracts' : 'shares'} open at that execution time.`,
                 },
               ],
             };
@@ -529,6 +744,7 @@ export function createTradeWorkflows(options: {
 
           const requestedCloseReasonId = command.closeReasonId?.trim() || undefined;
           let activeCloseReasonId: string | undefined;
+          let closeReviewDef: (typeof definitions)[number] | undefined;
           if (derived.derivedLifecycleState === 'Closed') {
             const matchedReason = closeReasons.find(
               (c) => c.id === requestedCloseReasonId && c.status === 'Active',
@@ -545,6 +761,21 @@ export function createTradeWorkflows(options: {
               };
             }
             activeCloseReasonId = matchedReason.id;
+            closeReviewDef = [...definitions]
+              .filter((d) => d.entryTypeId === CLOSE_REVIEW_TYPE_ID)
+              .sort((a, b) => b.revision - a.revision)[0];
+            if (!closeReviewDef) {
+              return {
+                status: 'Rejected',
+                errors: [
+                  {
+                    field: 'closeReview',
+                    message:
+                      'Close Review form definition is missing; cannot schedule Close Review obligation.',
+                  },
+                ],
+              };
+            }
           } else if (requestedCloseReasonId !== undefined) {
             return {
               status: 'Rejected',
@@ -566,20 +797,6 @@ export function createTradeWorkflows(options: {
               null,
             ) ?? canonicalEconomicTime;
 
-          const updatedTrade: TradeRecordRow = {
-            ...trade,
-            lifecycleState: derived.derivedLifecycleState,
-            factRevision: nextFactRevision,
-            updatedAt: now,
-            ...(derived.derivedLifecycleState === 'Closed'
-              ? {
-                  closeReasonId: activeCloseReasonId,
-                  closedAt: latestDisposalTime,
-                  terminalDisposition: derived.terminalDisposition ?? undefined,
-                }
-              : {}),
-          };
-
           const positionChange: PositionChangeRecord = {
             id: positionChangeId,
             tradeId: trade.id,
@@ -589,139 +806,111 @@ export function createTradeWorkflows(options: {
             recordedAt: now,
           };
 
-          tx.put('trades', updatedTrade);
-          tx.put('position_changes', positionChange);
-          for (const exec of newExecRecords) {
-            tx.put('executions', exec);
-          }
-
-          // Reconcile persisted FIFO LotMatchRecords (preserve unchanged matches; delete stale ones)
-          const lmKey = (openId: string, dispId: string, q: { num: string; den: string }) =>
-            `${openId}::${dispId}::${q.num}/${q.den}`;
-          const existingLmByKey = new Map(
-            existingLotMatches.map((lm) => [
-              lmKey(lm.openingExecutionId, lm.disposalExecutionId, lm.matchedQuantity),
-              lm,
-            ]),
-          );
-          const desiredLmKeys = new Set<string>();
-          for (const m of derived.lotMatches) {
-            const qtyJson = ExactNumber.toJSON(m.matchedQuantity);
-            const key = lmKey(m.openingExecutionId, m.disposalExecutionId, qtyJson);
-            desiredLmKeys.add(key);
-            if (!existingLmByKey.has(key)) {
-              const lmRec: LotMatchRecord = {
-                id: genId('lm'),
-                tradeId: trade.id,
-                openingExecutionId: m.openingExecutionId,
-                disposalExecutionId: m.disposalExecutionId,
-                matchedQuantity: qtyJson,
-                recordedAt: now,
-              };
-              tx.put('lot_matches', lmRec);
-            }
-          }
-          for (const oldLm of existingLotMatches) {
-            if (!desiredLmKeys.has(lmKey(oldLm.openingExecutionId, oldLm.disposalExecutionId, oldLm.matchedQuantity))) {
-              tx.delete('lot_matches', oldLm.id);
-            }
-          }
-
-          // Reconcile EntrySize/UnplannedExposure deviations AND atomic StopDiscipline episodes
-          for (const oldDev of existingDevs) {
-            if (oldDev.kind !== 'StopDiscipline') {
-              tx.delete('deviations', oldDev.id);
-            }
-          }
-          for (const dev of derived.deviations) {
-            const devRec: DeviationRecord = {
-              id: genId('dev'),
-              tradeId: trade.id,
-              kind: dev.kind,
-              message: dev.message,
-              recordedAt: now,
+          const stagedFacts = tradeRecord.stagePositionChangeFactsInTx(tx, {
+            trade,
+            expectedFactRevision: command.expectedFactRevision,
+            positionChange,
+            newExecutions: newExecRecords,
+            allExecutionsCount: allExecs.length,
+            derived,
+            existingLotMatches,
+            existingDeviations: existingDevs,
+            closeReasonId: activeCloseReasonId,
+            closedAt:
+              derived.derivedLifecycleState === 'Closed' ? latestDisposalTime : undefined,
+            nowIso: now,
+            generateId: genId,
+          });
+          if (!stagedFacts.ok) {
+            return {
+              status: 'Conflict',
+              currentFactRevision: stagedFacts.currentRevision,
+              message: 'Trade was modified since it was loaded.',
             };
-            tx.put('deviations', devRec);
           }
+          const updatedTrade = stagedFacts.updatedTrade;
 
           const reviewActions = extractDailyReviewActions(
             tradeJournalEntries,
             DAILY_TRADE_REVIEW_TYPE_ID,
           );
-          const effectiveSymMarks = symMarks
-            .filter((m) => m.effective)
-            .map((m) => ({ sessionDate: m.sessionDate, price: m.price }));
+          const marketSeries = await marketData.loadEffectiveSeriesForSymbolsInTx(
+            tx,
+            isOption && derived.activeOptionContract
+              ? [trade.symbol, derived.activeOptionContract.occKey]
+              : [trade.symbol],
+          );
+          const effectiveSymMarks = (marketSeries.marksBySymbol.get(trade.symbol) ?? []).map((m) => ({
+            sessionDate: m.sessionDate,
+            price: m.price,
+          }));
+          const effectiveOptMarks =
+            isOption && derived.activeOptionContract
+              ? (marketSeries.marksBySymbol.get(derived.activeOptionContract.occKey) ?? []).map(
+                  (m) => ({
+                    sessionDate: m.sessionDate,
+                    price: m.price,
+                  }),
+                )
+              : [];
           const stopDevWrites = diffStopDisciplineDeviationRecords({
             tradeId: trade.id,
+            instrumentKind: isOption ? 'Option' : 'Stock',
+            positionSide,
+            multiplier,
+            optionContract: derived.activeOptionContract,
+            plannedQuantity: trade.plannedQuantity,
             stopPrice: trade.stopPrice,
+            planConditions: trade.planConditions,
             executions: allExecs,
             effectiveMarks: effectiveSymMarks,
+            effectiveOptionMarks: effectiveOptMarks,
             reviewActions,
             existingDeviations: existingDevs,
             nowIso: now,
             generateId: genId,
+            calendar: nyseSessionCalendar,
           });
-          for (const devRec of stopDevWrites) {
-            tx.put('deviations', devRec);
-          }
+          tradeRecord.stageStopDisciplineDeviationsInTx(tx, stopDevWrites);
 
-          let journalOutcome: PositionChangeJournalOutcome;
-          if (command.reflection.kind === 'Complete') {
-            const entry: JournalEntryRecord = {
-              id: genId('jrn'),
-              entryTypeId: POSITION_CHANGE_REFLECTION_TYPE_ID,
-              definitionId: pcDefinition!.id,
-              definitionRevision: pcDefinition!.revision,
-              definitionSnapshot: pcDefinition!,
-              source: 'PositionChange',
-              anchor: { kind: 'Trade', tradeId: trade.id },
+          const journalOutcome: PositionChangeJournalOutcome =
+            journal.stagePositionChangeReflectionOrDeclineInTx(tx, {
               tradeId: trade.id,
-              origin: { kind: 'PositionChange', factId: positionChangeId },
-              responses: {
-                decisionMode: command.reflection.decisionMode,
-                primaryEmotion: command.reflection.primaryEmotion,
-                decisionConfidence: command.reflection.decisionConfidence,
-                note: validatedNote,
-              },
-              recordedAt: now,
-            };
-            tx.put('journal_entries', entry);
-            journalOutcome = { kind: 'Entry', entry };
-          } else if (command.reflection.kind === 'Defer') {
-            const debt: JournalDebtRecord = {
-              id: genId('debt'),
-              tradeId: trade.id,
-              entryTypeId: POSITION_CHANGE_REFLECTION_TYPE_ID,
-              definitionSnapshot: pcDefinition!,
-              source: 'PositionChange',
-              origin: { kind: 'PositionChange', factId: positionChangeId },
-              status: 'Outstanding',
-              createdAt: now,
-            };
-            tx.put('journal_debt', debt);
-            journalOutcome = { kind: 'Debt', debt };
-          } else {
-            const decline: JournalDeclineRecord = {
-              id: genId('decl'),
-              tradeId: trade.id,
-              entryTypeId: POSITION_CHANGE_REFLECTION_TYPE_ID,
-              source: 'PositionChange',
-              origin: { kind: 'PositionChange', factId: positionChangeId },
-              reason: command.reflection.reason?.trim() || undefined,
-              recordedAt: now,
-            };
-            tx.put('journal_declines', decline);
-            journalOutcome = { kind: 'Decline', decline };
-          }
+              positionChangeId,
+              disposition:
+                command.reflection.kind === 'Complete'
+                  ? {
+                      kind: 'Complete',
+                      definition: pcDefinition!,
+                      decisionMode: command.reflection.decisionMode,
+                      primaryEmotion: command.reflection.primaryEmotion,
+                      decisionConfidence: command.reflection.decisionConfidence,
+                      note: validatedNote,
+                    }
+                  : command.reflection.kind === 'Defer'
+                    ? {
+                        kind: 'Defer',
+                        definition: pcDefinition!,
+                      }
+                    : {
+                        kind: 'Decline',
+                        reason: command.reflection.reason,
+                      },
+              nowIso: now,
+              generateId: genId,
+            });
 
-          tx.put('proj_trade_analysis_input', {
-            tradeId: trade.id,
-            factRevision: nextFactRevision,
-            lifecycleState: updatedTrade.lifecycleState,
-            openSharesDisplay: derived.openSharesDisplay,
-            executionCount: allExecs.length,
-            updatedAt: now,
-          });
+          const closeReviewDebt =
+            derived.derivedLifecycleState === 'Closed' && closeReviewDef
+              ? journal.stageCloseReviewDebtInTx(tx, {
+                  tradeId: trade.id,
+                  positionChangeId,
+                  closeReviewDefinition: closeReviewDef,
+                  closedAtIso: latestDisposalTime,
+                  nowIso: now,
+                  generateId: genId,
+                })
+              : undefined;
 
           return {
             status: 'Recorded',
@@ -731,6 +920,7 @@ export function createTradeWorkflows(options: {
               executions: newExecRecords,
               derived,
               journalOutcome,
+              ...(closeReviewDebt ? { closeReviewDebt } : {}),
             },
           };
         },

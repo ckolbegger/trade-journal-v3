@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { deriveLongStockPosition } from '../../src/trade-analysis/derive';
-import { evaluateLongStockTrade } from '../../src/trade-analysis/evaluate';
+import { deriveTradePosition } from '../../src/trade-analysis/derive';
+import { evaluateTrade } from '../../src/trade-analysis/evaluate';
 import { ExactNumber, fromDecimalString } from '../../src/shared/exact-number';
 
 const plan = {
+  instrumentKind: 'Stock' as const,
+  positionSide: 'Long' as const,
+  multiplier: 1 as const,
   plannedQuantity: ExactNumber.toJSON(fromDecimalString('100')),
   intendedEntryPrice: ExactNumber.toJSON(fromDecimalString('50.00')),
   stopPrice: ExactNumber.toJSON(fromDecimalString('47.50')),
@@ -12,7 +15,7 @@ const plan = {
 
 const oneR = ExactNumber.toJSON(fromDecimalString('250.00'));
 
-const derived = deriveLongStockPosition({
+const derived = deriveTradePosition({
   storedLifecycleState: 'Open',
   plan,
   executions: [
@@ -34,7 +37,7 @@ const derived = deriveLongStockPosition({
 
 describe('TradeAnalysis.evaluate (Ongoing Risk/Reward & OV-04 Prior-Session Fallback) seam', () => {
   it('computes exact MTM P&L, Plan-R, daily change, Ongoing Risk to Stop, Incremental Reward to Target, nearest condition, and Worst-Case Risk', () => {
-    const evalRes = evaluateLongStockTrade({
+    const evalRes = evaluateTrade({
       derived,
       plan,
       originalPlannedRisk: oneR,
@@ -70,7 +73,7 @@ describe('TradeAnalysis.evaluate (Ongoing Risk/Reward & OV-04 Prior-Session Fall
   });
 
   it('marks Stop Breached with Overrun when Mark <= Stop, and Target Reached (not a Deviation) when Mark >= Target', () => {
-    const breached = evaluateLongStockTrade({
+    const breached = evaluateTrade({
       derived,
       plan,
       originalPlannedRisk: oneR,
@@ -87,7 +90,7 @@ describe('TradeAnalysis.evaluate (Ongoing Risk/Reward & OV-04 Prior-Session Fall
     expect(breached.stopCondition.status).toBe('Breached');
     expect(breached.stopCondition.overrunDisplay).toBe('$150.00');
 
-    const reached = evaluateLongStockTrade({
+    const reached = evaluateTrade({
       derived,
       plan,
       originalPlannedRisk: oneR,
@@ -105,7 +108,7 @@ describe('TradeAnalysis.evaluate (Ongoing Risk/Reward & OV-04 Prior-Session Fall
   });
 
   it('keeps authoritative today valuation Unavailable when today Mark is missing while supplying dated prior-session fallback (OV-04)', () => {
-    const missingToday = evaluateLongStockTrade({
+    const missingToday = evaluateTrade({
       derived,
       plan,
       originalPlannedRisk: oneR,
@@ -126,7 +129,7 @@ describe('TradeAnalysis.evaluate (Ongoing Risk/Reward & OV-04 Prior-Session Fall
     expect(missingToday.priorContext?.evaluation.openPnlDisplay).toBe('+$169.00');
 
     // When entrySessionDate is AFTER priorMark.sessionDate, priorContext must be null (position did not exist yet)
-    const openedToday = evaluateLongStockTrade({
+    const openedToday = evaluateTrade({
       derived,
       plan,
       originalPlannedRisk: oneR,
@@ -145,7 +148,7 @@ describe('TradeAnalysis.evaluate (Ongoing Risk/Reward & OV-04 Prior-Session Fall
     }
 
     // When Stop is Breached, neither condition gets a misleading 'nearest' pill
-    const breachedCheck = evaluateLongStockTrade({
+    const breachedCheck = evaluateTrade({
       derived,
       plan,
       originalPlannedRisk: oneR,
@@ -166,7 +169,7 @@ describe('TradeAnalysis.evaluate (Ongoing Risk/Reward & OV-04 Prior-Session Fall
 
   it('handles exact Mark === Stop/Target boundaries, missing prior fallback when todayUnavailableAcknowledged, zero 1R, and partial-exit combinedPnl', () => {
     // Exact Mark === Stop ($47.50) -> Breached with $0.00 overrun
-    const atStopExact = evaluateLongStockTrade({
+    const atStopExact = evaluateTrade({
       derived,
       plan,
       originalPlannedRisk: oneR,
@@ -185,7 +188,7 @@ describe('TradeAnalysis.evaluate (Ongoing Risk/Reward & OV-04 Prior-Session Fall
     }
 
     // Exact Mark === Target ($56.00) -> Reached
-    const atTargetExact = evaluateLongStockTrade({
+    const atTargetExact = evaluateTrade({
       derived,
       plan,
       originalPlannedRisk: oneR,
@@ -203,7 +206,7 @@ describe('TradeAnalysis.evaluate (Ongoing Risk/Reward & OV-04 Prior-Session Fall
     }
 
     // todayUnavailableAcknowledged with zero prior mark -> acknowledgedUnavailable: true, priorContext: null
-    const unavailNoPrior = evaluateLongStockTrade({
+    const unavailNoPrior = evaluateTrade({
       derived,
       plan,
       originalPlannedRisk: oneR,
@@ -219,7 +222,7 @@ describe('TradeAnalysis.evaluate (Ongoing Risk/Reward & OV-04 Prior-Session Fall
     }
 
     // Zero originalPlannedRisk returns Unavailable without falling back to priorContext or dividing by zero
-    const zeroOneR = evaluateLongStockTrade({
+    const zeroOneR = evaluateTrade({
       derived,
       plan,
       originalPlannedRisk: ExactNumber.toJSON(fromDecimalString('0')),
@@ -237,7 +240,7 @@ describe('TradeAnalysis.evaluate (Ongoing Risk/Reward & OV-04 Prior-Session Fall
     }
 
     // Partial-exit trade combines realizedPnl + openPnl cleanly
-    const partialDerived = deriveLongStockPosition({
+    const partialDerived = deriveTradePosition({
       storedLifecycleState: 'Open',
       plan,
       originalPlannedRisk: oneR,
@@ -270,7 +273,7 @@ describe('TradeAnalysis.evaluate (Ongoing Risk/Reward & OV-04 Prior-Session Fall
         },
       ],
     });
-    const partialEval = evaluateLongStockTrade({
+    const partialEval = evaluateTrade({
       derived: partialDerived,
       plan,
       originalPlannedRisk: oneR,

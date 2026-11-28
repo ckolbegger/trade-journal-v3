@@ -1,17 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReferenceCatalog } from '../../catalog/reference-catalog';
-import type { Journal } from '../../journal/journal';
+import { CLOSE_REVIEW_TYPE_ID, type Journal } from '../../journal/journal';
 import { formatSessionDateShort } from '../../market-data/session-calendar';
 import type { CloseReasonRecord } from '../../persistence/idb';
 import type { Clock } from '../../shared/clock';
 import {
   ExactNumber,
   formatQuantityString,
-  isPositive,
-  sub,
-  toDecimalString,
   toMoneyString,
 } from '../../shared/exact-number';
+import { formatOptionContractLabel } from '../../shared/instrument';
 import type {
   TradeDetailCockpitViewModel,
   TradeViewsAndReporting,
@@ -63,6 +61,68 @@ function formatScalingLabel(scaling: string | null): string {
   if (scaling === 'SingleEntrySingleExit') return 'Single entry, single exit';
   if (scaling === 'Scaled') return 'Scaled';
   return scaling;
+}
+
+function formatCloseReviewDueText(
+  dueSessionDate: string | undefined,
+  expectedSessionDate: string,
+): { badge: string; message: string } {
+  if (!dueSessionDate) {
+    return {
+      badge: 'Owed · Due next Review',
+      message: 'Close Review owed, due in the next Review',
+    };
+  }
+  const dueShort = formatSessionDateShort(dueSessionDate);
+  if (dueSessionDate < expectedSessionDate) {
+    return {
+      badge: `Overdue · Due ${dueShort}`,
+      message: `Close Review overdue, due since ${dueShort}'s Review`,
+    };
+  }
+  return {
+    badge: `Owed · Due ${dueShort}`,
+    message: `Close Review owed, due in ${dueShort}'s Review`,
+  };
+}
+
+function renderNeedsYouCard(
+  outstandingDebt: TradeDetailCockpitViewModel['journalDebt'],
+  expectedSessionDate: string,
+  settlementDue?: {
+    readonly contractLabel: string;
+    readonly openQuantityDisplay: string;
+    readonly expirationDate: string;
+  } | null,
+) {
+  if (outstandingDebt.length === 0 && !settlementDue) return null;
+  const closeReviewDebt = outstandingDebt.filter((d) => d.entryTypeId === CLOSE_REVIEW_TYPE_ID);
+  const pcrDebt = outstandingDebt.filter((d) => d.entryTypeId !== CLOSE_REVIEW_TYPE_ID);
+  return (
+    <div className={cockpitStyles.railCard}>
+      <h2 className={styles.cardTitle}>Needs you</h2>
+      <ul className={cockpitStyles.todoList}>
+        {settlementDue && (
+          <li className={cockpitStyles.todoDue}>
+            Settlement Due — {settlementDue.contractLabel} ({settlementDue.openQuantityDisplay})
+            expired {formatSessionDateShort(settlementDue.expirationDate)}. Record exit or $0.00
+            close to settle.
+          </li>
+        )}
+        {closeReviewDebt.map((debt) => (
+          <li key={debt.id} className={cockpitStyles.todoDue}>
+            {formatCloseReviewDueText(debt.dueSessionDate, expectedSessionDate).message}
+          </li>
+        ))}
+        {pcrDebt.length > 0 && (
+          <li className={cockpitStyles.todoDue}>
+            Needs you · {pcrDebt.length} {pcrDebt.length === 1 ? 'reflection' : 'reflections'}{' '}
+            deferred (due in next Review)
+          </li>
+        )}
+      </ul>
+    </div>
+  );
 }
 
 export function TradeDetailCockpit({
@@ -230,6 +290,23 @@ export function TradeDetailCockpit({
     stopDisciplineDeviations,
     planVsActual,
   } = detail;
+  const isOption = detail.instrumentKind === 'Option';
+  const isShortOption = isOption && detail.positionSide === 'Short';
+  const { unitPlural } = detail;
+  const contractLabel = detail.activeOptionContract
+    ? formatOptionContractLabel(detail.activeOptionContract)
+    : null;
+  const requiresContractSpec = isOption && !detail.activeOptionContract;
+  const planConditions = trade.planConditions ?? [];
+  const underlyingStopCond = planConditions.find(
+    (c) => c.role === 'Stop' && c.target === 'Underlying',
+  );
+  const underlyingTargetCond = planConditions.find(
+    (c) => c.role === 'Target' && c.target === 'Underlying',
+  );
+  const optionStopCond = planConditions.find((c) => c.role === 'Stop' && c.target === 'Option');
+  const optionTargetCond = planConditions.find((c) => c.role === 'Target' && c.target === 'Option');
+
   const outstandingDebt = journalDebt.filter((d) => d.status === 'Outstanding');
   const isClosed = trade.lifecycleState === 'Closed';
   const hasPositionDrawer =
@@ -251,20 +328,12 @@ export function TradeDetailCockpit({
     !derived.integrityDisagreement &&
     (trade.lifecycleState === 'Open' || isClosed);
 
-  const defaultEntryPriceNumeric = toDecimalString(
-    ExactNumber.fromJSON(trade.intendedEntryPrice),
-    2,
-  );
-  const remainingPlanned = sub(ExactNumber.fromJSON(trade.plannedQuantity), derived.openShares);
-  const defaultEntryQuantity = isPositive(remainingPlanned)
-    ? remainingPlanned.den === 1n
-      ? remainingPlanned.num.toString()
-      : toDecimalString(remainingPlanned, 4).replace(/\.?0+$/, '')
-    : '';
-
+  const settlementDueEval = evaluation?.availability === 'SettlementDue' ? evaluation : null;
   const liveEval = evaluation?.availability === 'Available' ? evaluation : null;
   const priorFallback =
-    evaluation?.availability === 'Unavailable' ? evaluation.priorContext : null;
+    evaluation?.availability === 'Unavailable' || evaluation?.availability === 'SettlementDue'
+      ? evaluation.priorContext
+      : null;
   const displayEval = liveEval ?? priorFallback?.evaluation ?? null;
 
   return (
@@ -288,9 +357,13 @@ export function TradeDetailCockpit({
         <RecordEntryPanel
           tradeId={trade.id}
           symbol={trade.symbol}
+          instrumentKind={detail.instrumentKind}
+          openingSide={detail.openingSide}
+          right={detail.optionRight}
+          requiresContractSpec={requiresContractSpec}
           expectedFactRevision={trade.factRevision}
-          defaultQuantity={defaultEntryQuantity}
-          defaultPrice={defaultEntryPriceNumeric}
+          defaultQuantity={detail.defaultEntryQuantityDisplay}
+          defaultPrice={detail.defaultEntryPriceNumeric}
           journal={journal}
           workflows={workflows}
           clock={clock}
@@ -313,6 +386,11 @@ export function TradeDetailCockpit({
         <RecordExitPanel
           tradeId={trade.id}
           symbol={trade.symbol}
+          instrumentKind={detail.instrumentKind}
+          positionSide={detail.positionSide}
+          closingSide={detail.closingSide}
+          contractLabel={contractLabel}
+          conditions={planConditions}
           expectedFactRevision={trade.factRevision}
           openSharesDisplay={derived.openSharesDisplay}
           openShares={derived.openShares}
@@ -352,10 +430,14 @@ export function TradeDetailCockpit({
               </h1>
               <span
                 className={`${styles.pill} ${
-                  trade.lifecycleState === 'Open' ? styles.pillInfo : ''
+                  settlementDueEval
+                    ? styles.pillWarning
+                    : trade.lifecycleState === 'Open'
+                      ? styles.pillInfo
+                      : ''
                 }`}
               >
-                {trade.lifecycleState}
+                {settlementDueEval ? 'Settlement Due' : trade.lifecycleState}
               </span>
             </div>
             <div className={styles.muted} style={{ marginTop: 4 }}>
@@ -365,6 +447,36 @@ export function TradeDetailCockpit({
               <div>
                 {detail.institutionLabel}, {detail.accountLabel}
               </div>
+              {isOption && contractLabel && (
+                <div style={{ marginTop: 4, color: 'var(--ink)', fontWeight: 600 }}>
+                  {contractLabel}
+                </div>
+              )}
+              {isOption && detail.expirationCountdown && (
+                <div>
+                  {detail.expirationCountdown.sessionsLeft < 0 ? (
+                    <>Expired {detail.expirationCountdown.expirationDateShort} (Due for settlement)</>
+                  ) : (
+                    <>
+                      Expires {detail.expirationCountdown.expirationDateShort} (
+                      {detail.expirationCountdown.isExpiredOrDue
+                        ? 'Due for settlement'
+                        : `${detail.expirationCountdown.sessionsLeft} trading ${
+                            detail.expirationCountdown.sessionsLeft === 1
+                              ? 'session'
+                              : 'sessions'
+                          } / ${detail.expirationCountdown.calendarDaysLeft}d`}
+                      )
+                    </>
+                  )}
+                </div>
+              )}
+              {isOption && !contractLabel && trade.selectionCriteria && (
+                <div style={{ marginTop: 4 }}>
+                  Criteria: {trade.selectionCriteria.expirationRule} ·{' '}
+                  {trade.selectionCriteria.strikeRule}
+                </div>
+              )}
             </div>
             {(canRecordEntry || canRecordExit || canReplay) &&
               !showRecordEntry &&
@@ -407,7 +519,7 @@ export function TradeDetailCockpit({
               )}
           </div>
 
-          {/* Card 2: P&L & Open Shares (Closed shows Final Realized P&L + R; Open shows live or prior-session fallback) */}
+          {/* Card 2: P&L & Open Shares/Contracts */}
           <div className={cockpitStyles.railCard}>
             {isClosed ? (
               <>
@@ -428,6 +540,25 @@ export function TradeDetailCockpit({
                   </strong>{' '}
                   realized, final
                 </div>
+              </>
+            ) : settlementDueEval ? (
+              <>
+                <div
+                  className={cockpitStyles.railPnl}
+                  style={{ color: 'var(--warning-ink)', fontSize: '1.35rem' }}
+                >
+                  Settlement Due
+                </div>
+                <div className={styles.muted} style={{ marginTop: 6 }}>
+                  Expired {formatSessionDateShort(settlementDueEval.expirationDate)}. Record your
+                  closing fill, expiration ($0.00), or assignment to settle.
+                </div>
+                {settlementDueEval.priorContext && (
+                  <div className={styles.muted} style={{ marginTop: 4, fontSize: '0.84rem' }}>
+                    Prior ({formatSessionDateShort(settlementDueEval.priorContext.asOfSessionDate)}
+                    ): {settlementDueEval.priorContext.evaluation.openPnlDisplay}
+                  </div>
+                )}
               </>
             ) : liveEval ? (
               <>
@@ -463,10 +594,18 @@ export function TradeDetailCockpit({
                     </span>
                   ) : (
                     <span style={{ marginLeft: 8 }}>
-                      Mark {liveEval.currentMarkDisplay} ({detail.expectedSessionDateShort})
+                      {liveEval.currentOptionMarkDisplay
+                        ? `${trade.symbol} ${liveEval.currentMarkDisplay} · Opt ${liveEval.currentOptionMarkDisplay}`
+                        : `Mark ${liveEval.currentMarkDisplay} (${detail.expectedSessionDateShort})`}
                     </span>
                   )}
                 </div>
+                {isOption && liveEval.expirationPnlAtUnderlyingDisplay && (
+                  <div className={styles.muted} style={{ marginTop: 4, fontSize: '0.84rem' }}>
+                    With {trade.symbol} at {liveEval.currentMarkDisplay} at exp:{' '}
+                    {liveEval.expirationPnlAtUnderlyingDisplay}
+                  </div>
+                )}
                 {derived.lotMatches.length > 0 && (
                   <div className={styles.muted} style={{ marginTop: 4, fontSize: '0.84rem' }}>
                     Open {liveEval.openPnlDisplay} · Realized {derived.realizedPnlDisplay}
@@ -475,7 +614,7 @@ export function TradeDetailCockpit({
               </>
             ) : priorFallback ? (
               <>
-                <div className={`${cockpitStyles.railPnl} ${cockpitStyles.faded}`}>
+                <div className={`${cockpitStyles.railPnl} ${styles.muted}`}>
                   {priorFallback.evaluation.openPnlDisplay}
                 </div>
                 <div style={{ marginTop: 6 }}>
@@ -512,7 +651,7 @@ export function TradeDetailCockpit({
               </>
             )}
             <div className={styles.mono} style={{ marginTop: 8, fontWeight: 600 }}>
-              {derived.openSharesDisplay} of {detail.plannedQuantityDisplay} shares open
+              {derived.openSharesDisplay} of {detail.plannedQuantityDisplay} {unitPlural} open
             </div>
           </div>
 
@@ -531,20 +670,27 @@ export function TradeDetailCockpit({
                 <dd>{detail.closedAtShort ?? '—'}</dd>
                 <dt>Entry / Exit Scaling</dt>
                 <dd>{formatScalingLabel(derived.entryExitScaling)}</dd>
+                {planVsActual?.optionDispositionTimingDisplay && (
+                  <>
+                    <dt>Option Disposition Timing</dt>
+                    <dd>{planVsActual.optionDispositionTimingDisplay}</dd>
+                  </>
+                )}
               </dl>
             </section>
           )}
 
-          {/* Card 3: Needs you (only when Outstanding Debt exists) */}
-          {outstandingDebt.length > 0 && (
-            <div className={cockpitStyles.railCard}>
-              <h2 className={styles.cardTitle}>Needs you</h2>
-              <ul className={cockpitStyles.todoList}>
-                <li className={cockpitStyles.todoDue}>
-                  Needs you · {outstandingDebt.length} reflection deferred (due in next Review)
-                </li>
-              </ul>
-            </div>
+          {/* Card 3: Needs you (when Outstanding Debt or Settlement Due exists) */}
+          {renderNeedsYouCard(
+            outstandingDebt,
+            detail.expectedSessionDate,
+            settlementDueEval
+              ? {
+                  contractLabel: settlementDueEval.contractLabel,
+                  openQuantityDisplay: settlementDueEval.openQuantityDisplay,
+                  expirationDate: settlementDueEval.expirationDate,
+                }
+              : null,
           )}
 
           {/* Card 4: Conditions (Closed lists frozen conditions without live figures or extremes) */}
@@ -559,76 +705,170 @@ export function TradeDetailCockpit({
                 </span>
               )}
             </div>
-            <ul
-              className={`${cockpitStyles.conditionList} ${
-                !isClosed && !liveEval && priorFallback ? cockpitStyles.faded : ''
-              }`}
-            >
-              <li className={cockpitStyles.conditionItem}>
-                <span>
-                  <span className={`${styles.pill} ${styles.pillDanger}`}>
-                    {!isClosed && displayEval?.stopCondition.status === 'Breached'
-                      ? 'Stop Breached'
-                      : 'Stop'}
-                  </span>
-                  {!isClosed && displayEval?.stopCondition.nearest && (
-                    <span className={cockpitStyles.near}>nearest</span>
-                  )}
-                </span>
-                {!isClosed && (
-                  <span
-                    className={`${cockpitStyles.condFig} ${
-                      !displayEval || displayEval.stopCondition.impactDollars.num < 0n
-                        ? cockpitStyles.down
-                        : cockpitStyles.up
-                    }`}
-                  >
-                    {displayEval
-                      ? `${displayEval.stopCondition.impactDisplay} (${displayEval.stopCondition.impactRDisplay})`
-                      : `-${planFact.baseline.originalPlannedRiskDisplay} (-1.00R)`}
-                  </span>
-                )}
-                <span className={cockpitStyles.condWhat}>
-                  {trade.symbol} at or below {detail.stopPriceDisplay}
-                </span>
-                {!isClosed && displayEval?.stopCondition.overrunDisplay && (
-                  <span
-                    className={`${styles.muted} ${cockpitStyles.down}`}
-                    style={{ gridColumn: '1 / -1' }}
-                  >
-                    Overrun past Stop: {displayEval.stopCondition.overrunDisplay}
-                  </span>
-                )}
-              </li>
+            <ul className={cockpitStyles.conditionList}>
+              {(displayEval
+                ? displayEval.stopConditions.length > 0
+                  ? displayEval.stopConditions
+                  : [displayEval.stopCondition]
+                : planConditions.filter((c) => c.role === 'Stop')
+              ).map((cond, idx) => {
+                if ('role' in cond && 'impactDollars' in cond) {
+                  return (
+                    <li
+                      key={cond.id ?? `stop-${idx}`}
+                      className={cockpitStyles.conditionItem}
+                    >
+                      <span>
+                        <span className={`${styles.pill} ${styles.pillDanger}`}>
+                          {!isClosed && cond.status === 'Breached' ? 'Stop Breached' : 'Stop'}
+                        </span>
+                        {!isClosed && cond.nearest && (
+                          <span className={cockpitStyles.near}>nearest</span>
+                        )}
+                      </span>
+                      {!isClosed && (
+                        <span
+                          className={`${cockpitStyles.condFig} ${
+                            cond.impactDollars.num < 0n ? cockpitStyles.down : cockpitStyles.up
+                          }`}
+                        >
+                          {cond.impactDisplay} ({cond.impactRDisplay})
+                        </span>
+                      )}
+                      <span className={cockpitStyles.condWhat}>
+                        {cond.conditionText ??
+                          `${cond.target === 'Option' ? 'Option' : trade.symbol} ${
+                            cond.direction === 'AtOrAbove' ? 'at or above' : 'at or below'
+                          } ${cond.triggerPriceDisplay}`}
+                      </span>
+                      {cond.explanation && (
+                        <span className={styles.muted} style={{ gridColumn: '1 / -1' }}>
+                          {cond.explanation}
+                        </span>
+                      )}
+                      {!isClosed && cond.overrunDisplay && (
+                        <span
+                          className={`${styles.muted} ${cockpitStyles.down}`}
+                          style={{ gridColumn: '1 / -1' }}
+                        >
+                          Overrun past Stop: {cond.overrunDisplay}
+                        </span>
+                      )}
+                    </li>
+                  );
+                }
+                const trigStr = toMoneyString(ExactNumber.fromJSON(cond.triggerPrice));
+                return (
+                  <li key={cond.id} className={cockpitStyles.conditionItem}>
+                    <span>
+                      <span className={`${styles.pill} ${styles.pillDanger}`}>Stop</span>
+                    </span>
+                    {!isClosed && cond.frozenLossDollars && (
+                      <span className={`${cockpitStyles.condFig} ${cockpitStyles.down}`}>
+                        -{toMoneyString(ExactNumber.fromJSON(cond.frozenLossDollars))}
+                      </span>
+                    )}
+                    <span className={cockpitStyles.condWhat}>
+                      {cond.target === 'Option' ? 'Option' : trade.symbol}{' '}
+                      {cond.direction === 'AtOrAbove' ? 'at or above' : 'at or below'} {trigStr}
+                    </span>
+                  </li>
+                );
+              })}
 
-              <li className={cockpitStyles.conditionItem}>
-                <span>
-                  <span className={`${styles.pill} ${styles.pillSuccess}`}>
-                    {!isClosed && displayEval?.targetCondition.status === 'Reached'
-                      ? 'Target Reached'
-                      : 'Target'}
-                  </span>
-                  {!isClosed && displayEval?.targetCondition.nearest && (
-                    <span className={cockpitStyles.near}>nearest</span>
-                  )}
-                </span>
-                {!isClosed && (
-                  <span
-                    className={`${cockpitStyles.condFig} ${
-                      !displayEval || displayEval.targetCondition.impactDollars.num >= 0n
-                        ? cockpitStyles.up
-                        : cockpitStyles.down
-                    }`}
-                  >
-                    {displayEval
-                      ? `${displayEval.targetCondition.impactDisplay} (${displayEval.targetCondition.impactRDisplay})`
-                      : `+${planFact.baseline.originalPlannedRewardDisplay} (+${planFact.baseline.plannedRewardToRiskDisplay})`}
-                  </span>
-                )}
-                <span className={cockpitStyles.condWhat}>
-                  {trade.symbol} at or above {detail.targetPriceDisplay}
-                </span>
-              </li>
+              {(displayEval
+                ? displayEval.targetConditions.length > 0
+                  ? displayEval.targetConditions
+                  : [displayEval.targetCondition]
+                : planConditions.filter((c) => c.role === 'Target')
+              ).map((cond, idx) => {
+                if ('role' in cond && 'impactDollars' in cond) {
+                  return (
+                    <li
+                      key={cond.id ?? `target-${idx}`}
+                      className={cockpitStyles.conditionItem}
+                    >
+                      <span>
+                        <span className={`${styles.pill} ${styles.pillSuccess}`}>
+                          {!isClosed && cond.status === 'Reached' ? 'Target Reached' : 'Target'}
+                        </span>
+                        {!isClosed && cond.nearest && (
+                          <span className={cockpitStyles.near}>nearest</span>
+                        )}
+                      </span>
+                      {!isClosed && (
+                        <span
+                          className={`${cockpitStyles.condFig} ${
+                            cond.impactDollars.num >= 0n ? cockpitStyles.up : cockpitStyles.down
+                          }`}
+                        >
+                          {cond.impactDisplay} ({cond.impactRDisplay})
+                        </span>
+                      )}
+                      <span className={cockpitStyles.condWhat}>
+                        {cond.conditionText ??
+                          `${cond.target === 'Option' ? 'Option' : trade.symbol} ${
+                            cond.direction === 'AtOrBelow' ? 'at or below' : 'at or above'
+                          } ${cond.triggerPriceDisplay}`}
+                      </span>
+                      {cond.explanation && (
+                        <span className={styles.muted} style={{ gridColumn: '1 / -1' }}>
+                          {cond.explanation}
+                        </span>
+                      )}
+                    </li>
+                  );
+                }
+                const trigStr = toMoneyString(ExactNumber.fromJSON(cond.triggerPrice));
+                return (
+                  <li key={cond.id} className={cockpitStyles.conditionItem}>
+                    <span>
+                      <span className={`${styles.pill} ${styles.pillSuccess}`}>Target</span>
+                    </span>
+                    {!isClosed && cond.frozenRewardDollars && (
+                      <span className={`${cockpitStyles.condFig} ${cockpitStyles.up}`}>
+                        +{toMoneyString(ExactNumber.fromJSON(cond.frozenRewardDollars))}
+                      </span>
+                    )}
+                    <span className={cockpitStyles.condWhat}>
+                      {cond.target === 'Option' ? 'Option' : trade.symbol}{' '}
+                      {cond.direction === 'AtOrBelow' ? 'at or below' : 'at or above'} {trigStr}
+                    </span>
+                  </li>
+                );
+              })}
+
+              {!displayEval && planConditions.length === 0 && (
+                <>
+                  <li className={cockpitStyles.conditionItem}>
+                    <span>
+                      <span className={`${styles.pill} ${styles.pillDanger}`}>Stop</span>
+                    </span>
+                    {!isClosed && (
+                      <span className={`${cockpitStyles.condFig} ${cockpitStyles.down}`}>
+                        -{planFact.baseline.originalPlannedRiskDisplay} (-1.00R)
+                      </span>
+                    )}
+                    <span className={cockpitStyles.condWhat}>
+                      {trade.symbol} at or below {detail.stopPriceDisplay}
+                    </span>
+                  </li>
+                  <li className={cockpitStyles.conditionItem}>
+                    <span>
+                      <span className={`${styles.pill} ${styles.pillSuccess}`}>Target</span>
+                    </span>
+                    {!isClosed && (
+                      <span className={`${cockpitStyles.condFig} ${cockpitStyles.up}`}>
+                        +{planFact.baseline.originalPlannedRewardDisplay} (+
+                        {planFact.baseline.plannedRewardToRiskDisplay})
+                      </span>
+                    )}
+                    <span className={cockpitStyles.condWhat}>
+                      {trade.symbol} at or above {detail.targetPriceDisplay}
+                    </span>
+                  </li>
+                </>
+              )}
             </ul>
 
             {!isClosed && (
@@ -637,10 +877,16 @@ export function TradeDetailCockpit({
                   <>
                     <div>
                       <strong>Worst case:</strong> {displayEval.worstCaseRiskDisplay} ·{' '}
-                      {displayEval.worstCaseRiskRDisplay} if {trade.symbol} goes to zero
+                      {displayEval.worstCaseRiskRDisplay}
+                      {isOption ? '' : ` if ${trade.symbol} goes to zero`}
                     </div>
                     <div>
-                      <strong>Max reward:</strong> no cap above
+                      <strong>Max reward:</strong>{' '}
+                      {displayEval.maxReward.kind === 'Value'
+                        ? displayEval.maxReward.display
+                        : displayEval.maxReward.kind === 'Unbounded'
+                          ? 'no cap above'
+                          : displayEval.maxReward.reason}
                     </div>
                   </>
                 ) : (
@@ -719,7 +965,31 @@ export function TradeDetailCockpit({
 
           {activeDrawer === 'today' && hasTodayDrawer && (
             <div className={styles.card} role="tabpanel" aria-label="Today">
-              {liveEval ? (
+              {settlementDueEval ? (
+                <div>
+                  <h2 className={styles.cardTitle}>
+                    Settlement Due — {settlementDueEval.contractLabel}
+                  </h2>
+                  <p className={styles.muted} style={{ marginBottom: 12 }}>
+                    This contract reached expiration on{' '}
+                    {formatSessionDateShort(settlementDueEval.expirationDate)}. Live Marks are no
+                    longer evaluated — record your closing fill, expiration ($0.00), or assignment
+                    to close this Trade.
+                  </p>
+                  {canRecordExit && (
+                    <button
+                      type="button"
+                      className={styles.btnPrimary}
+                      onClick={() => {
+                        setShowRecordEntry(false);
+                        setShowRecordExit(true);
+                      }}
+                    >
+                      Record exit / settlement
+                    </button>
+                  )}
+                </div>
+              ) : liveEval ? (
                 <>
                   <h2 className={styles.cardTitle}>
                     Marks: {detail.expectedSessionDateShort}
@@ -751,25 +1021,110 @@ export function TradeDetailCockpit({
                         </td>
                         <td className={styles.mono}>{liveEval.markChangeDisplay ?? '—'}</td>
                       </tr>
+                      {isOption && liveEval.currentOptionMarkDisplay !== null && (
+                        <tr>
+                          <td>
+                            <strong>
+                              {detail.activeOptionContract?.right ?? 'Option'} Mark
+                            </strong>
+                          </td>
+                          <td className={styles.mono}>{liveEval.priorOptionMarkDisplay ?? '—'}</td>
+                          <td className={styles.mono}>
+                            <strong>{liveEval.currentOptionMarkDisplay}</strong>
+                          </td>
+                          <td className={styles.mono}>{liveEval.optionMarkChangeDisplay ?? '—'}</td>
+                        </tr>
+                      )}
                     </tbody>
                   </table>
 
                   {derived.averageEntryPrice && (
                     <div style={{ marginTop: 20 }}>
                       <h3 className={styles.cardTitle}>Where the price sits</h3>
-                      <PriceTrack
-                        symbol={trade.symbol}
-                        stopPrice={ExactNumber.fromJSON(trade.stopPrice)}
-                        targetPrice={ExactNumber.fromJSON(trade.targetPrice)}
-                        entryPrice={derived.averageEntryPrice}
-                        currentMark={liveEval.currentMark}
-                        priorMark={liveEval.priorMark}
-                        priorLabel={
-                          liveEval.priorSessionDate
-                            ? formatSessionDateShort(liveEval.priorSessionDate)
-                            : null
-                        }
-                      />
+                      {isOption ? (
+                        <>
+                          {(underlyingStopCond ||
+                            underlyingTargetCond ||
+                            detail.activeOptionContract) && (
+                            <PriceTrack
+                              symbol={trade.symbol}
+                              stopPrice={
+                                underlyingStopCond
+                                  ? ExactNumber.fromJSON(underlyingStopCond.triggerPrice)
+                                  : null
+                              }
+                              targetPrice={
+                                underlyingTargetCond
+                                  ? ExactNumber.fromJSON(underlyingTargetCond.triggerPrice)
+                                  : null
+                              }
+                              strikePrice={
+                                detail.activeOptionContract
+                                  ? ExactNumber.fromJSON(detail.activeOptionContract.strike)
+                                  : null
+                              }
+                              entryPrice={
+                                detail.activeOptionContract
+                                  ? ExactNumber.fromJSON(detail.activeOptionContract.strike)
+                                  : liveEval.currentMark
+                              }
+                              hideEntry
+                              inverted={
+                                underlyingStopCond
+                                  ? underlyingStopCond.direction === 'AtOrAbove'
+                                  : underlyingTargetCond
+                                    ? underlyingTargetCond.direction === 'AtOrBelow'
+                                    : detail.optionRight === 'Put' && !isShortOption
+                              }
+                              currentMark={liveEval.currentMark}
+                              priorMark={liveEval.priorMark}
+                              priorLabel={
+                                liveEval.priorSessionDate
+                                  ? formatSessionDateShort(liveEval.priorSessionDate)
+                                  : null
+                              }
+                            />
+                          )}
+                          {liveEval.currentOptionMark && (
+                            <PriceTrack
+                              symbol={contractLabel ?? `${trade.symbol} Option`}
+                              stopPrice={
+                                optionStopCond
+                                  ? ExactNumber.fromJSON(optionStopCond.triggerPrice)
+                                  : null
+                              }
+                              targetPrice={
+                                optionTargetCond
+                                  ? ExactNumber.fromJSON(optionTargetCond.triggerPrice)
+                                  : null
+                              }
+                              entryPrice={derived.averageEntryPrice}
+                              inverted={isShortOption}
+                              currentMark={liveEval.currentOptionMark}
+                              priorMark={liveEval.priorOptionMark}
+                              priorLabel={
+                                liveEval.priorSessionDate
+                                  ? formatSessionDateShort(liveEval.priorSessionDate)
+                                  : null
+                              }
+                            />
+                          )}
+                        </>
+                      ) : (
+                        <PriceTrack
+                          symbol={trade.symbol}
+                          stopPrice={ExactNumber.fromJSON(trade.stopPrice)}
+                          targetPrice={ExactNumber.fromJSON(trade.targetPrice)}
+                          entryPrice={derived.averageEntryPrice}
+                          currentMark={liveEval.currentMark}
+                          priorMark={liveEval.priorMark}
+                          priorLabel={
+                            liveEval.priorSessionDate
+                              ? formatSessionDateShort(liveEval.priorSessionDate)
+                              : null
+                          }
+                        />
+                      )}
                     </div>
                   )}
                 </>
@@ -779,9 +1134,63 @@ export function TradeDetailCockpit({
                     Marks needed for {detail.expectedSessionDateShort}
                   </h2>
                   <p className={styles.muted} style={{ marginBottom: 12 }}>
-                    Today&apos;s authoritative valuation is Unavailable until a closing Mark is
-                    entered in Review.
+                    Today&apos;s authoritative valuation is Unavailable until all required closing
+                    Marks are entered in Review.
                   </p>
+                  {evaluation?.availability === 'Unavailable' && (
+                    <div style={{ marginBottom: 12 }}>
+                      {evaluation.partial.missingInstruments.length > 0 && (
+                        <p className={styles.muted} style={{ margin: '0 0 6px' }}>
+                          Missing for {detail.expectedSessionDateShort}:{' '}
+                          {evaluation.partial.missingInstruments
+                            .map((m) => `${m} Mark`)
+                            .join(', ')}
+                        </p>
+                      )}
+                      {evaluation.partial.openPnlDisplay !== null && (
+                        <p className={styles.muted} style={{ margin: '0 0 6px' }}>
+                          Partial Option Open P&amp;L: {evaluation.partial.openPnlDisplay}{' '}
+                          (Realized: {evaluation.partial.realizedPnlDisplay})
+                        </p>
+                      )}
+                      {evaluation.partial.conditions.length > 0 && (
+                        <ul className={cockpitStyles.conditionList}>
+                          {evaluation.partial.conditions.map((cond, idx) => (
+                            <li
+                              key={cond.id ?? `partial-cond-${idx}`}
+                              className={cockpitStyles.conditionItem}
+                            >
+                              <span>
+                                <span
+                                  className={`${styles.pill} ${
+                                    cond.status === 'Breached'
+                                      ? styles.pillDanger
+                                      : cond.status === 'Reached'
+                                        ? styles.pillSuccess
+                                        : styles.pillWarning
+                                  }`}
+                                >
+                                  {cond.status === 'Breached'
+                                    ? 'Stop Breached'
+                                    : cond.status === 'Reached'
+                                      ? 'Target Reached'
+                                      : cond.role}
+                                </span>
+                              </span>
+                              <span className={cockpitStyles.condWhat}>
+                                {cond.conditionText ?? ''}
+                              </span>
+                              {'unavailableReason' in cond && cond.unavailableReason && (
+                                <span className={styles.muted} style={{ gridColumn: '1 / -1' }}>
+                                  {cond.unavailableReason}
+                                </span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
                   <button type="button" className={styles.btnPrimary} onClick={onGoToReview}>
                     Enter Marks in the Review
                   </button>
@@ -805,12 +1214,12 @@ export function TradeDetailCockpit({
               </div>
 
               {derived.openLots.length > 0 && (
-                <div style={{ overflowX: 'auto' }}>
+                <div style={{ overflowX: 'auto' }} tabIndex={0} role="region" aria-label="Open lots table">
                   <table className={styles.table} aria-label="Open lots">
                     <thead>
                       <tr>
                         <th>Open lot</th>
-                        <th>Shares</th>
+                        <th>{isOption ? 'Contracts' : 'Shares'}</th>
                         <th>Price</th>
                         <th>Fee left</th>
                         <th>Intent</th>
@@ -876,12 +1285,12 @@ export function TradeDetailCockpit({
               {derived.lotMatches.length > 0 && (
                 <>
                   <h3 className={cockpitStyles.cSub}>Lot Matches</h3>
-                  <div style={{ overflowX: 'auto' }}>
+                  <div style={{ overflowX: 'auto' }} tabIndex={0} role="region" aria-label="Lot Matches table">
                     <table className={styles.table} aria-label="Lot Matches">
                       <thead>
                         <tr>
-                          <th>Sold</th>
-                          <th>Shares</th>
+                          <th>{isShortOption ? 'Bought back' : 'Sold'}</th>
+                          <th>{isOption ? 'Contracts' : 'Shares'}</th>
                           <th>Opened at</th>
                           <th>Closed at</th>
                           <th>Realized</th>
@@ -945,11 +1354,18 @@ export function TradeDetailCockpit({
                           {formatShortTimestamp(ex.economicTime)}
                         </span>
                         <div className={cockpitStyles.jBody}>
-                          {ex.side === 'Buy' ? 'Buy to open' : 'Sell to close'}{' '}
+                          {ex.side === 'Buy'
+                            ? isShortOption
+                              ? 'Buy to close'
+                              : 'Buy to open'
+                            : isShortOption
+                              ? 'Sell to open'
+                              : 'Sell to close'}{' '}
                           <span className={styles.mono}>
                             {formatQuantityString(ExactNumber.fromJSON(ex.quantity))}
                           </span>{' '}
-                          {trade.symbol} @{' '}
+                          {ex.optionContract ? formatOptionContractLabel(ex.optionContract) : trade.symbol}{' '}
+                          @{' '}
                           <span className={styles.mono}>
                             {toMoneyString(ExactNumber.fromJSON(ex.fillPrice))}
                           </span>
@@ -971,7 +1387,7 @@ export function TradeDetailCockpit({
               {planVsActual && (
                 <div className={cockpitStyles.kvGroup}>
                   <h2 className={cockpitStyles.kvGroupTitle}>Plan vs. What happened</h2>
-                  <div style={{ overflowX: 'auto' }}>
+                  <div style={{ overflowX: 'auto' }} tabIndex={0} role="region" aria-label="Plan vs. What happened table">
                     <table className={styles.table} aria-label="Plan vs. What happened">
                       <thead>
                         <tr>
@@ -989,7 +1405,7 @@ export function TradeDetailCockpit({
                         <tr>
                           <td>Stop</td>
                           <td className={styles.mono}>
-                            {trade.symbol} ≤ {detail.stopPriceDisplay}
+                            {isOption ? planVsActual.plannedStopDisplay : `${trade.symbol} ≤ ${detail.stopPriceDisplay}`}
                           </td>
                           <td className={planVsActual.stopFirstReachedShort ? cockpitStyles.down : ''}>
                             {planVsActual.stopFirstReachedShort
@@ -1000,7 +1416,7 @@ export function TradeDetailCockpit({
                         <tr>
                           <td>Target</td>
                           <td className={styles.mono}>
-                            {trade.symbol} ≥ {detail.targetPriceDisplay}
+                            {isOption ? planVsActual.plannedTargetDisplay : `${trade.symbol} ≥ ${detail.targetPriceDisplay}`}
                           </td>
                           <td className={planVsActual.targetFirstReachedShort ? cockpitStyles.up : ''}>
                             {planVsActual.targetFirstReachedShort
@@ -1037,8 +1453,33 @@ export function TradeDetailCockpit({
                 <dl className={cockpitStyles.kv}>
                   <dt>Intended entry</dt>
                   <dd>
-                    {detail.plannedQuantityDisplay} shares @ {detail.intendedEntryDisplay}
+                    {detail.plannedQuantityDisplay} {unitPlural} @ {detail.intendedEntryDisplay}
                   </dd>
+                  {isOption && contractLabel && (
+                    <>
+                      <dt>Contract</dt>
+                      <dd>{contractLabel}</dd>
+                    </>
+                  )}
+                  {isOption && !contractLabel && trade.selectionCriteria && (
+                    <>
+                      <dt>Selection criteria</dt>
+                      <dd>
+                        {trade.selectionCriteria.expirationRule} ·{' '}
+                        {trade.selectionCriteria.strikeRule}
+                      </dd>
+                    </>
+                  )}
+                  {isOption && !isShortOption && trade.exerciseIntent && (
+                    <>
+                      <dt>Exercise intent</dt>
+                      <dd>
+                        {trade.exerciseIntent === 'Authorized'
+                          ? 'Authorized (exercise if ITM)'
+                          : 'Not authorized in advance'}
+                      </dd>
+                    </>
+                  )}
                   <dt>1R (original risk)</dt>
                   <dd>{planFact.baseline.originalPlannedRiskDisplay}</dd>
                   <dt>Original reward</dt>
@@ -1054,7 +1495,7 @@ export function TradeDetailCockpit({
                   <dl className={cockpitStyles.kv}>
                     <dt>Average fill</dt>
                     <dd>{derived.entryQuality.averageEntryPriceDisplay}</dd>
-                    <dt>Slippage / share</dt>
+                    <dt>Slippage / {isOption ? 'contract' : 'share'}</dt>
                     <dd>{derived.entryQuality.slippagePerShareDisplay}</dd>
                     <dt>Actual initial risk</dt>
                     <dd>{derived.entryQuality.actualInitialRiskDisplay}</dd>
@@ -1130,12 +1571,15 @@ export function TradeDetailCockpit({
                   </button>
                 </div>
               </div>
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{ overflowX: 'auto' }} tabIndex={0} role="region" aria-label="Price history table">
                 <table className={styles.table} aria-label="Price history">
                   <thead>
                     <tr>
                       <th>Session</th>
                       <th>{trade.symbol} Mark</th>
+                      {isOption && (
+                        <th>{detail.activeOptionContract?.right ?? 'Option'} Mark</th>
+                      )}
                       <th>Trade P&amp;L</th>
                     </tr>
                   </thead>
@@ -1150,6 +1594,15 @@ export function TradeDetailCockpit({
                             </span>
                           )}
                         </td>
+                        {isOption && (
+                          <td className={styles.mono}>
+                            {row.optionMarkDisplay ?? (
+                              <span className={styles.muted}>
+                                {row.optionUnavailableAcknowledged ? 'No price' : '—'}
+                              </span>
+                            )}
+                          </td>
+                        )}
                         <td className={styles.mono}>
                           {row.tradePnlDisplay ? (
                             <span
@@ -1174,25 +1627,34 @@ export function TradeDetailCockpit({
           {activeDrawer === 'journal' && (
             <div className={styles.card} role="tabpanel" aria-label="Journal">
               <ol className={cockpitStyles.journalList}>
-                {outstandingDebt.map((debt) => (
-                  <li key={debt.id}>
-                    <span className={cockpitStyles.jWhen}>
-                      {formatShortTimestamp(debt.createdAt)}
-                    </span>
-                    <div className={cockpitStyles.jBody}>
-                      <div className={styles.spaceBetween}>
-                        <span className={cockpitStyles.jType}>{debt.definitionSnapshot.label}</span>
-                        <span className={`${styles.pill} ${styles.pillWarning}`}>
-                          Deferred · Due in next Review
-                        </span>
+                {outstandingDebt.map((debt) => {
+                  const isCloseReview = debt.entryTypeId === CLOSE_REVIEW_TYPE_ID;
+                  const crDue = isCloseReview
+                    ? formatCloseReviewDueText(debt.dueSessionDate, detail.expectedSessionDate)
+                    : null;
+                  return (
+                    <li key={debt.id}>
+                      <span className={cockpitStyles.jWhen}>
+                        {formatShortTimestamp(debt.createdAt)}
+                      </span>
+                      <div className={cockpitStyles.jBody}>
+                        <div className={styles.spaceBetween}>
+                          <span className={cockpitStyles.jType}>
+                            {isCloseReview ? 'Close Review' : debt.definitionSnapshot.label}
+                          </span>
+                          <span className={`${styles.pill} ${styles.pillWarning}`}>
+                            {crDue ? crDue.badge : 'Deferred · Due in next Review'}
+                          </span>
+                        </div>
+                        <p className={`${styles.muted} ${cockpitStyles.jNote}`}>
+                          {crDue
+                            ? `${crDue.message}. Complete or decline in Daily Review.`
+                            : 'Reflection deferred during market hours; original trigger-time prompts are preserved for after-close Review.'}
+                        </p>
                       </div>
-                      <p className={styles.muted} style={{ margin: '4px 0 0' }}>
-                        Reflection deferred during market hours; original trigger-time prompts are
-                        preserved for after-close Review.
-                      </p>
-                    </div>
-                  </li>
-                ))}
+                    </li>
+                  );
+                })}
 
                 {journalDeclines.map((dec) => (
                   <li key={dec.id}>
@@ -1201,10 +1663,14 @@ export function TradeDetailCockpit({
                     </span>
                     <div className={cockpitStyles.jBody}>
                       <div className={styles.spaceBetween}>
-                        <span className={cockpitStyles.jType}>Position Change Reflection</span>
+                        <span className={cockpitStyles.jType}>
+                          {dec.entryTypeId === CLOSE_REVIEW_TYPE_ID
+                            ? 'Close Review'
+                            : 'Position Change Reflection'}
+                        </span>
                         <span className={styles.pill}>Declined</span>
                       </div>
-                      <p className={styles.muted} style={{ margin: '4px 0 0' }}>
+                      <p className={`${styles.muted} ${cockpitStyles.jNote}`}>
                         {dec.reason
                           ? `Reason: ${dec.reason}`
                           : 'Explicitly declined with no reason.'}

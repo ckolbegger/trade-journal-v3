@@ -9,7 +9,9 @@ import type {
   JournalEntryRecord,
   MarketMarkRecord,
   PlannedLegIntent,
+  TradeRecordRow,
 } from '../../src/persistence/idb';
+import type { OptionContractSpec } from '../../src/shared/instrument';
 import {
   ExactNumber,
   fromDecimalString,
@@ -45,6 +47,7 @@ export interface ExecutionBuilderOptions {
   readonly fillPrice?: string;
   readonly fee?: string;
   readonly plannedLegIntent?: PlannedLegIntent;
+  readonly optionContract?: OptionContractSpec;
   readonly economicTime?: string;
   readonly recordedSequence?: number;
   readonly recordedAt?: string;
@@ -61,6 +64,7 @@ export function makeExecution(options: ExecutionBuilderOptions = {}): ExecutionR
     fillPrice: ser(options.fillPrice ?? '50.00'),
     fee: ser(options.fee ?? '0.00'),
     plannedLegIntent: options.plannedLegIntent ?? 'PlannedLeg',
+    ...(options.optionContract !== undefined ? { optionContract: options.optionContract } : {}),
     economicTime,
     recordedSequence: options.recordedSequence ?? 2,
     recordedAt: options.recordedAt ?? economicTime,
@@ -136,5 +140,47 @@ export function makeReviewActionEntry(
       ...(options.note !== undefined ? { note: options.note } : {}),
     },
     recordedAt,
+  };
+}
+
+export function makeTradeRow(overrides: Partial<TradeRecordRow> = {}): TradeRecordRow {
+  const plan = makeLongStockPlan();
+  const ts = overrides.createdAt ?? '2026-11-02T15:00:00.000Z';
+  return {
+    id: overrides.id ?? 'trd-1',
+    accountId: overrides.accountId ?? 'acct-1',
+    institutionId: overrides.institutionId ?? 'inst-1',
+    strategyId: overrides.strategyId ?? 'strat-1',
+    symbol: overrides.symbol ?? 'AXIO',
+    lifecycleState: overrides.lifecycleState ?? 'Open',
+    factRevision: overrides.factRevision ?? 2,
+    createdAt: ts,
+    updatedAt: overrides.updatedAt ?? ts,
+    plannedQuantity: overrides.plannedQuantity ?? plan.plannedQuantity,
+    intendedEntryPrice: overrides.intendedEntryPrice ?? plan.intendedEntryPrice,
+    stopPrice: overrides.stopPrice ?? plan.stopPrice,
+    targetPrice: overrides.targetPrice ?? plan.targetPrice,
+    baseline: overrides.baseline ?? {
+      riskPerShare: ser('3.00'),
+      rewardPerShare: ser('6.00'),
+      originalPlannedRisk: ser('300.00'),
+      originalPlannedReward: ser('600.00'),
+      plannedRewardToRisk: ser('2'),
+      originalPlannedRiskDisplay: '$300.00',
+      originalPlannedRewardDisplay: '$600.00',
+      plannedRewardToRiskDisplay: '2.00R',
+    },
+    ...(overrides.instrumentKind !== undefined ? { instrumentKind: overrides.instrumentKind } : {}),
+    ...(overrides.positionSide !== undefined ? { positionSide: overrides.positionSide } : {}),
+    ...(overrides.multiplier !== undefined ? { multiplier: overrides.multiplier } : {}),
+    ...(overrides.optionContract !== undefined ? { optionContract: overrides.optionContract } : {}),
+    ...(overrides.selectionCriteria !== undefined ? { selectionCriteria: overrides.selectionCriteria } : {}),
+    ...(overrides.exerciseIntent !== undefined ? { exerciseIntent: overrides.exerciseIntent } : {}),
+    ...(overrides.planConditions !== undefined ? { planConditions: overrides.planConditions } : {}),
+    ...(overrides.closeReasonId !== undefined ? { closeReasonId: overrides.closeReasonId } : {}),
+    ...(overrides.closedAt !== undefined ? { closedAt: overrides.closedAt } : {}),
+    ...(overrides.terminalDisposition !== undefined
+      ? { terminalDisposition: overrides.terminalDisposition }
+      : {}),
   };
 }

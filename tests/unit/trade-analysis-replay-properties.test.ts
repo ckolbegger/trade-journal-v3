@@ -1,5 +1,6 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { nyseSessionCalendar } from '../../src/market-data/session-calendar';
 import type { ExecutionRecord } from '../../src/persistence/idb';
 import {
   abs,
@@ -11,7 +12,7 @@ import {
   isPositive,
   isZero,
 } from '../../src/shared/exact-number';
-import { replayLongStockTrade } from '../../src/trade-analysis/replay';
+import { replayTrade } from '../../src/trade-analysis/replay';
 import { makeExecution, makeLongStockPlan } from '../helpers/builders';
 
 const VALID_SESSIONS = [
@@ -143,7 +144,7 @@ const timelineArbitrary = fc
 type TimelineSample = typeof timelineArbitrary extends fc.Arbitrary<infer U> ? U : never;
 
 function buildModel(t: TimelineSample) {
-  return replayLongStockTrade({
+  return replayTrade({
     tradeId: 'trd-prop',
     symbol: 'AXIO',
     sessions: t.sessions,
@@ -152,6 +153,7 @@ function buildModel(t: TimelineSample) {
     executions: t.executions,
     effectiveMarks: t.effectiveMarks,
     reviewActions: t.reviewActions,
+    calendar: nyseSessionCalendar,
   });
 }
 
@@ -285,7 +287,7 @@ describe('TradeAnalysis.replay property-based invariants', () => {
     fc.assert(
       fc.property(timelineArbitrary, fc.integer({ min: 1, max: 0x7fffffff }), (t, seed) => {
         const model = buildModel(t);
-        const permuted = replayLongStockTrade({
+        const permuted = replayTrade({
           tradeId: 'trd-prop',
           symbol: 'AXIO',
           sessions: t.sessions,
@@ -294,6 +296,7 @@ describe('TradeAnalysis.replay property-based invariants', () => {
           executions: shuffleWithSeed(t.executions, seed),
           effectiveMarks: shuffleWithSeed(t.effectiveMarks, seed + 1),
           reviewActions: shuffleWithSeed(t.reviewActions, seed + 2),
+          calendar: nyseSessionCalendar,
         });
         expect(permuted).toEqual(model);
       }),

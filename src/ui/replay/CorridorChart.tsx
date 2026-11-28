@@ -15,6 +15,7 @@ const REF_LINE_STYLE = {
   stop: { stroke: '#a3261b', width: '1.4', dash: '6 3', weight: '650', fill: '#a3261b' },
   target: { stroke: '#1d6b34', width: '1.4', dash: '2 3', weight: '650', fill: '#1d6b34' },
   plan: { stroke: '#1c1b19', width: '1', dash: '4 4', weight: '400', fill: '#55524b' },
+  strike: { stroke: '#55524b', width: '1.3', dash: '2 3', weight: '600', fill: '#55524b' },
 } as const;
 
 interface CorridorChartProps {
@@ -134,13 +135,6 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
           <g key={`gap-${b.sessionIndex}`}>
             <rect x={b.x} y={b.priceTop} width={b.width} height={b.priceHeight} fill="#f3efe6" />
             <rect x={b.x} y={b.top} width={b.width} height={b.height} fill="#f3efe6" />
-            <text
-              fontSize="10"
-              fill="#55524b"
-              transform={`translate(${b.textX.toFixed(1)} ${b.textY.toFixed(1)}) rotate(-90)`}
-            >
-              No Mark
-            </text>
           </g>
         ))}
 
@@ -413,6 +407,38 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
           </g>
         ))}
 
+        {/* Missing-session No Mark labels rendered at top of P&L band with paper halo */}
+        {geom.missingBands.map((b) =>
+          b.width >= 52 ? (
+            <text
+              key={`gap-lbl-${b.sessionIndex}`}
+              x={(b.x + b.width / 2).toFixed(1)}
+              y={(b.top + 14).toFixed(1)}
+              textAnchor="middle"
+              fontSize="10"
+              fill="#55524b"
+              paintOrder="stroke"
+              stroke="#f3efe6"
+              strokeWidth="3"
+            >
+              No Mark
+            </text>
+          ) : (
+            <text
+              key={`gap-lbl-${b.sessionIndex}`}
+              fontSize="10"
+              fill="#55524b"
+              textAnchor="end"
+              paintOrder="stroke"
+              stroke="#f3efe6"
+              strokeWidth="3"
+              transform={`translate(${b.textX.toFixed(1)} ${b.textY.toFixed(1)}) rotate(-90)`}
+            >
+              No Mark
+            </text>
+          ),
+        )}
+
         {/* Daily Review Action row */}
         <text
           x={geom.left - 5}
@@ -489,6 +515,13 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
           <div>
             {model.symbol}: {hoveredSession.markDisplay ?? (hoveredSession.inProgress ? 'Market open' : 'No Mark')}
           </div>
+          {model.instrumentKind === 'Option' && (
+            <div>
+              {model.optionContract?.right ?? 'Option'}:{' '}
+              {hoveredSession.optionMarkDisplay ??
+                (hoveredSession.inProgress ? 'Market open' : 'No Mark')}
+            </div>
+          )}
           <div>
             Trade P&amp;L:{' '}
             {hoveredSession.totalPnlDisplay

@@ -51,6 +51,9 @@ describe('ReferenceCatalog seam', () => {
     if (first.status !== 'Seeded') return;
     expect(first.additions).toEqual([
       'strat_long_stock',
+      'strat_long_call',
+      'strat_long_put',
+      'strat_cash_secured_put',
       'cr_target_reached',
       'cr_stop_triggered',
       'cr_thesis_invalidated',
@@ -70,7 +73,12 @@ describe('ReferenceCatalog seam', () => {
     const closeReasons = await catalog.query({ family: 'CloseReason', includeInactive: true });
     expect(insts.items).toEqual([]);
     expect(accts.items).toEqual([]);
-    expect(strategies.items.map((s) => s.currentLabel)).toEqual(['Long Stock']);
+    expect(strategies.items.map((s) => s.currentLabel)).toEqual([
+      'Cash-Secured Put',
+      'Long Call',
+      'Long Put',
+      'Long Stock',
+    ]);
     expect(closeReasons.items.map((c) => c.currentLabel)).toEqual([
       'Stop Triggered',
       'Target Reached',
