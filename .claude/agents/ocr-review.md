@@ -1,6 +1,6 @@
 ---
 name: ocr-review
-description: Runs Alibaba's Open Code Reviewer (`ocr`, ChatGPT provider, model gpt-6.1-sol, always passed as `--provider chatgpt --model gpt-6.1-sol`) on one commit or a commit range, checks each finding against the code, and returns only a short findings table. Use it on every task's implementation commit, right after the commit, and whenever the user asks for an ocr review. Never edits code. The main session turns Valid and Doubtful findings into bug tasks and records Wrong ones as dismissed.
+description: Runs Alibaba's Open Code Reviewer (`ocr`, ChatGPT provider, model gpt-6.1-sol, always passed as `--provider chatgpt --model gpt-6.1-sol`) on one commit or a commit range, checks each finding against the code, and returns only a short findings table. Use it on every task's implementation commit, right after the commit, and whenever the user asks for an ocr review. Never edits code. The main session turns Valid findings, and Doubtful ones that can happen in the app today, into bug tasks, and records Wrong ones as dismissed.
 tools: Bash, Read, mcp__savvy-progress__step
 model: sonnet
 effort: high
