@@ -102,6 +102,8 @@ Stop and ask stays in force: never decide a question the specs or the plan leave
 4. Keep working on every other unblocked task. When nothing unblocked remains, stop and wait.
 5. On the user's answer, record it under that question's own heading, record the decision (with a plan revision when the plan changes), mark the entry answered with the date, and resume the paused tasks. Then ask the next queued question.
 
+An answer or direction the user gives outside a question, in passing or while answering something else, is recorded the same way (D9.5 retro, Q4: four answers given on Nov 24 were not): it gets its own `Q<n>` heading in `DECISIONS-PENDING.md`, marked as raised by the user, with the answer, its date and any decision or revision it led to. A word-only answer goes to `word-decisions.md` instead (decision 122).
+
 ## Unused-code audit (at each gate)
 
 Each gate task starts with it, before the gate's full run (D9.5 retro, Q3; the audit before T95.66.5 removed about 670 lines).
@@ -150,7 +152,7 @@ Its location checks include `ocr llm test`, expecting `✓ Connection test succe
 ## Plan revisions and evidence
 
 - Additions that the user makes to an in-progress revision belong in that revision. Do not open a new rN unless the user says so.
-- Every plan revision gets an entry in the plan-revision log (`plan/revisions.md`).
+- Every plan revision is one commit holding the plan change, its entry at the top of the plan-revision log (`plan/revisions.md`) and the replaced freeze record, tagged `claude-opus-5.5-plan-r<n>` straight after the commit; a revision made during a deliverable run is no exception. Before going on, `git tag -l 'claude-opus-5.5-plan-r<n>'` must print the tag (D9.5 retro, Q4: revisions 122, 123 and 124 have no entry and no tag).
 - **Word-only decisions are not revisions (decision 122).** An answer that changes only screen words (approved-word rows and the words a planned case quotes), with no figure, calculation, layout, behaviour, glossary term or `specs/` text changed, gets no decision number, no revision and no tag. Edit the breakdown's word rows and quoted words, record the answer with its date and its before and after in `evidence/<Dnn>/word-decisions.md`, and commit with the prefix `words(<Dnn>)`. Anything more than words takes the revision path.
 - Record each ocr review result as task evidence immediately after it runs (`ocr-record.sh`); the task's evidence commit commits it.
 - Write decisions with precise, unambiguous wording, so that subagents cannot read them as permission to change plan tests.
