@@ -34,7 +34,7 @@ const gb = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(2)} GB`;
 // Evidence about this installed release and this browser, never a support verdict by identity.
 export function AboutView({ facade, updates }: AboutViewProps) {
   const [status, setStatus] = useState<Status | undefined>();
-  const { durability, requestDurability, requestingDurability, durabilityRequestFailed, backupTo } = useRuntime();
+  const { durability, requestDurability, requestingDurability, durabilityRequestFailed, backupTo, priceDataTo } = useRuntime();
   const [checked, setChecked] = useState<'NoUpdate' | 'UpdateWaiting' | undefined>();
   const wide = useWide();
   useEffect(() => {
@@ -67,6 +67,11 @@ export function AboutView({ facade, updates }: AboutViewProps) {
       {!wide && backupTo && (
         <p>
           <Link to={backupTo}>Backup</Link>
+        </p>
+      )}
+      {!wide && priceDataTo && (
+        <p>
+          <Link to={priceDataTo}>Price data</Link>
         </p>
       )}
       <StorageProtectionCard protection={status.protection} durability={durability} onRequest={requestDurability} requesting={requestingDurability} failed={durabilityRequestFailed} backupTo={backupTo} />

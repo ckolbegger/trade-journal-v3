@@ -1,0 +1,11 @@
+/* The Price data page (D11 T11.16): one column at every width, so the narrow screen keeps the same fields and actions. */
+.price-data label {
+  display: block;
+  font-weight: 600;
+  margin: 0.75rem 0 0.25rem;
+}
+
+.price-data-result:focus {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}

@@ -153,6 +153,17 @@ export const ROUTES = [
     readOnly: true,
   },
   {
+    // The Price data page: the pricing provider's key is entered here (D11 U10, A342). Placed as Backup is: in the
+    // wide sidebar, and linked from About on narrow screens (D8 P106). Offered while Recovery Only, which can read it.
+    id: 'price-data',
+    path: '/price-data',
+    label: 'Price data',
+    requires: ['MarketData.configureProvider', 'MarketData.getProviderConfiguration'],
+    navigation: true,
+    wideNavigationOnly: true,
+    readOnly: true,
+  },
+  {
     id: 'about',
     path: '/about',
     label: 'About',

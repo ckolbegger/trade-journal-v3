@@ -25,6 +25,8 @@ export interface RuntimeState {
   readonly calendarIconTo?: string;
   // Where the Backup page is, present only while the shell offers that route (installed operations and a composed screen).
   readonly backupTo?: string;
+  // Where the Price data page is, present only while the shell offers that route (D11 U10).
+  readonly priceDataTo?: string;
 }
 
 export const RuntimeContext = createContext<RuntimeState>({ writable: false, report: () => undefined });

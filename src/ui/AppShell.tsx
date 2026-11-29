@@ -47,9 +47,10 @@ type Status = Awaited<ReturnType<UiFacade["Workspace"]["getStatus"]>>;
 
 export type RouteId = (typeof ROUTES)[number]["id"];
 // The Backup page is optional until the release that serves backup is composed (D8 T8.11): without
-// its screen the shell offers no Backup destination.
-export type Screens = Readonly<Record<Exclude<RouteId, "backup">, ComponentType>> & {
+// its screen the shell offers no Backup destination. The Price data page is optional the same way (D11 T11.16).
+export type Screens = Readonly<Record<Exclude<RouteId, "backup" | "price-data">, ComponentType>> & {
   readonly backup?: ComponentType;
+  readonly "price-data"?: ComponentType;
 };
 
 export interface AppShellProps {
@@ -204,12 +205,21 @@ const BackupIcon = () => (
   </svg>
 );
 
+// The Price data icon: a small line of prices.
+const PriceDataIcon = () => (
+  <svg className="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <path d="M4 17l5-5 4 4 7-8" />
+    <path d="M4 20h16" />
+  </svg>
+);
+
 const NAV_ICONS: Partial<Record<RouteId, ComponentType>> = {
   trades: TradesIcon,
   review: ReviewIcon,
   "new-plan": NewPlanIcon,
   accounts: AccountsIcon,
   backup: BackupIcon,
+  "price-data": PriceDataIcon,
   about: AboutIcon,
 };
 
@@ -526,6 +536,7 @@ export function AppShell({
     (route) =>
       isRouteInstalled(route, facade.capabilities.operations) &&
       (route.id !== "backup" || screens.backup !== undefined) &&
+      (route.id !== "price-data" || screens["price-data"] !== undefined) &&
       (launchedWritable || route.readOnly),
   );
   const navigation = routes.filter(
@@ -576,6 +587,7 @@ export function AppShell({
         storageIconTo: showStorageIcon ? ABOUT_PATH : undefined,
         calendarIconTo: showCalendarIcon ? ABOUT_PATH : undefined,
         backupTo: routes.find((route) => route.id === "backup")?.path,
+        priceDataTo: routes.find((route) => route.id === "price-data")?.path,
         timeZone: "timeZone" in status ? status.timeZone : undefined,
       }}
     >

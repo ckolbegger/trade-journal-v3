@@ -15,6 +15,7 @@ import { useRuntime } from './ui/runtime.tsx';
 import type { WorkspaceReplaced } from './app/types.ts';
 import type { BackupFacade } from './ui/backup/facade.ts';
 import { BackupView } from './ui/backup/BackupView.tsx';
+import { PriceDataView } from './ui/price-data/PriceDataView.tsx';
 import { withOtherTabsWarning } from './ui/backup/other-tabs.ts';
 import { AboutView } from './ui/screens/AboutView.tsx';
 import { AccountsView } from './ui/screens/AccountsView.tsx';
@@ -141,6 +142,7 @@ async function start(container: HTMLElement) {
       const readiness = writable || postRestore.summaryShowing() ? ({ kind: 'Writable' } as const) : ({ kind: 'RecoveryOnly', failedChecks: app.session.current().failures } as const);
       return <BackupView facade={backup} selectFile={selectFile} readiness={readiness} timeZone={timeZone ?? 'UTC'} />;
     },
+    'price-data': () => <PriceDataView facade={facade.MarketData} providers={adapters.map((adapter) => adapter.descriptor)} />,
     start: () => null,
   };
   function Shell() {
