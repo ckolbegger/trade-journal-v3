@@ -733,7 +733,7 @@ Status, not plan: editing this section is not a plan revision (decision 100, ame
 | T11.4 | Full | Done | `ad9f7e6e`; B1 `57ca196f`; B2 `77c2c645`; B3 `61def585`; B4 `0f0ad23f`; B5 `4e002374` |
 | T11.5 | Full | Done | `ef853cb1`; B1 `c6d1bf8c`; B2 `2dc617e2`; B3 `9f6b9477` |
 | T11.6 | Full | Done | `e30ec6f2`, `9dfc58ac`; B1 `fce0861c`; B2 `9bd17043` |
-| T11.6.1 | Standard | Not started (Q3 answered, decision 146) | |
+| T11.6.1 | Standard | Done | `ed17aa1b` |
 | T11.6.2 | Full | Done (ahead of T11.6.1, paused on Q3) | `1a5f3d2c` |
 | T11.7 | Full | Done | `745ec5dd`; B1 `a62d2204`; B2 `c5933b03` |
 | T11.8 | Full | Done | `5998073e`; B1 `10b58428`; B2 `07fdf0e4`; B3 `05871748`; B4 `7c39bb4b`; B5 `0319e712` |
@@ -751,7 +751,7 @@ Status, not plan: editing this section is not a plan revision (decision 100, ame
 | T11.20 | Standard | Done | `0c37e05a` |
 | T11.21 | Standard | Done | `ccd9507a`; B1 `eafce991`; B2 `80d39ceb`; B3 `af5f7bdb` |
 | T11.22 | Standard | Done | `bd87d943`; B1 `9705d692`; B2 `f4905ad7`; B3 `240b49c7` |
-| T11.23 | Gate | In progress (Q5 answered: T11.23-B1 next) | |
+| T11.23 | Gate | In progress (Q5 answered: T11.23-B1 next) | F1 `12cc3d32`; F2 `5e612ddd`; F3 `545e727c` |
 | T11.24 | Full | Not started | |
 | T11.25 | Full | Not started | |
 | T11.26 | Standard | Not started | |

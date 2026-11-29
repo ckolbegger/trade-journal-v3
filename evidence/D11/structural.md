@@ -243,6 +243,13 @@ Moved figures: Mark 619 to 685 bytes, Action 1,922 to 2,047, Debt answered 2,744
 - `npm run typecheck`: 0. `npx tsc6 --noEmit`: 0. `npm run lint`: 0 (2 existing warnings). `npm run lint:deps`: 0.
 - `npx vitest run tools/` with the d4, d5, d6 and d7 capacity-profile tests: 19 files, 145 tests pass.
 
+
+**Main-session check of the basis:** the subagent tidied `measure-page.ts` after the measurement, so I ran `measure:capacity:reset-basis` again on the committed code (exit 0): every JSON byte figure identical, only the engine's overhead ratios moved by under 1%, M 956,953,549 against the committed 956,902,345 (0.005%). The committed basis is kept; the rerun's file was discarded.
+
+**ocr** (`ed17aa1b`): one Doubtful finding that can't happen today (a basis reset keeps unrequested engines; only chromium is in the basis) and one style finding, both to tech debt. No bug tasks.
+
+**Suite run `t11.6.1-capacity`** (browser-task), at `ed17aa1b`: unit 284 / 3471 pass; integration 173 / 438 pass; browser `@every-task` 5 and `e2e/d11` 26 pass; checks 14 of 14 exit 0, `verify:capacity` included (the first run of D11 with no known failure). `run-complete.sh`: run complete.
+
 ## T11.7 — The credential store (its own database) (Full)
 
 Commit `745ec5dd`. `src/persistence/credentials.ts`: `createCredentialStore({indexedDB, writeGate})` → `save`, `isSaved` (boolean), `readerFor(providerId)` (the only way the value leaves), `remove`, `removeAll`; writes recheck the write gate (`RuntimeNotWritable`), reads ungated. First-run passes: case 3 (mutation: `isSaved` returns the value cast, assertion failure) and case 5 (mutation: `read` returns null after a migration, assertion failure; the test runs the real `createCandidate`, `copySnapshot(migrationChain(7))`, `activateCandidate`). `CredentialReader` declared locally because `lint:deps` keeps persistence from importing the port (same shape).
@@ -694,3 +701,12 @@ ocr of T11.23-F2 (session 66ebecca): complete, 2 files, no findings. `evidence/D
 ocr of T11.23-F3 (session be3bf1e3): complete, 3 files, no findings. `evidence/D11/ocr/T11.23-F3-545e727c.json`.
 
 **Suite run `t11.23-f3`** (browser-task), at `545e727c`: unit 284 / 3471 pass; integration 173 / 438 pass; browser `@every-task` 5 and `e2e/d11` 26 pass; checks 13 of 14, `verify:capacity` known (Q3). `run-complete.sh`: run complete. T11.23 now waits on Q5 (critic-1's moderate defect); every Part B task waits on T11.23; T11.6.1 waits on Q3. Nothing else is unblocked.
+
+## T11.6.1
+
+ocr of T11.6.1 (session 23095d54): complete, 9 files, 2 findings. `evidence/D11/ocr/T11.6.1-ed17aa1b.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | bug | `tools/capacity/profile.ts:176` | A basis reset keeps unrequested engines' measurements; `project` would accept an old-recipe measurement, mixing recipes | Doubtful: the committed basis holds only chromium, re-measured here; only a later one-engine refresh of a multi-engine basis could reach it | tech debt |
+| low | maintainability | `tools/capacity/measure-page.ts:670-671` | Nested ternaries for `outcome` and `bucket` | Valid, style only | tech debt |
