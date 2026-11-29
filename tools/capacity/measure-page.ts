@@ -1,7 +1,7 @@
 // Runs in the browser under `measure:capacity:reset-basis`: confirms deterministic Plans, then opens some of
 // them with Position Changes (D2 plan, section 1.3), then adds Marks, acknowledgments and Daily
 // Trade Review Actions (D4 T4.28), then deferred Position Change Reflections resolved in Reviews
-// (D5 T5.19), then Trades closed with a Close Reason and a Close Review (D6 T6.22), through the
+// (D5 T5.19), then Trades closed with a Close Reason and a Close Review (D6 T6.22; every Close Review owed at the sale since D11, decision 146), through the
 // production application facade on the engine's
 // real IndexedDB, and reports the storage growth of each phase.
 // Readiness inputs come from NodeTestHost (no service worker here); storage is the real engine's.
@@ -73,6 +73,49 @@ async function captureReflectionShare(name: string) {
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 2_000));
+
+type RecordCommand = Parameters<Application['TradeWorkflows']['recordPositionChange']>[0];
+type CompletedForm = Extract<RecordCommand['reflection'], { kind: 'Complete' }>['form'];
+
+// A Position Change Reflection completed at capture (an entry's, and since D9.5 every sale's, decision 146).
+function completedReflection(definitionId: string, n: number, note: string): { kind: 'Complete'; form: CompletedForm } {
+  return {
+    kind: 'Complete',
+    form: {
+      definitionId,
+      answers: {
+        'prompt.position-change-reflection.decision-mode': { kind: 'Option', optionId: 'option.position-change-reflection.decision-mode.as-planned' },
+        'prompt.position-change-reflection.primary-emotion': { kind: 'Option', optionId: 'option.position-change-reflection.primary-emotion.calm' },
+        'prompt.position-change-reflection.decision-confidence': { kind: 'Scale', value: 1 + (n % 5) },
+        ...(n % 2 === 0 && { 'prompt.position-change-reflection.note': { kind: 'Text', text: note } }),
+      },
+    },
+  };
+}
+
+// The Text prompt of a form revision that holds a role (Plan Departure Reason, Expiration Reason).
+async function promptOfRole(app: Application, definitionId: string, role: string): Promise<string> {
+  const found = await app.Journal.getDefinitions({ revision: definitionId });
+  const prompt = found.kind === 'Found' ? found.definition.prompts.find((p) => p.kind === 'Text' && p.role === role) : undefined;
+  if (!prompt) throw new Error(`no ${role} prompt`);
+  return prompt.id;
+}
+
+// Records a Position Change whose reflection is completed. A sale that leaves the Plan owes its Plan Departure Reason, and an Expiration
+// that finished in the money its Expiration Reason (A312, A321): the first attempt leaves it out and the app says when it is owed.
+async function recordCompleted(app: Application, command: Omit<RecordCommand, 'reflection'>, form: CompletedForm) {
+  const first = await app.TradeWorkflows.recordPositionChange({ ...command, reflection: { kind: 'Complete', form } });
+  if (first.kind !== 'Rejected') return first;
+  const owed: [role: string, text: string][] = [];
+  for (const issue of first.issues) {
+    if (issue.code === 'PlanDepartureReasonRequired') owed.push(['PlanDepartureReason', 'The exit price was between the stop and the target; I took what the market gave.']);
+    if (issue.code === 'ExpirationReasonRequired') owed.push(['ExpirationReason', 'Let it expire in the money; not worth the exercise fees.']);
+  }
+  if (owed.length === 0) return first;
+  const reasons: Record<string, { kind: 'Text'; text: string }> = {};
+  for (const [role, text] of owed) reasons[await promptOfRole(app, form.definitionId, role)] = { kind: 'Text', text };
+  return app.TradeWorkflows.recordPositionChange({ ...command, reflection: { kind: 'Complete', form: { ...form, answers: { ...form.answers, ...reasons } } } });
+}
 
 // Section 1.3 at D2: each Open Trade has 1–3 Position Changes, each with 1–3 Executions (about two
 // of each on average), and about 80% of the reflections are Entries and 20% declines.
@@ -166,12 +209,17 @@ async function measureReviewPhase(app: Application, workspace: string, openTrade
       const form = await app.DailyReview.getTrade({ reviewDate: date, tradeId: item.tradeId, binding });
       if (form.kind !== 'Ready') throw new Error(`getTrade ${date}: ${form.kind}`);
       const choice = n % 20 < 3 ? ACTIONS[n % 20] : undefined;
-      const saved = await app.DailyReview.save({
-        kind: 'SaveTradeAction',
+      const request = {
+        kind: 'SaveTradeAction' as const,
         binding: form.trade.saveBinding,
-        action: choice ?? 'Hold',
+        action: choice ?? ('Hold' as const),
         ...(choice && { intent: `Cut the ${item.underlying} exposure if the next close is below the stop; action ${n}.` }),
-      });
+      };
+      let saved = await app.DailyReview.save(request);
+      // A Hold on a Trade whose Plan no longer holds owes its reason (A312): the first attempt leaves it out and the app says when it is owed.
+      if (saved.kind === 'Rejected' && saved.issues.some((i) => i.code === 'IntentRequired')) {
+        saved = await app.DailyReview.save({ ...request, intent: `Holding ${item.underlying}: the Plan still stands as set; action ${n}.` });
+      }
       if (saved.kind !== 'Saved') throw new Error(`save ${date}: ${saved.kind}`);
       if (saved.review.kind === 'Ready') binding = saved.review.binding;
     }
@@ -353,15 +401,18 @@ async function measureDebtPhase(app: Application, workspace: string, tradeIds: r
 
 // Close phase (T6.22): 10 rounds of 200 = 2,000 Trades, each planned, entered (1–3 Position Changes of 1–3
 // Executions) and then closed on the round's exit session by 1–3 exit Position Changes of 1–3 Sell
-// Executions, the last of which sells the whole Position and carries a Close Reason and the Close Review
-// disposition. The Close Review split is D5 section 1.4 (D6 section 1.4): per 500 Trades 325 are completed
-// at capture, 75 declined, and 100 deferred; the next session's Review answers 90 of those, declines 8,
-// and leaves 2 Outstanding. Close Reasons run 30% Target Reached, 35% Stop Triggered, 15% Thesis
+// Executions, each with its reflection completed (with the Plan Departure Reason where the sale leaves the
+// Plan), the last of which sells the whole Position and carries a Close Reason and a deferred Close Review.
+// Since D9.5 every Close Review is owed at the sale (decision 146), and the next session's Review answers or
+// declines it: per 500 Trades 415 are answered (the 325 that D5 section 1.4's split completed at the sale and the
+// 90 it answered later), 83 declined (the 75 it declined at the sale and 8 later), and 2 are left Outstanding.
+// Close Reasons run 30% Target Reached, 35% Stop Triggered, 15% Thesis
 // Invalidated, 20% Time-Based Exit. Rounds are separate so that only 200 Trades are ever Open and walked.
 const CLOSE_ROUNDS = 10;
 const CLOSE_PER_ROUND = 200;
 const CLOSE_FROM = '2026-04-01';
 const CLOSE_CYCLE = 500;
+// Slots 0–324 are answered with the content the sale once completed, 325–399 declined, 400–489 answered, 490–497 declined.
 const CLOSE_COMPLETED_BELOW = 325;
 const CLOSE_DECLINED_BELOW = 400;
 const CLOSE_ANSWERED_BELOW = 490;
@@ -423,16 +474,44 @@ async function confirmMeasuredPlan(app: Application, context: PlanContext, i: nu
   return result.receipt.tradeId;
 }
 
+type ReviewResolution = Extract<Parameters<Application['DailyReview']['save']>[0], { kind: 'ResolveReviewDebt' }>['resolution'];
+
+// The Review's resolution of the Close Review owed at the sale of the Trade in this slot of the 500-Trade cycle (the slots below
+// CLOSE_COMPLETED_BELOW carry the content the sale once completed).
+function closeReviewResolution(slot: number, n: number, symbol: string): ReviewResolution {
+  if (slot < CLOSE_COMPLETED_BELOW) {
+    return {
+      kind: 'Answer',
+      answers: {
+        'prompt.close-review.take-again': { kind: 'Option', optionId: 'option.close-review.take-again.yes-as-planned' },
+        ...(n % 2 === 0 && { 'prompt.close-review.what-worked': { kind: 'Text', text: `The ${symbol} entry held its level and the stop was respected; trade ${n}.` } }),
+        // Every answered Close Review states its key lesson (required since Journal manifest 6).
+        'prompt.close-review.key-lesson': { kind: 'Text', text: 'Scale out into strength instead of waiting for the full target.' },
+      },
+    };
+  }
+  if (slot < CLOSE_DECLINED_BELOW) return { kind: 'Decline', ...(n % 2 === 0 && { reason: 'Nothing new to learn from this one.' }) };
+  if (slot < CLOSE_ANSWERED_BELOW) {
+    return {
+      kind: 'Answer',
+      answers: {
+        'prompt.close-review.take-again': { kind: 'Option', optionId: 'option.close-review.take-again.yes-with-changes' },
+        ...(n % 2 === 0 && { 'prompt.close-review.what-worked': { kind: 'Text', text: `Recalled at the Review: the ${symbol} exit was earlier than planned; trade ${n}.` } }),
+        'prompt.close-review.key-lesson': { kind: 'Text', text: `Recalled at the Review: scale out of ${symbol} into strength; trade ${n}.` },
+      },
+    };
+  }
+  return { kind: 'Decline', ...(n % 2 === 0 && { reason: 'Cannot recall the Trade well enough to say.' }) };
+}
+
 async function measureClosePhase(app: Application, workspace: string, context: PlanContext, pcDefinitionId: string) {
   const closeReasons = await app.ReferenceCatalog.query({ family: 'CloseReason' });
-  const closeReviewDefinition = await app.Journal.getDefinitions({ latestFor: 'entry-type.close-review' });
-  if (closeReasons.kind !== 'Page' || closeReviewDefinition.kind !== 'Found') throw new Error('Close Reason or Close Review seed missing');
+  if (closeReasons.kind !== 'Page') throw new Error('Close Reason seed missing');
   const reasonId = (label: string) => {
     const found = closeReasons.items.find((r) => r.label === label);
     if (!found) throw new Error(`no Close Reason ${label}`);
     return found.id;
   };
-  const closeReviewDefinitionId = closeReviewDefinition.definition.id;
   const covered = nyseSessionPolicy.sessionsBetween(CLOSE_FROM, LAST_SESSION);
   if (!covered.ok) throw new Error('sessions not covered');
   const dates = covered.value.map((s) => s.date).slice(0, 2 * CLOSE_ROUNDS);
@@ -495,7 +574,6 @@ async function measureClosePhase(app: Application, workspace: string, context: P
     const sellsBefore = await executionJsonBytes(workspace, 'Sell');
     for (const [i, { tradeId, symbol, shares, planLeg }] of round.entries()) {
       const n = r * CLOSE_PER_ROUND + i;
-      const slot = n % CLOSE_CYCLE;
       const exits = PATTERN[(n + 1) % PATTERN.length]!;
       const fillsOf = (k: number) => PATTERN[(n + k + 2) % PATTERN.length]!;
       let totalFills = 0;
@@ -521,31 +599,16 @@ async function measureClosePhase(app: Application, workspace: string, context: P
             economicTime,
           };
         });
-        const closeReview =
-          slot < CLOSE_COMPLETED_BELOW
-            ? {
-                kind: 'Complete' as const,
-                form: {
-                  definitionId: closeReviewDefinitionId,
-                  answers: {
-                    'prompt.close-review.take-again': { kind: 'Option' as const, optionId: 'option.close-review.take-again.yes-as-planned' },
-                    ...(n % 2 === 0 && {
-                      'prompt.close-review.what-worked': { kind: 'Text' as const, text: `The ${symbol} entry held its level and the stop was respected; trade ${n}.` },
-                      'prompt.close-review.key-lesson': { kind: 'Text' as const, text: 'Scale out into strength instead of waiting for the full target.' },
-                    }),
-                  },
-                },
-              }
-            : slot < CLOSE_DECLINED_BELOW
-              ? { kind: 'Decline' as const, definitionId: closeReviewDefinitionId, ...(n % 2 === 0 && { reason: 'Nothing new to learn from this one.' }) }
-              : { kind: 'Defer' as const };
-        const recorded = await app.TradeWorkflows.recordPositionChange({
-          originTradeId: tradeId,
-          trades: [{ tradeId, expectedFactRevision: detail.view.factRevision }],
-          members,
-          reflection: decline,
-          ...(terminal && { closeReasonId: reasonId(CLOSE_REASON_BY_FIFTH_OF_TWENTY[n % 20]!), closeReview }),
-        });
+        const recorded = await recordCompleted(
+          app,
+          {
+            originTradeId: tradeId,
+            trades: [{ tradeId, expectedFactRevision: detail.view.factRevision }],
+            members,
+            ...(terminal && { closeReasonId: reasonId(CLOSE_REASON_BY_FIFTH_OF_TWENTY[n % 20]!), closeReview: { kind: 'Defer' as const } }),
+          },
+          completedReflection(pcDefinitionId, n + k, `Sold into strength on ${symbol}; exit ${k} of trade ${n}.`).form,
+        );
         if (recorded.kind !== 'Recorded') throw new Error(`close trade ${n} exit ${k}: ${recorded.kind}`);
         exitPositionChanges++;
         exitExecutions += fillsOf(k);
@@ -557,14 +620,14 @@ async function measureClosePhase(app: Application, workspace: string, context: P
     tradesGrowth += tradesAfterExits - tradesBefore;
     sellBytes += sellsAfter.bytes - sellsBefore.bytes;
 
-    // The next session's Review answers or declines the deferred Close Reviews that fall due.
+    // The next session's Review answers or declines the Close Reviews owed at the sales, all but the Outstanding few.
     const opened = await app.DailyReview.open({ date: { kind: 'LatestCompleted' }, asOf: `${reviewDate}T23:30:00Z` });
     if (opened.kind !== 'Ready' || opened.reviewDate !== reviewDate) throw new Error(`open ${reviewDate}: ${opened.kind}`);
     let binding = opened.binding;
     for (const [i, { tradeId, symbol }] of round.entries()) {
       const n = r * CLOSE_PER_ROUND + i;
       const slot = n % CLOSE_CYCLE;
-      if (slot < CLOSE_DECLINED_BELOW || slot >= CLOSE_DEFERRED_DECLINED_BELOW) continue;
+      if (slot >= CLOSE_DEFERRED_DECLINED_BELOW) continue;
       const form = await app.DailyReview.getTrade({ reviewDate, tradeId, binding });
       if (form.kind !== 'ReflectionsOwed') throw new Error(`getTrade ${reviewDate} close trade ${n}: ${form.kind}`);
       if (form.card.reflections.length !== 1) throw new Error(`close trade ${n}: ${form.card.reflections.length} owed reflections`);
@@ -572,20 +635,9 @@ async function measureClosePhase(app: Application, workspace: string, context: P
         kind: 'ResolveReviewDebt',
         reviewDate,
         binding: form.card.reflections[0]!.saveBinding,
-        resolution:
-          slot < CLOSE_ANSWERED_BELOW
-            ? {
-                kind: 'Answer',
-                answers: {
-                  'prompt.close-review.take-again': { kind: 'Option', optionId: 'option.close-review.take-again.yes-with-changes' },
-                  ...(n % 2 === 0 && {
-                    'prompt.close-review.what-worked': { kind: 'Text', text: `Recalled at the Review: the ${symbol} exit was earlier than planned; trade ${n}.` },
-                  }),
-                },
-              }
-            : { kind: 'Decline', ...(n % 2 === 0 && { reason: 'Cannot recall the Trade well enough to say.' }) },
+        resolution: closeReviewResolution(slot, n, symbol),
       });
-      if (saved.kind !== 'DebtResolved') throw new Error(`resolve ${reviewDate} close trade ${n}: ${saved.kind}`);
+      if (saved.kind !== 'DebtResolved') throw new Error(`resolve ${reviewDate} close trade ${n}: ${show(saved)}`);
       if (saved.review.kind === 'Ready') binding = saved.review.binding;
     }
     await settle();
@@ -607,34 +659,23 @@ async function measureClosePhase(app: Application, workspace: string, context: P
   );
   const debtByKey = new Map(debts.map((d) => [d.obligationKey, d]));
   const share = {
-    completed: { bytes: 0, count: 0 },
-    declined: { bytes: 0, count: 0 },
     answered: { bytes: 0, count: 0 },
     debtDeclined: { bytes: 0, count: 0 },
     outstanding: { bytes: 0, count: 0 },
   };
   for (const o of obligations) {
-    // A settled Debt's obligation points at the Entry or decline that settled it, so a Debt is found first.
     const debt = debtByKey.get(o.obligationKey as string);
-    if (!debt && o.outcome.kind === 'Entry') {
-      share.completed.bytes += jsonBytes([o, entries.get(o.outcome.id)]);
-      share.completed.count++;
-    } else if (!debt && o.outcome.kind === 'Decline') {
-      share.declined.bytes += jsonBytes([o, declines.get(o.outcome.id)]);
-      share.declined.count++;
-    } else {
-      if (!debt) throw new Error(`no Debt for ${String(o.obligationKey)}`);
-      const last = debt.versions.at(-1)!;
-      const outcome = last.entryId !== undefined ? entries.get(last.entryId) : last.declineId !== undefined ? declines.get(last.declineId) : undefined;
-      const bucket = last.status === 'Settled' ? share.answered : last.status === 'Declined' ? share.debtDeclined : share.outstanding;
-      bucket.bytes += jsonBytes([debt, o, ...(outcome ? [outcome] : [])]);
-      bucket.count++;
-    }
+    if (!debt) throw new Error(`no Debt for ${String(o.obligationKey)}`);
+    const last = debt.versions.at(-1)!;
+    const outcome = last.entryId !== undefined ? entries.get(last.entryId) : last.declineId !== undefined ? declines.get(last.declineId) : undefined;
+    const bucket = last.status === 'Settled' ? share.answered : last.status === 'Declined' ? share.debtDeclined : share.outstanding;
+    bucket.bytes += jsonBytes([debt, o, ...(outcome ? [outcome] : [])]);
+    bucket.count++;
   }
   if (closed !== CLOSE_ROUNDS * CLOSE_PER_ROUND || obligations.length !== closed) throw new Error(`${obligations.length} Close Review obligations for ${closed} Trades`);
   const cycles = closed / CLOSE_CYCLE;
-  const counts = [share.completed.count, share.declined.count, share.answered.count, share.debtDeclined.count, share.outstanding.count];
-  const expected = [325, 75, 90, 8, 2].map((c) => c * cycles);
+  const counts = [share.answered.count, share.debtDeclined.count, share.outstanding.count];
+  const expected = [415, 83, 2].map((c) => c * cycles);
   if (counts.some((c, k) => c !== expected[k])) throw new Error(`Close Review split ${counts.join('/')}, expected ${expected.join('/')}`);
 
   const closeOverheadRatio = usageDelta / jsonDelta;
@@ -645,23 +686,17 @@ async function measureClosePhase(app: Application, workspace: string, context: P
     closedTrades: closed,
     exitPositionChanges,
     exitExecutions,
-    closeReviewsCompletedAtCapture: share.completed.count,
-    closeReviewsDeclinedAtCapture: share.declined.count,
     closeReviewDebtsAnswered: share.answered.count,
     closeReviewDebtsDeclined: share.debtDeclined.count,
     closeReviewDebtsOutstanding: share.outstanding.count,
     closeOverheadRatio,
     jsonBytesPerExitPositionChange,
     jsonBytesPerExitExecution,
-    jsonBytesPerCloseReviewCompletedAtCapture: per(share.completed),
-    jsonBytesPerCloseReviewDeclinedAtCapture: per(share.declined),
     jsonBytesPerCloseReviewDebtAnswered: per(share.answered),
     jsonBytesPerCloseReviewDebtDeclined: per(share.debtDeclined),
     jsonBytesPerCloseReviewDebtOutstanding: per(share.outstanding),
     bytesPerExitPositionChange: jsonBytesPerExitPositionChange * closeOverheadRatio,
     bytesPerExitExecution: jsonBytesPerExitExecution * closeOverheadRatio,
-    bytesPerCloseReviewCompletedAtCapture: per(share.completed) * closeOverheadRatio,
-    bytesPerCloseReviewDeclinedAtCapture: per(share.declined) * closeOverheadRatio,
     bytesPerCloseReviewDebtAnswered: per(share.answered) * closeOverheadRatio,
     bytesPerCloseReviewDebtDeclined: per(share.debtDeclined) * closeOverheadRatio,
     bytesPerCloseReviewDebtOutstanding: per(share.outstanding) * closeOverheadRatio,
@@ -671,15 +706,16 @@ async function measureClosePhase(app: Application, workspace: string, context: P
 // Option phase (T7.26): 600 option Plans in D7 section 1.4's mix (per 15: 6 Long Call, 4 Long Put, 5
 // Cash-Secured Put, so 240/160/200), 10% of the 400 long-option Plans Authorized. Two of every three Plans
 // are entered (one Execution of 2 contracts), 30% of those with a partial exit of 1 contract first, and the
-// remaining contracts expire on the contract's date: 400 Expirations, each with its Close Review declined
-// (Close Review outcomes are priced by the Close phase). Contracts expire on three past Fridays.
+// remaining contracts expire on the contract's date: 400 Expirations, each with its Close Review deferred
+// (Close Review outcomes are priced by the Close phase). A partial exit and an Expiration complete their
+// reflections (decision 146). Contracts expire on three past Fridays.
 const OPTION_PLANS = 600;
 const OPTION_EXPIRATION_DATES = ['2026-08-21', '2026-09-04', '2026-09-18'] as const;
 const OPTION_PLAN_BASE = Date.UTC(2026, 7, 3, 13);
 // A result's JSON for an error message; Rational values are bigints.
 const show = (value: unknown) => JSON.stringify(value, (_key, v: unknown) => (typeof v === 'bigint' ? String(v) : v));
 
-async function measureOptionPhase(app: Application, workspace: string, context: PlanContext, pcDefinitionId: string, closeReviewDefinitionId: string) {
+async function measureOptionPhase(app: Application, workspace: string, context: PlanContext, pcDefinitionId: string) {
   const strategies = await app.ReferenceCatalog.query({ family: 'Strategy' });
   if (strategies.kind !== 'Page') throw new Error('no strategies');
   const strategyOf = (productKey: string) => {
@@ -782,16 +818,19 @@ async function measureOptionPhase(app: Application, workspace: string, context: 
     const long = p.kind !== 'CashSecuredPut';
     const planTime = OPTION_PLAN_BASE + p.n * 1_800_000;
     const day = (d: number) => planTime + d * 86_400_000;
-    const record = async (members: unknown[], extra: Record<string, unknown>) => {
+    // An entry declines its reflection; an exit (a sale, an Expiration) completes it.
+    const record = async (members: unknown[], extra: Record<string, unknown>, exit?: string) => {
       const detail = await app.TradeViewsAndReporting.getTradeDetail({ tradeId: p.tradeId });
       if (detail.kind !== 'Ready') throw new Error(`option trade ${p.n}: ${detail.kind}`);
-      const recorded = await app.TradeWorkflows.recordPositionChange({
+      const command = {
         originTradeId: p.tradeId,
         trades: [{ tradeId: p.tradeId, expectedFactRevision: detail.view.factRevision }],
         members,
-        reflection: decline,
         ...extra,
-      } as Parameters<Application['TradeWorkflows']['recordPositionChange']>[0]);
+      } as Omit<RecordCommand, 'reflection'>;
+      const recorded = exit === undefined
+        ? await app.TradeWorkflows.recordPositionChange({ ...command, reflection: decline })
+        : await recordCompleted(app, command, completedReflection(pcDefinitionId, p.n, exit).form);
       if (recorded.kind !== 'Recorded') throw new Error(`option trade ${p.n}: ${show(recorded)}`);
     };
     const execution = (action: 'Buy' | 'Sell', quantity: string, price: string, when: number) => ({
@@ -809,14 +848,15 @@ async function measureOptionPhase(app: Application, workspace: string, context: 
     entries++;
     let remaining = 2;
     if (k % 10 < 3) {
-      await record([execution(long ? 'Sell' : 'Buy', '1', `${1 + (p.n % 5)}.45`, day(2))], {});
+      await record([execution(long ? 'Sell' : 'Buy', '1', `${1 + (p.n % 5)}.45`, day(2))], {}, `Took half off the ${p.kind} early; option trade ${p.n}.`);
       partialExits++;
       remaining = 1;
     }
     const expirationDate = (p.instrument as { expiration: string }).expiration;
     await record(
       [{ kind: 'Expiration' as const, tradeId: p.tradeId, instrument: p.instrument, quantity: String(remaining), economicTime: `${expirationDate}T20:00:00Z` }],
-      { closeReview: { kind: 'Decline', definitionId: closeReviewDefinitionId, ...(k % 2 === 0 && { reason: 'The contracts expired as planned; nothing to add.' }) } },
+      { closeReview: { kind: 'Defer' } },
+      `The contracts expired as planned; option trade ${p.n}.`,
     );
     expirations++;
   }
@@ -928,29 +968,7 @@ async function measure(plans: number, openTrades: number) {
             definitionId: pcDefinition.definition.id,
             ...(n % 2 === 0 && { reason: 'Filled during a fast open; no time to reflect.' }),
           }
-        : {
-            kind: 'Complete' as const,
-            form: {
-              definitionId: pcDefinition.definition.id,
-              answers: {
-                'prompt.position-change-reflection.decision-mode': {
-                  kind: 'Option' as const,
-                  optionId: 'option.position-change-reflection.decision-mode.as-planned',
-                },
-                'prompt.position-change-reflection.primary-emotion': {
-                  kind: 'Option' as const,
-                  optionId: 'option.position-change-reflection.primary-emotion.calm',
-                },
-                'prompt.position-change-reflection.decision-confidence': { kind: 'Scale' as const, value: 1 + (n % 5) },
-                ...(n % 2 === 0 && {
-                  'prompt.position-change-reflection.note': {
-                    kind: 'Text' as const,
-                    text: `Scaled in at the planned level on ${symbol}; entry ${n}.`,
-                  },
-                }),
-              },
-            },
-          };
+        : completedReflection(pcDefinition.definition.id, n, `Scaled in at the planned level on ${symbol}; entry ${n}.`);
       const recorded = await app.TradeWorkflows.recordPositionChange({
         originTradeId: tradeId,
         trades: [{ tradeId, expectedFactRevision: detail.view.factRevision }],
@@ -981,9 +999,7 @@ async function measure(plans: number, openTrades: number) {
   const review = await measureReviewPhase(app, workspace, openTrades);
   const debt = await measureDebtPhase(app, workspace, tradeIds, openTrades);
   const close = await measureClosePhase(app, workspace, planContext, pcDefinition.definition.id);
-  const closeReviewDefinition = await app.Journal.getDefinitions({ latestFor: 'entry-type.close-review' });
-  if (closeReviewDefinition.kind !== 'Found') throw new Error('Close Review definition missing');
-  const option = await measureOptionPhase(app, workspace, planContext, pcDefinition.definition.id, closeReviewDefinition.definition.id);
+  const option = await measureOptionPhase(app, workspace, planContext, pcDefinition.definition.id);
   return {
     ...review,
     ...debt,

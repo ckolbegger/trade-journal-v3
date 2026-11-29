@@ -101,10 +101,8 @@ export function projectForDataset(m: EngineMeasurement, dataset: PricedDataset):
       d.answered * m.bytesPerDebtAnswered +
       d.declinedLater * m.bytesPerDebtDeclined +
       d.outstanding * m.bytesPerDebtOutstanding +
-      r.complete * m.bytesPerCloseReviewCompletedAtCapture +
-      r.declined * m.bytesPerCloseReviewDeclinedAtCapture +
-      r.answered * m.bytesPerCloseReviewDebtAnswered +
-      r.declinedLater * m.bytesPerCloseReviewDebtDeclined +
+      (r.complete + r.answered) * m.bytesPerCloseReviewDebtAnswered +
+      (r.declined + r.declinedLater) * m.bytesPerCloseReviewDebtDeclined +
       r.outstanding * m.bytesPerCloseReviewDebtOutstanding +
       c.marks * m.bytesPerMark +
       c.actions * m.bytesPerAction,

@@ -209,7 +209,7 @@
   },
   "tools/capacity/measure-page.ts": {
     "no-nested-ternary": {
-      "count": 7
+      "count": 6
     }
   },
   "tools/wording-rules.test.ts": {

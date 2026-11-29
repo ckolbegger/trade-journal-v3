@@ -18,8 +18,6 @@ const MEASURED_BYTES = {
   bytesPerDebtAnswered: 31,
   bytesPerDebtDeclined: 37,
   bytesPerDebtOutstanding: 41,
-  bytesPerCloseReviewCompletedAtCapture: 43,
-  bytesPerCloseReviewDeclinedAtCapture: 47,
   bytesPerCloseReviewDebtAnswered: 53,
   bytesPerCloseReviewDebtDeclined: 59,
   bytesPerCloseReviewDebtOutstanding: 61,
@@ -58,7 +56,7 @@ describe('benchmark capacity projection for the dataset counts', () => {
     const expected =
       2 * 70 + 3 * 30 + 5 * 10 + 7 * 4 + 11 * 20 + 13 * 20 + 17 * 100 + 19 * 97 +
       (23 * 11 + 29 * 12 + 31 * 13 + 37 * 14 + 41 * 15) +
-      (43 * 21 + 47 * 22 + 53 * 23 + 59 * 24 + 61 * 25) +
+      (53 * (21 + 23) + 59 * (22 + 24) + 61 * 25) +
       67 * 50 + 71 * 60;
     expect(projectForDataset(MEASURED_BYTES, dataset)).toBe(expected);
   });

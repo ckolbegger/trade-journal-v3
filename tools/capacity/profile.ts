@@ -66,28 +66,22 @@ export interface EngineMeasurement {
   // The Close phase (D6): Trades closed through the facade with 1–3 exit Position Changes each and a Close
   // Reason. The exit Position Change's share is the Trade document's growth beyond its Sell Executions
   // (the Position Change fact, the Close Reason, the Lifecycle State), averaged over every exit. A Close
-  // Review outcome's share is its Entry or decline with its obligation record, or for a deferred one its
-  // Debt, obligation record and settling outcome, each scaled by the phase's own on-disk overhead.
+  // Review outcome's share is its Debt, obligation record and settling outcome, each scaled by the phase's
+  // own on-disk overhead (every Close Review is owed at the sale since D9.5, decision 146).
   readonly closedTrades: number;
   readonly exitPositionChanges: number;
   readonly exitExecutions: number;
-  readonly closeReviewsCompletedAtCapture: number;
-  readonly closeReviewsDeclinedAtCapture: number;
   readonly closeReviewDebtsAnswered: number;
   readonly closeReviewDebtsDeclined: number;
   readonly closeReviewDebtsOutstanding: number;
   readonly closeOverheadRatio: number;
   readonly jsonBytesPerExitPositionChange: number;
   readonly jsonBytesPerExitExecution: number;
-  readonly jsonBytesPerCloseReviewCompletedAtCapture: number;
-  readonly jsonBytesPerCloseReviewDeclinedAtCapture: number;
   readonly jsonBytesPerCloseReviewDebtAnswered: number;
   readonly jsonBytesPerCloseReviewDebtDeclined: number;
   readonly jsonBytesPerCloseReviewDebtOutstanding: number;
   readonly bytesPerExitPositionChange: number;
   readonly bytesPerExitExecution: number;
-  readonly bytesPerCloseReviewCompletedAtCapture: number;
-  readonly bytesPerCloseReviewDeclinedAtCapture: number;
   readonly bytesPerCloseReviewDebtAnswered: number;
   readonly bytesPerCloseReviewDebtDeclined: number;
   readonly bytesPerCloseReviewDebtOutstanding: number;
@@ -121,6 +115,9 @@ export interface EngineMeasurement {
 // exits per Closed Trade, averaging 4 Position Changes), the entries priced from the Open phase and the
 // exits from the Close phase. The 24,700 Close Review outcomes use the same fractions as the Position
 // Change Reflections; 24,700 × 1.6% and × 0.4% are rounded to 395 and 99 so that the five counts sum to 24,700.
+// Since D9.5 every Close Review is owed at the sale and then answered, declined or left Outstanding (decision 146),
+// so the 16,055 that the fractions complete at the sale are counted answered (4,446 + 16,055 = 20,501) and the
+// 3,705 they decline at the sale declined (395 + 3,705 = 4,100); a sale's own reflection is completed at capture.
 //
 // D7 (section 1.4): 30% of the 25,000 Trades are single-leg options, so 7,500 are priced from the measured
 // option Plan; and about 3,000 of the exit Executions are Expirations, priced from the measured
@@ -139,10 +136,8 @@ export const MEASURED = {
   debtsAnswered: 18_000,
   debtsDeclined: 1_600,
   debtsOutstanding: 400,
-  closeReviewsCompletedAtCapture: 16_055,
-  closeReviewsDeclinedAtCapture: 3_705,
-  closeReviewDebtsAnswered: 4_446,
-  closeReviewDebtsDeclined: 395,
+  closeReviewDebtsAnswered: 20_501,
+  closeReviewDebtsDeclined: 4_100,
   closeReviewDebtsOutstanding: 99,
   // Replaced the D1 allowances in D4 (T4.28): the Mark count includes corrections. Acknowledgments
   // have no mature count in the profile, so they are measured and recorded but not projected.
@@ -178,8 +173,6 @@ export function project(m: EngineMeasurement): Projection {
     MEASURED.debtsAnswered * m.bytesPerDebtAnswered +
     MEASURED.debtsDeclined * m.bytesPerDebtDeclined +
     MEASURED.debtsOutstanding * m.bytesPerDebtOutstanding +
-    MEASURED.closeReviewsCompletedAtCapture * m.bytesPerCloseReviewCompletedAtCapture +
-    MEASURED.closeReviewsDeclinedAtCapture * m.bytesPerCloseReviewDeclinedAtCapture +
     MEASURED.closeReviewDebtsAnswered * m.bytesPerCloseReviewDebtAnswered +
     MEASURED.closeReviewDebtsDeclined * m.bytesPerCloseReviewDebtDeclined +
     MEASURED.closeReviewDebtsOutstanding * m.bytesPerCloseReviewDebtOutstanding +

@@ -213,6 +213,36 @@ ocr of T11.5-B3 (session 737b5b96): complete, 6 files, no findings. `evidence/D1
 
 **Suite run `t11.5-conformance`** (browser-auto a17f4b99 chose the full tier: `vite.config.ts` changed), at `9f6b9477`: unit 275 files / 3360 tests pass; integration 163 / 396 pass; browser-1 129 pass (5.9 m), browser-2 79 (4.6 m), browser-3 55 (3.2 m), browser-4 193, 4 skipped (5.6 m); checks 13 of 14 exit 0, `verify:capacity` the known failure (Q3). `run-complete.sh`: run complete.
 
+## T11.6.1 — Capacity basis re-measured at schema 8 (Standard)
+
+Decision 146 (the user's answer to Q3, option a). `measure:capacity:reset-basis` rebuilt the basis at schema 8; the growth baseline (`bench/capacity-baseline.json`) was not touched and `measure:capacity:reset-baseline` was never run.
+
+**What changed in the recipe** (`tools/capacity/measure-page.ts`, `profile.ts`; `MEASURED` totals unchanged: 25,000 Trades, 100,000 Position Changes, 200,000 Executions and Expirations, 100,000 reflections, 24,700 Close Reviews):
+- Every Close Review is owed at the sale (`closeReview: Defer`, also on an Expiration) and then resolved in the next session's Review: per 500 Trades 415 answered (the 325 once completed at the sale, with their content, and the 90 answered later), 83 declined (75 and 8), 2 left Outstanding. `MEASURED`: `closeReviewDebtsAnswered` 4,446 to 20,501, `closeReviewDebtsDeclined` 395 to 4,100, `closeReviewDebtsOutstanding` 99.
+- Every answered Close Review states its key lesson (required since Journal manifest 6; the old recipe omitted it for the ones answered later).
+- A sale's Position Change Reflection is completed at capture (before: every exit and partial exit passed a decline, which D9.5 refuses; so did an Expiration). A sale that leaves the Plan owes its Plan Departure Reason, and an Expiration in the money its Expiration Reason: the tool records without it, and when the app answers `PlanDepartureReasonRequired` or `ExpirationReasonRequired` records again with a reason (no rule bypassed). Entries keep their split (the Open phase's 20% declines are entries; the Close and Option phases' entries still decline). `MEASURED`'s 65,000 and 15,000 stay: those kinds are priced from the Open phase's entries.
+- A Hold that needs a reason gets one: the Review phase saves the Hold, and on `IntentRequired` saves it again with an intent.
+- Removed because the change leaves them unused: `MEASURED.closeReviewsCompletedAtCapture` and `closeReviewsDeclinedAtCapture`, and the engine figures `closeReviewsCompletedAtCapture`, `closeReviewsDeclinedAtCapture`, `jsonBytesPerCloseReviewCompletedAtCapture`, `jsonBytesPerCloseReviewDeclinedAtCapture`, `bytesPerCloseReviewCompletedAtCapture`, `bytesPerCloseReviewDeclinedAtCapture`; the option phase's unused Close Review definition lookup.
+- Outside the Files line, forced by the removal: `tools/bench/restore-checks.ts` (the benchmark projection prices the dataset's Close Reviews completed at the sale as answered and declined at the sale as declined, as decision 146 counts them; T11.33 owns the generator's own profile), its test, `tests/support/capacity-close-phase.ts`, and `tests/integration/d6` and `d7/capacity-profile.test.ts` (d6's split and projection cases now assert 20,501 / 4,100 / 99).
+- `BYTES_PER_RECORD` for `providerConfig` (T11.14 note): not set. It is Restore's pre-flight quota estimate in `src/coordinators/workspace/restore.ts`, not read by the measurement tooling.
+
+**New per-kind counts** (Close phase, 2,000 Trades): answered 1,660 (was 360 plus 1,300 completed at the sale), declined 332 (was 32 plus 300), Outstanding 8 (8); exits 4,000 Position Changes and 7,500 Executions; option phase 400 Expirations, 120 partial exits. Other phases unchanged: Open 400 Position Changes (320 completed, 80 declined), Review 2,000 Marks and 2,000 Actions, Debt 1,800 answered, 160 declined, 40 Outstanding.
+
+**Figures** (largest engine, chromium):
+
+| | schema 7 (committed basis) | schema 8 |
+|---|---|---|
+| projected Workspace bytes (M) | 912,516,132 | 956,902,345 (+4.9%) |
+| required quota (3 × M) | 2,737,548,396 | 2,870,707,035 |
+
+Moved figures: Mark 619 to 685 bytes, Action 1,922 to 2,047, Debt answered 2,744 to 3,064, exit Position Change 1,142 to 1,004 (Close-phase overhead ratio 1.64 to 1.44), Close Review answered 3,330 to 3,019, declined 2,719 to 2,384, Outstanding 1,494 to 1,313, Expiration 557 to 531, reflection completed at capture 1,404 to 1,501.
+
+**Commands and exit codes**
+- `npm run measure:capacity:reset-basis`: exit 0 ("M 956902345 bytes, required quota 2870707035 bytes"). Two earlier runs stopped before writing the basis: the first on a Close Review answer without the key lesson, the second I stopped myself after reading the manifest. The run that wrote the basis predates one pure refactor (the Close Review resolution moved into `closeReviewResolution`, an unused `slot` removed, to satisfy `no-nested-ternary`); the slots and answers are identical.
+- `npm run verify:capacity`: exit 0 at schema 8.
+- `npm run typecheck`: 0. `npx tsc6 --noEmit`: 0. `npm run lint`: 0 (2 existing warnings). `npm run lint:deps`: 0.
+- `npx vitest run tools/` with the d4, d5, d6 and d7 capacity-profile tests: 19 files, 145 tests pass.
+
 ## T11.7 — The credential store (its own database) (Full)
 
 Commit `745ec5dd`. `src/persistence/credentials.ts`: `createCredentialStore({indexedDB, writeGate})` → `save`, `isSaved` (boolean), `readerFor(providerId)` (the only way the value leaves), `remove`, `removeAll`; writes recheck the write gate (`RuntimeNotWritable`), reads ungated. First-run passes: case 3 (mutation: `isSaved` returns the value cast, assertion failure) and case 5 (mutation: `read` returns null after a migration, assertion failure; the test runs the real `createCandidate`, `copySnapshot(migrationChain(7))`, `activateCandidate`). `CredentialReader` declared locally because `lint:deps` keeps persistence from importing the port (same shape).

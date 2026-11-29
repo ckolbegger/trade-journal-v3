@@ -54,23 +54,17 @@ const MEASUREMENT: EngineMeasurement = {
   closedTrades: 2_000,
   exitPositionChanges: 4_000,
   exitExecutions: 8_000,
-  closeReviewsCompletedAtCapture: 1_300,
-  closeReviewsDeclinedAtCapture: 300,
   closeReviewDebtsAnswered: 360,
   closeReviewDebtsDeclined: 32,
   closeReviewDebtsOutstanding: 8,
   closeOverheadRatio: 1,
   jsonBytesPerExitPositionChange: 0,
   jsonBytesPerExitExecution: 0,
-  jsonBytesPerCloseReviewCompletedAtCapture: 0,
-  jsonBytesPerCloseReviewDeclinedAtCapture: 0,
   jsonBytesPerCloseReviewDebtAnswered: 0,
   jsonBytesPerCloseReviewDebtDeclined: 0,
   jsonBytesPerCloseReviewDebtOutstanding: 0,
   bytesPerExitPositionChange: 10,
   bytesPerExitExecution: 20,
-  bytesPerCloseReviewCompletedAtCapture: 1,
-  bytesPerCloseReviewDeclinedAtCapture: 2,
   bytesPerCloseReviewDebtAnswered: 3,
   bytesPerCloseReviewDebtDeclined: 4,
   bytesPerCloseReviewDebtOutstanding: 5,
@@ -86,31 +80,24 @@ describe('capacity projection at schema 5', () => {
     expect(MEASURED.executionExits + MEASURED.expirations).toBe(MEASURED.executionEntries);
   });
 
-  it('should split the 24,700 Close Review outcomes with the fractions of the Position Change Reflections, 65%, 15%, 18%, 1.6% and 0.4%', () => {
-    expect(MEASURED.closeReviewsCompletedAtCapture).toBe(16_055);
-    expect(MEASURED.closeReviewsDeclinedAtCapture).toBe(3_705);
-    expect(MEASURED.closeReviewDebtsAnswered).toBe(4_446);
-    expect(MEASURED.closeReviewDebtsDeclined).toBe(395);
+  it('should split the 24,700 Close Review outcomes, every one owed at the sale, with the fractions of the Position Change Reflections: 83% answered, 16.6% declined and 0.4% Outstanding', () => {
+    // Decision 146: the 16,055 the fractions complete at the sale are counted answered (4,446 + 16,055) and the 3,705 declined at the sale declined (395 + 3,705).
+    expect(MEASURED.closeReviewDebtsAnswered).toBe(20_501);
+    expect(MEASURED.closeReviewDebtsDeclined).toBe(4_100);
     expect(MEASURED.closeReviewDebtsOutstanding).toBe(99);
-    const total =
-      MEASURED.closeReviewsCompletedAtCapture +
-      MEASURED.closeReviewsDeclinedAtCapture +
-      MEASURED.closeReviewDebtsAnswered +
-      MEASURED.closeReviewDebtsDeclined +
-      MEASURED.closeReviewDebtsOutstanding;
-    expect(total).toBe(24_700);
+    expect(MEASURED.closeReviewDebtsAnswered + MEASURED.closeReviewDebtsDeclined + MEASURED.closeReviewDebtsOutstanding).toBe(24_700);
   });
 
   it('should project the exits and the Close Review outcomes from the measured bytes at their mature counts', () => {
     // Allowances (Review Notes, Daily Bars, Correction versions) × overhead 0 here are nothing:
-    // 50,000 × 10 + 97,000 × 20 (the other 3,000 exits are Expirations, zero here) + 16,055 × 1 + 3,705 × 2 + 4,446 × 3 + 395 × 4 + 99 × 5.
-    expect(project(MEASUREMENT).projectedWorkspaceBytes).toBe(500_000 + 1_940_000 + 16_055 + 7_410 + 13_338 + 1_580 + 495);
+    // 50,000 × 10 + 97,000 × 20 (the other 3,000 exits are Expirations, zero here) + 20,501 × 3 + 4,100 × 4 + 99 × 5.
+    expect(project(MEASUREMENT).projectedWorkspaceBytes).toBe(500_000 + 1_940_000 + 61_503 + 16_400 + 495);
   });
 
   it('should reject an engine measurement taken before schema 5 that lacks the Close phase figures', () => {
     const older: { -readonly [K in keyof EngineMeasurement]?: EngineMeasurement[K] } = { ...MEASUREMENT };
     delete older.bytesPerExitPositionChange;
-    delete older.bytesPerCloseReviewCompletedAtCapture;
+    delete older.bytesPerCloseReviewDebtAnswered;
     expect(() => project(older as EngineMeasurement)).toThrow(/test.*measure:capacity/);
   });
 
