@@ -9,6 +9,8 @@
 // through X1 (Settlement Due), O-S expired with a deferred Close Review, O-P closed by Q1, and a Planned
 // Long Call with Exercise Intent Authorized. Schema 7 (D7S T7S.13, A204) adds O-S2 (Cash-Secured Put on MNO, 45 Put expiring
 // 2026-12-18, two Stops and two Targets of both kinds) after S1', with Friday 11-20 Marks of MNO 44.60 and the put 3.65.
+// Schema 8 (D11 T11.6.2) is workspace-v7 opened and migrated by the release (tools/fixtures/freeze-migrated.ts): the from-scratch build below
+// stops at schema 7, since this release's Journal asks a Plan Departure Reason of a Sell.
 // With --seed 6 (D9.5 T95.63) it writes workspace-v7-seed6 instead: the frozen workspace-v7 opened by this release plus Part B and C content.
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -52,6 +54,11 @@ if (existsSync(dir)) {
 
 if (seed !== undefined) {
   await (await import('./fixtures/freeze-seed6.ts')).freezeSeed6(dir);
+  process.exit(0);
+}
+// Schema 8 (D11 T11.6.2): workspace-v7 migrated by this release, as its Manual content stands (no provider content).
+if (schema === 8) {
+  await (await import('./fixtures/freeze-migrated.ts')).freezeMigrated(dir, 7);
   process.exit(0);
 }
 

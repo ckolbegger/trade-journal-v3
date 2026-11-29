@@ -68,6 +68,11 @@ export async function w7Device(now = EXPORT_AT): Promise<Device> {
   return device(await loadDump(dumpOf('workspace-v7')), now, 'bk');
 }
 
+// W8 (D11 T11.6.2) on a device whose clock reads the export instant, also under the `bk` identities. It is at the current schema, so it opens without migrating.
+export async function w8Device(now = EXPORT_AT): Promise<Device> {
+  return device(await loadDump(dumpOf('workspace-v8')), now, 'bk');
+}
+
 // An empty browser profile.
 export const emptyDevice = (now = EXPORT_AT): Promise<Device> => device(new IDBFactory(), now, 'bk');
 

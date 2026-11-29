@@ -9,7 +9,6 @@ import type { ConfirmPlanResult, PositionChangeMember, ReflectionDisposition } f
 import { SCHEMA_VERSION } from '../../src/persistence/schema.ts';
 import { sequentialIds } from '../../tests/support/workspace.ts';
 import { dumpDatabases, FIXTURES_DIR, GENERATOR_VERSION, launchOn, loadDump, viewsOf, type WorkspaceDump } from './workspace-fixture.ts';
-import { workspaceFixtureName } from '../fixture-schemas.ts';
 
 // Friday 2026-11-20 17:00 America/New_York (EST): the instant workspace-v7 was frozen at, and the Review Date the new content is for.
 const AS_OF = '2026-11-20T22:00:00Z';
@@ -18,7 +17,7 @@ const PLAN_DEPARTURE = 'prompt.position-change-reflection.plan-departure';
 const EXPIRATION_REASON = 'prompt.position-change-reflection.expiration-reason';
 
 export async function freezeSeed6(dir: string): Promise<void> {
-  const base = JSON.parse(await readFile(path.join(FIXTURES_DIR, workspaceFixtureName(SCHEMA_VERSION), 'dump.json'), 'utf8')) as WorkspaceDump;
+  const base = JSON.parse(await readFile(path.join(FIXTURES_DIR, 'workspace-v7', 'dump.json'), 'utf8')) as WorkspaceDump;
   if (base.asOf !== AS_OF) throw new Error(`workspace-v7 was frozen at ${base.asOf}, not ${AS_OF}`);
   const factory = await loadDump(base);
   const app = await launchOn(factory, AS_OF, sequentialIds('fx6'));

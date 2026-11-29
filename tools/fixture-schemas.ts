@@ -8,7 +8,7 @@ export function missingFixtureSchemas(names: readonly string[], schemaVersion: n
   return missing;
 }
 
-// The seed of the Journal manifest a frozen fixture holds beyond its schema's own (P174): schema 7 seeded at manifest 6.
+// The seed of the Journal manifest a frozen fixture holds beyond its schema's own (P174): schema 7 seeded at manifest 6 (workspace-v7-seed6; schema 8's own seed is 6).
 export const FIXTURE_SEEDS = [6] as const;
 
 // The folder of the Workspace fixture of a schema, and of a seed when it has one (P174).

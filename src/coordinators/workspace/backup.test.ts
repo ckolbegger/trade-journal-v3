@@ -1,4 +1,4 @@
-// Workspace.exportBackup (D8 T8.4), on W7 and its schema-5 sibling, through the in-process export port.
+// Workspace.exportBackup (D8 T8.4), on W7, W8 and its schema-5 sibling, through the in-process export port.
 import { readFileSync } from 'node:fs';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
@@ -15,6 +15,8 @@ import { createWorkspace } from './index.ts';
 
 const W7 = JSON.parse(readFileSync('tests/fixtures/workspace-v7/dump.json', 'utf8')) as WorkspaceDump;
 const W7_DATABASE = 'tj-ws-fx-0013';
+const W8 = JSON.parse(readFileSync('tests/fixtures/workspace-v8/dump.json', 'utf8')) as WorkspaceDump;
+const W8_DATABASE = 'tj-ws-fx8-0001';
 // Friday 2026-11-20 18:00 in New York.
 const EXPORT_AT = '2026-11-20T23:00:00Z';
 const AUTHORITATIVE = ['catalog', 'observations', 'trades', 'journalTypes', 'journalDefinitions', 'journalEntries', 'journalDeclines', 'journalDebts'] as const;
@@ -25,12 +27,11 @@ async function w7Stack() {
   return { ...stack, workspace };
 }
 
-// The schema-7 fixture opened first, so it migrates into a Workspace at the current schema, which exports as a Normal backup.
-async function migratedStack() {
-  const stack = await w7Stack();
-  const opened = await stack.workspace.initialize({});
-  if (opened.kind !== 'Opened' || opened.receipt.migration === undefined) throw new Error('expected a migration');
-  return { ...stack, database: opened.receipt.migration.databaseName };
+// The schema-8 fixture, a Workspace at the current schema, which exports as a Normal backup.
+async function w8Stack() {
+  const stack = await testStack(await loadDump(W8), EXPORT_AT);
+  const workspace = createWorkspace({ ...stack, host: stack.testHost.host, releaseId: stack.testHost.releaseId, backup: { download: stack.testHost.downloads.port } });
+  return { ...stack, workspace, database: W8_DATABASE };
 }
 
 async function linesOf(bytes: Uint8Array): Promise<ArtifactLine[]> {
@@ -91,7 +92,7 @@ describe('Downloaded (AC-BACK-001)', () => {
   });
 
   it('should write a manifest with formatVersion 1, schemaVersion 8, export kind Normal, the footprint, counts, section digests, full digest, and the exclusions of A125', async () => {
-    const { workspace, factory, testHost, database } = await migratedStack();
+    const { workspace, factory, testHost, database } = await w8Stack();
     const stored = (await dumpAll(factory))[database]!;
     const result = await workspace.exportBackup({});
     if (result.kind !== 'Downloaded') throw new Error('expected Downloaded');
@@ -549,8 +550,8 @@ describe('Completed (A130)', () => {
 });
 
 describe('Not Verified', () => {
-  it('should return IncompleteOrCorrupt for R-cut and for R-flip, DifferentArtifact for a second export of W7 made after one Mark save, and Unreadable when the file read fails, each with no receipt', async () => {
-    const stack = await migratedStack();
+  it('should return IncompleteOrCorrupt for R-cut and for R-flip, DifferentArtifact for a second export of W8 made after one Mark save, and Unreadable when the file read fails, each with no receipt', async () => {
+    const stack = await w8Stack();
     const { workspace, testHost } = stack;
     const first = await workspace.exportBackup({});
     if (first.kind !== 'Downloaded') throw new Error('expected Downloaded');

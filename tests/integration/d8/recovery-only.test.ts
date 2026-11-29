@@ -1,17 +1,15 @@
 // I8.5 Recovery Only (AC-DEL-005): backup and verification work in Recovery Only, preparation and apply do not.
 import { describe, expect, it } from 'vitest';
 import type { ReadinessCheckName } from '../../../src/delivery/runtime-not-writable.ts';
-import { artifactOf, CONFIRM, dumpAll, exportBackup, file, launch, oldToken, restart, verify, w7Device } from './support.ts';
+import { artifactOf, CONFIRM, dumpAll, exportBackup, file, launch, oldToken, restart, verify, w8Device } from './support.ts';
 
 const FAILURES: readonly (readonly ReadinessCheckName[])[] = [['diagnostic'], ['inventory'], ['capacity'], ['control'], ['inventory', 'capacity']];
 
 describe('I8.5 Recovery Only', () => {
   for (const failing of FAILURES) {
     it(`should export, verify and receipt in Recovery Only but refuse preparation and apply naming the failed checks, creating no candidate, when the host fails ${failing.join(' and ')}`, async () => {
-      const d = await w7Device();
+      const d = await w8Device();
       const healthy = await launch(d);
-      // W7 is a schema-7 Workspace: opening it migrates it to the current schema.
-      await healthy.Workspace.initialize({});
       expect((await healthy.Workspace.getStatus()).kind).toBe('Ready');
       d.testHost.fail(failing);
       const app = await restart(healthy, d);

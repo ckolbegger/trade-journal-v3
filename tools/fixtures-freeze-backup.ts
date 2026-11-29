@@ -1,6 +1,6 @@
 // npm run fixtures:freeze-backup: freezes the backup fixtures (D8 T8.17, A147 as amended by Q14).
-// Restore supports schemas 3 through 7, so there are five: tests/fixtures/backup-v7/ is `exportBackup`
-// of the workspace-v7 fixture at Friday 2026-11-20 18:00 New York, and backup-v3-blocked/ through
+// Restore supports schemas 3 through 8, so there are six: tests/fixtures/backup-v8/ (D11 T11.6.2) is `exportBackup` of the
+// workspace-v8 fixture and backup-v7/ of the workspace-v7 fixture, both at Friday 2026-11-20 18:00 New York, and backup-v3-blocked/ through
 // backup-v6-blocked/ are the blocked-database exports of workspace-v3 to workspace-v6 (no migration
 // has run on them, so they export at their own schema). No v1 or v2 backup fixture exists.
 // Each folder holds the artifact (backup.tjbackup), its Downloaded result (downloaded.json) and the
@@ -19,9 +19,9 @@ import { withWalkedReflections } from './fixture-views.ts';
 import { workspaceFixtureName } from './fixture-schemas.ts';
 import { FIXTURES_DIR, launchOn, loadDump, viewsOf, type WorkspaceDump } from './fixtures/workspace-fixture.ts';
 
-// Friday 2026-11-20 18:00 in New York, the instant the v7 fixture is exported at.
+// Friday 2026-11-20 18:00 in New York, the instant the v7 and v8 fixtures are exported at.
 const V7_EXPORT_AT = '2026-11-20T23:00:00Z';
-export const BACKUP_SCHEMAS = [3, 4, 5, 6, 7] as const;
+export const BACKUP_SCHEMAS = [3, 4, 5, 6, 7, 8] as const;
 
 export interface BackupFixtureName {
   readonly name: string;
@@ -32,11 +32,11 @@ export interface BackupFixtureName {
 }
 
 export const backupFixtureName = (schema: number, seed?: number): BackupFixtureName =>
-  schema === 7
-    ? { name: seed === undefined ? 'backup-v7' : `backup-v7-seed${seed}`, schema, blocked: false, workspace: workspaceFixtureName(schema, seed) }
+  schema >= 7
+    ? { name: seed === undefined ? `backup-v${schema}` : `backup-v${schema}-seed${seed}`, schema, blocked: false, workspace: workspaceFixtureName(schema, seed) }
     : { name: `backup-v${schema}-blocked`, schema, blocked: true, workspace: workspaceFixtureName(schema) };
 
-// Every backup fixture, in the order they are frozen: one per schema, then schema 7 seeded at Journal manifest 6 (D9.5 T95.63, P174).
+// Every backup fixture, in the order they are frozen: one per schema (a normal export from schema 7), then schema 7 seeded at Journal manifest 6 (D9.5 T95.63, P174).
 export const BACKUP_FIXTURES: readonly BackupFixtureName[] = [...BACKUP_SCHEMAS.map((schema) => backupFixtureName(schema)), backupFixtureName(7, 6)];
 
 export interface ExportedBackup {
@@ -49,7 +49,7 @@ export interface ExportedBackup {
 // `exportBackup` of the Workspace a dump holds, read exactly as it stands (a schema older than the
 // release's is a blocked database: nothing opens or migrates it first).
 export async function exportFixtureBackup(dump: WorkspaceDump): Promise<ExportedBackup> {
-  const at = dump.schemaVersion === 7 ? V7_EXPORT_AT : dump.asOf;
+  const at = dump.schemaVersion >= 7 ? V7_EXPORT_AT : dump.asOf;
   const stack = await testStack(await loadDump(dump), at);
   const result = await workspaceOf(stack).exportBackup({});
   if (result.kind !== 'Downloaded') throw new Error(`exportBackup of schema ${dump.schemaVersion}: ${JSON.stringify(result)}`);

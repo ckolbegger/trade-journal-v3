@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { closeReasonId, complete, optionCommand, optionExecution } from '../d7/support.ts';
 import {
-  artifactOf, dumpAll, dumpOf, editedArtifact, exportBackup, failFirstRead, file, launch, lineOf, linesOf, manifestOf, onSnapshotOpened, restart, verify, w7Device,
+  artifactOf, dumpAll, dumpOf, editedArtifact, exportBackup, failFirstRead, file, launch, lineOf, linesOf, manifestOf, onSnapshotOpened, restart, verify, w8Device,
 } from './support.ts';
 
 // Every key name in a JSON value, at any depth.
@@ -19,16 +19,14 @@ function keysOf(value: unknown, into = new Set<string>()): Set<string> {
 
 describe('I8.2 Concurrent mutation', () => {
   it('should download the snapshot from before a Sell 1 on O-C recorded when the snapshot opened, leave the Position Change out of the file, accept the mutation at the next content revision, and include it in a second export', async () => {
-    const d = await w7Device();
+    const d = await w8Device();
     const app = await launch(d);
-    // W7 is a schema-7 Workspace: opening it migrates it to the current schema.
-    await app.Workspace.initialize({});
-    const w7 = dumpOf('workspace-v7');
-    const trades = Object.values(w7.databases).flatMap((db) => db.stores['trades']?.records ?? []) as { tradeId: string; lifecycle: string; facts: { kind: string; versions: { value: { instrument?: { kind: string; right?: string; symbol: string } } }[] }[] }[];
+    const w8 = dumpOf('workspace-v8');
+    const trades = Object.values(w8.databases).flatMap((db) => db.stores['trades']?.records ?? []) as { tradeId: string; lifecycle: string; facts: { kind: string; versions: { value: { instrument?: { kind: string; right?: string; symbol: string } } }[] }[] }[];
     const oc = trades.find((t) => t.lifecycle === 'Open' && t.facts.some((f) => f.kind === 'PlannedLeg' && f.versions.at(-1)!.value.instrument?.right === 'Call' && f.versions.at(-1)!.value.instrument?.symbol === 'XYZ'));
-    if (!oc) throw new Error('W7 holds no open XYZ Long Call');
+    if (!oc) throw new Error('W8 holds no open XYZ Long Call');
     const sellTime = '2026-11-20T20:00:00Z';
-    // The fixture is Workspace at Journal seed 5; opening it adds the revised forms, so the sale's reflection names its Plan Departure Reason.
+    // The fixture is a Workspace at Journal seed 6, so the sale's reflection names its Plan Departure Reason.
     const completed = await complete(app);
     if (completed.kind !== 'Complete') throw new Error('expected a completed reflection');
     const reflection = { ...completed, form: { ...completed.form, answers: { ...completed.form.answers, 'prompt.position-change-reflection.plan-departure': { kind: 'Text', text: 'Stopped out early.' } } } } as typeof completed;
@@ -62,13 +60,12 @@ describe('I8.2 Concurrent mutation', () => {
 });
 
 describe('I8.3 Exclusions', () => {
-  it('should hold no private store or field, no root, pointer, candidate or diagnostics record, no content revision and no secret-shaped key in A7, and name every excluded category in its manifest', async () => {
-    // A7 is W7's export: the committed file and a fresh export of W7 are the same artifact, and both are scanned.
-    const d = await w7Device();
+  it('should hold no private store or field, no root, pointer, candidate or diagnostics record, no content revision and no secret-shaped key in A8, and name every excluded category in its manifest', async () => {
+    // A8 is W8's export: the committed file and a fresh export of W8 are the same artifact, and both are scanned.
+    const d = await w8Device();
     const fresh = await exportBackup(await launch(d), d);
-    // The schema-7 Workspace exports as a BlockedDatabase, so only its sections are the committed file's.
-    expect(manifestOf(fresh.bytes).sectionDigests).toEqual(manifestOf(artifactOf('backup-v7')).sectionDigests);
-    for (const bytes of [artifactOf('backup-v7'), fresh.bytes]) scanExclusions(bytes);
+    expect(manifestOf(fresh.bytes).fullDigest).toBe(manifestOf(artifactOf('backup-v8')).fullDigest);
+    for (const bytes of [artifactOf('backup-v8'), fresh.bytes]) scanExclusions(bytes);
   });
 });
 
@@ -102,10 +99,8 @@ function scanExclusions(bytes: Uint8Array): void {
 
 describe('I8.4 Backup failures', () => {
   it('should return NotCompleted at Read with no file when a read fails, Downloaded with no receipt anywhere for an unverified download, and IncompleteOrCorrupt, IncompleteOrCorrupt, Unreadable and DifferentArtifact for R-cut, R-flip, an unreadable file and another exports file, leaving every store unchanged', async () => {
-    const d = await w7Device();
+    const d = await w8Device();
     const app = await launch(d);
-    // W7 is a schema-7 Workspace: opening it migrates it to the current schema.
-    await app.Workspace.initialize({});
     const start = await dumpAll(d.factory);
 
     // A read that fails with UnknownError: no file reaches the host.

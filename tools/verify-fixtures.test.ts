@@ -33,6 +33,7 @@ describe('fixture folder names (P174)', () => {
   it('should name the backup fixture of schema 7 and seed 6 beside the unseeded one and read its Workspace fixture', () => {
     expect(backupFixtureName(7, 6)).toEqual({ name: 'backup-v7-seed6', schema: 7, blocked: false, workspace: 'workspace-v7-seed6' });
     expect(backupFixtureName(7)).toEqual({ name: 'backup-v7', schema: 7, blocked: false, workspace: 'workspace-v7' });
+    expect(backupFixtureName(8)).toEqual({ name: 'backup-v8', schema: 8, blocked: false, workspace: 'workspace-v8' });
     expect(backupFixtureName(6)).toEqual({ name: 'backup-v6-blocked', schema: 6, blocked: true, workspace: 'workspace-v6' });
   });
 });

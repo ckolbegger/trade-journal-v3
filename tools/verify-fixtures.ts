@@ -61,8 +61,9 @@ if (fixtures.length === 0) problems.push(`no Workspace fixtures in ${FIXTURES_DI
 for (const schema of missingFixtureSchemas(fixtures, SCHEMA_VERSION)) {
   problems.push(`workspace-v${schema}: no fixture for schema ${schema}; run npm run fixtures:freeze -- --schema ${schema}`);
 }
-if (!fixtures.includes(workspaceFixtureName(SCHEMA_VERSION, 6))) {
-  problems.push(`${workspaceFixtureName(SCHEMA_VERSION, 6)}: no fixture; run npm run fixtures:freeze -- --schema ${SCHEMA_VERSION} --seed 6`);
+// The seed-6 fixture is workspace-v7-seed6, frozen at schema 7 (whose own seed was 5); schema 8's own seed is 6, so workspace-v8 is it.
+if (!fixtures.includes(workspaceFixtureName(7, 6))) {
+  problems.push(`${workspaceFixtureName(7, 6)}: no fixture; a committed fixture is never regenerated, restore it from git`);
 }
 for (const name of fixtures) {
   const dir = path.join(FIXTURES_DIR, name);
@@ -139,7 +140,7 @@ for (const name of fixtures) {
       continue;
     }
   }
-  if (dump.schemaVersion === 7) {
+  if (dump.schemaVersion >= 7) {
     // The v7 snapshot must hold what T7S.13 froze (A204): O-S2's two StructureValue conditions among its Open details' Plans.
     const structureValues = openStructureValueCount(expected);
     if (structureValues < 2) {
@@ -147,7 +148,7 @@ for (const name of fixtures) {
       continue;
     }
   }
-  if (name === workspaceFixtureName(SCHEMA_VERSION, 6)) {
+  if (name === workspaceFixtureName(7, 6)) {
     // The seed-6 snapshot must hold what T95.63 froze (P174), so a snapshot emptied of it cannot pass by comparing nothing.
     const absent = seed6ContentViolations(expected);
     if (absent.length > 0) {
@@ -162,7 +163,7 @@ for (const name of fixtures) {
   }
   verified.push(`${name}: schema ${dump.schemaVersion}, ${migration ? `migrated to ${migration.toVersion} into ${migration.databaseName}` : 'opened without migration'}, views equal`);
 }
-// Every backup fixture (D8 T8.17, A147 with Q14: schemas 3 through 7) restores into an empty Workspace with
+// Every backup fixture (D8 T8.17, A147 with Q14: schemas 3 through 8) restores into an empty Workspace with
 // no repairs, and its views equal its committed expected views and what migrating the matching workspace-v<n>
 // fixture gives (A121). Only workspace-v<n> names count as Workspace fixtures above, so these folders do not
 // affect decision 112's check.
