@@ -1,0 +1,381 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 1 finding(s) across 25 selected item(s).",
+  "summary": {
+    "files_reviewed": 25,
+    "comments": 1,
+    "total_tokens": 365553,
+    "input_tokens": 361916,
+    "output_tokens": 3637,
+    "cache_read_tokens": 36608,
+    "elapsed": "1m1s"
+  },
+  "tool_calls": {
+    "total": 34,
+    "by_tool": {
+      "code_comment": 1,
+      "code_search": 11,
+      "file_read": 20,
+      "file_read_diff": 2
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "src/modules/market-data/market-data.ts",
+      "content": "Include the effective Bar revision in `frameResult`'s evidence digest now that frames expose it. The digest currently includes only the effective Mark, acknowledgment, and stale Mark IDs. A provider refresh can change a Bar's high/low/open without changing its closing Mark (and any Bar update beside a Manual Mark leaves that Mark unchanged). Querying with the previous `expectedSnapshot` then returns `SnapshotUnchanged`, so consumers never receive the updated Bar. Add `record?.effectiveBarId` to the digest and test a Bar-only refresh with an existing snapshot.",
+      "existing_code": "      ...barOf(evidence[i]!.record),",
+      "start_line": 893,
+      "end_line": 893,
+      "category": "bug",
+      "severity": "medium"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Market-data frame bars, records, and query integration coverage",
+      "files": [
+        "src/modules/market-data/frame-bars.test.ts",
+        "src/modules/market-data/index.ts",
+        "src/modules/market-data/market-data.test.ts",
+        "src/modules/market-data/market-data.ts",
+        "src/modules/market-data/query.test.ts",
+        "src/modules/market-data/records.ts",
+        "src/modules/market-data/recover.test.ts",
+        "tests/integration/d4/query-count.test.ts",
+        "tests/integration/d5/query-count.test.ts",
+        "tests/integration/d5r/query-count.test.ts"
+      ]
+    },
+    {
+      "label": "Replay assembly and replay trade views",
+      "files": [
+        "src/coordinators/replay/assemble-replay.test.ts",
+        "src/coordinators/replay/assemble-replay.ts",
+        "src/coordinators/trade-views/replay-view.ts"
+      ]
+    },
+    {
+      "label": "Daily-review coordination and review UI tests",
+      "files": [
+        "src/coordinators/daily-review/daily-review.ts",
+        "src/ui/cockpit/drawers/today.props.test.ts",
+        "src/ui/screens/ReviewCard.test.tsx",
+        "src/ui/screens/ReviewCardMeter.test.tsx",
+        "src/ui/screens/ReviewCards.test.tsx",
+        "src/ui/screens/ReviewOwed.test.tsx",
+        "src/ui/screens/ReviewView.test.tsx",
+        "src/ui/screens/held-review.test.ts"
+      ]
+    },
+    {
+      "label": "Mark-entry tests and trade-detail fixtures",
+      "files": [
+        "src/ui/screens/MarkEntry.test.tsx",
+        "src/ui/screens/MarksStep.test.tsx",
+        "src/ui/screens/trade-detail/test-support.ts",
+        "tests/support/option-detail-fixtures.ts"
+      ]
+    }
+  ],
+  "session_id": "a4bf9eac-0b8e-4efd-85ce-6c486790df84",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "a4bf9eac-0b8e-4efd-85ce-6c486790df84",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "b91fe5a3",
+      "resolved_base": "4b643b76c36339dacc5a32e41a66ba5d6f226e6c",
+      "resolved_head": "b91fe5a3a259672ba4f3e73046c3e40363942e3d",
+      "exact_range": "4b643b76c36339dacc5a32e41a66ba5d6f226e6c..b91fe5a3a259672ba4f3e73046c3e40363942e3d",
+      "source_artifact_sha256": "b254f6bdad3b084fc0343ad44f5ed2ad4e66c015959bbcd5f89d3675337e1e37"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "06129f7bc0959665459bced5dd2b2fe42e6eefa20b943b5bcb22e15d914c46d2",
+          "path": "src/ui/screens/ReviewCards.test.tsx",
+          "fingerprint": "7e1865de453434ccc6b30b4b7b03b58f669b25c84796834c20bc8206412de5bd"
+        },
+        {
+          "item_id": "0d960367fbe439fef5b1d5ea3efed32b940a9d748cbdecc2bac3e3e10f72e646",
+          "path": "src/coordinators/daily-review/daily-review.ts",
+          "fingerprint": "f918f77016600bd8e8d4b3ed605e04509a384a1b127253d76b1909b39f7ceaab"
+        },
+        {
+          "item_id": "0f30a98b37647d5c66aa5b6c8143c0749aeeb9c7ad819c56f28b1a793961d13a",
+          "path": "src/modules/market-data/records.ts",
+          "fingerprint": "e7de58350aa654c2e93ddcdd47d20c32c6f6e47bd74a97a1271256f934b65c76"
+        },
+        {
+          "item_id": "1a8b204813f2ba42444221ccf71dd5d66d82adae9a0ef7d191f74dc7f17e40e2",
+          "path": "src/ui/screens/MarksStep.test.tsx",
+          "fingerprint": "d2d30e361f85800f6ca5bff0bf70700f1479372a971e4dc9c1aaf7e1da61e334"
+        },
+        {
+          "item_id": "33695823b38b6efc8bdfddaa64f19c3f3f3996ebe7158d19c6e9feaf1ce23909",
+          "path": "tests/integration/d4/query-count.test.ts",
+          "fingerprint": "0372bb6a1a96229990574135dff4a2fdf116fbedf5bf24d1ccb3a566095aacbe"
+        },
+        {
+          "item_id": "36c6731061f48d925d1a10e04a5acf880c14b02c0c4463fb7bcfcb4596a6b32e",
+          "path": "src/modules/market-data/query.test.ts",
+          "fingerprint": "7f200cd5966e3e5dca6bbd20d8933426d25ad6af27dc9fd21b6988133797dffb"
+        },
+        {
+          "item_id": "3d0115b251110086341f7337a4cc51124dc1674e1a25fa485322476ed661a31e",
+          "path": "src/ui/cockpit/drawers/today.props.test.ts",
+          "fingerprint": "78371c550538b74510fb693a4e8baf9a680086175d8678d2652a24beccddcc35"
+        },
+        {
+          "item_id": "3e4245827895cbedf0709bde213f51bef6a4df44d68dcc9eff3dece2e7066f52",
+          "path": "src/ui/screens/ReviewCardMeter.test.tsx",
+          "fingerprint": "398f1ee1b92e4cca4bb7268e2994ef3498caccd1845b7fbf8deaecf4bb92efa6"
+        },
+        {
+          "item_id": "6bcbea4c37125eeccf21939961bf4946694b175e00eb24d9aa60f8a6328733e9",
+          "path": "tests/integration/d5/query-count.test.ts",
+          "fingerprint": "c4dc250a034a7c1831efa4d39cc964f8d2f7179d11543a99d794c532621eb13a"
+        },
+        {
+          "item_id": "6cccbb3f63f207ad23e39c4400bffe0e0c2e16fcfcc0ece9effa6c41a429fdc1",
+          "path": "src/modules/market-data/index.ts",
+          "fingerprint": "8ce50375f95db869a412706daa3ef82fa740ce4acd28d05beadf71b594a0a9f8"
+        },
+        {
+          "item_id": "6d1adaa7b50b89d970418f8e1d91debfbe9db9dc9bd938863e402977e8074964",
+          "path": "src/ui/screens/trade-detail/test-support.ts",
+          "fingerprint": "a3cc3461547b62f5071a108eb74809efbcf4c8c84c5a9fc54e1459a796bbfbe3"
+        },
+        {
+          "item_id": "6f03dc5d1d8882f298a65d934248e2c8937ca0f8ebaa790c5d5d7ec43a57fcc4",
+          "path": "src/modules/market-data/recover.test.ts",
+          "fingerprint": "444d2fbe248916262bae0bc93455eb50d51a8ce4db8866e0b8f0507e12659ffe"
+        },
+        {
+          "item_id": "70c9d5b6c3936c08c792eaf13450c0216fd2c8094414ca3361baf96d37547c3e",
+          "path": "src/modules/market-data/market-data.ts",
+          "fingerprint": "06f0a0cf7a72e25d3781118b275a831a919474e2c1cccd31caf317aafd5fa167"
+        },
+        {
+          "item_id": "753b83ca5a903e8d14ea3e457c9530bd2d7b2bc497a4b3ee29b26852ef9eb3ab",
+          "path": "src/ui/screens/ReviewView.test.tsx",
+          "fingerprint": "9b8a339d9c77156c64a5f9ac426a1fad35e8ce8de5e255233e598128d4f3bf00"
+        },
+        {
+          "item_id": "83a31b542892b7f8a72429bc87baf0b740a35b8d400eaddeef9080e0584f755b",
+          "path": "tests/integration/d5r/query-count.test.ts",
+          "fingerprint": "aa86a6f3beee4044b082634f132c802e6af87f2a2a8537b0575e96d735cdb217"
+        },
+        {
+          "item_id": "93d04e7e222932950b3c4a67d3e43488fa370fb9d3fb3f1786e0dabaaf197e6a",
+          "path": "src/coordinators/trade-views/replay-view.ts",
+          "fingerprint": "555d4d196c2a0e8cf196eb995eac757c43fb8de592193fda7b6074deda397755"
+        },
+        {
+          "item_id": "97c7223f3a0bf18f553a97f31c9ca78615fa0b43d5f65ce200b117d3d0fb9fef",
+          "path": "src/modules/market-data/frame-bars.test.ts",
+          "fingerprint": "d18087c50052b2d0a9a35826ee487875582a6c0964c5314ff4d585f4ce3c4c93"
+        },
+        {
+          "item_id": "a83706f3444e16c14ac613c874f7293d7adce6354226bde7d7b9b892fce05701",
+          "path": "src/ui/screens/ReviewCard.test.tsx",
+          "fingerprint": "e1140a7d9e6225c45ab0220fb5783609d7e12baefbb6a6d57f438def1b6b942a"
+        },
+        {
+          "item_id": "afc41e1c5410b85b9ae5b158b9f331076cc6486d05a29ebad849357ecab85e7e",
+          "path": "src/coordinators/replay/assemble-replay.test.ts",
+          "fingerprint": "c101ce5b9c2eefa4645c93d0832b7f941688d661eac8f5c858318c3cdbde6cc0"
+        },
+        {
+          "item_id": "b5295d1bedac853210cc93f4f89a20f33a40d0fdbb93147dc3299904ba8e8065",
+          "path": "src/ui/screens/MarkEntry.test.tsx",
+          "fingerprint": "6b91f3c2060bc40ea8b69324e7a2067a3b83a35b6713e2ae0e34fef989f7cd66"
+        },
+        {
+          "item_id": "cebc4e57f51469e8b3f54198fd5c82c8ce03505b9cfb7cb6445698d314c0f6c5",
+          "path": "src/modules/market-data/market-data.test.ts",
+          "fingerprint": "18bf9a0073a2c2288ca419becd9af940c7f8fe7e75a067f19d37501e6fcb59fe"
+        },
+        {
+          "item_id": "edd64ad5884262ad099f5ae1dce3e8aa444d4c7814ae9e2f384e2f8d68b11336",
+          "path": "src/ui/screens/held-review.test.ts",
+          "fingerprint": "869a5a56eb8029cefa9cc17d4dc8f704b1b072e4038c9dd299aa1fae84a4ff70"
+        },
+        {
+          "item_id": "eff004ad86195c6699e393b8cb23f8fc840046aaeacffc656f1ac6c885bf0860",
+          "path": "src/coordinators/replay/assemble-replay.ts",
+          "fingerprint": "f98a3bc6574e6188d5550e76bfe773677caac0bee3524e7fdfc1b5977503f648"
+        },
+        {
+          "item_id": "f60d40a2fcf211e72668946f9d6c2357941e916774d36dd5cb14b2a35255d3a9",
+          "path": "src/ui/screens/ReviewOwed.test.tsx",
+          "fingerprint": "44d765568a22ff8794fe9d6586722a3e551e2d5de04bb28ef706324187e08d11"
+        },
+        {
+          "item_id": "f66f9e3ee9ca6044a2f7fd9c019d794883606129cc4f7148f8a367a6a4c8e8f1",
+          "path": "tests/support/option-detail-fixtures.ts",
+          "fingerprint": "298e6060ad44df362ad1c639136965d890a85a288d573607f12cf57ba0234a4f"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "06129f7bc0959665459bced5dd2b2fe42e6eefa20b943b5bcb22e15d914c46d2",
+          "path": "src/ui/screens/ReviewCards.test.tsx",
+          "fingerprint": "7e1865de453434ccc6b30b4b7b03b58f669b25c84796834c20bc8206412de5bd"
+        },
+        {
+          "item_id": "0d960367fbe439fef5b1d5ea3efed32b940a9d748cbdecc2bac3e3e10f72e646",
+          "path": "src/coordinators/daily-review/daily-review.ts",
+          "fingerprint": "f918f77016600bd8e8d4b3ed605e04509a384a1b127253d76b1909b39f7ceaab"
+        },
+        {
+          "item_id": "0f30a98b37647d5c66aa5b6c8143c0749aeeb9c7ad819c56f28b1a793961d13a",
+          "path": "src/modules/market-data/records.ts",
+          "fingerprint": "e7de58350aa654c2e93ddcdd47d20c32c6f6e47bd74a97a1271256f934b65c76"
+        },
+        {
+          "item_id": "1a8b204813f2ba42444221ccf71dd5d66d82adae9a0ef7d191f74dc7f17e40e2",
+          "path": "src/ui/screens/MarksStep.test.tsx",
+          "fingerprint": "d2d30e361f85800f6ca5bff0bf70700f1479372a971e4dc9c1aaf7e1da61e334"
+        },
+        {
+          "item_id": "33695823b38b6efc8bdfddaa64f19c3f3f3996ebe7158d19c6e9feaf1ce23909",
+          "path": "tests/integration/d4/query-count.test.ts",
+          "fingerprint": "0372bb6a1a96229990574135dff4a2fdf116fbedf5bf24d1ccb3a566095aacbe"
+        },
+        {
+          "item_id": "36c6731061f48d925d1a10e04a5acf880c14b02c0c4463fb7bcfcb4596a6b32e",
+          "path": "src/modules/market-data/query.test.ts",
+          "fingerprint": "7f200cd5966e3e5dca6bbd20d8933426d25ad6af27dc9fd21b6988133797dffb"
+        },
+        {
+          "item_id": "3d0115b251110086341f7337a4cc51124dc1674e1a25fa485322476ed661a31e",
+          "path": "src/ui/cockpit/drawers/today.props.test.ts",
+          "fingerprint": "78371c550538b74510fb693a4e8baf9a680086175d8678d2652a24beccddcc35"
+        },
+        {
+          "item_id": "3e4245827895cbedf0709bde213f51bef6a4df44d68dcc9eff3dece2e7066f52",
+          "path": "src/ui/screens/ReviewCardMeter.test.tsx",
+          "fingerprint": "398f1ee1b92e4cca4bb7268e2994ef3498caccd1845b7fbf8deaecf4bb92efa6"
+        },
+        {
+          "item_id": "6bcbea4c37125eeccf21939961bf4946694b175e00eb24d9aa60f8a6328733e9",
+          "path": "tests/integration/d5/query-count.test.ts",
+          "fingerprint": "c4dc250a034a7c1831efa4d39cc964f8d2f7179d11543a99d794c532621eb13a"
+        },
+        {
+          "item_id": "6cccbb3f63f207ad23e39c4400bffe0e0c2e16fcfcc0ece9effa6c41a429fdc1",
+          "path": "src/modules/market-data/index.ts",
+          "fingerprint": "8ce50375f95db869a412706daa3ef82fa740ce4acd28d05beadf71b594a0a9f8"
+        },
+        {
+          "item_id": "6d1adaa7b50b89d970418f8e1d91debfbe9db9dc9bd938863e402977e8074964",
+          "path": "src/ui/screens/trade-detail/test-support.ts",
+          "fingerprint": "a3cc3461547b62f5071a108eb74809efbcf4c8c84c5a9fc54e1459a796bbfbe3"
+        },
+        {
+          "item_id": "6f03dc5d1d8882f298a65d934248e2c8937ca0f8ebaa790c5d5d7ec43a57fcc4",
+          "path": "src/modules/market-data/recover.test.ts",
+          "fingerprint": "444d2fbe248916262bae0bc93455eb50d51a8ce4db8866e0b8f0507e12659ffe"
+        },
+        {
+          "item_id": "70c9d5b6c3936c08c792eaf13450c0216fd2c8094414ca3361baf96d37547c3e",
+          "path": "src/modules/market-data/market-data.ts",
+          "fingerprint": "06f0a0cf7a72e25d3781118b275a831a919474e2c1cccd31caf317aafd5fa167"
+        },
+        {
+          "item_id": "753b83ca5a903e8d14ea3e457c9530bd2d7b2bc497a4b3ee29b26852ef9eb3ab",
+          "path": "src/ui/screens/ReviewView.test.tsx",
+          "fingerprint": "9b8a339d9c77156c64a5f9ac426a1fad35e8ce8de5e255233e598128d4f3bf00"
+        },
+        {
+          "item_id": "83a31b542892b7f8a72429bc87baf0b740a35b8d400eaddeef9080e0584f755b",
+          "path": "tests/integration/d5r/query-count.test.ts",
+          "fingerprint": "aa86a6f3beee4044b082634f132c802e6af87f2a2a8537b0575e96d735cdb217"
+        },
+        {
+          "item_id": "93d04e7e222932950b3c4a67d3e43488fa370fb9d3fb3f1786e0dabaaf197e6a",
+          "path": "src/coordinators/trade-views/replay-view.ts",
+          "fingerprint": "555d4d196c2a0e8cf196eb995eac757c43fb8de592193fda7b6074deda397755"
+        },
+        {
+          "item_id": "97c7223f3a0bf18f553a97f31c9ca78615fa0b43d5f65ce200b117d3d0fb9fef",
+          "path": "src/modules/market-data/frame-bars.test.ts",
+          "fingerprint": "d18087c50052b2d0a9a35826ee487875582a6c0964c5314ff4d585f4ce3c4c93"
+        },
+        {
+          "item_id": "a83706f3444e16c14ac613c874f7293d7adce6354226bde7d7b9b892fce05701",
+          "path": "src/ui/screens/ReviewCard.test.tsx",
+          "fingerprint": "e1140a7d9e6225c45ab0220fb5783609d7e12baefbb6a6d57f438def1b6b942a"
+        },
+        {
+          "item_id": "afc41e1c5410b85b9ae5b158b9f331076cc6486d05a29ebad849357ecab85e7e",
+          "path": "src/coordinators/replay/assemble-replay.test.ts",
+          "fingerprint": "c101ce5b9c2eefa4645c93d0832b7f941688d661eac8f5c858318c3cdbde6cc0"
+        },
+        {
+          "item_id": "b5295d1bedac853210cc93f4f89a20f33a40d0fdbb93147dc3299904ba8e8065",
+          "path": "src/ui/screens/MarkEntry.test.tsx",
+          "fingerprint": "6b91f3c2060bc40ea8b69324e7a2067a3b83a35b6713e2ae0e34fef989f7cd66"
+        },
+        {
+          "item_id": "cebc4e57f51469e8b3f54198fd5c82c8ce03505b9cfb7cb6445698d314c0f6c5",
+          "path": "src/modules/market-data/market-data.test.ts",
+          "fingerprint": "18bf9a0073a2c2288ca419becd9af940c7f8fe7e75a067f19d37501e6fcb59fe"
+        },
+        {
+          "item_id": "edd64ad5884262ad099f5ae1dce3e8aa444d4c7814ae9e2f384e2f8d68b11336",
+          "path": "src/ui/screens/held-review.test.ts",
+          "fingerprint": "869a5a56eb8029cefa9cc17d4dc8f704b1b072e4038c9dd299aa1fae84a4ff70"
+        },
+        {
+          "item_id": "eff004ad86195c6699e393b8cb23f8fc840046aaeacffc656f1ac6c885bf0860",
+          "path": "src/coordinators/replay/assemble-replay.ts",
+          "fingerprint": "f98a3bc6574e6188d5550e76bfe773677caac0bee3524e7fdfc1b5977503f648"
+        },
+        {
+          "item_id": "f60d40a2fcf211e72668946f9d6c2357941e916774d36dd5cb14b2a35255d3a9",
+          "path": "src/ui/screens/ReviewOwed.test.tsx",
+          "fingerprint": "44d765568a22ff8794fe9d6586722a3e551e2d5de04bb28ef706324187e08d11"
+        },
+        {
+          "item_id": "f66f9e3ee9ca6044a2f7fd9c019d794883606129cc4f7148f8a367a6a4c8e8f1",
+          "path": "tests/support/option-detail-fixtures.ts",
+          "fingerprint": "298e6060ad44df362ad1c639136965d890a85a288d573607f12cf57ba0234a4f"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "011b45d6cfdba1f758ab5454a03b0037df35f5567c6e03126a87677210d7f7ec",
+          "path": "evidence/D11/tdd-log/T11.12.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 60611
+  }
+}

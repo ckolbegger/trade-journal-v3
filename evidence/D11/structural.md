@@ -375,3 +375,24 @@ Commit `1991e370`. `save`'s `OverrideManualValuation` is now installed (the `Var
 ocr of T11.11 (session a9d770e2): complete, 3 files, no findings. `evidence/D11/ocr/T11.11-1991e370.json`.
 
 **Suite run `t11.11-override`** (browser-auto 858eac98 chose the task tier), at `1991e370`: unit 279 files / 3415 tests pass; integration 163 / 396 pass; browser `@every-task` 5 pass (15.1 s); checks 12 of 14 exit 0, `verify:capacity` (Q3) and `verify:capabilities` (the two configure operations, until T11.20) known. `run-complete.sh`: run complete.
+
+## T11.12 — Frames, series and the replay view carry the source and the Bar (Full)
+
+Commit `b91fe5a3` (26 files). `FrameMark` gains `observedAt` and `providerId?`; new `FrameBar` and `barOf(record)`; `MarkFrame` and every `SeriesPoint` gain `bar?` (the Available point also `observedAt`, which `daily-review.ts` needs for its `FrameMark`); `ReplayMarkResolution` gains `bar?: ReplayBar` and keeps `source` a string. Expectations updated in 13 UI and support test files, `market-data.test.ts`, `query.test.ts`, `recover.test.ts` and three integration query-count tests; hand-written v7-shaped records gain `bars: []`, `effectiveBarId: null`. No pinned digests; frozen fixtures untouched. First-run pass: case 3 (mutation: invent a Bar from the close, assertion failure). Browser (decision 143, data change only): `e2e/d8p/history`, `e2e/d8r/history`, `e2e/d9/replay`, `e2e/d95/replay`: 13 pass. Subagent question: `effectiveBarId` is not in the evidence digest or snapshot id.
+
+## T11.12
+
+ocr of T11.12 (session a4bf9eac): complete, 25 files, 1 finding. `evidence/D11/ocr/T11.12-b91fe5a3.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | bug | `market-data.ts:893` | The evidence digest and snapshot id don't cover the effective Bar, so a Bar-only refresh returns `SnapshotUnchanged` and the frame's Bar goes stale | Valid (spec line 95 binds frames to the selected evidence revisions) | bug task T11.12-B1 |
+
+**T11.12-B1.** Finding: the digest omits the effective Bar. Defect: a Bar-only refresh (same close, different open, high or low) leaves the snapshot id unchanged, so a query holding it gets `SnapshotUnchanged` and a stale Bar. This also answers the subagent's question. Case: "it should change the snapshot when only the effective Bar changes".
+*T11.12-B1 done:* commit `93fea401`. `effectiveBarId` joins the per-frame evidence in the digest (not `resolutionRevision`); a Bar change now counts as changed evidence for Daily Review's `ExpectedSnapshot`. The test seeds the Bar-only refresh through `persistence.commit` in the record shape `applyProviderEvidence` produces, since no public call re-saves a covered key's Bar. No browser spec uses the snapshot path.
+
+### T11.12-B1
+
+ocr of T11.12-B1 (session c69bd631): complete, 2 files, no findings. `evidence/D11/ocr/T11.12-B1-93fea401.json`.
+
+**Suite run `t11.12-frames`** (browser-auto 4b643b76 chose the full tier: `src/ui/screens/trade-detail/test-support.ts`), at `93fea401`: unit 281 files / 3420 tests pass; integration 163 / 396 pass; browser-1 129 pass (5.7 m), browser-2 79 (4.6 m), browser-3 55 (3.2 m), browser-4 193, 4 skipped (5.8 m); checks 12 of 14 exit 0, `verify:capacity` (Q3) and `verify:capabilities` (the two configure operations, until T11.20) known. `run-complete.sh`: run complete.
