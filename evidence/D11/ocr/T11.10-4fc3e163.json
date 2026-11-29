@@ -1,0 +1,171 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 5 finding(s) across 4 selected item(s).",
+  "summary": {
+    "files_reviewed": 4,
+    "comments": 5,
+    "total_tokens": 240544,
+    "input_tokens": 237752,
+    "output_tokens": 2792,
+    "cache_read_tokens": 16640,
+    "elapsed": "1m25s"
+  },
+  "tool_calls": {
+    "total": 23,
+    "by_tool": {
+      "code_comment": 2,
+      "code_search": 5,
+      "file_find": 1,
+      "file_read": 15
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "src/modules/market-data/market-data.ts",
+      "content": "Reread recovery state even when no provider write commits. For example, if a Manual Mark is saved during the fetch and the provider returns only a Quote for that key, applyProviderEvidence drops it and returns changed=false. This branch then leaves the original Missing frame, old revision and unnecessary manual task in the result, despite the Manual Mark being stored. The same problem occurs after exhausted revision conflicts. Add a single-key concurrent-Manual/Quote test; the existing two-key test always commits the other key and therefore misses this case.",
+      "existing_code": "          if (saved.committed) {\n            const reread = await readRecovery(request, resolved.day);",
+      "start_line": 1330,
+      "end_line": 1331,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "src/modules/market-data/market-data.ts",
+      "content": "`requested` contains all planned gaps, including spans excluded by maxRequestsPerRecovery and spans belonging to later batches. Consequently an overbroad response can save observations for dates that were never fetched, while also reporting those spans as Partial. Filter each response against the instrument/date spans actually sent in that call (as well as the eligible gap keys), rather than the global plan.",
+      "existing_code": "      observations.push(...answer.observations.filter((o) =\u003e requested.has(`${o.tradingDate}|${o.instrumentKey}`)));",
+      "start_line": 730,
+      "end_line": 730,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "src/modules/market-data/market-data.ts",
+      "content": "Recheck the write gate before each provider batch, not only before entering fetchFromProvider. If readiness becomes non-writable during the first awaited response, this loop still makes subsequent requests and reads credentials even though their evidence cannot be saved. Stop further batches and return NotWritable on refusal. Extend the readiness-transition test to leave a second batch pending; the current single-request case only checks the eventual commit refusal.",
+      "existing_code": "    for (let at = 0; at \u003c asked; at += perRequest) {\n      let answer: ProviderFetchResult;",
+      "start_line": 721,
+      "end_line": 722,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "src/modules/market-data/market-data.ts",
+      "content": "Drop fetched observations here when a concurrent Manual Mark now owns the key. applyProviderEvidence deliberately still stores DailyBar revisions on Manual keys, so it does not implement A337's requirement to drop that key's observation: a Manual Mark saved during the fetch (or before a conflict retry) still gets provider bars appended and its resolutionRevision advanced. The new concurrency test uses DailyBars but checks only marks, so it misses this mutation. Filter out these keys before applying provider evidence and assert that the concurrently saved record, including bars and revision, remains unchanged.",
+      "existing_code": "        return { key, record, result: applyProviderEvidence({ key, record, observations: own, providerId, sessionPolicy: deps.sessionPolicy, now, newId: () =\u003e deps.ids.next() }) };",
+      "start_line": 756,
+      "end_line": 756,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "src/modules/market-data/market-data.ts",
+      "content": "This bounds adapter calls, not actual provider requests. The installed Marketdata.app adapter splits each Closing span into 60-calendar-day jobs, whereas spansOf builds spans of 60 trading sessions (roughly 84 calendar days). Each such entry therefore makes two HTTP requests. With 200 long-history entries, recovery can issue about 400 requests despite maxRequestsPerRecovery=200; the adapter's per-call limit does not prevent this because it resets on every call. Align span bounds with the adapter's actual request granularity, or carry a shared remaining request budget through the adapter, and test recovery with the installed adapter's fetch mocked.",
+      "existing_code": "    const asked = Math.min(entries.length, perRequest * maxRequestsPerRecovery);",
+      "start_line": 720,
+      "end_line": 720,
+      "category": "bug",
+      "severity": "high"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Market data session recovery and application integration",
+      "files": [
+        "src/app/compose.ts",
+        "src/modules/market-data/market-data.ts",
+        "src/modules/market-data/read-session.test.ts",
+        "src/modules/market-data/recover.test.ts"
+      ]
+    }
+  ],
+  "session_id": "f39d9f9f-375c-465c-baa8-fdbabd0315e8",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "f39d9f9f-375c-465c-baa8-fdbabd0315e8",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "4fc3e163",
+      "resolved_base": "2eb23a17043c5c58ee0eecd7f3cf1f4d7e8c67e2",
+      "resolved_head": "4fc3e1631af73b6ee416bd1d095c475861d496c9",
+      "exact_range": "2eb23a17043c5c58ee0eecd7f3cf1f4d7e8c67e2..4fc3e1631af73b6ee416bd1d095c475861d496c9",
+      "source_artifact_sha256": "39f0b60fa1bb38a7c1c9f3ae926f2cd4ba011550ce0feda3ec214ce4e2217d61"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "2adc065778c3db7bc72ad5abe2b6a20204a20c57cac95c74af22a5a4842823b1",
+          "path": "src/modules/market-data/read-session.test.ts",
+          "fingerprint": "215acbf11551280245f92b9927bf568fedcade1543e6ae4dcead983f9fcd3b8f"
+        },
+        {
+          "item_id": "6f03dc5d1d8882f298a65d934248e2c8937ca0f8ebaa790c5d5d7ec43a57fcc4",
+          "path": "src/modules/market-data/recover.test.ts",
+          "fingerprint": "1dc572f557e13d48b7d7cc88161a703af28c179525e395348243a913510ceb66"
+        },
+        {
+          "item_id": "70c9d5b6c3936c08c792eaf13450c0216fd2c8094414ca3361baf96d37547c3e",
+          "path": "src/modules/market-data/market-data.ts",
+          "fingerprint": "4b55559cfccb5922c0a61fe12325c063ffe5ec47c51914ae0f1ae6b0f49f7a1a"
+        },
+        {
+          "item_id": "91539de63f9c084b4bd8166c155de6d64a0a809a3ab0f7e54d8e4ed68fc30c4f",
+          "path": "src/app/compose.ts",
+          "fingerprint": "35c15aab4ca25965fa2d45812bc1e3306ff312e0405dc8fa0a65c7991a779585"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "2adc065778c3db7bc72ad5abe2b6a20204a20c57cac95c74af22a5a4842823b1",
+          "path": "src/modules/market-data/read-session.test.ts",
+          "fingerprint": "215acbf11551280245f92b9927bf568fedcade1543e6ae4dcead983f9fcd3b8f"
+        },
+        {
+          "item_id": "6f03dc5d1d8882f298a65d934248e2c8937ca0f8ebaa790c5d5d7ec43a57fcc4",
+          "path": "src/modules/market-data/recover.test.ts",
+          "fingerprint": "1dc572f557e13d48b7d7cc88161a703af28c179525e395348243a913510ceb66"
+        },
+        {
+          "item_id": "70c9d5b6c3936c08c792eaf13450c0216fd2c8094414ca3361baf96d37547c3e",
+          "path": "src/modules/market-data/market-data.ts",
+          "fingerprint": "4b55559cfccb5922c0a61fe12325c063ffe5ec47c51914ae0f1ae6b0f49f7a1a"
+        },
+        {
+          "item_id": "91539de63f9c084b4bd8166c155de6d64a0a809a3ab0f7e54d8e4ed68fc30c4f",
+          "path": "src/app/compose.ts",
+          "fingerprint": "35c15aab4ca25965fa2d45812bc1e3306ff312e0405dc8fa0a65c7991a779585"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "134b6ec541c78ddfad4e9a75ef224f2b1b68c83f01f29435d4ae98228cc03e1a",
+          "path": "evidence/D11/tdd-log/T11.10.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 85227
+  }
+}

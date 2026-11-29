@@ -1,0 +1,100 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 2 selected item(s).",
+  "summary": {
+    "files_reviewed": 2,
+    "comments": 0,
+    "total_tokens": 24886,
+    "input_tokens": 24704,
+    "output_tokens": 182,
+    "cache_read_tokens": 4992,
+    "elapsed": "9s"
+  },
+  "tool_calls": {
+    "total": 3,
+    "by_tool": {
+      "file_read": 3
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "small change set",
+      "files": [
+        "src/modules/market-data/market-data.ts",
+        "src/modules/market-data/recover.test.ts"
+      ]
+    }
+  ],
+  "session_id": "5219e118-d3a4-4880-bba3-aec7f80a2bd7",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "5219e118-d3a4-4880-bba3-aec7f80a2bd7",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "64841cf3",
+      "resolved_base": "c562df0bfbae0dd9c2ff1e9ecf4ed9488b2536cd",
+      "resolved_head": "64841cf3ec08e9dc89fc0507d485844fb07f2831",
+      "exact_range": "c562df0bfbae0dd9c2ff1e9ecf4ed9488b2536cd..64841cf3ec08e9dc89fc0507d485844fb07f2831",
+      "source_artifact_sha256": "49cd9130e48667b9089b613523be4bdfa595c4a6d0bc2c2ca1eee52810097588"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "6f03dc5d1d8882f298a65d934248e2c8937ca0f8ebaa790c5d5d7ec43a57fcc4",
+          "path": "src/modules/market-data/recover.test.ts",
+          "fingerprint": "9526851ec94351f0bf41cd4a78101ae1310d539dc92da9e44d8c1e46ecc731ca"
+        },
+        {
+          "item_id": "70c9d5b6c3936c08c792eaf13450c0216fd2c8094414ca3361baf96d37547c3e",
+          "path": "src/modules/market-data/market-data.ts",
+          "fingerprint": "dffdf9294c2cd09421df77d5ae44d0f715f380671796830715c47bd236588a50"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "6f03dc5d1d8882f298a65d934248e2c8937ca0f8ebaa790c5d5d7ec43a57fcc4",
+          "path": "src/modules/market-data/recover.test.ts",
+          "fingerprint": "9526851ec94351f0bf41cd4a78101ae1310d539dc92da9e44d8c1e46ecc731ca"
+        },
+        {
+          "item_id": "70c9d5b6c3936c08c792eaf13450c0216fd2c8094414ca3361baf96d37547c3e",
+          "path": "src/modules/market-data/market-data.ts",
+          "fingerprint": "dffdf9294c2cd09421df77d5ae44d0f715f380671796830715c47bd236588a50"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "2e888e552c112c4b3b1e98a635d2d09fb2fcde1e76cf85e93d9f115f73c1d47c",
+          "path": "evidence/D11/tdd-log/T11.10-B3.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 8965
+  }
+}

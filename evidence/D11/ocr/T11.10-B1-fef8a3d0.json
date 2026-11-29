@@ -1,0 +1,133 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 5 selected item(s).",
+  "summary": {
+    "files_reviewed": 5,
+    "comments": 0,
+    "total_tokens": 24744,
+    "input_tokens": 24324,
+    "output_tokens": 420,
+    "cache_read_tokens": 1664,
+    "elapsed": "14s"
+  },
+  "tool_calls": {
+    "total": 5,
+    "by_tool": {
+      "file_read": 5
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "Market data pricing provider contract, implementation, and tests",
+      "files": [
+        "src/adapters/pricing/marketdata-app/adapter.test.ts",
+        "src/adapters/pricing/marketdata-app/index.ts",
+        "src/modules/market-data/market-data.ts",
+        "src/modules/market-data/provider/port.ts",
+        "tests/conformance/pricing-provider.ts"
+      ]
+    }
+  ],
+  "session_id": "f7998f83-c2bd-4cc6-b25e-a2c35d7ead1a",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "f7998f83-c2bd-4cc6-b25e-a2c35d7ead1a",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "fef8a3d0",
+      "resolved_base": "4fc3e1631af73b6ee416bd1d095c475861d496c9",
+      "resolved_head": "fef8a3d0e65ebcad75774aadfd3edfd4302b05a0",
+      "exact_range": "4fc3e1631af73b6ee416bd1d095c475861d496c9..fef8a3d0e65ebcad75774aadfd3edfd4302b05a0",
+      "source_artifact_sha256": "29d9690957e310b5dc8295042e02400ec5eb81c89c29f1cc5a4c7bf422f9811c"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "0d3417f44257d396d0654fe7e97ccf9678a26d246138895b9d42c039596af99e",
+          "path": "tests/conformance/pricing-provider.ts",
+          "fingerprint": "5f390b2a0e3e5d7970fbe540e4e2e1dcb618e4e0891643b931fdb9d6bd60134f"
+        },
+        {
+          "item_id": "70c9d5b6c3936c08c792eaf13450c0216fd2c8094414ca3361baf96d37547c3e",
+          "path": "src/modules/market-data/market-data.ts",
+          "fingerprint": "c592502918539856bcf5297a165f776dbf91e564d59fb6a8b9ecddaaa142dd1c"
+        },
+        {
+          "item_id": "d531ba62c4b10a775582164e7bbcf96d63678c3e7872412957a5da494102ab70",
+          "path": "src/modules/market-data/provider/port.ts",
+          "fingerprint": "22be37c90d20c096343cba29b50106bf442ef3cb3a737f3b3e21a3daaa52d710"
+        },
+        {
+          "item_id": "f08c9ea73372c41708832aad144a39f5072ed571cc5ca64a64a121df3707f467",
+          "path": "src/adapters/pricing/marketdata-app/adapter.test.ts",
+          "fingerprint": "e7f03564ce74a76c9116ad78d7435380daee0aa6299f6acd6fac23853a6a5645"
+        },
+        {
+          "item_id": "f2bc3bb58ed3fd34c11d3d710d83d2fd15f139b104fa1507ab583b29dd9cebb0",
+          "path": "src/adapters/pricing/marketdata-app/index.ts",
+          "fingerprint": "936529356046f8413745fee7b06390b458cb1a1c3688aeb2da791025688441f2"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "0d3417f44257d396d0654fe7e97ccf9678a26d246138895b9d42c039596af99e",
+          "path": "tests/conformance/pricing-provider.ts",
+          "fingerprint": "5f390b2a0e3e5d7970fbe540e4e2e1dcb618e4e0891643b931fdb9d6bd60134f"
+        },
+        {
+          "item_id": "70c9d5b6c3936c08c792eaf13450c0216fd2c8094414ca3361baf96d37547c3e",
+          "path": "src/modules/market-data/market-data.ts",
+          "fingerprint": "c592502918539856bcf5297a165f776dbf91e564d59fb6a8b9ecddaaa142dd1c"
+        },
+        {
+          "item_id": "d531ba62c4b10a775582164e7bbcf96d63678c3e7872412957a5da494102ab70",
+          "path": "src/modules/market-data/provider/port.ts",
+          "fingerprint": "22be37c90d20c096343cba29b50106bf442ef3cb3a737f3b3e21a3daaa52d710"
+        },
+        {
+          "item_id": "f08c9ea73372c41708832aad144a39f5072ed571cc5ca64a64a121df3707f467",
+          "path": "src/adapters/pricing/marketdata-app/adapter.test.ts",
+          "fingerprint": "e7f03564ce74a76c9116ad78d7435380daee0aa6299f6acd6fac23853a6a5645"
+        },
+        {
+          "item_id": "f2bc3bb58ed3fd34c11d3d710d83d2fd15f139b104fa1507ab583b29dd9cebb0",
+          "path": "src/adapters/pricing/marketdata-app/index.ts",
+          "fingerprint": "936529356046f8413745fee7b06390b458cb1a1c3688aeb2da791025688441f2"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "50716a308eeb95fe6fda7a95209afda43d0df9bf555d5a3e634e849137b50513",
+          "path": "evidence/D11/tdd-log/T11.10-B1.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 14280
+  }
+}

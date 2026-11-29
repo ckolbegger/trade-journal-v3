@@ -327,3 +327,41 @@ ocr of T11.9 (session e026799f): complete, 2 files, 2 findings. `evidence/D11/oc
 ocr of T11.9-B1 (session cc76e667): complete, 1 file, no findings. `evidence/D11/ocr/T11.9-B1-901030f4.json`.
 
 **Suite run `t11.9-evidence`** (browser-auto 99138930 chose the task tier: no full-tier path changed), at `901030f4`: unit 279 files / 3400 tests pass; integration 163 / 396 pass; browser `@every-task` 5 pass (14.9 s); checks 12 of 14 exit 0, `verify:capacity` (Q3) and `verify:capabilities` (the two configure operations, until T11.20) known. `run-complete.sh`: run complete.
+
+## T11.10 — Market Data: recover fetches from the provider (Full)
+
+Commit `4fc3e163`. `recover` reads `providerConfig` in the observation snapshot (R2; `read-session.test.ts` filters it from its baseline), then: `NotConfigured` (no or disabled head, or adapter not installed), `NeedsSetup`, `NotWritable` (write gate before the fetch, and the commit refuses after); asks the adapter for runs of consecutive completed-session gaps within earliest relevance (never a Manual key), cut by the descriptor bounds, latest sessions first, at most `maxRequestsPerRecovery` calls (a `Partial` diagnostic names the rest); groups observations by asked key into `applyProviderEvidence`; rereads saved keys and commits once with one binding check per changed key, retrying up to 3 times and dropping a key moved by a Manual save (A337); returns frames and gaps reread after the commit. Thrown adapter errors become diagnostics with no key text. Only a `Review` context fetches. `compose.ts` passes `pricing.adapters` and `writeGate` (outside the Files line). First-run pass: case 5 (mutation: drop all observations when any diagnostic, assertion failure).
+
+## T11.10
+
+ocr of T11.10 (session f39d9f9f): complete, 4 files, 5 findings. `evidence/D11/ocr/T11.10-4fc3e163.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| high | bug | `market-data.ts:720` | `maxRequestsPerRecovery` bounds adapter calls, but recover builds 60-session spans while the Marketdata.app adapter cuts 60-calendar-day jobs, so one call can cost two requests | Valid (severity likely lower: needs long gaps across many Instruments) | bug task T11.10-B1 |
+| medium | bug | `market-data.ts:1330` | Recovery rereads only when something committed, so a fetch that writes nothing returns stale frames, revision and Manual tasks | Valid | bug task T11.10-B2 |
+| medium | bug | `market-data.ts:721` | The write gate is checked once before the fetch loop, so later batches are still requested after the Workspace stops being Writable | Valid (wasted requests only) | bug task T11.10-B3 |
+| medium | bug | `market-data.ts:756` | A Manual key still gets Bar revisions from a recovery | Wrong: A330 and T11.9 case 5 store a Manual key's Bar while its Mark stays untouched; A337 drops the Mark observation | dismissed |
+| medium | bug | `market-data.ts:730` | The response filter admits keys from spans not sent in that call | Doubtful: they are still real gaps of the same Instrument; a provider answering with other gap dates is not seen | tech debt |
+
+**T11.10-B1.** Finding: recover counts adapter calls against `maxRequestsPerRecovery` and builds spans of `maxSessionsPerRequest` sessions, while the Marketdata.app adapter cuts 60-calendar-day jobs. Defect: one call can cost two HTTP requests, so a recovery can exceed the provider bound. Case: "it should keep every adapter call to one request per Instrument when spans follow the descriptor bound".
+**T11.10-B2.** Finding: the reread happens only after a commit. Defect: a recovery that writes nothing (a Manual save meanwhile, or retries exhausted) returns stale frames, revision and Manual tasks. Case: "it should return the current frames when a recovery saves nothing".
+**T11.10-B3.** Finding: one write-gate check before the fetch loop. Defect: later batches are still requested after the Workspace stops being Writable. Case: "it should stop fetching once the Workspace stops being Writable".
+*T11.10-B1, first attempt:* no commit. The red was genuine (60 sessions from 2026-11-02 across the holidays made 2 requests), but no calendar-day cut satisfies both the conformance suite's per-request session bound and "a span of `maxSessionsPerRequest` sessions is one request", and a session cut inside the adapter breaks `lint:deps`'s `only-market-data-sees-session-policy` (D4 A39). Main-session decision (implementation level, recorded for review): `ProviderAdapterOptions` gains an optional `sessionsBetween` that Market Data passes in from its session policy; the adapter cuts by sessions (weekday fallback past the policy's coverage or when absent). A39 stays intact; the descriptor bound becomes true.
+*T11.10-B1 done:* commit `fef8a3d0`. `ProviderAdapterOptions.sessionsBetween?` passed by Market Data's `fetchFromProvider` and by the conformance suite's `create`; the adapter cuts by sessions (weekdays when absent). The older long-span adapter test now expects 2 weekday ranges instead of 3.
+
+### T11.10-B1
+
+ocr of T11.10-B1 (session f7998f83): complete, 5 files, no findings. `evidence/D11/ocr/T11.10-B1-fef8a3d0.json`.
+*T11.10-B2 done:* commit `c562df0b`. `recover` rereads frames and gaps after every fetch that ran; this also covers the retries-exhausted path (not separately tested).
+
+### T11.10-B2
+
+ocr of T11.10-B2 (session 6507ca08): complete, 2 files, no findings. `evidence/D11/ocr/T11.10-B2-c562df0b.json`.
+*T11.10-B3 done:* commit `64841cf3`. `fetchFromProvider` rechecks the gate before every adapter call after the first and returns `notWritable`; `recover` reports one `NotWritable`.
+
+### T11.10-B3
+
+ocr of T11.10-B3 (session 5219e118): complete, 2 files, no findings. `evidence/D11/ocr/T11.10-B3-64841cf3.json`.
+
+**Suite run `t11.10-recover`** (browser-auto 2eb23a17 chose the full tier: `src/app/compose.ts`), at `64841cf3`: unit 279 files / 3412 tests pass; integration 163 / 396 pass; browser-1 129 pass (5.5 m), browser-2 79 (4.3 m), browser-3 55 (3.1 m), browser-4 193, 4 skipped (5.5 m); checks 12 of 14 exit 0, `verify:capacity` (Q3) and `verify:capabilities` (the two configure operations, until T11.20) known. `run-complete.sh`: run complete.

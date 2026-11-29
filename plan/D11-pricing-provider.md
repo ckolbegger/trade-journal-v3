@@ -733,7 +733,7 @@ Status, not plan: editing this section is not a plan revision (decision 100, ame
 | T11.7 | Full | Done | `745ec5dd`; B1 `a62d2204`; B2 `c5933b03` |
 | T11.8 | Full | Done | `5998073e`; B1 `10b58428`; B2 `07fdf0e4`; B3 `05871748`; B4 `7c39bb4b`; B5 `0319e712` |
 | T11.9 | Full | Done | `45c300b3`; B1 `901030f4` |
-| T11.10 | Full | Not started | |
+| T11.10 | Full | Done | `4fc3e163`; B1 `fef8a3d0`; B2 `c562df0b`; B3 `64841cf3` |
 | T11.11 | Full | Not started | |
 | T11.12 | Full | Not started | |
 | T11.13 | Full | Not started | |
