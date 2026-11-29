@@ -44,8 +44,8 @@ describe('Replay: session cards, where each Mark came from (T11.18)', () => {
       mark: { price: '101.80', revisionNumber: 1, source: 'testprov', providerId: 'testprov', observedAt: '2026-11-11T21:16:00.000Z', savedAt: '2026-11-12T14:00:00Z' },
     };
     const session = withMarks(wed1111, [{ ...markOf(BREN_STOCK, '101.80'), resolution: fetched }, markOf(BREN, '3.20')]);
-    const rows = replayProps(fullView([session], PLAN), { Plot, timeZone: 'America/New_York' }).sessions[0]!.card.rows;
-    expect(rows.find((r) => r.label === 'BREN Mark')?.term).toBe('Pricing provider · fetched Nov 11 4:16 PM');
+    const rows = replayProps(fullView([session], PLAN), { Plot }).sessions[0]!.card.rows;
+    expect(rows.find((r) => r.label === 'BREN Mark')?.term).toBe('Pricing provider · close of Nov 11');
     expect(rows.find((r) => r.label === 'Call Mark')?.term).toBeUndefined();
   });
 });

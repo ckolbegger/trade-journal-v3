@@ -602,7 +602,7 @@ describe('a fetched Mark', () => {
         </RuntimeContext.Provider>,
       );
       const region = screen.getByRole('region');
-      expect(region.textContent).toContain('Pricing provider · fetched Oct 14 4:16 PM');
+      expect(region.textContent).toContain('Pricing provider · close of Oct 14');
       expect(region.innerHTML).not.toContain('marketdata-app');
       cleanup();
     }

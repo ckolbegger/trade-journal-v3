@@ -3,7 +3,7 @@ import type { UiFacade } from '../../app/compose.ts';
 import type { ExpectedResolutionRevision, MarkResolution } from '../../app/types.ts';
 import type { Instrument } from '../../domain/instrument/index.ts';
 import { acknowledgedUnavailableStatusLabel, instrumentLabel } from '../calculation-words.ts';
-import { decimalMoney, fetchedWords, shortDate } from '../format.ts';
+import { closeOfWords, decimalMoney, shortDate } from '../format.ts';
 import { useRuntime } from '../runtime.tsx';
 import { fieldIssues } from './form-issues.tsx';
 import { describeMarkIssues, ZERO_MARK_NOTE } from './mark-issues.ts';
@@ -47,12 +47,12 @@ const FITS: Record<'Enter' | 'Correct' | 'Acknowledge', readonly MarkResolution[
 };
 
 // A Mark's source in words: Manual, or where it was fetched from (W167), never the provider's id.
-const sourceWords = (mark: Extract<MarkResolution, { kind: 'Available' }>['mark'], timeZone?: string): string => (mark.source === 'Manual' ? mark.source : fetchedWords(mark.observedAt, timeZone));
+const sourceWords = (mark: Extract<MarkResolution, { kind: 'Available' }>['mark']): string => (mark.source === 'Manual' ? mark.source : closeOfWords(mark.observedAt));
 
 // The status words of a key's resolution, as its editor's status line has them.
 // An Available key's figure is in its status line below, so its title says only the source.
-function statusWords(resolution: MarkResolution, timeZone?: string): string {
-  if (resolution.kind === 'Available') return sourceWords(resolution.mark, timeZone);
+function statusWords(resolution: MarkResolution): string {
+  if (resolution.kind === 'Available') return sourceWords(resolution.mark);
   return resolution.kind === 'Missing' ? 'Missing' : acknowledgedUnavailableStatusLabel();
 }
 
@@ -171,10 +171,10 @@ export function MarkEntry({ facade, instrumentKey, instrument, tradingDate, reso
 
   return (
     <section aria-label={`${instrumentLabel(instrument, timeZone)} Mark, ${shortDate(tradingDate)}`} data-instrument-key={instrumentKey}>
-      {titled && <div className="cell-editor-title" data-title={`${instrumentLabel(instrument, timeZone)} Mark, ${shortDate(tradingDate)} · ${draftStatus ?? statusWords(resolution, timeZone)}`} />}
+      {titled && <div className="cell-editor-title" data-title={`${instrumentLabel(instrument, timeZone)} Mark, ${shortDate(tradingDate)} · ${draftStatus ?? statusWords(resolution)}`} />}
       {resolution.kind === 'Available' && (
         <p>
-          <span className="number">{decimalMoney(resolution.mark.price)}</span> · {sourceWords(resolution.mark, timeZone)}
+          <span className="number">{decimalMoney(resolution.mark.price)}</span> · {sourceWords(resolution.mark)}
           {resolution.mark.correctionReason !== undefined && ` · Corrected: ${resolution.mark.correctionReason}`}
         </p>
       )}

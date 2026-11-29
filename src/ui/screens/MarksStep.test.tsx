@@ -2513,7 +2513,7 @@ describe('the Marks step with fetched Marks (T11.17)', () => {
 
     const cell = inputOf(step, 'XYZ', MONDAY_LABEL);
     expect(cell.value).toBe('51.20');
-    expect(cell.getAttribute('title')).toBe('Pricing provider · fetched Oct 12 4:16 PM');
+    expect(cell.getAttribute('title')).toBe('Pricing provider · close of Oct 12');
     expect(within(step).queryByRole('button', { name: 'Correct' })).toBeNull();
     expect(inputOf(step, 'DEF', MONDAY_LABEL).value).toBe('');
   });
@@ -2634,7 +2634,7 @@ describe('the Marks step with fetched Marks (T11.17)', () => {
     const panel = await marksPanelWithEarlier();
 
     // Its cell is a button with the source as its title, not a price to type over.
-    expect(cellOf(panel, 'XYZ', FRIDAY_LABEL).getAttribute('title')).toBe('Pricing provider · fetched Oct 9 4:16 PM');
+    expect(cellOf(panel, 'XYZ', FRIDAY_LABEL).getAttribute('title')).toBe('Pricing provider · close of Oct 9');
     const friday = await choose(user, panel, 'XYZ', FRIDAY_LABEL);
     await user.click(within(friday).getByRole('button', { name: 'Correct' }));
     await user.type(within(friday).getByLabelText('Price'), '51.5');
@@ -2678,7 +2678,7 @@ describe('the Marks step with fetched Marks (T11.17)', () => {
 
     // The grid is shown to read, with each Mark's source in its title: no price to type over, nothing to save, no Edit.
     const cell = cellOf(step, 'XYZ', MONDAY_LABEL);
-    expect(cell.getAttribute('title')).toBe('Pricing provider · fetched Oct 12 4:16 PM');
+    expect(cell.getAttribute('title')).toBe('Pricing provider · close of Oct 12');
     expect(cell.textContent).toBe('$51.20');
     expect(within(step).queryByRole('textbox')).toBeNull();
     expect(within(step).queryByRole('button', { name: 'Edit' })).toBeNull();
@@ -2701,7 +2701,7 @@ describe('the Marks step with fetched Marks (T11.17)', () => {
     await waitFor(() => expect(within(step).getByText(/figures are out of date/)).toBeTruthy());
     expect(inputOf(step, 'XYZ', MONDAY_LABEL).value).toBe('52.00');
     expect(inputOf(step, 'XYZ', MONDAY_LABEL).getAttribute('title')).toBeNull();
-    expect(inputOf(step, 'DEF', MONDAY_LABEL).getAttribute('title')).toBe('Pricing provider · fetched Oct 12 4:16 PM');
+    expect(inputOf(step, 'DEF', MONDAY_LABEL).getAttribute('title')).toBe('Pricing provider · close of Oct 12');
     expect(within(step).getByRole('button', { name: 'Refresh' })).toBeTruthy();
     expect(within(step).queryByText('All Marks fetched.')).toBeNull();
   });

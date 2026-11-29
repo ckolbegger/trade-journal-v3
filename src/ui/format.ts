@@ -40,11 +40,10 @@ export const quantity = (value: Rational): string => formatDecimal(value, 6).rep
 // An instant as a Workspace-local date and time.
 export const localTime = (instant: string, timeZone: string): string => toWorkspaceLocal(instant, timeZone).replace('T', ' ');
 
-// W167: where a fetched Mark came from, said as "Pricing provider · fetched Oct 14 4:16 PM" (the Marks grid, Price History and the Replay).
-export function fetchedWords(observedAt: string, timeZone?: string): string {
-  const parts = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone }).formatToParts(new Date(observedAt));
-  const part = (type: string): string => parts.find((p) => p.type === type)?.value ?? '';
-  return `Pricing provider · fetched ${part('month')} ${part('day')} ${part('hour')}:${part('minute')} ${part('dayPeriod').toUpperCase()}`;
+// W167: where a fetched Mark came from, said as "Pricing provider · close of Oct 14" (the Marks grid, Price History, the Replay and the Mark editor).
+// The date is the session's, in the exchange's time zone, whatever the Workspace time zone is.
+export function closeOfWords(observedAt: string): string {
+  return `Pricing provider · close of ${new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' }).format(new Date(observedAt))}`;
 }
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

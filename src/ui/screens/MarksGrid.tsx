@@ -4,7 +4,7 @@ import { markChange } from '../../domain/mark-slip/index.ts';
 import { fieldIssues } from './form-issues.tsx';
 import { acknowledgedUnavailableStatusLabel, instrumentLabel } from '../calculation-words.ts';
 import { signed } from '../figures.ts';
-import { decimalMoney, decimalUnderlyingPrice, fetchedWords, money, shortDate } from '../format.ts';
+import { decimalMoney, decimalUnderlyingPrice, closeOfWords, money, shortDate } from '../format.ts';
 import { useRuntime } from '../runtime.tsx';
 import { CANT_GET_A_PRICE, fetchedMark, heldInPlace, NO_PRICE, NOT_HELD, previousMark, type GridModel } from './marks-grid.ts';
 import type { FieldIssue } from './plan-issues.ts';
@@ -155,7 +155,7 @@ export function MarksGrid({ model, reviewDate, writable, showEarlier, draftOf, n
     if (state.resolution.kind === 'AcknowledgedUnavailable') return { kind: 'text' as const, text: acknowledgedUnavailableStatusLabel(), label, id };
     const { price, observedAt } = state.resolution.mark;
     // A fetched Mark says where it came from in its cell's title (W167).
-    const title = fetchedMark(state.resolution) ? fetchedWords(observedAt, timeZone) : undefined;
+    const title = fetchedMark(state.resolution) ? closeOfWords(observedAt) : undefined;
     // A typed or fetched Mark of the Review Date is held in place: its cell is an input holding the price (T95.14).
     if (writable && heldInPlace(reviewDate, date, state.resolution)) return { kind: 'input' as const, label, value: draft?.kind === 'Price' ? draft.price : decimalUnderlyingPrice(price), field: fieldOf(key), key, saved: true, title };
     const optionTrade = model.instruments.some((i) => i.instrument.kind === 'Option');

@@ -215,8 +215,8 @@ describe('Price History (W9, P99)', () => {
       const mixed: ReplaySession = { ...WED, marks: [fetched(STOCK, '57.40'), available(CALL, '2.90')] };
       const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([mixed]), () => undefined, ZONE)} />);
       const [xyz, call] = cells(container);
-      expect(xyz?.getAttribute('title')).toBe('Pricing provider · fetched Oct 14 4:16 PM');
-      expect(xyz?.getAttribute('aria-label')).toBe('57.40. Pricing provider · fetched Oct 14 4:16 PM');
+      expect(xyz?.getAttribute('title')).toBe('Pricing provider · close of Oct 14');
+      expect(xyz?.getAttribute('aria-label')).toBe('57.40. Pricing provider · close of Oct 14');
       expect(call?.getAttribute('title')).toBe('Manual · saved 2026-10-14 17:00');
     });
 

@@ -25,15 +25,13 @@ export interface ReplayDrawerProps {
   readonly seen?: ReadonlySet<string>;
   // Called when the slider moves to another session.
   readonly onSessionChange?: (date: string) => void;
-  // The Workspace time zone, for the time a fetched Mark was fetched (W167).
-  readonly timeZone?: string;
 }
 
 // The Replay drawer (W1, W35, P128): the Corridor in its frame, drawn from the replay the Detail already read.
-export function ReplayDrawer({ replay, links, initialSession, seen, onSessionChange, timeZone }: ReplayDrawerProps) {
+export function ReplayDrawer({ replay, links, initialSession, seen, onSessionChange }: ReplayDrawerProps) {
   const props = useMemo(
-    () => replayProps(replay, { Plot: CorridorPlot, ...(seen && { seen }), ...(initialSession !== undefined && { initialSession }), ...(onSessionChange && { onSessionChange }), ...(timeZone !== undefined && { timeZone }) }),
-    [replay, initialSession, seen, onSessionChange, timeZone],
+    () => replayProps(replay, { Plot: CorridorPlot, ...(seen && { seen }), ...(initialSession !== undefined && { initialSession }), ...(onSessionChange && { onSessionChange }) }),
+    [replay, initialSession, seen, onSessionChange],
   );
   // W47: the chips under the charts, from the estimates the view carries.
   const chips = useMemo(() => chipsOf(replay), [replay]);

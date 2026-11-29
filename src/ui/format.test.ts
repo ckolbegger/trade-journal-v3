@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Rational } from '../domain/values/index.ts';
-import { decimalMoney, money, netCost, ratio, ratioToOne, rMultiple, tradeName, tradeSummary } from './format.ts';
+import { closeOfWords, decimalMoney, money, netCost, ratio, ratioToOne, rMultiple, tradeName, tradeSummary } from './format.ts';
 
 const r = (numerator: bigint, denominator: bigint) => Rational.of(numerator, denominator);
 
@@ -119,5 +119,17 @@ describe('money format', () => {
   it('should show a 1,234.00 dollar price grouped in the Trade text, the Executions and the receipt', () => {
     expect(tradeSummary({ kind: 'Stock', direction: 'Long', quantity: r(2n, 1n), price: r(1234n, 1n) })).toBe('Long 2 shares @ $1,234.00');
     expect(decimalMoney('1234.00')).toBe('$1,234.00');
+  });
+});
+
+describe('Pricing provider source words (W167, T11.23-B1)', () => {
+  it('should say Pricing provider · close of Oct 12 for a Mark observed at the Oct 12 close', () => {
+    expect(closeOfWords('2026-10-12T20:00:00.000Z')).toBe('Pricing provider · close of Oct 12');
+    expect(closeOfWords('2026-10-12T20:16:00.000Z')).toBe('Pricing provider · close of Oct 12');
+  });
+
+  it('should give the exchange session date, not the Workspace time zone date, for a trader east of New York', () => {
+    // 4:00 PM New York on Oct 12 is already Oct 13 in Tokyo: the words take no Workspace time zone.
+    expect(closeOfWords('2026-10-12T20:00:00.000Z')).toBe('Pricing provider · close of Oct 12');
   });
 });

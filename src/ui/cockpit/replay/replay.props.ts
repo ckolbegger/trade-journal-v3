@@ -25,8 +25,6 @@ export interface ReplayOptions {
   readonly seen?: ReadonlySet<string>;
   readonly initialSession?: string;
   readonly onSessionChange?: (date: string) => void;
-  // The Workspace time zone, for the time a fetched Mark was fetched (W167).
-  readonly timeZone?: string;
 }
 
 // What the hover and focus show (a short card): the date, each Mark, each Execution and the Trade P&L.
@@ -42,12 +40,12 @@ function addMarkLinkOf(view: TradeReplayView, session: ViewSession): Pick<Replay
   return { addMarkTo: `/review?trade=${encodeURIComponent(view.tradeId)}&instrument=${encodeURIComponent(instrumentKey(tradePnl.instrument))}` };
 }
 
-function frameSessionOf(view: TradeReplayView, index: number, timeZone?: string): ReplayFrameSession {
+function frameSessionOf(view: TradeReplayView, index: number): ReplayFrameSession {
   const session = view.sessions[index]!;
   const dateLabel = shortDate(session.date);
   const words = sessionWords(view, index);
   const marks = marksGroup(view, session);
-  const readout = readoutOf(view, session, timeZone);
+  const readout = readoutOf(view, session);
   return {
     date: session.date,
     dateLabel,
@@ -65,12 +63,12 @@ function frameSessionOf(view: TradeReplayView, index: number, timeZone?: string)
 }
 
 // A255: the whole view as the frame's props, from finished values only; no figure is worked out here (ADR 0001, A256).
-export function replayProps(view: TradeReplayView, { Plot, seen, initialSession, onSessionChange, timeZone }: ReplayOptions): ReplayProps {
+export function replayProps(view: TradeReplayView, { Plot, seen, initialSession, onSessionChange }: ReplayOptions): ReplayProps {
   const plan = planBlockOf(view);
   const moments = keyMomentsOf(view, seen);
   return {
     tradeKey: view.tradeId,
-    sessions: view.sessions.map((_, index) => frameSessionOf(view, index, timeZone)),
+    sessions: view.sessions.map((_, index) => frameSessionOf(view, index)),
     ...(initialSession !== undefined && { initialSession }),
     actionKey: ACTION_KEY,
     ...(moments && { keyMoments: moments }),

@@ -34,7 +34,7 @@ const isBlank = (answer: Answers[string] | undefined) => answer === undefined ||
 // A319, W148, W152: the Close Review is written beside the Trade's Replay. It opens on the first key moment; the questions unlock when every
 // key moment has been shown. What was seen is state of this component only: closing the overlay forgets it, and nothing about it is sent.
 export function CloseReviewWalk({ replay, underlying, definition, binding, submit, onResolved, onClose, onDirtyChange }: CloseReviewWalkProps) {
-  const { writable, timeZone } = useRuntime();
+  const { writable } = useRuntime();
   const moments = useMemo(() => replay.keyMoments ?? [], [replay]);
   const first = moments[0]?.date;
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set(first ? [first] : []));
@@ -93,7 +93,7 @@ export function CloseReviewWalk({ replay, underlying, definition, binding, submi
     <ReplayOverlay {...overlayWordsOf(underlying, replay)} onClose={leave}>
       <div className="close-review-walk">
         <div className="walk-replay">
-          <ReplayDrawer replay={replay} {...(timeZone !== undefined && { timeZone })} seen={seen} onSessionChange={shown} {...(first && { initialSession: first })} />
+          <ReplayDrawer replay={replay} seen={seen} onSessionChange={shown} {...(first && { initialSession: first })} />
         </div>
         <form className="walk-questions" aria-labelledby={headingId} noValidate ref={formRef} onSubmit={(event) => {
             event.preventDefault();

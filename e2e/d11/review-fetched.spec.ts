@@ -45,10 +45,10 @@ forBothWidths('should open the Review after the close with the fetched Marks, th
   for (const [symbol, closes] of Object.entries(CLOSES)) {
     const today = page.getByRole('textbox', { name: `${symbol} Mark, Tue Oct 13`, exact: true });
     await expect(today).toHaveValue(closes['2026-10-13']);
-    await expect(today).toHaveAttribute('title', 'Pricing provider · fetched Oct 13 4:00 PM');
+    await expect(today).toHaveAttribute('title', 'Pricing provider · close of Oct 13');
     const earlier = page.getByRole('button', { name: `${symbol} Mark, Mon Oct 12`, exact: true });
     await expect(earlier).toHaveText('$' + closes['2026-10-12']);
-    await expect(earlier).toHaveAttribute('title', 'Pricing provider · fetched Oct 12 4:00 PM');
+    await expect(earlier).toHaveAttribute('title', 'Pricing provider · close of Oct 12');
   }
   await expect(marksStep(page).getByRole('button', { name: 'Save Marks (0)' })).toBeDisabled();
   await context.close();
@@ -83,7 +83,7 @@ for (const [clock, label, date, asked] of [
     expect(requests(emulator)).toHaveLength(2);
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     const [month, day] = date.split(' ').slice(1) as [string, string];
-    await expect(page.getByRole('textbox', { name: `ABC Mark, ${date}`, exact: true })).toHaveAttribute('title', `Pricing provider · fetched ${month} ${day} 4:00 PM`);
+    await expect(page.getByRole('textbox', { name: `ABC Mark, ${date}`, exact: true })).toHaveAttribute('title', `Pricing provider · close of ${month} ${day}`);
     await context.close();
   });
 }

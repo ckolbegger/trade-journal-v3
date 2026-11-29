@@ -46,7 +46,7 @@ forBothWidths('should save a price typed over a fetched Mark as an override with
   const overridden = table.getByRole('cell', { name: '$29.60. Manual · saved 2026-10-13 16:40. Overridden', exact: true });
   await expect(overridden).toHaveCount(1);
   await expect(overridden).toHaveAttribute('title', 'Manual · saved 2026-10-13 16:40. Overridden');
-  const fetched = table.getByRole('cell', { name: '$29.00. Pricing provider · fetched Oct 12 4:00 PM', exact: true });
-  await expect(fetched).toHaveAttribute('title', 'Pricing provider · fetched Oct 12 4:00 PM');
+  const fetched = table.getByRole('cell', { name: '$29.00. Pricing provider · close of Oct 12', exact: true });
+  await expect(fetched).toHaveAttribute('title', 'Pricing provider · close of Oct 12');
   await later.close();
 });

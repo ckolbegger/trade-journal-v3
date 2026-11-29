@@ -4,7 +4,6 @@ import type { DailyTradeReview } from '../../app/types.ts';
 import { ReplayDrawer } from '../cockpit/drawers/replay.tsx';
 import { overlayWordsOf } from '../cockpit/replay/overlay.props.ts';
 import { ReplayOverlay } from '../cockpit/replay/overlay.tsx';
-import { useRuntime } from '../runtime.tsx';
 import { ReplayStrip } from './ReplayStrip.tsx';
 
 // A318: a Trade past a line opens its Replay on the session that line was first crossed in; any other Trade, on the newest session.
@@ -32,7 +31,6 @@ export function CardReplay({ tradeId, underlying, replay, strip, closed, exitNot
   // A274: the overlay is open while the address holds `replay=open`. Opening pushes one history entry, so Back closes it; Close and Escape go
   // back that entry when this visit pushed it, and otherwise (a reload, a link straight in) replace the address without `replay`.
   const [params, setParams] = useSearchParams();
-  const { timeZone } = useRuntime();
   const navigate = useNavigate();
   const replayOpen = params.get('replay') === 'open';
   // It stays set when the browser's Back closes the overlay: the entry is still in history, and Forward brings the overlay back on it.
@@ -91,7 +89,7 @@ export function CardReplay({ tradeId, underlying, replay, strip, closed, exitNot
       {replayOpen && (
         <ReplayOverlay {...overlayWordsOf(underlying, replay)} onClose={closeReplay}>
           {/* P129: the one link out; the address carries the drawer, the session and the way back. */}
-          <ReplayDrawer replay={replay} {...(timeZone !== undefined && { timeZone })} {...(params.get('session') !== null && { initialSession: params.get('session')! })} onSessionChange={onSliderMove} links={({ date }) => <p className="replay-links"><Link className="pill secondary" to={`/trades/${tradeId}?drawer=price-history&session=${date}&from=review&panel=${encodeURIComponent(panel)}`}>Price History</Link></p>} />
+          <ReplayDrawer replay={replay} {...(params.get('session') !== null && { initialSession: params.get('session')! })} onSessionChange={onSliderMove} links={({ date }) => <p className="replay-links"><Link className="pill secondary" to={`/trades/${tradeId}?drawer=price-history&session=${date}&from=review&panel=${encodeURIComponent(panel)}`}>Price History</Link></p>} />
         </ReplayOverlay>
       )}
     </>
