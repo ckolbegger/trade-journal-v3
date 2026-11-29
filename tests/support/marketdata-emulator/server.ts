@@ -68,9 +68,20 @@ export async function startEmulator(options: { token?: string } = {}): Promise<E
     const noData = () => send(404, { s: 'no_data', nextTime: null, prevTime: null });
     const inRange = (date: string) => date >= (query.from ?? '0000-01-01') && date <= (query.to ?? '9999-12-31');
 
+    const symbolOf = (encoded: string) => {
+      try {
+        return decodeURIComponent(encoded);
+      } catch {
+        return undefined;
+      }
+    };
+    const badSymbol = () => send(400, { s: 'error', errmsg: 'Malformed percent-encoding in the symbol.' });
+
     const candles = /^\/v1\/stocks\/candles\/D\/([^/]+)\/$/.exec(url.pathname);
     if (candles) {
-      const rows = (state.candles.get(decodeURIComponent(candles[1]!)) ?? []).filter((r) => inRange(r.date));
+      const symbol = symbolOf(candles[1]!);
+      if (symbol === undefined) return badSymbol();
+      const rows = (state.candles.get(symbol) ?? []).filter((r) => inRange(r.date));
       if (rows.length === 0) return noData();
       return ok({
         t: rows.map((r) => nyMidnightEpoch(r.date)),
@@ -84,7 +95,8 @@ export async function startEmulator(options: { token?: string } = {}): Promise<E
 
     const optionQuotes = /^\/v1\/options\/quotes\/([^/]+)\/$/.exec(url.pathname);
     if (optionQuotes) {
-      const symbol = decodeURIComponent(optionQuotes[1]!);
+      const symbol = symbolOf(optionQuotes[1]!);
+      if (symbol === undefined) return badSymbol();
       const byDate = [...(state.optionQuotes.get(symbol) ?? [])].sort(([a], [b]) => a.localeCompare(b));
       const ranged = query.from || query.to ? byDate.filter(([d]) => inRange(d)) : byDate.slice(-1);
       const rows = query.date ? byDate.filter(([d]) => d === query.date) : ranged;

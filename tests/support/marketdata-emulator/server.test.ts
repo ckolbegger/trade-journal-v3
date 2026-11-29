@@ -158,4 +158,14 @@ describe('T11.3 The Marketdata.app emulator', () => {
     ]);
     expect(JSON.stringify(e.calls)).not.toContain('secret');
   });
+
+  it('should answer 400 for a symbol path with malformed percent-encoding, on the candles and the option quotes routes', async () => {
+    const e = await start();
+    for (const path of ['/v1/stocks/candles/D/%ZZ/', '/v1/options/quotes/%ZZ/']) {
+      const { status, body } = await get(e, path);
+      expect(status).toBe(400);
+      expect(body.s).toBe('error');
+    }
+    expect(e.calls.map((c) => c.path)).toEqual(['/v1/stocks/candles/D/%ZZ/', '/v1/options/quotes/%ZZ/']);
+  });
 });
