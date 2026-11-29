@@ -40,7 +40,7 @@ export function facadeDouble(overrides: { status?: unknown } = {}): UiFacade {
     Journal: { getDefinitions: vi.fn(), query: vi.fn(), save: vi.fn() },
     TradeWorkflows: { confirmPlan: vi.fn(), recordPositionChange: vi.fn() },
     TradeViewsAndReporting: { browseTrades: vi.fn(), getTradeDetail: vi.fn(), replayTrade: vi.fn() },
-    MarketData: { save: vi.fn(), query: vi.fn(), recover: vi.fn() },
+    MarketData: { save: vi.fn(), query: vi.fn(), recover: vi.fn(), getProviderConfiguration: vi.fn(() => Promise.resolve({ state: 'Disabled', revision: 0, providerId: null, keySaved: false })) },
     DailyReview: { open: vi.fn(), getTrade: vi.fn(), save: vi.fn() },
   } as unknown as UiFacade;
 }

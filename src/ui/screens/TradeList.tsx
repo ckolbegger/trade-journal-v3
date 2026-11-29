@@ -10,7 +10,10 @@ import { calculation, FACTS_INCOHERENT_FIGURE, FACTS_INCOHERENT_LABEL, pnlText, 
 import { localTime, money, netCost, quantity, ratio, rMultiple, shortDate, tradeSummary } from '../format.ts';
 import { Meter } from '../cockpit/meter/meter.tsx';
 import { meterProps } from '../cockpit/meter/meter.props.ts';
+import { LatestPricesButton } from '../LatestPricesButton.tsx';
 import { useRuntime } from '../runtime.tsx';
+import { markAsOf, pricesAtLine, useLatestPrices } from '../useLatestPrices.ts';
+import { instrumentKey } from '../../domain/instrument/index.ts';
 import { closedByExpiration, closedViaOptionShort, timingLabel } from './option-disposition.ts';
 
 export interface TradeListProps {
@@ -30,7 +33,8 @@ type Paging =
   | { readonly kind: 'Refreshed'; readonly focused: boolean }
   // The index of the first row the last page added.
   | { readonly kind: 'Appended'; readonly from: number; readonly focused: boolean };
-type ReadyState = { readonly kind: 'Ready'; readonly items: readonly unknown[]; readonly nextCursor?: string; readonly paging?: Paging };
+// `rereadFailed`: the Open list's re-read after a press of Get latest prices failed, so the rows are the earlier ones.
+type ReadyState = { readonly kind: 'Ready'; readonly items: readonly unknown[]; readonly nextCursor?: string; readonly paging?: Paging; readonly rereadFailed?: boolean };
 type ListState = { readonly kind: 'Loading' } | ReadyState | { readonly kind: 'Error' };
 
 // The Trades view: lifecycle tabs over one list each, with Loading, Ready, Empty, and Error kept
@@ -87,6 +91,12 @@ export function TradeList({ facade }: TradeListProps) {
       })
       .catch(failed);
   };
+  // Reads the Open list again in place after a press of Get latest prices: the rows and the button stay, and the page changes only for the request that asked.
+  const reread = () =>
+    facade.TradeViewsAndReporting.browseTrades({ lifecycle: 'Open' }).then(
+      (result) => setSettled((now) => (now?.key === key && now.state.kind === 'Ready' ? { key, state: result.kind === 'Ready' ? { kind: 'Ready', items: result.view.items } : { ...now.state, rereadFailed: true } } : now)),
+      () => setSettled((now) => (now?.key === key && now.state.kind === 'Ready' ? { key, state: { ...now.state, rereadFailed: true } } : now)),
+    );
   // Every switch asks again: a page shown earlier is never presented as current.
   const select = (next: Lifecycle) => setParams(next === 'Open' ? {} : { lifecycle: next }, { replace: true });
   // The tablist pattern: one tab stop, with the arrow, Home, and End keys moving between tabs.
@@ -121,7 +131,7 @@ export function TradeList({ facade }: TradeListProps) {
         ))}
       </div>
       <div role="tabpanel" id={`panel-${lifecycle}`} aria-labelledby={`tab-${lifecycle}`}>
-        {lifecycle === 'Open' && <OpenList state={state} retry={() => setAttempt((n) => n + 1)} showPlanned={() => select('Planned')} />}
+        {lifecycle === 'Open' && <OpenList facade={facade} state={state} retry={() => setAttempt((n) => n + 1)} showPlanned={() => select('Planned')} reread={reread} />}
         {lifecycle === 'Planned' && <PlannedList state={state} retry={() => setAttempt((n) => n + 1)} />}
         {lifecycle === 'Closed' && <ClosedList state={state} retry={() => setAttempt((n) => n + 1)} showMore={showMore} />}
       </div>
@@ -154,7 +164,7 @@ export function openRowsOf(
     const derived = 'openQuantity' in item ? item : undefined;
     const cost = derived && derived.netCost.kind === 'Value' ? netCost(derived.netCost.value) : NOT_AVAILABLE;
     const disagreement = disagreementBadge(item.integrity, derived);
-    const pnl = derived ? `${pnlText(derived.current.currentMarkedPnl, derived.current.currentMarkedPnlInPlanR, timeZone)}${derived.current.datedLine ? datedLineText(derived.current.datedLine, timeZone) : ''}` : undefined;
+    const pnl = derived ? `${pnlText(derived.current.currentMarkedPnl, derived.current.currentMarkedPnlInPlanR, timeZone)}${derived.current.datedLine ? datedLineText(derived.current.datedLine, timeZone) : ''}${markNote(derived.current)}` : undefined;
     const tradeCell =
       (derived?.summary ? tradeSummary(derived.summary, timeZone) : NOT_AVAILABLE) +
       (disagreement ? ` ${disagreement}` : '') +
@@ -172,14 +182,34 @@ export function openRowsOf(
   return { headers: OPEN_HEADERS, rows };
 }
 
+// The Instruments an Open list holds, for a press of Get latest prices: each held Instrument and each held option's Underlying.
+// An option's root is its Underlying without dots, as the plan form derives it.
+function heldKeys(items: readonly (OpenTradeItem | IncoherentOpenTradeItem)[]): readonly string[] {
+  const keys = new Set<string>();
+  for (const item of items) {
+    const summary = 'summary' in item ? item.summary : undefined;
+    if (summary?.kind === 'Stock') keys.add(item.underlying);
+    if (summary?.kind === 'Option') {
+      keys.add(item.underlying);
+      keys.add(instrumentKey({ kind: 'Option', symbol: item.underlying, root: item.underlying.replace(/\./g, ''), expiration: summary.expiration, strike: summary.strike, right: summary.right, multiplier: 100 }));
+    }
+  }
+  return [...keys];
+}
+
 function OpenList({
+  facade,
   state,
   retry,
   showPlanned,
+  reread,
 }: ListProps & {
+  readonly facade: UiFacade;
   readonly showPlanned: () => void;
+  readonly reread: () => Promise<unknown>;
 }) {
   const { writable, timeZone } = useRuntime();
+  const latest = useLatestPrices(facade, state.kind === 'Ready' ? heldKeys(state.items as readonly (OpenTradeItem | IncoherentOpenTradeItem)[]) : [], reread);
   useEffect(() => {
     if (state.kind === 'Ready') markOpenListReady(writable);
   }, [state, writable]);
@@ -196,6 +226,8 @@ function OpenList({
     );
   }
   const items = state.items as readonly (OpenTradeItem | IncoherentOpenTradeItem)[];
+  // W157's line carries the oldest time of the rows valued from Provisional Prices; a row with none keeps its Mark-based figures.
+  const pricesAt = items.flatMap((item) => ('current' in item && item.current.provisional ? [item.current.provisional.pricesAt] : [])).sort()[0];
   if (items.length === 0) {
     return (
       <section className="card empty">
@@ -208,7 +240,10 @@ function OpenList({
   }
   return (
     <>
+      <LatestPricesButton latest={latest} />
+      {state.rereadFailed && <p role="status">Couldn't refresh the list. These are the earlier figures.</p>}
       <p className="list-order">In the Review's order</p>
+      {pricesAt && <p className="provisional-line">{pricesAtLine(pricesAt, timeZone)}</p>}
       {/* The columns scroll inside their own focusable region on a narrow screen (Underlying pinned), never the page. */}
     <div className="table-scroll" role="region" aria-label="Open Trades" tabIndex={0}>
       <table className="trades">
@@ -293,6 +328,9 @@ function missingMark(current: Current) {
 const datedLineText = (datedLine: NonNullable<Current['datedLine']>, timeZone: string | undefined) =>
   ` ${shortDate(datedLine.tradingDate)} close ${pnlText(datedLine.evaluation.currentMarkedPnl, datedLine.evaluation.currentMarkedPnlInPlanR, timeZone)}`;
 
+// W178: a figure valued from provisional prices that has an Instrument with no current price names the Mark it uses instead.
+const markNote = (current: Current): string => (current.provisional?.markValued.length && current.expectedMarkDate ? ` · ${markAsOf(current.expectedMarkDate)}` : '');
+
 // Current Marked Trade P&L: the figure, or in its place the words for what is missing; the Mark missing
 // words link to this Trade's own card in the Review (A161). The dated line's P&L follows, labelled with its date.
 function Pnl({ current, tradeId }: { readonly current: Current; readonly tradeId: string }) {
@@ -304,6 +342,7 @@ function Pnl({ current, tradeId }: { readonly current: Current; readonly tradeId
     <>
       {missing ? <Link to={`/review?trade=${encodeURIComponent(tradeId)}&instrument=${encodeURIComponent(missing.instrument.symbol)}`}>{text}</Link> : text}
       {datedLine && datedLineText(datedLine, timeZone)}
+      {markNote(current)}
     </>
   );
 }

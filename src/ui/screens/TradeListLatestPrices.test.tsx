@@ -1,0 +1,263 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { facadeDouble } from '../../../tests/support/facade-double.ts';
+import { openItem } from '../../../tests/support/views-fixtures.ts';
+import type { UiFacade } from '../../app/compose.ts';
+import { Rational } from '../../domain/values/index.ts';
+import { RuntimeContext } from '../runtime.tsx';
+import { openRowsOf, TradeList } from './TradeList.tsx';
+
+// T11.26: the Open list's "Get latest prices" and its provisional figures (D11 A341, A346, A347; W157, W173 to W178).
+
+// Tuesday 2026-10-13: the session closes 16:00 New York (20:00Z) and completes at 20:30Z.
+const AT_1000 = '2026-10-13T14:00:00Z';
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(AT_1000) });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+});
+
+const stock = { ...openItem, tradeId: 'trade-abc', underlying: 'ABC' };
+const longCall = { kind: 'Option', direction: 'Long', contracts: Rational.of(2n), expiration: '2026-11-20', strike: '55', right: 'Call' } as const;
+const call = { ...openItem, tradeId: 'trade-xyz', underlying: 'XYZ', strategy: 'Long Call', summary: longCall };
+const CALL_KEY = 'XYZ261120C00055000';
+
+// Market Data names the latest session completed by the end of the exchange date: Tuesday's own session, or Friday's on the weekend.
+const sessionAnswer = (request: { readonly context: { readonly asOf: string } }) => {
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(request.context.asOf));
+  return Promise.resolve(date === '2026-10-13' ? { kind: 'Session', tradingDate: '2026-10-13', closeInstant: '2026-10-13T20:00:00Z' } : { kind: 'Session', tradingDate: '2026-10-09', closeInstant: '2026-10-09T20:00:00Z' });
+};
+const enabled = { state: 'Enabled', revision: 1, providerId: 'p', keySaved: true } as const;
+const recovered = (diagnostics: readonly unknown[] = []) => ({ kind: 'Recovered', frames: [], resolutions: [], gaps: [], manualTasks: [], diagnostics, provisional: [] }) as never;
+
+function openList(items: readonly unknown[], options: { configuration?: unknown; recover?: unknown; writable?: boolean } = {}) {
+  const facade = facadeDouble();
+  vi.mocked(facade.TradeViewsAndReporting.browseTrades).mockResolvedValue({ kind: 'Ready', view: { items }, binding: {} } as never);
+  vi.mocked(facade.MarketData.getProviderConfiguration).mockResolvedValue((options.configuration ?? enabled) as never);
+  vi.mocked(facade.MarketData.recover).mockResolvedValue((options.recover ?? recovered()) as never);
+  vi.mocked(facade.MarketData.query).mockImplementation(sessionAnswer as never);
+  mount(facade, options.writable ?? true);
+  return facade;
+}
+
+function mount(facade: UiFacade, writable = true) {
+  render(
+    <RuntimeContext.Provider value={{ writable, timeZone: 'America/New_York', priceDataTo: '/price-data', report: () => undefined }}>
+      <MemoryRouter initialEntries={['/']}>
+        <TradeList facade={facade} />
+      </MemoryRouter>
+    </RuntimeContext.Provider>,
+  );
+}
+
+const button = () => screen.getByRole('button', { name: 'Get latest prices' });
+const ready = async () => {
+  await screen.findByRole('table', { name: 'Open Trades' });
+  await waitFor(() => expect(button().getAttribute('aria-disabled')).toBe('false'));
+};
+
+describe('Get latest prices', () => {
+  it('should fetch every held Instrument and each held option Underlying on a press of Get latest prices, then re-read the list', async () => {
+    const facade = openList([stock, call]);
+    await ready();
+    const browse = vi.mocked(facade.TradeViewsAndReporting.browseTrades);
+    expect(browse).toHaveBeenCalledTimes(1);
+    const pressed = button();
+    fireEvent.click(pressed);
+    await waitFor(() => expect(browse).toHaveBeenCalledTimes(2));
+    const recover = vi.mocked(facade.MarketData.recover);
+    expect(recover).toHaveBeenCalledTimes(1);
+    const request = recover.mock.calls[0]![0];
+    expect(request.context).toEqual({ kind: 'Current', asOf: AT_1000.replace('Z', '.000Z') });
+    expect(request.instruments.map((i) => i.instrumentKey).sort()).toEqual(['ABC', CALL_KEY, 'XYZ'].sort());
+    // The re-read happens after the fetch, and the same button is still on the page.
+    expect(recover.mock.invocationCallOrder[0]!).toBeLessThan(browse.mock.invocationCallOrder[1]!);
+    expect(browse).toHaveBeenLastCalledWith({ lifecycle: 'Open' });
+    await waitFor(() => expect(button().getAttribute('aria-busy')).not.toBe('true'));
+    expect(button()).toBe(pressed);
+    expect(within(screen.getByRole('table', { name: 'Open Trades' })).getAllByRole('row')).toHaveLength(3);
+  });
+});
+
+// A row valued from Provisional Prices (T11.25): its figures are already the provisional ones, with the prices' time.
+const provisionalRow = <T extends { readonly underlying: string; readonly current: object }>(item: T, pricesAt: string, pnl: bigint, markValued: readonly string[] = []) => ({
+  ...item,
+  current: {
+    ...item.current,
+    currentMarkedPnl: { kind: 'Value', value: Rational.of(pnl, 100n) },
+    currentMarkedPnlInPlanR: { kind: 'Unavailable', reason: 'NoPlanR' },
+    provisional: { markValued, prices: [{ instrumentKey: item.underlying, price: '52', observedAt: pricesAt }], pricesAt },
+  },
+});
+const rowOf = (underlying: string) => within(screen.getByRole('table', { name: 'Open Trades' })).getByRole('link', { name: underlying }).closest('tr')!;
+
+describe('provisional figures', () => {
+  it('should show the provisional line once above the rows with the oldest prices time and each provisional figure once', async () => {
+    const abc = provisionalRow(stock, '2026-10-13T19:15:00Z', 12345n);
+    const xyz = provisionalRow(call, '2026-10-13T19:10:00Z', 6789n);
+    const other = { ...stock, tradeId: 'trade-def', underlying: 'DEF' };
+    openList([abc, xyz, other]);
+    await ready();
+    const lines = screen.getAllByText(/provisional/);
+    expect(lines.map((l) => l.textContent)).toEqual(['Prices at 3:10 PM · provisional']);
+    const table = screen.getByRole('table', { name: 'Open Trades' });
+    expect(lines[0]!.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Each figure is the row's own: its narrow-screen line and its column, never a second copy.
+    expect(within(rowOf('ABC')).getAllByText(/\$123\.45/)).toHaveLength(2);
+    expect(within(rowOf('XYZ')).getAllByText(/\$67\.89/)).toHaveLength(2);
+    expect(within(table).queryAllByText(/\$123\.45/)).toHaveLength(2);
+  });
+});
+
+describe('the button\'s states', () => {
+  const reason = (words: string) => screen.getByText(words);
+
+  it('should disable the button with the market-open words outside a regular session, the connect words without a provider, offline words offline, and busy while a fetch runs', async () => {
+    // 15:59 is inside the session; 16:10 and 16:40 are after the close; Saturday is no session.
+    for (const [now, open] of [['2026-10-13T19:59:00Z', true], ['2026-10-13T20:10:00Z', false], ['2026-10-13T20:40:00Z', false], ['2026-10-17T15:00:00Z', false]] as const) {
+      vi.setSystemTime(new Date(now));
+      const facade = openList([stock]);
+      await screen.findByRole('table', { name: 'Open Trades' });
+      if (open) {
+        await ready();
+        expect(screen.queryByText('Available while the market is open.')).toBeNull();
+        expect(facade.MarketData.query).toHaveBeenCalledWith({ kind: 'ResolveSession', context: { kind: 'Current', asOf: '2026-10-14T03:59:00.000Z' } });
+      } else {
+        await waitFor(() => expect(button().getAttribute('aria-disabled')).toBe('true'));
+        reason('Available while the market is open.');
+        fireEvent.click(button());
+        expect(facade.MarketData.recover).not.toHaveBeenCalled();
+      }
+      cleanup();
+    }
+    vi.setSystemTime(new Date(AT_1000));
+
+    // No provider, or one that needs its key again: the words link to Price data.
+    for (const configuration of [{ ...enabled, state: 'Disabled', providerId: null, keySaved: false }, { ...enabled, state: 'NeedsSetup' }]) {
+      const facade = openList([stock], { configuration });
+      await screen.findByText('Connect Price data first.');
+      expect(screen.getByRole('link', { name: 'Connect Price data first.' }).getAttribute('href')).toBe('/price-data');
+      expect(button().getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(button());
+      expect(facade.MarketData.recover).not.toHaveBeenCalled();
+      cleanup();
+    }
+
+    // Offline: disabled with words of this task's choosing.
+    const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+    openList([stock]);
+    await waitFor(() => reason('Offline. Prices need a connection.'));
+    expect(button().getAttribute('aria-disabled')).toBe('true');
+    online.mockReturnValue(true);
+    act(() => void window.dispatchEvent(new Event('online')));
+    await waitFor(() => expect(button().getAttribute('aria-disabled')).toBe('false'));
+    expect(screen.queryByText('Offline. Prices need a connection.')).toBeNull();
+    online.mockRestore();
+    cleanup();
+
+    // A read-only Workspace can still press: nothing is written. While a fetch runs the button is disabled and busy, with no extra words.
+    const facade = openList([stock], { writable: false });
+    await ready();
+    const wordsBefore = document.body.textContent;
+    let finish!: (value: unknown) => void;
+    vi.mocked(facade.MarketData.recover).mockReturnValue(new Promise((resolve) => (finish = resolve)) as never);
+    fireEvent.click(button());
+    await waitFor(() => expect(button().getAttribute('aria-busy')).toBe('true'));
+    expect(button().getAttribute('aria-disabled')).toBe('true');
+    expect(document.body.textContent).toBe(wordsBefore);
+    fireEvent.click(button());
+    expect(facade.MarketData.recover).toHaveBeenCalledTimes(1);
+    await act(() => Promise.resolve(finish(recovered())));
+    await waitFor(() => expect(button().getAttribute('aria-busy')).toBe('false'));
+    expect(button().getAttribute('aria-disabled')).toBe('false');
+  });
+});
+
+describe('after a press', () => {
+  const W176 = "Couldn't get prices. Try again later.";
+  const W177 = 'Daily limit used up. Resets 9:30 AM.';
+
+  it('should say the provider could not be reached or the daily limit is used up after a press, and name the mark behind a figure valued from a last Mark', async () => {
+    // Unreachable, thrown, rejected and rate limited are each said; a press that works clears the words; focus stays on the button.
+    const facade = openList([stock]);
+    await ready();
+    const recover = vi.mocked(facade.MarketData.recover);
+    const pressed = button();
+    pressed.focus();
+    for (const [answer, words] of [
+      [() => Promise.resolve(recovered([{ kind: 'Unreachable' }])), W176],
+      [() => Promise.reject(new Error('down')), W176],
+      [() => Promise.resolve({ kind: 'Rejected', issues: [] }), W176],
+      [() => Promise.resolve(recovered([{ kind: 'RateLimited' }])), W177],
+    ] as const) {
+      recover.mockImplementationOnce(answer as never);
+      fireEvent.click(button());
+      expect((await screen.findByText(words)).textContent).toBe(words);
+      expect(screen.queryByText(words === W176 ? W177 : W176)).toBeNull();
+      await waitFor(() => expect(button().getAttribute('aria-busy')).toBe('false'));
+      expect(document.activeElement).toBe(pressed);
+    }
+    fireEvent.click(button());
+    await waitFor(() => expect(screen.queryByText(W177)).toBeNull());
+    cleanup();
+
+    // A row valued from its last Mark says which: beside its P&L, in both of its places; a row valued from a price says nothing.
+    const marked = provisionalRow({ ...stock, current: { ...stock.current, expectedMarkDate: '2026-11-27' } }, '2026-10-13T19:15:00Z', 12345n, ['ABC']);
+    const priced = provisionalRow({ ...stock, tradeId: 'trade-def', underlying: 'DEF' }, '2026-10-13T19:15:00Z', 500n);
+    openList([marked, priced]);
+    await ready();
+    expect(within(rowOf('ABC')).getAllByText(/mark as of Nov 27/)).toHaveLength(2);
+    expect(within(rowOf('DEF')).queryByText(/mark as of/)).toBeNull();
+    // The table as text says it too.
+    expect(openRowsOf([marked, priced] as never, 'America/New_York').rows[0]![3]).toBe('+$123.45 · mark as of Nov 27');
+  });
+});
+
+describe('after a reload or the session completes', () => {
+  it('should show the Mark-based figures again after a reload and once the session completes', async () => {
+    const priced = provisionalRow(stock, '2026-10-13T19:15:00Z', 12345n, ['ABC']);
+    const facade = openList([{ ...priced, current: { ...priced.current, expectedMarkDate: '2026-10-12' } }]);
+    await ready();
+    expect(screen.getByText('Prices at 3:15 PM · provisional')).toBeTruthy();
+    expect(within(rowOf('ABC')).getAllByText(/\+\$123\.45 · mark as of Oct 12/)).toHaveLength(2);
+
+    // The session completes: Market Data has dropped its prices, so the next read has only the Mark-based figures.
+    vi.mocked(facade.TradeViewsAndReporting.browseTrades).mockResolvedValue({ kind: 'Ready', view: { items: [stock] }, binding: {} } as never);
+    fireEvent.click(button());
+    await waitFor(() => expect(screen.queryByText(/provisional/)).toBeNull());
+    expect(screen.queryByText(/mark as of/)).toBeNull();
+    expect(within(rowOf('ABC')).queryByText(/\$123\.45/)).toBeNull();
+    cleanup();
+
+    // A reload holds no price: a new page reads the Mark-based figures.
+    openList([stock]);
+    await ready();
+    expect(screen.queryByText(/provisional/)).toBeNull();
+    expect(screen.queryByText(/mark as of/)).toBeNull();
+  });
+});
+
+describe('a failed re-read', () => {
+  it('should keep the last figures and say so when the re-read after a press fails', async () => {
+    const priced = provisionalRow(stock, '2026-10-13T19:15:00Z', 12345n);
+    const facade = openList([priced]);
+    await ready();
+    const browse = vi.mocked(facade.TradeViewsAndReporting.browseTrades);
+    browse.mockRejectedValueOnce(new Error('down'));
+    fireEvent.click(button());
+    const words = await screen.findByText("Couldn't refresh the list. These are the earlier figures.");
+    expect(words.getAttribute('role')).toBe('status');
+    expect(screen.getByText('Prices at 3:15 PM · provisional')).toBeTruthy();
+    expect(within(rowOf('ABC')).getAllByText(/\$123\.45/)).toHaveLength(2);
+    await waitFor(() => expect(button().getAttribute('aria-busy')).toBe('false'));
+
+    // The next press that reads the list again clears the words.
+    fireEvent.click(button());
+    await waitFor(() => expect(screen.queryByText(/Couldn't refresh/)).toBeNull());
+  });
+});
