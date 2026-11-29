@@ -241,3 +241,67 @@ ocr of T11.7-B1 (session bba672e7): complete, 2 files, no findings. `evidence/D1
 ocr of T11.7-B2 (session d61254b6): complete, 1 file, no findings. `evidence/D11/ocr/T11.7-B2-c5933b03.json`.
 
 **Suite run `t11.7-credentials`** (browser-auto dcd0b3f8 chose the full tier: `src/persistence/credentials.ts`), at `c5933b03`: unit 276 files / 3368 tests pass; integration 163 / 396 pass; browser-1 129 pass (5.7 m), browser-2 79 (4.6 m), browser-3 55 (3.2 m), browser-4 193, 4 skipped (5.7 m); checks 13 of 14 exit 0, `verify:capacity` the known failure (Q3). `run-complete.sh`: run complete.
+
+## T11.8 — Market Data: configureProvider and getProviderConfiguration (Full)
+
+Commit `5998073e`. `MarketData.configureProvider` (Enable with key, Disable; `Saved`, `Rejected` UnknownProvider/KeyRequired, `Conflict` with view, `RuntimeNotWritable`) and `getProviderConfiguration` (`Disabled`/`Enabled`/`NeedsSetup`, revision, `keySaved`); credential store wired in `compose.ts` from persistence's write gate; providers from `registry.ts`. Write order: Conflict check before any write; Enable commits the revision then saves the key, and Disable removes the key then commits, so a failure in between reads Needs Setup and a key is never left behind a Disabled revision. First-run passes: case 3 (mutation: revision stores `apiKey`, assertion failure) and case 5 (mutation: revision number fixed at 1, assertion failure). Notes: the head check is a read before the commit, not inside it (an in-tab race not covered); key trimmed, whitespace-only rejected; capability manifest rows left for T11.20.
+
+## T11.8
+
+ocr of T11.8 (session 3c88e3b0): complete, 4 files, 5 findings. `evidence/D11/ocr/T11.8-5998073e.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| high | bug | `src/app/compose.ts:18` | Importing `registry.ts` (which runs `import.meta.glob`) from `compose.ts` crashes plain-Node imports, breaking `verify:capabilities` | Valid (reproduced) | bug task T11.8-B1 |
+| high | bug | `market-data.ts:524` | The expected-revision check is a read before a commit with `checks: []`; two concurrent calls both append the same revision number | Valid, narrow (double submit or two tabs) | bug task T11.8-B2 |
+| high | bug | `market-data.ts:1136` | If the second of the two writes (revision, key) is refused by the rerun gate, the caller gets RuntimeNotWritable though the first write landed | Valid, narrow | bug task T11.8-B3 |
+| medium | bug | `market-data.ts:531` | `deps.pricing!` with a config head but no `pricing` would throw | Doubtful: a head is written only with `pricing`, and `compose.ts` always passes it | tech debt |
+| medium | bug | `compose.ts:129` | The two new facade operations aren't in `installedCapabilities` or a route | Deferred: the plan gives these rows to T11.20 (Part A) | dismissed (T11.20's scope) |
+
+**T11.8-B1.** Finding: `compose.ts` imports `registry.ts`, whose `import.meta.glob` runs at load. Defect: `verify:capabilities` (plain Node) crashes with "glob is not a function". Case: "it should build the application under plain Node with the installed providers passed in".
+**T11.8-B2.** Finding: the expected-revision check runs before a commit with no binding check. Defect: two concurrent configure calls both save the same revision number. Case: "it should save only one of two configure calls made against the same revision".
+**T11.8-B3.** Finding: the second write's refusal is reported as RuntimeNotWritable after the first write landed. Defect: the result says nothing was written when the revision chain (or the key) changed. Case: "it should report what was written when readiness refuses between the revision and the key".
+*T11.8-B1 done:* commit `10b58428`. `createApplication` takes `pricingAdapters` (default none); `src/main.tsx` imports the registry and passes them. `tools/compose-plain-node.test.ts` runs the verifier under plain Node.
+Main-session decision (process, recorded for review): from `5998073e` until T11.20, `verify:capabilities` is a second known failure, exactly the two lines "facade exposes MarketData.configureProvider / getProviderConfiguration, which the manifest does not declare". Declaring them now would fail the verifier's "reachable from a route" check, because the Price data route is T11.20's, and T11.20 also needs `OverrideManualValuation` and `Provider` variants from later tasks. `tools/compose-plain-node.test.ts` pins those two lines as the only output; T11.20 changes it to empty output, exit 0.
+
+### T11.8-B1
+
+ocr of T11.8-B1 (session c4c76f16): complete, 3 files, no findings. `evidence/D11/ocr/T11.8-B1-10b58428.json`.
+*T11.8-B2 done:* commit `07fdf0e4`. The revision commit carries a `BindingCheck` on the content revision read with the chain; an unrelated write in between triggers a reread and retry (up to 3) while the head is unchanged, else Conflict. Disable now commits the revision first, then removes the key (a losing Disable leaves the key untouched); the cost, a key left behind a Disabled revision when the removal is refused, goes to T11.8-B3.
+
+### T11.8-B2
+
+ocr of T11.8-B2 (session 264d8975): complete, 2 files, 1 finding. `evidence/D11/ocr/T11.8-B2-07fdf0e4.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | bug | `market-data.ts:1142` | Disable commits its revision then removes the key by provider id without rechecking the head, so a newer Enable's key saved in between is deleted | Valid, narrow (second tab or double submit) | bug task T11.8-B4 |
+
+**T11.8-B4.** Finding: Disable's key removal isn't tied to its own revision. Defect: an Enable that commits and saves its key between a Disable's revision and its removal loses its key and reads Needs Setup. Case: "it should not delete the key of a newer Enable saved between a Disable revision and its key removal".
+*T11.8-B3 done:* commit `05871748`. New result `PartlySaved {view, notApplied: 'KeySave' | 'KeyRemoval', refusal}`, with the view reread after the revision; `RuntimeNotWritable` only when nothing was written. `configureProvider` first removes a key left behind a Disabled head (`sweepLeftoverKey`). T11.20 and the screen handle `PartlySaved`.
+
+### T11.8-B3
+
+ocr of T11.8-B3 (session 1f17ee5e): complete, 2 files, no findings. `evidence/D11/ocr/T11.8-B3-05871748.json`.
+*T11.8-B4 done:* commit `7c39bb4b`. `configureProvider` calls queue through one promise chain (`configureTurn`); the sweep runs inside the turn; Disable rereads the head before removing and skips the removal (returning `Saved` with the reread view) if a newer revision is head. Second tab: not reachable, since only the session holding the lifecycle lock is Writable (ADR 0008) and a non-Writable session's writes are refused.
+
+### T11.8-B4
+
+ocr of T11.8-B4 (session f18d8073): complete, 2 files, 1 finding. `evidence/D11/ocr/T11.8-B4-7c39bb4b.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | test | `configure.test.ts:233` | The race test waits a fixed 50 ms for the Enable to finish, so on a slow machine it can pass without exercising the race | Valid, test only | bug task T11.8-B5 |
+
+**T11.8-B5.** Finding: the race test sleeps 50 ms in place of "the Enable has finished". Defect: on a slow machine the test passes without the race occurring. Case: "it should not delete the key of a newer Enable saved between a Disable revision and its key removal" made deterministic with an explicit ordering hook, no elapsed time.
+*T11.8-B5 done:* commit `0319e712` (test only). The 50 ms sleep is replaced by a save-finished hook raced against a fixed count of event-loop turns (the queued case can't signal). First-run pass, flagged: mutation 1 (pre-B4 behaviour) and mutation 2 (queue removed, recheck kept) both fail by assertion; restored, note rows in `tdd-log/T11.8-B5.md`.
+
+### T11.8-B5
+
+ocr of T11.8-B5 (session a6ad50fc): complete, 1 file, 1 finding. `evidence/D11/ocr/T11.8-B5-0319e712.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | test | `configure.test.ts:244` | The 500-turn fallback is still a scheduling budget; an unserialized Enable needing more turns would let the old bug pass | Doubtful: a fixed turn count, the Enable needs a few IndexedDB turns, and both mutations failed by assertion; a correctly queued Enable can't signal, so some fallback is needed | tech debt |
+
+**Suite run `t11.8-configure`** (browser-auto d42e74fc chose the full tier: `src/app/compose.ts`), at `0319e712`: unit 278 files / 3382 tests pass; integration 163 / 396 pass; browser-1 129 pass (5.8 m), browser-2 79 (4.5 m), browser-3 55 (3.3 m), browser-4 193, 4 skipped (5.6 m); checks 12 of 14 exit 0: `verify:capacity` (Q3) and `verify:capabilities` with exactly the two undeclared configure operations (until T11.20), both known. `run-complete.sh`: run complete.

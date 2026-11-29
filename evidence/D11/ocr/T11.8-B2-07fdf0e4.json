@@ -1,0 +1,112 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 1 finding(s) across 2 selected item(s).",
+  "summary": {
+    "files_reviewed": 2,
+    "comments": 1,
+    "total_tokens": 97291,
+    "input_tokens": 96442,
+    "output_tokens": 849,
+    "cache_read_tokens": 14976,
+    "elapsed": "33s"
+  },
+  "tool_calls": {
+    "total": 12,
+    "by_tool": {
+      "code_comment": 1,
+      "code_search": 4,
+      "file_read": 7
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "src/modules/market-data/market-data.ts",
+      "content": "Committing the disabled head before removing the credential allows a newer Enable to lose its key. For example, pause this call in the credential store's asynchronous write-gate recheck after revision 2 commits; another caller can read revision 2, enable the same provider at revision 3, and save its new key. When this call resumes, the unconditional remove deletes that newer key, leaving revision 3 in NeedsSetup despite the Enable succeeding. Keep the revision-first ordering, but serialize the complete revision-and-credential operation across callers (including tabs), or introduce revision-aware credential mutations that cannot remove a newer configuration's key. Add a controlled-interleaving Disable/Enable test.",
+      "existing_code": "        const removed = await deps.pricing!.credentials.remove(head.providerId);",
+      "start_line": 1142,
+      "end_line": 1142,
+      "category": "bug",
+      "severity": "medium"
+    }
+  ],
+  "groups": [
+    {
+      "label": "small change set",
+      "files": [
+        "src/modules/market-data/configure.test.ts",
+        "src/modules/market-data/market-data.ts"
+      ]
+    }
+  ],
+  "session_id": "264d8975-730b-46f9-8e23-6878eca47220",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "264d8975-730b-46f9-8e23-6878eca47220",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "07fdf0e4",
+      "resolved_base": "10b584281a8650a6e304d1c6e2b9482626b25236",
+      "resolved_head": "07fdf0e4b8f55c5d385b7d5b89c46c0e0475514c",
+      "exact_range": "10b584281a8650a6e304d1c6e2b9482626b25236..07fdf0e4b8f55c5d385b7d5b89c46c0e0475514c",
+      "source_artifact_sha256": "3a2e44ba00b29deedbab1a61b7da35aa6dc23e944893fd70b51ad5c0342bed3b"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "70c9d5b6c3936c08c792eaf13450c0216fd2c8094414ca3361baf96d37547c3e",
+          "path": "src/modules/market-data/market-data.ts",
+          "fingerprint": "32d8c3fc77f68146632d39e8ddc3272619b336adef27638d16ec610e0e03820e"
+        },
+        {
+          "item_id": "c3cfaf1db8141c442c88900ad8da26cd0ed47a2a80b86754e798a82d567a27b6",
+          "path": "src/modules/market-data/configure.test.ts",
+          "fingerprint": "d15175ff3cadbd75593467f5741e98ecf8e16473277730c98517bb090467ae53"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "70c9d5b6c3936c08c792eaf13450c0216fd2c8094414ca3361baf96d37547c3e",
+          "path": "src/modules/market-data/market-data.ts",
+          "fingerprint": "32d8c3fc77f68146632d39e8ddc3272619b336adef27638d16ec610e0e03820e"
+        },
+        {
+          "item_id": "c3cfaf1db8141c442c88900ad8da26cd0ed47a2a80b86754e798a82d567a27b6",
+          "path": "src/modules/market-data/configure.test.ts",
+          "fingerprint": "d15175ff3cadbd75593467f5741e98ecf8e16473277730c98517bb090467ae53"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "8ac9648ce5ee1690f1d5ed9c747755820fd42de0b320604d224f3f53aaf4923f",
+          "path": "evidence/D11/tdd-log/T11.8-B2.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 32955
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 1 finding(s) across 1 selected item(s).",
+  "summary": {
+    "files_reviewed": 1,
+    "comments": 1,
+    "total_tokens": 73057,
+    "input_tokens": 72380,
+    "output_tokens": 677,
+    "cache_read_tokens": 15616,
+    "elapsed": "28s"
+  },
+  "tool_calls": {
+    "total": 8,
+    "by_tool": {
+      "code_comment": 1,
+      "code_search": 2,
+      "file_find": 1,
+      "file_read": 4
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "src/modules/market-data/configure.test.ts",
+      "content": "The fallback still makes the regression test depend on a scheduling budget rather than explicit ordering. If an unserialized Enable has not finished saving within 500 turns, this releases the Disable first; the Enable can then save afterward and all final assertions pass, masking the race this test is intended to catch. Nothing asserts which side of the race won. Replace the arbitrary-turn fallback with an explicit queue-entry/blocked-call signal (or a controllable scheduler), so release is based on either confirmed serialization or the completed Enable save, not an assumed amount of async progress.",
+      "existing_code": "    await Promise.race([enableKeySaved, turns(500)]);",
+      "start_line": 244,
+      "end_line": 244,
+      "category": "test",
+      "severity": "medium"
+    }
+  ],
+  "groups": [
+    {
+      "label": "src/modules/market-data/configure.test.ts",
+      "files": [
+        "src/modules/market-data/configure.test.ts"
+      ]
+    }
+  ],
+  "session_id": "a6ad50fc-182e-45e0-ac1f-5cba1d482053",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "a6ad50fc-182e-45e0-ac1f-5cba1d482053",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "0319e712",
+      "resolved_base": "7c39bb4b2ab78807f76fccf5d35c9d65371099f6",
+      "resolved_head": "0319e712944d4237aaf7bf9bdb6eb3d8df79d018",
+      "exact_range": "7c39bb4b2ab78807f76fccf5d35c9d65371099f6..0319e712944d4237aaf7bf9bdb6eb3d8df79d018",
+      "source_artifact_sha256": "d4757815a49f9e404136e5929b4467a62585b418b1f9eabaf163993dac10b48f"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "c3cfaf1db8141c442c88900ad8da26cd0ed47a2a80b86754e798a82d567a27b6",
+          "path": "src/modules/market-data/configure.test.ts",
+          "fingerprint": "fb452b69aaa5bbf7bfd81133b25b69946b458b8dba7bef02e1703519b337bbc6"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "c3cfaf1db8141c442c88900ad8da26cd0ed47a2a80b86754e798a82d567a27b6",
+          "path": "src/modules/market-data/configure.test.ts",
+          "fingerprint": "fb452b69aaa5bbf7bfd81133b25b69946b458b8dba7bef02e1703519b337bbc6"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "928216e98d4d4531d951769e304b6fe9e1091db4bc745ac1f941bd4b2f87d031",
+          "path": "evidence/D11/tdd-log/T11.8-B5.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 27864
+  }
+}

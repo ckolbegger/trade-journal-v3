@@ -1,0 +1,171 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 5 finding(s) across 4 selected item(s).",
+  "summary": {
+    "files_reviewed": 4,
+    "comments": 5,
+    "total_tokens": 275294,
+    "input_tokens": 272361,
+    "output_tokens": 2933,
+    "cache_read_tokens": 39552,
+    "elapsed": "1m28s"
+  },
+  "tool_calls": {
+    "total": 33,
+    "by_tool": {
+      "code_comment": 2,
+      "code_search": 10,
+      "file_find": 2,
+      "file_read": 19
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "src/modules/market-data/market-data.ts",
+      "content": "pricing is an optional dependency, documented as allowing an instance with no installed provider, but any existing providerConfig head makes this dereference throw. For example, configure a workspace with one instance and reopen it with createMarketData without pricing: getProviderConfiguration crashes (and Disable has the same unchecked access). Handle absent pricing explicitly when reading/disabling persisted configurations, or make the credential dependency mandatory independently of the installed-provider list.",
+      "existing_code": "    const keySaved = await deps.pricing!.credentials.isSaved(head.providerId);",
+      "start_line": 531,
+      "end_line": 531,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "src/app/compose.ts",
+      "content": "These new public operations are not declared in `installedCapabilities` or presented by any route. The existing capability verifier compares every facade operation against the manifest, so it will report both operations as undeclared even after the Node registry import is fixed. Update the capability/route contract alongside this facade change, or defer exposing these operations until that contract is installed.",
+      "existing_code": "      configureProvider: (command: Parameters\u003ctypeof marketData.configureProvider\u003e[0]) =\u003e guard.run('MarketData.configureProvider', () =\u003e marketData.configureProvider(command)),\n      getProviderConfiguration: () =\u003e marketData.getProviderConfiguration(),",
+      "start_line": 129,
+      "end_line": 130,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "src/modules/market-data/market-data.ts",
+      "content": "The expected revision is checked in a separate read, but this commit does not enforce it. Two concurrent configureProvider calls can both read the same chain and both append the same revisionNumber (the store is keyed by revisionId, so both inserts succeed), then overwrite/delete credentials. Both return Saved instead of one returning Conflict, and subsequent heads become ambiguous. Serialize the entire configuration/credential operation across callers and instances, and enforce the expected head transactionally before any mutation. Add a concurrent-command test.",
+      "existing_code": "    return deps.persistence.commit({ checks: [], writes: [{ op: 'add', store: 'providerConfig', value: { ...revision } }] });",
+      "start_line": 524,
+      "end_line": 524,
+      "category": "bug",
+      "severity": "high"
+    },
+    {
+      "path": "src/modules/market-data/market-data.ts",
+      "content": "CredentialStore.save performs a fresh readiness recheck after the configuration revision has already committed. If that recheck refuses, this returns RuntimeNotWritable despite having advanced the configuration; on replacement the old key remains and the view still reports Enabled. Disable has the inverse partial-write problem: it deletes the key before a potentially refused/failed revision commit. Coordinate both writes with lifecycle/readiness changes and provide explicit recovery for partial failures rather than returning a refusal that promises no writes. Test a gate transition between the two writes, not only a gate already refusing at entry.",
+      "existing_code": "      const saved = await deps.pricing!.credentials.save(providerId, apiKey);\n      if (saved.kind === 'RuntimeNotWritable') return saved;",
+      "start_line": 1136,
+      "end_line": 1137,
+      "category": "bug",
+      "severity": "high"
+    },
+    {
+      "path": "src/app/compose.ts",
+      "content": "This makes every native Node import of compose.ts evaluate registry.ts, whose top-level import.meta.glob call requires Vite transformation. In particular, `npm run verify:capabilities` runs `node tools/verify-capabilities.ts` and will now fail with `TypeError: import.meta.glob is not a function` before creating the application. Keep Vite-specific adapter discovery in the browser composition entry point and inject the discovered descriptors into this shared composition (or provide a Node-compatible registry).",
+      "existing_code": "import { adapters } from '../adapters/pricing/registry.ts';",
+      "start_line": 18,
+      "end_line": 18,
+      "category": "bug",
+      "severity": "high"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Market data configuration, implementation, and application integration",
+      "files": [
+        "src/app/compose.ts",
+        "src/modules/market-data/configure.test.ts",
+        "src/modules/market-data/index.ts",
+        "src/modules/market-data/market-data.ts"
+      ]
+    }
+  ],
+  "session_id": "3c88e3b0-81d1-4509-805b-bbbee0a9616e",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "3c88e3b0-81d1-4509-805b-bbbee0a9616e",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "5998073e",
+      "resolved_base": "d42e74fcd63b36bf4d8f85bb9025b28fad8d84f7",
+      "resolved_head": "5998073e19dbcf0e9295375b6ad999105b9bb558",
+      "exact_range": "d42e74fcd63b36bf4d8f85bb9025b28fad8d84f7..5998073e19dbcf0e9295375b6ad999105b9bb558",
+      "source_artifact_sha256": "8156e3eade73a5f15acba3acfde525b996f682e4dc2b86c6db6dcec3f9b9ea54"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "6cccbb3f63f207ad23e39c4400bffe0e0c2e16fcfcc0ece9effa6c41a429fdc1",
+          "path": "src/modules/market-data/index.ts",
+          "fingerprint": "ba9d1001955b5229a6c906eda801d84efe4a346dcb248adcf662810cc70687d9"
+        },
+        {
+          "item_id": "70c9d5b6c3936c08c792eaf13450c0216fd2c8094414ca3361baf96d37547c3e",
+          "path": "src/modules/market-data/market-data.ts",
+          "fingerprint": "e7290bf442cbfa66392d3b322828144d44cd003c9b98589a5dd9935498b1023a"
+        },
+        {
+          "item_id": "91539de63f9c084b4bd8166c155de6d64a0a809a3ab0f7e54d8e4ed68fc30c4f",
+          "path": "src/app/compose.ts",
+          "fingerprint": "b19c1d0dba1e500d0688f0ae2267f0a712f59c609162a7c62db3af52d668dfd2"
+        },
+        {
+          "item_id": "c3cfaf1db8141c442c88900ad8da26cd0ed47a2a80b86754e798a82d567a27b6",
+          "path": "src/modules/market-data/configure.test.ts",
+          "fingerprint": "dc1a68bccaef3c6a568ae8271d670dc08663374e82e46f282f3d847433d5d709"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "6cccbb3f63f207ad23e39c4400bffe0e0c2e16fcfcc0ece9effa6c41a429fdc1",
+          "path": "src/modules/market-data/index.ts",
+          "fingerprint": "ba9d1001955b5229a6c906eda801d84efe4a346dcb248adcf662810cc70687d9"
+        },
+        {
+          "item_id": "70c9d5b6c3936c08c792eaf13450c0216fd2c8094414ca3361baf96d37547c3e",
+          "path": "src/modules/market-data/market-data.ts",
+          "fingerprint": "e7290bf442cbfa66392d3b322828144d44cd003c9b98589a5dd9935498b1023a"
+        },
+        {
+          "item_id": "91539de63f9c084b4bd8166c155de6d64a0a809a3ab0f7e54d8e4ed68fc30c4f",
+          "path": "src/app/compose.ts",
+          "fingerprint": "b19c1d0dba1e500d0688f0ae2267f0a712f59c609162a7c62db3af52d668dfd2"
+        },
+        {
+          "item_id": "c3cfaf1db8141c442c88900ad8da26cd0ed47a2a80b86754e798a82d567a27b6",
+          "path": "src/modules/market-data/configure.test.ts",
+          "fingerprint": "dc1a68bccaef3c6a568ae8271d670dc08663374e82e46f282f3d847433d5d709"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "f998ef02f21f104eca40a366e917b302bf20cc097f6cfb19560ac5b139ce0a42",
+          "path": "evidence/D11/tdd-log/T11.8.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 88029
+  }
+}

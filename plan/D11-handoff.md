@@ -223,6 +223,7 @@ The main session saves the reports itself (`implementing.md`, "Final report"). A
 
 ### Notes for later tasks
 
+- For T11.20: `verify:capabilities` fails on the two undeclared configure operations from T11.8 on; `tools/compose-plain-node.test.ts` pins those lines and must change to empty output with exit 0. `createApplication` takes `pricingAdapters` (T11.8-B1); only `src/main.tsx` imports the registry.
 - For T11.24: `ProviderDescriptor.bounds.maxInstrumentsPerLatestRequest` (Marketdata.app 100, an assumption: the docs state no bulk limit) bounds a Latest stock request; the conformance suite (`tests/conformance/`) checks it, and a new adapter folder needs a `conformance.fixture.ts` (T11.5, T11.5-B2).
 - For T11.10, T11.24: the Marketdata.app adapter (T11.4) runs requests one at a time; a 429, 401 or 403 stops the whole fetch with one diagnostic and no `Partial`; `maxSessionsPerRequest` is 60 calendar days; a stock's latest price is `last`; the bulk stock latest request is one request, not split.
 - For T11.8: `ProviderConfigRevision { revisionId, revisionNumber, providerId, enabled, savedAt }` with key path `revisionId` is T11.6's assumed shape of the `providerConfig` store (`src/modules/market-data/records.ts`); adjust it if the configuration needs more (no secret ever).
