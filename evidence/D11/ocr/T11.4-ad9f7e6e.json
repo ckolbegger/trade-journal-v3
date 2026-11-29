@@ -1,0 +1,172 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 5 finding(s) across 4 selected item(s).",
+  "summary": {
+    "files_reviewed": 4,
+    "comments": 5,
+    "total_tokens": 273322,
+    "input_tokens": 270250,
+    "output_tokens": 3072,
+    "cache_read_tokens": 19968,
+    "elapsed": "1m31s"
+  },
+  "tool_calls": {
+    "total": 21,
+    "by_tool": {
+      "code_comment": 2,
+      "code_search": 9,
+      "file_find": 2,
+      "file_read": 8
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "src/adapters/pricing/marketdata-app/symbols.ts",
+      "content": "This rejects option roots containing digits, although the domain's instrumentOf accepts `[A-Z0-9]{1,6}`. For example, an adjusted contract with root AAPL1 is classified as a stock and sent to the candles/bulk-stock endpoint instead of option quotes. Align the root pattern with the domain parser and add historical/latest routing tests for a digit-bearing root.",
+      "suggestion_code": "const OCC = /^[A-Z0-9]{1,6}\\d{6}[CP]\\d{8}$/;",
+      "existing_code": "const OCC = /^[A-Z]{1,6}\\d{6}[CP]\\d{8}$/;",
+      "start_line": 6,
+      "end_line": 6,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "src/adapters/pricing/marketdata-app/index.ts",
+      "content": "The cast does not validate the decoded payload: JSON `null` parses successfully, then a 404 throws at body.s or a 200 throws in the mapping functions. Numeric timestamps outside the Date range likewise throw during mapping. These exceptions abort the entire recovery and discard other instruments' results. Validate the payload shape and timestamp range, and isolate decoding/mapping failures per job as Unreachable; add malformed-response tests.",
+      "existing_code": "      const body = (await response.json().catch(() =\u003e ({}))) as Record\u003cstring, unknown\u003e;",
+      "start_line": 93,
+      "end_line": 93,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "src/adapters/pricing/marketdata-app/map.ts",
+      "content": "toFixed(20) is not an exact expansion of exponential notation: 1e-21 becomes \"0\", and values at least 1e21 remain exponential. Worse, 1e30 becomes \"1e+3\" because the trailing-zero regex removes the exponent's zero. This can produce incorrect prices or violate the decimal-string contract. Expand the mantissa/exponent from String(value) without rounding, with tests for small and large exponents.",
+      "existing_code": "  return value.toFixed(20).replace(/\\.?0+$/, '');",
+      "start_line": 11,
+      "end_line": 11,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "src/adapters/pricing/marketdata-app/index.ts",
+      "content": "A connection can drop after fetch resolves with 200/203 headers but before the body finishes. In that case response.json() rejects, this catch replaces the failure with {}, and the mapper returns no observations and no diagnostic (or incorrectly marks bulk stocks Unsupported). Handle body-read failures as Unreachable for the job and continue to the next instrument, with a regression test that destroys the socket after sending success headers.",
+      "existing_code": "      const body = (await response.json().catch(() =\u003e ({}))) as Record\u003cstring, unknown\u003e;",
+      "start_line": 93,
+      "end_line": 93,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "src/adapters/pricing/marketdata-app/adapter.test.ts",
+      "content": "The emulator deliberately removes the `token` query parameter before recording e.calls, so this assertion would still pass if the adapter leaked the API key via `?token=...` in addition to its Authorization header. Verify the raw request URL using a dedicated HTTP server (without persisting the credential), or have the emulator expose a boolean indicating whether a credential was present in the URL.",
+      "existing_code": "    expect(JSON.stringify(e.calls)).not.toContain(CANARY);",
+      "start_line": 36,
+      "end_line": 36,
+      "category": "test",
+      "severity": "medium"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Marketdata pricing adapter implementation, symbol mapping, and tests",
+      "files": [
+        "src/adapters/pricing/marketdata-app/adapter.test.ts",
+        "src/adapters/pricing/marketdata-app/index.ts",
+        "src/adapters/pricing/marketdata-app/map.ts",
+        "src/adapters/pricing/marketdata-app/symbols.ts"
+      ]
+    }
+  ],
+  "session_id": "7791d628-02d5-4fec-866a-65bc6b045467",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "7791d628-02d5-4fec-866a-65bc6b045467",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "ad9f7e6e",
+      "resolved_base": "16b48caee1304d312d053166f624783071860bb5",
+      "resolved_head": "ad9f7e6e5054d2cb345aee2612d609f65b8f5f48",
+      "exact_range": "16b48caee1304d312d053166f624783071860bb5..ad9f7e6e5054d2cb345aee2612d609f65b8f5f48",
+      "source_artifact_sha256": "5c261294472431b54e7138cb877c2f30e7173fda24e5e57f5740499828acc526"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "5ddbea1d903130e75fc1799b44b4d42531a67ba5d966f3998a7eb44ec5cdb2c2",
+          "path": "src/adapters/pricing/marketdata-app/map.ts",
+          "fingerprint": "7990f8ee7ef08fc0c32073a65d40d969e062212d9bfd5982b490c9b2b9b01af7"
+        },
+        {
+          "item_id": "f08c9ea73372c41708832aad144a39f5072ed571cc5ca64a64a121df3707f467",
+          "path": "src/adapters/pricing/marketdata-app/adapter.test.ts",
+          "fingerprint": "0c55456c2c39457294be7111f778b6b8091104aa150bec786c96e24c0a986fe9"
+        },
+        {
+          "item_id": "f2bc3bb58ed3fd34c11d3d710d83d2fd15f139b104fa1507ab583b29dd9cebb0",
+          "path": "src/adapters/pricing/marketdata-app/index.ts",
+          "fingerprint": "092cdfb028cf7c683bd2d49e9c7b06bfa0572a76434b826c4878e6fa86cb6f5a"
+        },
+        {
+          "item_id": "f87f1e01d772ac6885e7bc7a0fe46cdaf76c0e4193fa50b4147ecec0d488f885",
+          "path": "src/adapters/pricing/marketdata-app/symbols.ts",
+          "fingerprint": "ea57d4cc726a124ca064dc70f2810c1c4a6ac29e0c06561a6b6f3ae26fec7c33"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "5ddbea1d903130e75fc1799b44b4d42531a67ba5d966f3998a7eb44ec5cdb2c2",
+          "path": "src/adapters/pricing/marketdata-app/map.ts",
+          "fingerprint": "7990f8ee7ef08fc0c32073a65d40d969e062212d9bfd5982b490c9b2b9b01af7"
+        },
+        {
+          "item_id": "f08c9ea73372c41708832aad144a39f5072ed571cc5ca64a64a121df3707f467",
+          "path": "src/adapters/pricing/marketdata-app/adapter.test.ts",
+          "fingerprint": "0c55456c2c39457294be7111f778b6b8091104aa150bec786c96e24c0a986fe9"
+        },
+        {
+          "item_id": "f2bc3bb58ed3fd34c11d3d710d83d2fd15f139b104fa1507ab583b29dd9cebb0",
+          "path": "src/adapters/pricing/marketdata-app/index.ts",
+          "fingerprint": "092cdfb028cf7c683bd2d49e9c7b06bfa0572a76434b826c4878e6fa86cb6f5a"
+        },
+        {
+          "item_id": "f87f1e01d772ac6885e7bc7a0fe46cdaf76c0e4193fa50b4147ecec0d488f885",
+          "path": "src/adapters/pricing/marketdata-app/symbols.ts",
+          "fingerprint": "ea57d4cc726a124ca064dc70f2810c1c4a6ac29e0c06561a6b6f3ae26fec7c33"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "842c12c35afa53af5d82720769daf5ebc79d1caf2c593ac91982487a7695ee91",
+          "path": "evidence/D11/tdd-log/T11.4.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 91177
+  }
+}

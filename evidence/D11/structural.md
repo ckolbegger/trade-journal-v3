@@ -115,3 +115,53 @@ ocr of T11.3-B1 (session 3ea2368e): complete, 2 files, no findings. `evidence/D1
 *T11.3-B1 done:* commit `3722983a`. A malformed symbol path gets 400 `{s:'error'}`, logged before decoding.
 
 **Suite run `t11.3-emulator`** (browser-task; no `e2e/d11` yet), at `3722983a`: unit 272 files / 3323 tests pass; integration 163 / 396 pass; browser `@every-task` 5 pass (14.7 s); checks 13 of 14 exit 0, `verify:capacity` the known failure (Q3). `run-complete.sh`: run complete.
+
+## T11.4 — The Marketdata.app adapter (Full)
+
+Commit `ad9f7e6e`. `src/adapters/pricing/marketdata-app/` (`index.ts` named exports `descriptor`, `create`; `symbols.ts`, `map.ts`, `adapter.test.ts`, 11 cases against the emulator). First-run passes: case 3 (203 as 200; mutation `status !== 200`, assertion failure) and case 10 (no key, query or body in a diagnostic; mutation puts the URL in a diagnostic, assertion failure), both in `tdd-log/T11.4.md`.
+- Subagent choices (implementation level, recorded for review): `maxInstrumentsPerRequest` 1 (candles and option quotes take one symbol), `maxSessionsPerRequest` 60 calendar days (the adapter has no calendar), `maxRequestsPerRecovery` 200; the bulk stock latest request is one request, not split; a stock's latest price is `last` (T11.24 may revisit); a 429, 401 or 403 stops the whole fetch with one diagnostic and no `Partial`; any other non-success status (including 402, the Free-plan refusal) is `Unreachable`; requests run one at a time; an option's `tradingDate` is the New York date of `updated`; kinds told apart by an OCC regex in `symbols.ts`.
+
+## T11.4
+
+ocr of T11.4 (session 7791d628): complete, 4 files, 5 findings. `evidence/D11/ocr/T11.4-ad9f7e6e.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | bug | `marketdata-app/index.ts:93` | A failed body read after 200/203 headers is swallowed into `{}`: no observation and no diagnostic; a bulk stock job reports every symbol `Unsupported` | Valid | bug task T11.4-B1 |
+| medium | bug | `marketdata-app/index.ts:93` | The decoded body is not validated: JSON `null` or out-of-range timestamps throw in the mapping and abort the whole fetch | Valid (case 8 says no exception) | bug task T11.4-B2 |
+| medium | bug | `marketdata-app/symbols.ts:6` | The option-root pattern `[A-Z]{1,6}` differs from the domain's `[A-Z0-9]{1,6}` (`src/domain/instrument/index.ts:37`), so a digit root (an adjusted contract) is sent to the stock endpoints | Valid | bug task T11.4-B3 |
+| medium | bug | `marketdata-app/map.ts:11` | `decimalOf` mangles exponent forms (1e-21 → "0", 1e30 → "1e+3") and rounds near 1e-7 | Valid | bug task T11.4-B4 |
+| medium | test | `marketdata-app/adapter.test.ts:36` | The "key nowhere in the URL" assertion can't fail on a `?token=` leak, because the emulator strips `token` before logging the call | Valid, test only | bug task T11.4-B5 |
+
+**T11.4-B1.** Finding: `.catch(() => ({}))` turns a failed body read into an empty body. Defect: a dropped or truncated 200/203 response yields no observation and no diagnostic; in the bulk stock job every symbol is reported `Unsupported`. Case: "it should report Unreachable for the Instruments of a request whose body can't be read or parsed after a success status".
+**T11.4-B2.** Finding: the decoded body is cast, not checked. Defect: JSON `null`, a body of the wrong shape, or an out-of-range timestamp throws and aborts the whole fetch, losing the other Instruments' results. Case: "it should report Unreachable for a request whose body has the wrong shape or an impossible time stamp, and keep the other Instruments' observations, with no exception".
+**T11.4-B3.** Finding: the adapter's OCC root pattern omits digits. Defect: an option on an adjusted root (for example `AAPL1`) is asked for at the stock endpoints. Case: "it should ask for an option whose root has a digit at the option quotes endpoint, as the domain's Instrument key allows".
+**T11.4-B4.** Finding: `decimalOf`'s exponent expansion. Defect: a provider number in exponent form becomes a wrong decimal string. Case: "it should spell out a provider number given in exponent form exactly, or refuse it as a diagnostic, never a wrong decimal".
+**T11.4-B5.** Finding: case 1's URL assertion relies on the emulator's call log, which strips `token`. Defect: a key leaked into the query string would pass. Case: "it should fail case 1's check when the key is sent in the URL's query" (the log keeps the raw query for the check, or the test reads the raw request URL).
+
+### T11.4-B1
+
+ocr of T11.4-B1 (session 7da32355): complete, 2 files, no findings. `evidence/D11/ocr/T11.4-B1-57ca196f.json`.
+
+### T11.4-B2
+
+ocr of T11.4-B2 (session 1a70210a): complete, 3 files, 1 finding. `evidence/D11/ocr/T11.4-B2-77c2c645.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | bug | `marketdata-app/map.ts:25` | A row with a non-numeric time stamp inside well-shaped columns is skipped with no diagnostic; a string `updated` in a bulk answer becomes `Unsupported` | Doubtful: the recorded provider responses carry numeric stamps only; a skipped row leaves its key a gap and a Manual task, so nothing wrong is saved; the bulk label is a small mislabel. Not reachable as a defect today | tech debt |
+
+### T11.4-B3
+
+ocr of T11.4-B3 (session 5444b687): complete, 2 files, no findings. `evidence/D11/ocr/T11.4-B3-61def585.json`.
+
+### T11.4-B4
+
+ocr of T11.4-B4 (session a6246361): complete, 2 files, no findings. `evidence/D11/ocr/T11.4-B4-0f0ad23f.json`.
+*T11.4 bug tasks done:* B1 `57ca196f` (an unreadable or non-object body after 200/203 is `Unreachable`); B2 `77c2c645` (`columnsOf` checks the columns; the mapping is in a try/catch that fails only that request `Unreachable`); B3 `61def585` (kind from the domain's `instrumentOf`); B4 `0f0ad23f` (`decimalOf` shifts the decimal point of `String(n)`, never rounds; always spells out, no new diagnostic); B5 `4e002374` (the emulator gains `rawUrls`, raw request URLs for key-leak checks only; case 1 asserts the canary is absent; proven to fail with a leaking URL).
+
+### T11.4-B5
+
+ocr of T11.4-B5 (session 5f0036bf): complete, 2 files, no findings. `evidence/D11/ocr/T11.4-B5-4e002374.json`.
+
+**Suite run `t11.4-adapter`** (browser-auto 16b48cae chose the task tier), at `4e002374`: unit 273 files / 3339 tests pass; integration 163 / 396 pass; browser `@every-task` 5 pass (13.2 s); checks 13 of 14 exit 0, `verify:capacity` the known failure (Q3). `run-complete.sh`: run complete.
