@@ -32,8 +32,12 @@ const REFUSAL: RuntimeNotWritable = {
 async function setup() {
   const indexedDB = new IDBFactory();
   // The Workspace commit reads `current` (ready); the credential store reruns readiness with `recheck`, which refuses once `passes` rechecks have been used: ready at the commit, not at the key write.
-  const state = { refusal: null as RuntimeNotWritable | null, passes: Infinity };
-  const writeGate: WriteGate = { current: () => state.refusal, recheck: () => Promise.resolve(state.refusal ?? (state.passes-- > 0 ? null : REFUSAL)) };
+  const state = { refusal: null as RuntimeNotWritable | null, passes: Infinity, onRecheck: null as (() => Promise<void>) | null };
+  const writeGate: WriteGate = { current: () => state.refusal, recheck: async () => {
+      await state.onRecheck?.();
+      return state.refusal ?? (state.passes-- > 0 ? null : REFUSAL);
+    },
+  };
   const persistence = createPersistence({ indexedDB, ids: sequentialIds('ws'), writeGate, sessionPolicy: { ...nyseSessionPolicy.identity } });
   const created = await persistence.createWorkspace([]);
   if (created.kind !== 'Created') throw new Error('workspace not created');
@@ -208,6 +212,30 @@ describe('configureProvider and getProviderConfiguration', () => {
     expect(again).toEqual({ kind: 'Saved', view: { state: 'Disabled', revision: 2, providerId: 'testprov', label: 'Test Provider', keySaved: false } });
     expect(await credentials.isSaved('testprov')).toBe(false);
     expect(await storedRevisions(persistence)).toHaveLength(2);
+  });
+
+  it('should not delete the key of a newer Enable saved between a Disable revision and its key removal', async () => {
+    const { marketData, credentials, state } = await setup();
+    await marketData.configureProvider(enable());
+    // Hold the Disable's key removal at its readiness recheck, after its revision committed.
+    let release!: () => void;
+    let reached!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const atRemoval = new Promise<void>((resolve) => (reached = resolve));
+    state.onRecheck = async () => {
+      state.onRecheck = null;
+      reached();
+      await held;
+    };
+    const disabling = marketData.configureProvider({ expectedRevision: 1, change: { kind: 'Disable' } });
+    await atRemoval;
+    const enabling = marketData.configureProvider(enable('CANARY-newer-key-0008', 2));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    release();
+    await disabling;
+    expect(await enabling).toEqual({ kind: 'Saved', view: { state: 'Enabled', revision: 3, providerId: 'testprov', label: 'Test Provider', keySaved: true } });
+    expect(await credentials.readerFor('testprov')()).toBe('CANARY-newer-key-0008');
+    expect(await marketData.getProviderConfiguration()).toMatchObject({ state: 'Enabled', revision: 3, keySaved: true });
   });
 
   it('should never return or store the key in the configuration revision or the result', async () => {

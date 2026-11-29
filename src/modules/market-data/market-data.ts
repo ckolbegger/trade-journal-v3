@@ -516,6 +516,9 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
     return issues;
   }
 
+  // The tail of the queue configureProvider calls wait in.
+  let configureTurn: Promise<void> = Promise.resolve();
+
   async function readConfigurationChain(): Promise<readonly ProviderConfigRevision[]> {
     return (await readConfigurationSnapshot()).chain;
   }
@@ -1139,41 +1142,54 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
       return { kind: 'Saved', key, resolution, resolutionRevision, classification: entry!.classification, acknowledgment: entry!.acknowledgment, binding };
     },
     getProviderConfiguration: readProviderConfiguration,
+    // Calls run one at a time in this module, so a newer Enable's revision and key cannot land between a Disable's
+    // revision and its key removal (the credential store is a separate database, so no one transaction covers both).
+    // Another tab is not covered; the head recheck before the removal narrows that window.
     async configureProvider(command) {
-      const chain = await readConfigurationChain();
-      if (command.expectedRevision !== (chain.at(-1)?.revisionNumber ?? 'None')) return { kind: 'Conflict', view: await readProviderConfiguration() };
-      if (command.change.kind === 'Disable') {
+      const turn = configureTurn;
+      let done!: () => void;
+      configureTurn = new Promise<void>((resolve) => (done = resolve));
+      await turn;
+      try {
+        const chain = await readConfigurationChain();
+        if (command.expectedRevision !== (chain.at(-1)?.revisionNumber ?? 'None')) return { kind: 'Conflict', view: await readProviderConfiguration() };
+        if (command.change.kind === 'Disable') {
+          const head = chain.at(-1);
+          if (!head) return { kind: 'Saved', view: await readProviderConfiguration() };
+          // A Disabled head with a key still saved is a removal an earlier call was refused: finish it now.
+          if (!head.enabled) return (await sweepLeftoverKey(head.providerId)) ?? { kind: 'Saved', view: await readProviderConfiguration() };
+          // The revision first, since its commit can be refused by the head check and a refused Disable must not delete the key.
+          const committed = await appendRevision(command.expectedRevision, head.providerId, false);
+          if (committed.kind === 'Conflict') return { kind: 'Conflict', view: await readProviderConfiguration() };
+          if (committed.kind !== 'Committed') return committed;
+          // A newer revision from another tab means the key is no longer this Disable's to remove.
+        if ((await readConfigurationChain()).at(-1)?.revisionNumber !== head.revisionNumber + 1) return { kind: 'Saved', view: await readProviderConfiguration() };
+        const removed = await deps.pricing!.credentials.remove(head.providerId);
+          if (removed.kind === 'RuntimeNotWritable') return { kind: 'PartlySaved', view: await readProviderConfiguration(), notApplied: 'KeyRemoval', refusal: removed };
+          return { kind: 'Saved', view: await readProviderConfiguration() };
+        }
+        const { providerId } = command.change;
+        const apiKey = command.change.apiKey.trim();
+        const issues: ConfigureProviderIssue[] = [];
+        if (!deps.pricing?.providers.some((p) => p.providerId === providerId)) issues.push({ field: 'providerId', code: 'UnknownProvider' });
+        if (apiKey === '') issues.push({ field: 'apiKey', code: 'KeyRequired' });
+        if (issues.length > 0) return { kind: 'Rejected', issues };
+        // A key an earlier refused Disable left behind a Disabled revision goes before anything is written.
         const head = chain.at(-1);
-        if (!head) return { kind: 'Saved', view: await readProviderConfiguration() };
-        // A Disabled head with a key still saved is a removal an earlier call was refused: finish it now.
-        if (!head.enabled) return (await sweepLeftoverKey(head.providerId)) ?? { kind: 'Saved', view: await readProviderConfiguration() };
-        // The revision first, since its commit can be refused by the head check and a refused Disable must not delete the key.
-        const committed = await appendRevision(command.expectedRevision, head.providerId, false);
+        if (head && !head.enabled) {
+          const refused = await sweepLeftoverKey(head.providerId);
+          if (refused) return refused;
+        }
+        // The revision first, then the key: a failure between them leaves an enabled provider with no key, which reads Needs Setup.
+        const committed = await appendRevision(command.expectedRevision, providerId, true);
         if (committed.kind === 'Conflict') return { kind: 'Conflict', view: await readProviderConfiguration() };
         if (committed.kind !== 'Committed') return committed;
-        const removed = await deps.pricing!.credentials.remove(head.providerId);
-        if (removed.kind === 'RuntimeNotWritable') return { kind: 'PartlySaved', view: await readProviderConfiguration(), notApplied: 'KeyRemoval', refusal: removed };
+        const saved = await deps.pricing!.credentials.save(providerId, apiKey);
+        if (saved.kind === 'RuntimeNotWritable') return { kind: 'PartlySaved', view: await readProviderConfiguration(), notApplied: 'KeySave', refusal: saved };
         return { kind: 'Saved', view: await readProviderConfiguration() };
+      } finally {
+        done();
       }
-      const { providerId } = command.change;
-      const apiKey = command.change.apiKey.trim();
-      const issues: ConfigureProviderIssue[] = [];
-      if (!deps.pricing?.providers.some((p) => p.providerId === providerId)) issues.push({ field: 'providerId', code: 'UnknownProvider' });
-      if (apiKey === '') issues.push({ field: 'apiKey', code: 'KeyRequired' });
-      if (issues.length > 0) return { kind: 'Rejected', issues };
-      // A key an earlier refused Disable left behind a Disabled revision goes before anything is written.
-      const head = chain.at(-1);
-      if (head && !head.enabled) {
-        const refused = await sweepLeftoverKey(head.providerId);
-        if (refused) return refused;
-      }
-      // The revision first, then the key: a failure between them leaves an enabled provider with no key, which reads Needs Setup.
-      const committed = await appendRevision(command.expectedRevision, providerId, true);
-      if (committed.kind === 'Conflict') return { kind: 'Conflict', view: await readProviderConfiguration() };
-      if (committed.kind !== 'Committed') return committed;
-      const saved = await deps.pricing!.credentials.save(providerId, apiKey);
-      if (saved.kind === 'RuntimeNotWritable') return { kind: 'PartlySaved', view: await readProviderConfiguration(), notApplied: 'KeySave', refusal: saved };
-      return { kind: 'Saved', view: await readProviderConfiguration() };
     },
     async recover(request) {
       const invalid = request.instruments.filter((i) => !isInstant(i.earliestExposure));
