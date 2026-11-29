@@ -588,3 +588,23 @@ describe('entering, correcting, acknowledging, withdrawing', () => {
     expect(facade.MarketData.save).not.toHaveBeenCalled();
   });
 });
+
+describe('a fetched Mark', () => {
+  const fetched = {
+    kind: 'Available',
+    mark: { revisionId: 'r1', revisionNumber: 1, price: '50', source: { provider: 'marketdata-app' }, observedAt: '2026-10-14T20:16:00Z', savedAt: '2026-10-14T20:20:00Z' },
+  } as unknown as MarkResolution;
+  it('should say W167 and no provider id for a fetched Mark in the Mark editor', () => {
+    for (const writable of [true, false]) {
+      render(
+        <RuntimeContext.Provider value={{ writable, report: () => undefined, timeZone: 'America/New_York' }}>
+          <MarkEntry facade={facadeDouble()} instrumentKey="XYZ" instrument={{ kind: 'Stock', symbol: 'XYZ' }} tradingDate="2026-10-12" resolution={fetched} resolutionRevision={1} onDirtyChange={() => undefined} titled />
+        </RuntimeContext.Provider>,
+      );
+      const region = screen.getByRole('region');
+      expect(region.textContent).toContain('Pricing provider · fetched Oct 14 4:16 PM');
+      expect(region.innerHTML).not.toContain('marketdata-app');
+      cleanup();
+    }
+  });
+});
