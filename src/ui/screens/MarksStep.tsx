@@ -335,6 +335,8 @@ export function MarksStep({ facade, held: heldReview, onResult, tradeLine, onEnt
   if (linked !== handledLink) {
     setHandledLink(linked);
     setSaved(false);
+    // A link into a step folded as all fetched opens it (the fold hides the cell and the columns the link goes to).
+    setFetchedOpened(true);
     const key = linkedInstrument === undefined ? undefined : { instrumentKey: linkedInstrument, tradingDate: reviewDate };
     // Adding the skipped sessions changes the page, which a correction in progress holds (A296).
     const skippedHeld = skipped === true && dirtyIds.size > 0;

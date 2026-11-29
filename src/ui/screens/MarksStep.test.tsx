@@ -2534,6 +2534,29 @@ describe('the Marks step with fetched Marks (T11.17)', () => {
     expect(screen.queryByText('All Marks fetched.')).toBeNull();
   });
 
+  it('should open a folded all-fetched step when a link goes to a cell or the earlier sessions', async () => {
+    const fetchedToday = [fetchedRow('XYZ', ['t-a', 't-f'], '51.20'), fetchedRow('DEF', ['t-c'], '27.40')];
+    const defFriday: Earlier[number] = { ...xyzGap, instrumentKey: 'DEF', instrument: { kind: 'Stock', symbol: 'DEF' }, trades: [{ tradeId: 't-c', from: FRIDAY }], missing: [FRIDAY], revisions: { [FRIDAY]: 'None' } };
+
+    // A link to an Instrument's cell opens the grid and focuses that cell, which holds its fetched Mark.
+    renderReview(cardFacade(gridReview({ today: fetchedToday })), { at: '/review?trade=t-a&instrument=XYZ' });
+    const folded = await marksPanel();
+    await waitFor(() => expect(within(folded).queryByText('All Marks fetched.')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(inputOf(folded, 'XYZ', MONDAY_LABEL)));
+    expect(inputOf(folded, 'XYZ', MONDAY_LABEL).value).toBe('51.20');
+    cleanup();
+
+    // Add them, with the day's Marks all fetched and the previous session's Mark missing, opens the grid on that cell.
+    const day = gridReview({ today: fetchedToday, earlier: [defFriday], earlierMarks: [xyzMarks({ [FRIDAY]: markAt('51') })] });
+    renderReview(cardFacade({ ...day, day: { ...day.day!, missed: [THURSDAY] } }));
+    const user = userEvent.setup();
+    expect(within(await marksPanel()).getByText('All Marks fetched.')).toBeTruthy();
+    await user.click(await screen.findByRole('button', { name: 'Add them' }));
+    const step = await marksPanel();
+    await waitFor(() => expect(document.activeElement).toBe(within(step).getByRole('textbox', { name: 'DEF Mark, Fri Oct 9' })));
+    expect(within(step).queryByText('All Marks fetched.')).toBeNull();
+  });
+
   it('should show a line above the grid for the diagnostic open returned, and leave the missing cells to type', async () => {
     const lines: ReadonlyArray<[NonNullable<Ready['diagnostics']>[number], string]> = [
       [{ kind: 'Unreachable' }, "Couldn't reach the pricing provider. Type the Marks."],
