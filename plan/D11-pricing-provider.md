@@ -9,7 +9,7 @@ Status: **Agreed 2026-11-28** (decision 144, plan revision 134). Every question 
 - **Swept by a subagent** for constraints on this work: the rest of `specs/` (Trade Record, Trade Workflows, the Journal, Performance Analysis, the Reference Catalog, the other ten ADRs, the README, the evaluation folder and the acceptance contract in full). What bears on D11 is cited where it applies.
 
 Three results of the read:
-- **The intraday rule is a spec change.** Nothing in `specs/` names a price during the session, and a Mark is "one saved price observation". The proposal (17 items) adds the term Provisional Price: fetched when the trader asks, held in memory only, never a Mark, and used only for figures labelled provisional on the Open list and Trade page. It also adds the rule that a fetched price becomes a Mark only when the provider stamps it at or after the close.
+- **The intraday rule is a spec change.** Nothing in `specs/` names a price during the session, and a Mark is "one saved price observation". The proposal (18 items) adds the term Provisional Price: fetched when the trader asks, held in memory only, never a Mark, and used only for figures labelled provisional on the Open list and Trade page. It also adds the rule that a fetched price becomes a Mark only when the provider stamps it at or after the close.
 - **"Final" needs no new stored state.** Market Data already refuses a Manual Mark for a session that has not completed (`SessionNotCompleted`, `market-data.ts:447`). A session completes 30 minutes after its close (`BUFFER_MINUTES`, `session-policy/rules.ts:6`), so the Review for a session opens at 16:30 ET (13:30 on an early close). That is 15 minutes after the Starter plan's delayed option prices are in. Every stored Mark is therefore already for a completed session.
 - **`DailyReview.open` does not call `recover` today.** It reads frames and gaps through a read session (`daily-review.ts:554-575`); `recover` is wired only into the facade (`app/compose.ts:127`). D11 makes `open` run recovery after it derives the eligible Trades' needs and before it values them, as the spec's sequence diagram orders it. That changes its pinned request counts (section 1.6, R1).
 
@@ -34,17 +34,17 @@ Settled by the user before drafting (`plan/D11-drafting-handoff.md`, section 4).
 |---|---|
 | U1 | **Order and scope** (decision 142, 2026-11-27). D11 runs after D9.5 and before D10. It fetches Marks for stock and single options. D10's legs are single option Instruments, so they get fetched Marks from D10's start. |
 | U2 | **The provider** (decisions 13, 14, 15). Marketdata.app, behind a replaceable adapter. Direct browser calls with the token in an `Authorization: Bearer` header work (CORS allows any origin). The Starter plan was bought on 2026-11-26: options 15 minutes delayed, 10,000 requests a day. Status 203 (cached or delayed) counts as success. Integration tests use a disclosed local HTTP emulator, plus an optional live smoke test with the real key. |
-| U3 | **Intraday Marks** (agreed 2026-11-27; becomes decision 144). The session's Mark is the latest price fetched. It is refreshed during the session and is provisional until a quote stamped at the close; then it is final. A provisional Mark is never final: anything entered or fetched during the session is provisional and is overwritten until the session ends. The final Mark is then recorded, from the automatic fetch after the close or from a manual override in the Review. Screens may show provisional Marks. Anything that records history, counts sessions or completes a Review uses final Marks only. The Review for a session opens only once its Marks are final. |
+| U3 | **Intraday Marks** (agreed 2026-11-27; becomes decision 144; narrowed by U5 and U6: no timer, and a Provisional Price, not a Mark). The session's Mark is the latest price fetched. It is refreshed during the session and is provisional until a quote stamped at the close; then it is final. A provisional Mark is never final: anything entered or fetched during the session is provisional and is overwritten until the session ends. The final Mark is then recorded, from the automatic fetch after the close or from a manual override in the Review. Screens may show provisional Marks. Anything that records history, counts sessions or completes a Review uses final Marks only. The Review for a session opens only once its Marks are final. |
 | U4 | **D11 is automated Mark retrieval only.** The D9.5 retrospective's process changes were made beforehand (revision 133), so no process work rides along. |
 | U5 | **Provisional figures** (agreed 2026-11-28, Q1). Provisional Prices value the Open list and the Trade page: P&L, risk and reward, and Stop and Target status, labelled provisional with the prices' time. An Instrument with no current price is valued and shown from its latest Mark (the user, 2026-11-28). A Stop or Target crossed at a Provisional Price shows as crossed, labelled provisional, and records nothing. Everything that records history, counts sessions or completes a Review uses final Marks only. The spec choices 1 to 4 are taken as recommended, with Choice 3 (memory only) kept. |
 | U6 | **Fetched only on request** (agreed 2026-11-28, Q2). Screens use the last final Mark by default. The trader presses "Get latest prices" when they want a current price: on the Open list it fetches every held Instrument, on a Trade page that Trade's. Nothing refreshes on a timer. |
 | U7 | **An option's Mark is the mid** (agreed 2026-11-28, Q3): the provider's `mid` at the close. With no bid or no ask, no Mark is saved and the trader types it. |
 | U8 | **A fetched Mark is not slip-checked** (agreed 2026-11-28, Q4). Typed Marks keep D9.5's check. |
 | U9 | **Candles** (agreed 2026-11-28, Q5). The Replay draws a candle for each stock session with a Bar. Price History's table shows only the Mark; a Bar session's high and low appear when the trader hovers over it. The Review shows no candles. |
-| U10 | **The Price data page** (agreed 2026-11-28, Q6). The key is entered on a "Price data" page, in the wide sidebar and from the About page on narrow screens, as Backup is placed (decision 113). |
+| U10 | **The Price data page** (agreed 2026-11-28, Q6). The key is entered on a "Price data" page, in the wide sidebar and from the About page on narrow screens, as Backup is placed (D8's P106). |
 | U11 | **A candles switch on the Replay** (the user, 2026-11-28). The trader can turn candles off, which draws every session as a point on its Mark, and on again. It starts on each time the Replay opens and is not remembered (no preference store exists before D23's Settings). The data table is unchanged. |
 
-How the draft carries out U3. Each point is in the spec proposal and is put to the user there.
+How the breakdown carries out U3. Each point is in the agreed spec text.
 - **The name.** The provisional price is named a Provisional Price, not a Mark (spec Choice 1), because the glossary's Mark is saved.
 - **Where it lives.** It is held in memory only (spec Choice 3).
 - **"Refreshed during the session".** U6 narrows this: a price is fetched only when the trader asks, never on a timer.
@@ -61,7 +61,7 @@ Each stands unless the user objects. None touches a spec rule or a user decision
 | P181 | **One port operation.** `fetchClosingObservations` returns every observation with its provider time stamp. Market Data decides whether an observation is a closing one (stamped at or after its session's close) or a Provisional Price (spec item 1, Choice 2). |
 | P182 | **`DailyReview.open` runs `recover` between deriving and valuing.** Today `assemble` opens its read session first and values each Trade inside `eligibleTrades` (`daily-review.ts:557-570`), so the Instruments are known only after frames are read. T11.13 splits it into three steps:<br>1. select the Trades open at the cutoff and derive their exact observation requirements, through Trade Record and Trade Analysis only;<br>2. run `recover` for those Instruments, in its own commit;<br>3. open the read session and value.<br>This is the order the Daily Review spec's `open` diagram gives (derive, recover, evaluate). The read session then reads what recovery saved, so the Review's binding holds the fetched Marks. With no provider enabled, step 2 is skipped after one configuration read. |
 | P183 | **The deliberate Manual override is installed** (`OverrideManualValuation`, today refused as `VariantNotInstalled`, `market-data.ts:1030`). In the Marks grid, typing over a fetched Mark of the Review Date saves an override. A correction with a reason stays `CorrectMark`. AC-MARK-002's "history identifies the override/correction meaning" rests on the two being distinct. |
-| P184 | **`SaveReviewMarks` accepts the override as a prepared entry** (`MarketDataPrepareIntention` gains `OverrideManualValuation`), so one Save Marks still commits once (R4). |
+| P184 | **`SaveReviewMarks` accepts the override as a prepared entry** (`MarketDataPrepareIntention` gains `OverrideManualValuation`), so one Save Marks still commits once (R3). |
 | P185 | **A Mark's source is said in one form everywhere it shows:** "Manual · saved Oct 14 5:00 PM" (today's W33) or "Pricing provider · fetched Oct 14 4:16 PM" (W167). The places are Price History, the Replay's session cards and the Marks grid's cell title. |
 | P186 | **AC-BACK-001 and AC-REST-001 stay cumulative.** D11 adds the credential canary and the provider non-contact proof (the D8 breakdown's raised item 3), and Daily Bars and the provider configuration join the round trip. |
 | P187 | **Adapters are found at build time** through `import.meta.glob('/src/adapters/pricing/*/index.ts', { eager: true })` in `src/adapters/pricing/registry.ts`. Adding an adapter folder changes nothing else (decision 14). An ESLint `no-restricted-imports` rule in `eslint.deps.config.js` keeps every other folder from importing an adapter folder directly. |
@@ -69,7 +69,7 @@ Each stands unless the user objects. None touches a spec rule or a user decision
 
 ### 1.3 Amendments to other plan sections
 
-Made with the revision that agrees this breakdown.
+Made with revisions 134 and 135.
 - **The D11 section:**
   - "Introduces" gains Provisional Prices through `recover` with a `Current` context, and the `OverrideManualValuation` save intention (the plan's raised item 6 for D11, "AC-MARK-002 needs the deliberate Manual valuation override").
   - "Durable representation" names schema 8, backup content version 8, and the separate credential database (A334).
@@ -99,13 +99,13 @@ Each holds unless a question in section 11 changes it. The question each depends
 | A338 | **The emulator** is `tests/support/marketdata-emulator/`: a Node HTTP server on an operating-system-assigned port (`listen(0)`), never 5175 and never a fixed port. It serves `/v1/stocks/candles/D/{symbol}/` (one symbol a request), `/v1/options/quotes/{optionSymbol}/` (one contract a request, with `date`, `from` and `to`) and `/v1/stocks/quotes/?symbols=` (the bulk stock quote; the docs list no bulk option quote) from scripted state. It returns 200 and 203 bodies, 404 `no_data`, 429 with the docs' body, 401, a dropped connection, and per-request call logs. The browser calls it from another origin with an `Authorization` header, so it answers the CORS preflight (`OPTIONS`) as the provider check recorded: `Access-Control-Allow-Origin: *`, with `authorization` among the allowed headers. It is disclosed test infrastructure (decision 15; planning protocol, Phase 3) and the browser reaches it through P188's hook. |
 | A339 | **Diagnostics are transient** and appear only in `recover`'s and `open`'s results: `NotConfigured`, `NeedsSetup`, `NotWritable`, `Unreachable`, `RateLimited`, `Unauthorized`, `Partial`, `Unsupported`, `NotPublished` and `NoQuote`. None is stored (AC-MARK-005). |
 | A340 | **A fetched Mark is not slip-checked** (Q4). The slip check catches typing slips. A fetched Mark is shown with its source and can be overridden. |
-| A341 | **The "Get latest prices" button** (U6). On the Open list it fetches every held Instrument and the Underlying of every held option; on a Trade page, that Trade's. It is enabled during a regular session with a provider Enabled and the device online, and disabled with its reason otherwise (W174, W175). It is disabled while a fetch runs. Each press costs about 1 credit an Instrument (one bulk request for the stocks, one request a contract), so most days use only the closing fetch, about 50 credits at 50 held Instruments. |
-| A346 | **The provisional valuation** (U5; spec items 16 and 17). `valueTrade` (`src/coordinators/valuation/value-trade.ts`) gains a `provisional` option. It builds the frame from each required Instrument's Provisional Price, dated the as-of exchange date. An Instrument with no Provisional Price (the provider had none, or it was not asked) uses its latest Mark, as the Mark-based valuation would, and the screen names it (W178). Only an Instrument with no Mark at all is Missing, and that figure is Unavailable with the covered subtotal shown, as today. It then calls `derive` and `evaluate` unchanged. Trade Analysis's code is not changed. Trade Views returns the provisional valuation in place of the Mark-based one when every Instrument of the read has been asked, labelled with the oldest Provisional Price's time. The returned Deviations are never recorded (Trade Views: "Reads never record a Deviation"). |
-| A347 | **The Open list keeps its order.** The default Open order stays the attention order at the current Expected Mark Date (Trade Views, `browseTrades`), so rows don't move when prices arrive. A row whose Stop or Target is crossed at a Provisional Price shows it, labelled, where it stands. |
-| A342 | **The configuration lives on a "Price data" page**, in the wide sidebar and from the About page on narrow screens, as Backup does (decision 113) (Q6). The Settings page stays D23's. |
+| A341 | **The "Get latest prices" button** (U6). On the Open list it fetches every held Instrument and the Underlying of every held option; on a Trade page, that Trade's. It is enabled during a regular session with a provider Enabled and the device online, and disabled with its reason otherwise (W174 outside a session, W175 without a provider; offline words recorded in `new-words.md`). It is disabled while a fetch runs. Each press costs about 1 credit an Instrument (one bulk request for the stocks, one request a contract), so most days use only the closing fetch, about 50 credits at 50 held Instruments. |
+| A342 | **The configuration lives on a "Price data" page**, in the wide sidebar and from the About page on narrow screens, as Backup does (D8's P106) (Q6). The Settings page stays D23's. |
 | A343 | **The live smoke test** is `npm run smoke:provider`. It reads `MARKETDATA_TOKEN` from `.env.local` as the provider check's script does, never prints it, and is skipped without it. It is in no suite and no gate. |
 | A344 | **The Review shows no candles** (U9, Q5). The Replay draws a candle for a Bar session. Price History's table is unchanged: a Bar session's high and low join the Mark cell's existing hover text and its screen-reader label (W179). A phone has no hover, so there the Replay's candles show them. |
 | A345 | **Provider behaviour inferred, not verified.** The provider check (2026-11-26) and the public docs (read 2026-11-28) do not settle four points:<br>- that `/v1/options/quotes/` with `from` and `to` returns one row a session;<br>- that the session's option quotes are in by 16:30 ET on the Starter plan (16:15 is inferred from "15 minutes delayed");<br>- what `updated` and `mid` show for a contract with no quote at the bell;<br>- how a daily candle fetched during the session looks.<br>T11.2.5 records the real responses on a trading day before the emulator is written. If a point fails, the affected task's cases change before it starts, and a spec point goes back to the user. |
+| A346 | **The provisional valuation** (U5; spec items 16 and 17). `valueTrade` (`src/coordinators/valuation/value-trade.ts`) gains a `provisional` option. It builds the frame from each required Instrument's Provisional Price, dated the as-of exchange date. An Instrument with no Provisional Price (the provider had none, or it was not asked) uses its latest eligible Mark, the Expected Mark Date's, as the Mark-based valuation would, and the screen names it (W178). An Instrument with neither is Missing, its older Mark only Stale context, and that figure is Unavailable with the covered subtotal shown, as today. It then calls `derive` and `evaluate` unchanged. Trade Analysis's code is not changed. **Per Trade:** Trade Views values a Trade (an Open row, or Trade Detail) provisionally when Market Data holds a Provisional Price for at least one of its Instruments, labelled with the oldest of those prices' times; a Trade with none keeps its Mark-based figures and no label. So after a press on one Trade page, the Open list shows that Trade's row provisional and every other row as before. The returned Deviations are never recorded (Trade Views: "Reads never record a Deviation"). |
+| A347 | **The Open list keeps its order.** The default Open order stays the attention order at the current Expected Mark Date (Trade Views, `browseTrades`), so rows don't move when prices arrive. A row whose Stop or Target is crossed at a Provisional Price shows it, labelled, where it stands. |
 
 ### 1.5 Size check and the split
 
@@ -177,7 +177,7 @@ Every file that calls `countRequests` (37 files, 138 hits) is listed in the appe
 
 ### 1.7 Words
 
-New screen words, numbered from W157, approved 2026-11-28 (W180 with the candles switch). No word names a provider (the user, 2026-11-28): screens say "pricing provider", so a second adapter changes no screen. Only the Price data page's provider choice shows an adapter's name, from its descriptor's display name (data, not a screen word). None is approved yet (section 11, Q7). Each task may shorten a word it shows and records the before and after (D9's P137).
+New screen words, numbered from W157, approved 2026-11-28 (W180 with the candles switch). No word names a provider (the user, 2026-11-28): screens say "pricing provider", so a second adapter changes no screen. Only the Price data page's provider choice shows an adapter's name, from its descriptor's display name (data, not a screen word). Each task may shorten a word it shows and records the before and after (D9's P137).
 
 | # | Where | Words |
 |---|---|---|
@@ -210,7 +210,7 @@ New screen words, numbered from W157, approved 2026-11-28 (W180 with the candles
 
 ## 2. Boundaries
 
-- **In:** the Pricing Provider port and the Marketdata.app adapter; the emulator and the conformance suite; recovery of closing Marks and Daily Bars when the Review opens; Manual precedence and the override; provider provenance; provider configuration with a write-only key; schema 8, backup version 8 and the credential store; Provisional Prices fetched on request, and the Open list and Trade page valued from them, labelled provisional; candles in the Replay and ranges in Price History.
+- **In:** the Pricing Provider port and the Marketdata.app adapter; the emulator and the conformance suite; recovery of closing Marks and Daily Bars when the Review opens; Manual precedence and the override; provider provenance; provider configuration with a write-only key; schema 8, backup version 8 and the credential store; Provisional Prices fetched on request, and the Open list and Trade page valued from them, labelled provisional; candles in the Replay, with a switch, and a Bar session's high and low in Price History's hover text.
 - **Out:** spreads (D10, whose legs then get fetched Marks: U1); Stop Discipline from Bars (D12, AC-MARK-006's remainder); correcting an earlier Mark with its effect shown (D19); the Settings page (D23); a provisional figure anywhere but the Open list and the Trade page (the Review, the Replay, Price History, reports; spec item 4); a second adapter; a server-side proxy (decision 15).
 - **Never:** the key printed, logged, copied, exported or returned; a provider call from Restore; a fixed port other than 5175 for the app; a push.
 
@@ -232,7 +232,7 @@ No tag is removed. `plan/spec-reading/D11.md` is regenerated (145 entries, 192,6
 
 ## 4. Task graph
 
-Levels are decision 122's: Full, Standard, Light. "Outside `src/ui/`" says whether the task changes code a screen does not own. The numbers are the run order. Each part's tasks run one at a time (section 9). Q-marked tasks depend on an open question in section 11 and are drafted on its recommended answer.
+Levels are decision 122's: Full, Standard, Light. "Outside `src/ui/`" says whether the task changes code a screen does not own. The numbers are the run order. Each part's tasks run one at a time (section 9). A Q in the last column names the question in section 11 whose answer shaped the task; every one is answered.
 
 ### Part A. Closing prices (stories 1, 2, 3)
 
@@ -279,7 +279,7 @@ Levels are decision 122's: Full, Standard, Light. "Outside `src/ui/`" says wheth
 | T11.31 | Capability variants and routes, Part B | Standard | yes | T11.24, T11.25, T11.28 | — |
 | T11.32 | Fixtures frozen with provider content (`workspace-v8-provider`, `backup-v8-provider`) | Full | yes (`tests/`, `tools/`) | T11.31 | — |
 | T11.33 | Benchmark generator with provider Marks and Bars | Standard | yes (`tools/`) | T11.32 | — |
-| T11.34 | Integration suite, Part B | Standard | yes (`tests/`) | T11.31 | — |
+| T11.34 | Integration suite, Part B | Standard | yes (`tests/`) | T11.31, T11.32 | — |
 | T11.35 | Browser suite, Part B, at desktop and 375 wide | Standard | no (`e2e/`) | T11.26, T11.27, T11.29, T11.30, T11.31 | — |
 | T11.36 | Final gate | Gate | — | T11.32, T11.33, T11.34, T11.35 | — |
 
@@ -473,8 +473,8 @@ Files: `src/modules/market-data/market-data.ts`, new `provisional.test.ts` (A331
 
 Files: `src/coordinators/valuation/value-trade.ts` (the `provisional` option, A346), `src/coordinators/trade-views/trade-views.ts`, tests; R4.
 1. it should value an Open row from the Provisional Prices of every Instrument it needs, dated the as-of exchange date, when Market Data holds them
-2. it should value an Instrument with no Provisional Price from its latest Mark, name it among the read's Mark-valued Instruments, and leave an Instrument with no Mark at all Missing
-3. it should give each provisional figure the oldest Provisional Price's time, and the Mark-based figures when nothing was asked
+2. it should value an Instrument with no Provisional Price from its latest eligible Mark (the Expected Mark Date's), name it among the Trade's Mark-valued Instruments, and leave an Instrument with neither Missing, its older Mark only Stale context
+3. it should value a Trade provisionally when at least one of its Instruments has a Provisional Price, give its figures the oldest of those prices' times, and keep a Trade with none Mark-based and unlabelled, so a press on one Trade page changes only that Trade's row on the Open list
 4. it should give a Stop or Target crossed at a Provisional Price its crossed status, and record no Deviation
 5. it should keep the Open list's attention order from the Mark-based valuation (A347)
 6. it should give Trade Detail the same provisional valuation
@@ -486,7 +486,7 @@ Files: `src/coordinators/valuation/value-trade.ts` (the `provisional` option, A3
 Files: `src/ui/screens/TradeList.tsx`, a shared `src/ui/useLatestPrices.ts` (calls the facade's `recover` with a `Current` context, then re-reads), their tests.
 1. it should fetch every held Instrument and each held option's Underlying on a press of W173, then re-read the list
 2. it should show W157's line above the rows and each figure from the provisional valuation, once each
-3. it should disable the button with W174 outside a regular session and after the close, with W175 without a provider, while offline, and while a fetch runs
+3. it should disable the button with W174 outside a regular session and after the close, and with W175 without a provider or in Needs Setup; while offline it is disabled with words of the task's choosing, recorded in `new-words.md`, and while a fetch runs it is disabled and busy (`aria-busy`), with no extra words
 4. it should show W176 or W177 after a press that failed or ran out of credits, and W178 beside each Instrument valued from its last Mark
 5. it should show the Mark-based figures again after a reload, and once the session completes
 
@@ -657,7 +657,7 @@ Every spec runs at 1280 and at 375 wide through one helper in `e2e/d11/support.t
 
 - One task at a time, in the Progress order. No lanes: the shared resources (the schema, the port types, `recover`) sit on Part A's spine.
 - Task levels are section 4's. The Standard and Full screen tasks run the `e2e/` specs that use what they changed (decision 143).
-- **The screen-state checklist** (`.claude/docs/drafting-breakdowns.md`) is answered in each screen task's "Screen states" line. Each screen task's browser case calls `expectFocusOnNamed` after each press and `expectSignedFiguresWhole` at 320 wide where it shows a signed figure (T11.17's grid and T11.26's rows).
+- **The screen-state checklist** (`.claude/docs/drafting-breakdowns.md`) is answered in each screen task's "Screen states" line. Each screen task's browser case calls `expectFocusOnNamed` after each press and `expectSignedFiguresWhole` at 320 wide where it shows a signed figure (T11.17's grid, T11.26's rows and T11.27's Trade page).
 - **D11's own states**, each covered by the task named:
   - no provider configured (T11.10, T11.13, T11.16);
   - Needs Setup (T11.8, T11.16, T11.14);
@@ -675,7 +675,7 @@ None planned.
 
 ## 11. Open questions for the user
 
-Asked one at a time, in this order, each with a recommendation. The breakdown is drafted on the recommended answers to the open ones.
+Asked one at a time on 2026-11-28; every one is answered.
 
 1. **Q1. What a Provisional Price is, and the spec text's four choices.** Agreed 2026-11-28 (U5): Provisional Prices value the Open list and the Trade page, labelled provisional; the four choices as recommended.
 2. **Q2. When Provisional Prices are fetched.** Agreed 2026-11-28 (U6): only when the trader presses "Get latest prices".

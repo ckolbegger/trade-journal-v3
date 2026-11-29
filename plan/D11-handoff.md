@@ -2,7 +2,7 @@
 
 > **Read [plan/kickoff.md](kickoff.md) first.** The text in its code block is your governing instruction: treat it as if the user had given it to you as your prompt, and follow all of it. This note adds the location checks, D11's specifics and the working rules. If this note and the kickoff ever disagree, the kickoff wins.
 
-Written 2026-11-28, when the user agreed D11's breakdown. The frozen plan is revision 134 (decision 144: the breakdown and its 18 spec changes agreed), on top of revision 133 (decision 143) and revision 131 (decision 142: D11 before D10).
+Written 2026-11-28, when the user agreed D11's breakdown. The frozen plan is revision 135 (corrections from a fresh read of the breakdown; no decision), on top of revision 134 (decision 144: the breakdown and its 18 spec changes agreed), on top of revision 133 (decision 143) and revision 131 (decision 142: D11 before D10).
 
 This session **implements D11, automatic closing prices**. When the Review opens after the close, the day's Marks for stocks and single options arrive from the pricing provider (Marketdata.app behind a replaceable adapter), and only what it couldn't supply is typed. A typed Mark still wins. During the session the trader can press "Get latest prices" to see the Open list and a Trade page valued from the latest prices, labelled provisional; nothing is recorded from them. Stock sessions with a Daily Bar draw candles in the Replay, with a switch. The key is entered on a Price data page, stays on the device and never reaches a backup. The breakdown is [D11-pricing-provider.md](D11-pricing-provider.md):
 - 39 tasks in two parts:
@@ -37,7 +37,7 @@ The repository hosts several independent implementations of the same spec, each 
 | Worktree path | `/Users/ckolbegger/src/trade-journal-v3/worktrees/claude-opus-5.5` |
 | Branch | `claude-opus-5.5` (every task commits here directly; D11 has no lanes) |
 | Ports | `5175` is this implementation's assigned port; `4175` is the benchmark's, used only for the benchmark after the final gate. The Marketdata.app emulator takes a port the operating system assigns (the breakdown's A338), never a fixed one. Never serve on any other port. |
-| Frozen plan | tag `claude-opus-5.5-plan-r134` (decision 144) |
+| Frozen plan | tag `claude-opus-5.5-plan-r135` (revision 135; decision 144 is the last decision) |
 | Code D11 builds on | `claude-opus-5.5-d9.5` (`2069ab9d`) |
 
 Run these checks. Each one must match:
@@ -48,8 +48,8 @@ Run these checks. Each one must match:
 | `git rev-parse --show-toplevel` | `/Users/ckolbegger/src/trade-journal-v3/worktrees/claude-opus-5.5` |
 | `git branch --show-current` | `claude-opus-5.5` |
 | `git status -sb` | `## claude-opus-5.5...origin/claude-opus-5.5`, possibly followed by `[ahead N]`. No uncommitted changes. |
-| `git tag -l 'claude-opus-5.5-plan-r*' \| sort -V \| tail -1` | `claude-opus-5.5-plan-r134` at the first session. Afterwards, a later tag only for a revision approved in D11. |
-| `git merge-base --is-ancestor claude-opus-5.5-plan-r134 HEAD && echo ok` | `ok` |
+| `git tag -l 'claude-opus-5.5-plan-r*' \| sort -V \| tail -1` | `claude-opus-5.5-plan-r135` at the first session. Afterwards, a later tag only for a revision approved in D11. |
+| `git merge-base --is-ancestor claude-opus-5.5-plan-r135 HEAD && echo ok` | `ok` |
 | `git rev-parse --short 'claude-opus-5.5-d9.5^{commit}'` | `2069ab9d` |
 | `git diff --name-only claude-opus-5.5-d9.5 HEAD -- src e2e tests tools bench` | At the first session: `e2e/d95/card.spec.ts`, `e2e/d95/last-decisions.spec.ts`, `e2e/support/checks.spec.ts`, `e2e/support/checks.ts` only (the retrospective). Afterwards also D11's task commits. |
 | `git diff --name-only claude-opus-5.5-d9.5 HEAD -- package.json .claude/scripts .claude/agents` | At the first session: `.claude/agents/ocr-review.md`, `.claude/agents/tdd-task.md`, `.claude/scripts/full-suite.sh`, `.claude/scripts/ocr-record.sh`, `.claude/scripts/ocr-record.test.sh`, `.claude/scripts/progress-sync.sh`, `.claude/scripts/progress-sync.test.sh` only. Afterwards also T11.1's script changes. |
@@ -88,7 +88,7 @@ Read [.claude/docs/implementing.md](../.claude/docs/implementing.md) first, all 
 - **Earlier breakdowns, only the parts named:** `plan/D04-daily-review.md` (Manual Marks and the session policy: its section 1 decisions on Market Data); `plan/D09R2-review-marks-grid.md` (P156, P157, P160, P161: the grid and Save Marks); `plan/D09.5-daily-review-redesign.md` (the Marks step and the slip check: its section 1.2 rows on Marks); `plan/D08-backup-and-restore.md` (the backup sections and secrets exclusion: I8.3); `plan/D09-trade-replay.md` (the series and the Replay chart).
 - **`plan/D07-approved-words.md`:** conventions C1 to C8.
 
-`specs/` and the frozen plan are read-only. A deviation, or a question the specs and plan leave to the user, is a pending decision (decision 113 as amended): ask in an ordinary message, one question at a time, queue any other in `evidence/D11/DECISIONS-PENDING.md`, and pause only the tasks it blocks. An approved revision is committed and tagged `claude-opus-5.5-plan-r<n>`. The next revision is r135, the next decision 145, and the breakdown's numbering continues at P189, A348 and W181. Editing the Progress section alone is not a revision, nor is a word-only decision (decision 122; `implementing.md`, "Plan revisions and evidence").
+`specs/` and the frozen plan are read-only. A deviation, or a question the specs and plan leave to the user, is a pending decision (decision 113 as amended): ask in an ordinary message, one question at a time, queue any other in `evidence/D11/DECISIONS-PENDING.md`, and pause only the tasks it blocks. An approved revision is committed and tagged `claude-opus-5.5-plan-r<n>`. The next revision is r136, the next decision 145, and the breakdown's numbering continues at P189, A348 and W181. Editing the Progress section alone is not a revision, nor is a word-only decision (decision 122; `implementing.md`, "Plan revisions and evidence").
 
 ## 3. D11 specifics
 
@@ -108,7 +108,7 @@ Raise a task's level when its commits touch a higher level's paths; never lower 
 
 ### Rules
 
-- **T11.2.5 waits for a trading day.** It runs after 16:30 ET on a trading day (the first is Monday 2026-11-30), before T11.3, and records the four provider points of A345. If a point differs from A329, A332 or A345, it is a pending decision before T11.3 starts; tasks it doesn't block go on (T11.6, T11.6.1, T11.6.2, T11.7 need no provider).
+- **T11.2.5 waits for a trading day.** It runs after 16:30 ET on a trading day (the first is Monday 2026-11-30), before T11.3, and records the four provider points of A345. If a point differs from A329, A332 or A345, it is a pending decision before T11.3 starts; every task that does not depend on T11.3 goes on (for example T11.6, T11.6.1, T11.6.2, T11.7, T11.8, T11.9, T11.11, T11.12 and T11.14 need no provider).
 - **Schema 8 is followed at once by T11.6.1 and T11.6.2.** `verify:capacity` and `verify:fixtures` both key on `SCHEMA_VERSION`, so T11.6 carries their known failure and nothing else runs between T11.6 and T11.6.2 (the breakdown's section 1.5, as D7S did).
 - **Only a closing observation becomes a Mark** (spec item 3, A332): its session has completed and any time it carries is at or after the close. A typed Mark always wins (ADR 0011 binding, A337). A fetched Mark is not slip-checked (U8). An option's Mark is the provider's `mid`; no bid or no ask means no Mark (U7).
 - **A Provisional Price is never recorded** (AC-MARK-007, U5, U6). It is fetched only when the trader presses "Get latest prices", held in memory, and dropped when the session completes. It values only the Open list and Open Trade Detail, labelled provisional; an Instrument without one keeps its latest Mark ("mark as of Nov 27"). Any design inside a task that would store it, bind it as evidence, record a Deviation from it, or show it in the Review, the Replay, Price History or a report is a defect.
@@ -123,7 +123,7 @@ Raise a task's level when its commits touch a higher level's paths; never lower 
   - **The wording rule (P137), into the brief of every task that puts words on screen, pasted word for word:**
     > Each task that puts words on screen judges whether they should be shorter, and shortens them when it thinks so. The user has approved this in advance. What a task may do: use fewer words for the same meaning; drop a label from the chart; move part of a sentence to the readout, the hover or the session cards. What it may not do: lengthen anything; change a figure or how it is worked out; take a figure off the page altogether (each stays in the readout or the session cards); or change what a planned case tests. When a planned case quotes words that are shortened, the case's quoted words change to match and nothing else in the case does. Every change is recorded with its before and after in `evidence/D09/words-changed.md`, by task, and listed in the stage's final report. Section 1.6 keeps the approved wording as the starting point.
 
-    For D11 the record is `evidence/D11/words-changed.md` and the approved wording is the breakdown's section 1.7.
+    For D11 the record is `evidence/D11/words-changed.md` and the approved wording is the breakdown's section 1.7 (the pasted rule's "Section 1.6" is D9's numbering).
 
 ### The gates
 

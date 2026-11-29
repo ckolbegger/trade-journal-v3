@@ -1,6 +1,6 @@
 # D11: proposed spec text changes
 
-**Agreed 2026-11-28 and made in `specs/`** (decision 144, plan revision 134). Choices 1 to 4 were agreed as recommended on 2026-11-28, with two decisions of the user's that changed items 4, 8, 9, 10, 11, 14 and 15 and added items 16 and 17: Provisional Prices value the Open list and the Trade page, labelled provisional, and they are fetched only when the trader asks (breakdown U5, U6). Drafted 2026-11-28 on `claude-opus-5.5` at `2a3fc568`, with the D11 breakdown draft (`plan/D11-pricing-provider.md`). Each item gives the text as it stands ("Now") and the proposed text ("Proposed"). Nothing here is made in `specs/` until the user agrees the exact text; the agreed text is then made with plan revision 134 (decision 144).
+**Agreed 2026-11-28 and made in `specs/`** (decision 144, plan revision 134). Choices 1 to 4 were agreed as recommended on 2026-11-28, with the user's decisions that changed items 4, 8, 9, 10, 11, 14 and 15 and added items 16, 17 and 18: Provisional Prices value the Open list and the Trade page, labelled provisional, and they are fetched only when the trader asks; the Replay gets a candles switch (breakdown U5, U6, U11). Drafted 2026-11-28 on `claude-opus-5.5` at `2a3fc568`, with the D11 breakdown draft (`plan/D11-pricing-provider.md`). Each item gives the text as it stands ("Now") and the proposed text ("Proposed"). The agreed text was made in `specs/` with plan revision 134 (decision 144).
 
 ## Why there are spec changes
 
@@ -225,7 +225,7 @@ Proposed:
 
 ## Not changed, and why
 
-- **The Expected Mark Date and AC-MARK-001.** During a session the Expected Mark Date stays the latest completed session. A Provisional Price is shown beside it and does not replace it.
+- **The Expected Mark Date and AC-MARK-001.** During a session the Expected Mark Date stays the latest completed session and is unchanged by a Provisional Price; a provisional valuation replaces the Mark-based figures on the Open list and Trade page.
 - **Market Data's operation count (9) and the port's (1).** Provisional prices are fetched by `recover` with a `Current` context and returned in its result. Current frames carry them outside the binding (breakdown A331), so no operation is added.
 - **"Manual writes and precedence".** It already lists the deliberate Manual valuation override, which D11 installs. The refusal of a Manual Mark before its session completes stays, so Manual stickiness never meets a Provisional Price.
 - **Trade Analysis's code and inputs.** A provisional frame has the shape of a Mark frame; only item 16's sentence is added.
