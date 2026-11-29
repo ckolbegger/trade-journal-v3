@@ -727,9 +727,9 @@ Status, not plan: editing this section is not a plan revision (decision 100, ame
 | T11.3 | Standard | Not started | |
 | T11.4 | Full | Not started | |
 | T11.5 | Full | Not started | |
-| T11.6 | Full | In progress from `492f956d` | |
-| T11.6.1 | Standard | Not started | |
-| T11.6.2 | Full | Not started | |
+| T11.6 | Full | Done | `e30ec6f2`, `9dfc58ac`; B1 `fce0861c`; B2 `9bd17043` |
+| T11.6.1 | Standard | Paused: decision pending (Q3) | |
+| T11.6.2 | Full | Done (ahead of T11.6.1, paused on Q3) | `1a5f3d2c` |
 | T11.7 | Full | Not started | |
 | T11.8 | Full | Not started | |
 | T11.9 | Full | Not started | |

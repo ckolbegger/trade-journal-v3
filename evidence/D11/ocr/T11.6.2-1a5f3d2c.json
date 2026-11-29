@@ -1,0 +1,213 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 9 selected item(s).",
+  "summary": {
+    "files_reviewed": 9,
+    "comments": 0,
+    "total_tokens": 76474,
+    "input_tokens": 75798,
+    "output_tokens": 676,
+    "cache_read_tokens": 8320,
+    "elapsed": "18s"
+  },
+  "tool_calls": {
+    "total": 14,
+    "by_tool": {
+      "file_read": 13,
+      "file_read_diff": 1
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "Workspace backup and D8 backup/recovery tests",
+      "files": [
+        "src/coordinators/workspace/backup.test.ts",
+        "tests/integration/d8/backup.test.ts",
+        "tests/integration/d8/recovery-only.test.ts",
+        "tests/integration/d8/support.ts"
+      ]
+    },
+    {
+      "label": "Fixture schemas, freezing, and verification tooling",
+      "files": [
+        "tools/fixture-schemas.ts",
+        "tools/fixtures-freeze-backup.ts",
+        "tools/fixtures-freeze.ts",
+        "tools/verify-fixtures.test.ts",
+        "tools/verify-fixtures.ts"
+      ]
+    }
+  ],
+  "session_id": "112648d5-8c55-4aef-918c-f9e401638d7b",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "112648d5-8c55-4aef-918c-f9e401638d7b",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "1a5f3d2c",
+      "resolved_base": "9bd170431e87fb9fa39d8126fcb0068446305052",
+      "resolved_head": "1a5f3d2cd873684e028a38b375b193b840236a49",
+      "exact_range": "9bd170431e87fb9fa39d8126fcb0068446305052..1a5f3d2cd873684e028a38b375b193b840236a49",
+      "source_artifact_sha256": "f420aba052749ade2997d86a975e0509e3d18a24493f33f57475c2eb4d595e27"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "0177c0fd0b71e02fae081a582cfb87816a0b602cd5a656d2f55b0d280028bb9e",
+          "path": "tests/integration/d8/backup.test.ts",
+          "fingerprint": "2254f22b0aaa89edb76350383f7fe8931e3ffaaff4c57d52d326b604e43542ca"
+        },
+        {
+          "item_id": "2fa77d6dd97b3157f4e714276b8684a668f71aa3cce39d221720eb368b284c5d",
+          "path": "tools/fixtures-freeze-backup.ts",
+          "fingerprint": "ffa4aad363f5b0961e818b71ef1929b625505acbb45082a31063ba53cefdb41d"
+        },
+        {
+          "item_id": "3532c6b0422439763c01a2526fdcffd9bc1164a5c905da0e13e9e4c85f95ddec",
+          "path": "tools/fixtures-freeze.ts",
+          "fingerprint": "90e43061d9e065d2b4d73c72c9e0e2ac3d9828f9c690bce0557a4cff5df55223"
+        },
+        {
+          "item_id": "3af4d018e5d547fee434f2a29ef8609fb7516d2c6933db694543bde72e498558",
+          "path": "tools/verify-fixtures.test.ts",
+          "fingerprint": "1893b41a1e13cc5a46f32ec001ac0ee3d7343b02cd4e04252408d2827e707aae"
+        },
+        {
+          "item_id": "48741bc7bf5691e1181bb0baed846fead94d878548a1d33191a3814c27f6102b",
+          "path": "tools/fixture-schemas.ts",
+          "fingerprint": "9920109308db3f8bd5eb2fc55c17c76dae4ae46eadda2972fa8065b5cf3ce756"
+        },
+        {
+          "item_id": "55aeac2e19de7d15aae4db7c696c6918bbca310a23efdcc4e7ea64ef2d7dccb0",
+          "path": "tests/integration/d8/recovery-only.test.ts",
+          "fingerprint": "099c89e7de4f1cea856d2189247dcf3587b58f499b8656cb6a60d85e8c26a70e"
+        },
+        {
+          "item_id": "8ce87f8a73f8a4627d9c0cc173b9fcf6befcd9709c44c120ef136169c5a71ac0",
+          "path": "tools/verify-fixtures.ts",
+          "fingerprint": "4dfb16fd7d05a6ba1a2f246a321ea79a00ec83ca3252dd6850a06e14ee4ac8be"
+        },
+        {
+          "item_id": "96e8ab5d2c7afcf762580956299c1da14493d883f3e266595880302a3ed0da56",
+          "path": "tests/integration/d8/support.ts",
+          "fingerprint": "f9241abfdcbe554b51af5f0bb03dc6f942f3273b18918f2d2636ea0dcb7f45bb"
+        },
+        {
+          "item_id": "c819b051f8d97f5990c1a85edd098b0f0317525448b435a1e0a318ba4f320bb8",
+          "path": "src/coordinators/workspace/backup.test.ts",
+          "fingerprint": "9e12718dc9adff0babe0bcff49d354edde1329059403da1749c8f923dd42e141"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "0177c0fd0b71e02fae081a582cfb87816a0b602cd5a656d2f55b0d280028bb9e",
+          "path": "tests/integration/d8/backup.test.ts",
+          "fingerprint": "2254f22b0aaa89edb76350383f7fe8931e3ffaaff4c57d52d326b604e43542ca"
+        },
+        {
+          "item_id": "2fa77d6dd97b3157f4e714276b8684a668f71aa3cce39d221720eb368b284c5d",
+          "path": "tools/fixtures-freeze-backup.ts",
+          "fingerprint": "ffa4aad363f5b0961e818b71ef1929b625505acbb45082a31063ba53cefdb41d"
+        },
+        {
+          "item_id": "3532c6b0422439763c01a2526fdcffd9bc1164a5c905da0e13e9e4c85f95ddec",
+          "path": "tools/fixtures-freeze.ts",
+          "fingerprint": "90e43061d9e065d2b4d73c72c9e0e2ac3d9828f9c690bce0557a4cff5df55223"
+        },
+        {
+          "item_id": "3af4d018e5d547fee434f2a29ef8609fb7516d2c6933db694543bde72e498558",
+          "path": "tools/verify-fixtures.test.ts",
+          "fingerprint": "1893b41a1e13cc5a46f32ec001ac0ee3d7343b02cd4e04252408d2827e707aae"
+        },
+        {
+          "item_id": "48741bc7bf5691e1181bb0baed846fead94d878548a1d33191a3814c27f6102b",
+          "path": "tools/fixture-schemas.ts",
+          "fingerprint": "9920109308db3f8bd5eb2fc55c17c76dae4ae46eadda2972fa8065b5cf3ce756"
+        },
+        {
+          "item_id": "55aeac2e19de7d15aae4db7c696c6918bbca310a23efdcc4e7ea64ef2d7dccb0",
+          "path": "tests/integration/d8/recovery-only.test.ts",
+          "fingerprint": "099c89e7de4f1cea856d2189247dcf3587b58f499b8656cb6a60d85e8c26a70e"
+        },
+        {
+          "item_id": "8ce87f8a73f8a4627d9c0cc173b9fcf6befcd9709c44c120ef136169c5a71ac0",
+          "path": "tools/verify-fixtures.ts",
+          "fingerprint": "4dfb16fd7d05a6ba1a2f246a321ea79a00ec83ca3252dd6850a06e14ee4ac8be"
+        },
+        {
+          "item_id": "96e8ab5d2c7afcf762580956299c1da14493d883f3e266595880302a3ed0da56",
+          "path": "tests/integration/d8/support.ts",
+          "fingerprint": "f9241abfdcbe554b51af5f0bb03dc6f942f3273b18918f2d2636ea0dcb7f45bb"
+        },
+        {
+          "item_id": "c819b051f8d97f5990c1a85edd098b0f0317525448b435a1e0a318ba4f320bb8",
+          "path": "src/coordinators/workspace/backup.test.ts",
+          "fingerprint": "9e12718dc9adff0babe0bcff49d354edde1329059403da1749c8f923dd42e141"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "03d0f08c17f09231ae49f7d8ff537de64538e008778a22c695a83bfa6f673149",
+          "path": "tests/fixtures/backup-v8/downloaded.json",
+          "exclude_reason": "default_path"
+        },
+        {
+          "item_id": "4e57c7a5bed80bf578aa6a053d339199c5223c51e4549581b10e1895c6154b8a",
+          "path": "tools/fixtures/freeze-seed6.ts",
+          "exclude_reason": "default_path"
+        },
+        {
+          "item_id": "5be1d30f9e07cc89b78a59021cb1eca27785aef9bc095b0402de0bf26efd787e",
+          "path": "tests/fixtures/workspace-v8/expected-views.json",
+          "exclude_reason": "default_path"
+        },
+        {
+          "item_id": "94f8e1b782032db0cefec06a207126d11086a3fabe5157c52e56b0386212fe75",
+          "path": "tests/fixtures/backup-v8/expected-views.json",
+          "exclude_reason": "default_path"
+        },
+        {
+          "item_id": "a4db4ad7e77d5776ad9962589d18a3bd56b497e22d2a0501060aad1e89ca8fc6",
+          "path": "tests/fixtures/backup-v8/backup.tjbackup",
+          "exclude_reason": "binary"
+        },
+        {
+          "item_id": "b5533f6a1aa5ec8fe273b8b879056e82354b2b1c0c7187fc83e7c15e203e5100",
+          "path": "tests/fixtures/workspace-v8/dump.json",
+          "exclude_reason": "default_path"
+        },
+        {
+          "item_id": "d6dabe6462db4d313b5ca0b514b3cfc7f6a7e0f1c3f2b0f4f832187815ea3dc9",
+          "path": "tools/fixtures/freeze-migrated.ts",
+          "exclude_reason": "default_path"
+        }
+      ]
+    },
+    "elapsed_ms": 17530
+  }
+}

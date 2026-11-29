@@ -11,3 +11,18 @@
 T11.2.5 found that the provider sends a contract with no bid as bid 0 and a mid of half the ask. Asked whether to keep U7 (no bid or no ask, no Mark; the trader types it) or save that mid.
 
 **Answer (the user, 2026-11-28):** "keep the plan, no Mark without a bid". U7 and A329 stand; T11.4 treats a bid or ask of 0 (or absent) as none, returns no observation and a `NoQuote` diagnostic. No decision number or revision: it confirms the plan. Status: answered.
+
+## Q3 — The storage-size measurement can no longer build its sample journal (asked 2026-11-28)
+
+**Task:** T11.6.1 (paused). **Status:** asked.
+
+**Plainly:** the app works out how much device storage a mature journal needs by building a large sample journal (the measurement profile, decision 18) and weighing it; at schema 8 that figure must be measured again. The tool that builds the sample can't finish any more, because D9.5 changed the rules it relies on: a sale can no longer decline its reflection, a Close Review is always deferred and owed later, and a Hold on a Trade whose Plan no longer holds owes a reason. The sample's recipe still asks for about 16,000 Close Reviews completed at the sale and 3,700 declined at the sale, and 15,000 sale reflections declined, which the app now refuses.
+
+**Options:**
+- **(a) Update the recipe to today's rules (recommended).** Same number of Trades, sales and Close Reviews; the Close Reviews are all owed at the sale and then answered, declined or left outstanding in the same proportions; sale reflections are completed, with a departure reason where the sale leaves the Plan; Holds that need a reason get one. About 100 lines in the measuring tool (`tools/capacity/`), a note on the profile in the plan, then the measurement (about 20 minutes). The storage figure stays a real measurement. Plan revision.
+- **(b) Keep the schema-7 figure and add an estimate** for schema 8's extra empty fields. Quick, but the figure stops being measured and the drift from D9.5's rules stays hidden.
+- **(c) Leave it failing until later** (for example the final gate). Every test run until then reports the storage check as failing, which hides a real failure if one appears.
+
+**Recommendation:** (a).
+
+**Meanwhile:** T11.6's own bug fixes, T11.6.2 (the schema 8 test journals, which doesn't depend on this measurement), and every other unblocked task go on; the storage check is recorded as a known failure in each run until T11.6.1 lands.

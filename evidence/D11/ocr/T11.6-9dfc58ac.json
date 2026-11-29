@@ -1,0 +1,793 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 2 finding(s) across 56 selected item(s).",
+  "summary": {
+    "files_reviewed": 56,
+    "comments": 2,
+    "total_tokens": 576516,
+    "input_tokens": 570635,
+    "output_tokens": 5881,
+    "cache_read_tokens": 74752,
+    "elapsed": "1m0s"
+  },
+  "tool_calls": {
+    "total": 70,
+    "by_tool": {
+      "code_comment": 1,
+      "code_search": 7,
+      "file_find": 1,
+      "file_read": 57,
+      "file_read_diff": 4
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "src/modules/market-data/section.ts",
+      "content": "Bar histories never receive the revision-number and supersedes checks applied to Marks above. For example, two valid OHLC Bars both numbered 1 with no supersedes link pass validation when effectiveBarId points to the second Bar. Since the restore parser only checks that revisionNumber is an integer, broken Bar histories can be restored as authoritative data. Validate that the first Bar is revision 1 with no predecessor and each subsequent Bar increments the number and supersedes the preceding revision; add rejection tests for broken links and numbering.",
+      "existing_code": "      for (const bar of record.bars) {\n        const { revisionId } = bar;",
+      "start_line": 124,
+      "end_line": 125,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "src/modules/market-data/restore.ts",
+      "content": "The observation parser now accepts schema-8 Bar fields, but its `mark` schema still requires `source: 'Manual'` and only `InitialManual`/`Correction`. Consequently, a valid schema-8 backup containing a provider Mark or a ManualOverride is rejected as MalformedRecord during restore. Extend the Mark parser to accept the new source union and all five intentions, and add restore parsing/round-trip coverage for these variants.",
+      "existing_code": "  bars: z.array(bar),\n  effectiveBarId: z.string().nullable(),",
+      "start_line": 89,
+      "end_line": 90,
+      "category": "bug",
+      "severity": "high"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Market-data records, sections, restoration, and mark entry",
+      "files": [
+        "src/modules/market-data/index.ts",
+        "src/modules/market-data/market-data.ts",
+        "src/modules/market-data/option-section.test.ts",
+        "src/modules/market-data/records.ts",
+        "src/modules/market-data/restore.test.ts",
+        "src/modules/market-data/restore.ts",
+        "src/modules/market-data/section.test.ts",
+        "src/modules/market-data/section.ts",
+        "src/ui/screens/MarkEntry.tsx"
+      ]
+    },
+    {
+      "label": "Persistence schema v8 and version migration definitions",
+      "files": [
+        "src/persistence/migrations/index.ts",
+        "src/persistence/migrations/v7-to-v8.ts",
+        "src/persistence/schema-v3.test.ts",
+        "src/persistence/schema-v4.test.ts",
+        "src/persistence/schema-v5.test.ts",
+        "src/persistence/schema-v6.test.ts",
+        "src/persistence/schema-v7.test.ts",
+        "src/persistence/schema-v8.test.ts",
+        "src/persistence/schema.ts"
+      ]
+    },
+    {
+      "label": "Workspace and historical integration migration tests",
+      "files": [
+        "src/coordinators/workspace/migration.test.ts",
+        "tests/integration/d2/migration.test.ts",
+        "tests/integration/d4/migration.test.ts",
+        "tests/integration/d5/migration.test.ts",
+        "tests/integration/d6/migration.test.ts",
+        "tests/integration/d7/migration.test.ts",
+        "tests/integration/d7s/migration.test.ts"
+      ]
+    },
+    {
+      "label": "Workspace and integration seed compatibility",
+      "files": [
+        "src/coordinators/workspace/seed-6.test.ts",
+        "tests/integration/d2/seed.test.ts",
+        "tests/integration/d4/seed.test.ts",
+        "tests/integration/d5/seed.test.ts",
+        "tests/integration/d6/seed.test.ts",
+        "tests/integration/d7/seed.test.ts",
+        "tests/integration/d95/seed-6.test.ts"
+      ]
+    },
+    {
+      "label": "Workspace backup, restore, and capabilities",
+      "files": [
+        "src/coordinators/workspace/backup.test.ts",
+        "src/coordinators/workspace/backup.ts",
+        "src/coordinators/workspace/capabilities.ts",
+        "src/coordinators/workspace/restore-apply.test.ts",
+        "src/coordinators/workspace/restore.test.ts",
+        "src/coordinators/workspace/workspace.test.ts"
+      ]
+    },
+    {
+      "label": "Persistence export layout, snapshots, and validation",
+      "files": [
+        "src/persistence/candidate.test.ts",
+        "src/persistence/export-layout.ts",
+        "src/persistence/export-snapshot.test.ts",
+        "src/persistence/persistence.test.ts"
+      ]
+    },
+    {
+      "label": "Replay assembly and trade views",
+      "files": [
+        "src/coordinators/replay/assemble-replay.ts",
+        "src/coordinators/trade-views/replay-view.ts",
+        "src/coordinators/trade-views/trade-views.ts"
+      ]
+    },
+    {
+      "label": "Benchmark generation and tests",
+      "files": [
+        "src/app/bench-generator.test.ts",
+        "src/app/bench-generator.ts"
+      ]
+    },
+    {
+      "label": "D8 backup, recovery, and restore integration coverage",
+      "files": [
+        "e2e/d8/support.ts",
+        "tests/integration/d8/backup.test.ts",
+        "tests/integration/d8/blocked.test.ts",
+        "tests/integration/d8/prepare.test.ts",
+        "tests/integration/d8/recovery-only.test.ts",
+        "tests/integration/d8/responses.test.ts",
+        "tests/integration/d8/round-trip.test.ts",
+        "tests/integration/d8r/restore.test.ts"
+      ]
+    },
+    {
+      "label": "About screen test",
+      "files": [
+        "src/ui/screens/AboutView.test.tsx"
+      ]
+    }
+  ],
+  "session_id": "87c2d81d-f1b4-4feb-856e-af8350289035",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "87c2d81d-f1b4-4feb-856e-af8350289035",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "range",
+      "requested_from": "492f956d",
+      "requested_head": "9dfc58ac",
+      "resolved_base": "492f956d91af2d1c2eeabc384561d16b863e1718",
+      "resolved_head": "9dfc58ac32497ffdf93667d9b2e0f8ac4b73ac1e",
+      "exact_range": "492f956d91af2d1c2eeabc384561d16b863e1718..9dfc58ac32497ffdf93667d9b2e0f8ac4b73ac1e",
+      "source_artifact_sha256": "f0a9e8c2375542cff0e0e207cadd6ed3f230c58f8d1ccda0ddd73df741b1b7f6"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "0861ff0105fb819d5e0853ea5b2ded9b66442a2d65d9dc2c8363aa630433e484",
+          "path": "src/ui/screens/MarkEntry.tsx",
+          "fingerprint": "9a4d6e492661e0ad0c46adfbd18ea261626e336a76cf3d04935f17598ddb75a3"
+        },
+        {
+          "item_id": "0e7e626919385a5c781b59e29c2c7d3bec2e0f2a8f0ed70e8ba6b4ba6b786b55",
+          "path": "src/persistence/migrations/v7-to-v8.ts",
+          "fingerprint": "dbab387a440ed2939a17bb030b392e439d407950a092bed16113f0ed028c075f"
+        },
+        {
+          "item_id": "181830eb011a660b752459b425a0d9f9ae9014367c001c7aca0fac10f8289d0c",
+          "path": "src/coordinators/workspace/workspace.test.ts",
+          "fingerprint": "2600a5ae3e6a0fa3c9a7aacb511761a57ac8e2a93113c53e877cb8817e8c90b3"
+        },
+        {
+          "item_id": "18fd73757f3ebdee87edda0ae947cc1fe5e15d9c83185ca8108f71fb53083b3f",
+          "path": "src/persistence/schema.ts",
+          "fingerprint": "219c7571781f76ebb34a7bbcd88a9b664ddbe34e7f997ddcb30b71561afea973"
+        },
+        {
+          "item_id": "1f36a61139999682119cf780b8fb221355748c4738cc3ae68b7e3666cc96d15f",
+          "path": "src/persistence/persistence.test.ts",
+          "fingerprint": "f2abcf519f41d03a36af736ff4c259d14cb2fb698a09146ff0b03453402ec88a"
+        },
+        {
+          "item_id": "282fd7eee761fa1577393299454b6bdd2570152f98080dfe6dde06d7be035379",
+          "path": "src/modules/market-data/restore.ts",
+          "fingerprint": "f0ae7c04bf29d4803c95d729365053813946b6f0b270aadbe5bb9005d376ea95"
+        },
+        {
+          "item_id": "303d35650de1b455f6ceaf9f6368b51a87d82c1cde6ca2bd22c2af8dbd11e621",
+          "path": "src/coordinators/workspace/restore.test.ts",
+          "fingerprint": "584951ca7a7e99dbac6607be47de7ca0e1c54b5870662c6b882ab27b867861d8"
+        },
+        {
+          "item_id": "3190668e8c36e75fb2c4ef40ac2e8488e0a9c1ecf0d75e627ef484c2ed718876",
+          "path": "src/persistence/schema-v6.test.ts",
+          "fingerprint": "f0170864455a0363aeebf6e29c1e23e1ff475b390f46a13a21dac483f4b1758d"
+        },
+        {
+          "item_id": "3419f465119ff186ff0cf66b90f6456285889425d7a6a27e01b94e7edfa3d96b",
+          "path": "src/app/bench-generator.ts",
+          "fingerprint": "0bc1ab1becb0ebd894db5a728a5ca6ad4a97e07c1ad8eda060b1be70ba3edaeb"
+        },
+        {
+          "item_id": "34d1797b5dac47e1020c8a712c16bc75bc374425c9a74e7742bb761a7f0a36f6",
+          "path": "src/app/bench-generator.test.ts",
+          "fingerprint": "09c8fc6e583af9b33fd3324fae830a0294425aac6612ed604974787953cfa706"
+        },
+        {
+          "item_id": "3c6aecb4bb983a3d9571e7d30e6708f325e3362662544f91048abe90ea841408",
+          "path": "src/coordinators/workspace/restore-apply.test.ts",
+          "fingerprint": "4d3f6802e3d91fcbfe18de2d53f7d23b4a08b00c69261881d893fd1ef47a0b8d"
+        },
+        {
+          "item_id": "3d09d4b2c7e354af90994d8158ba117315b309bf777532a69108f3b4040afe8a",
+          "path": "src/modules/market-data/section.ts",
+          "fingerprint": "2cb414b5be9f9e89e988d6247e20acccb89ad35c8cfd2f06ce5f0b59295c777f"
+        },
+        {
+          "item_id": "3f21880fe5e6cb236cf8d119eba04014db42fb805d44968f47b47dce2f6111c1",
+          "path": "src/modules/market-data/market-data.ts",
+          "fingerprint": "a723fd703113e345a39f520074af5390a0d577f8d93756c98c7bc5d0446a639e"
+        },
+        {
+          "item_id": "3f6f312ccedd8e0dd0a7ef60ed8bdd0ade9fb5dca70617c4057264e40a332c92",
+          "path": "src/modules/market-data/records.ts",
+          "fingerprint": "c6a0d0d3dc07f3f9ce1c4d49a944ac9e1930aa495a9f7adc544c60819573b32d"
+        },
+        {
+          "item_id": "43d0c1bd7d43dbe60127b5d1db2490e4f8d110855b976315d4676170055c2151",
+          "path": "src/persistence/export-snapshot.test.ts",
+          "fingerprint": "9c1485db4bef81adb4a76823980054cda3047737f054201e8de1a90550cd5452"
+        },
+        {
+          "item_id": "468955dc512394f53f0f14fbaaf7423c75ba9d3f2766061a0562fef6ff1ee50e",
+          "path": "src/modules/market-data/index.ts",
+          "fingerprint": "3ecc9dc1462b787abef227e42f300b7f47c34bf1b79cca578ae338b09abe4bd0"
+        },
+        {
+          "item_id": "4dfb05ec6c45d8f15676d910f9bf61246c56d28979c72d54e748c2fc908536c2",
+          "path": "src/persistence/candidate.test.ts",
+          "fingerprint": "8b0a34b979706dc3f9fb6a95f29174abdf0a3baf6421f2ca442d81df09731553"
+        },
+        {
+          "item_id": "53be287e2636e4b193f00427213247596e95556d0077f56ae20f9cf91a34973b",
+          "path": "tests/integration/d8/blocked.test.ts",
+          "fingerprint": "ce220d9fc2f623eed3444cc3090c9d9e8b07e4c39b2529353146851ff4621e84"
+        },
+        {
+          "item_id": "5686c07e62e730544500b0de50e82aadbec43876b6c76d27e13edaa4c3f6a102",
+          "path": "tests/integration/d4/migration.test.ts",
+          "fingerprint": "931087e6d275e0fb5fed21b43108342adcbf9340aa2e668c222e52718b90e404"
+        },
+        {
+          "item_id": "600a067b50395148d53948f2b7a52348e8f18502af892e7742874a900cc2e803",
+          "path": "src/persistence/migrations/index.ts",
+          "fingerprint": "1a6844d09b15039d9a8e66f0c2435af1b030ccc246ec76798012f32435ace06e"
+        },
+        {
+          "item_id": "6a6d2b0f235dee288a5029bd8118c2d79a19623d9ddedab101bcb04674979207",
+          "path": "tests/integration/d2/seed.test.ts",
+          "fingerprint": "8dcf014379d1803db0da9ab4fea3f5bd5c8b361b6116d25b2aed09efaedb9ac5"
+        },
+        {
+          "item_id": "74685ce50650eb572e02299e1f766dcb5c3bbb9df9b15d907519f454394f5893",
+          "path": "tests/integration/d6/seed.test.ts",
+          "fingerprint": "b799e6bf32925997217c09a06a209f800af2db6469395db222224126266868c6"
+        },
+        {
+          "item_id": "752f085546aba4f4a0d30350955cb9364b466f42fce0131e6b4e30aa6beba3fa",
+          "path": "tests/integration/d7s/migration.test.ts",
+          "fingerprint": "1d9834d202b27c2b827e66253261488285177f2018b6d3fda8333d69b128e213"
+        },
+        {
+          "item_id": "774b510c23da4b288238ebd962beed1fa4f19b17ff34a66f8cf295c2cacb344c",
+          "path": "src/persistence/export-layout.ts",
+          "fingerprint": "ccbfa4e9a3295e66aefea41f808981eb2893bc9505b059c3695237b3b90c3343"
+        },
+        {
+          "item_id": "77ce23512278f607e03c1bce500e95a41bf07b176f8afb8b4f8d51c40a8b2161",
+          "path": "src/persistence/schema-v7.test.ts",
+          "fingerprint": "b73c87165442d4134dcc90c9ad2d2a47774683eb6c888d253a3cdae009650a76"
+        },
+        {
+          "item_id": "78e220bf7d780aa73405fd271b915e878d1aab68ba54281d9692ac6bd1ffa5ef",
+          "path": "tests/integration/d8/responses.test.ts",
+          "fingerprint": "442ae81b4b1ef56755797412b64216fea44be82dbb06142cc53b36d9753d88b4"
+        },
+        {
+          "item_id": "7f009312d7e85beda99142367efbf1d738a33cae04718a4cc1cb8638f62022a7",
+          "path": "tests/integration/d7/seed.test.ts",
+          "fingerprint": "b98db303e8889bfa0bec7d88a6b28d93a6c9747e06ef3bbee68a4eafa02125a9"
+        },
+        {
+          "item_id": "820c2811bc1e7cd68e9758a6937080b7618a9704b72f541f8c873dc87453363f",
+          "path": "tests/integration/d5/migration.test.ts",
+          "fingerprint": "b521785308bd3d6cb09dab0eaab03806d4cf98997b6d5faf8967bc802f169e81"
+        },
+        {
+          "item_id": "86b8c6afa8337c142afddc938e03fc0a10a7fe5e831c781d59d55305c555d706",
+          "path": "tests/integration/d5/seed.test.ts",
+          "fingerprint": "dba5b54b0d7fc8959f0c8b371036cd61cf1b02d11539c1b087c6c51bd1126973"
+        },
+        {
+          "item_id": "8cbef56e9216a0ed1bfd1db2a64871d0c623e18b20831d365c5f980d4863b6ad",
+          "path": "tests/integration/d8/backup.test.ts",
+          "fingerprint": "3de86636f83a1dfc83ffa51779f8ecaa31903fce10d6226b7158d11314864112"
+        },
+        {
+          "item_id": "8f3e8ccde3f39cfe56770cba806e829d396871937be98a24fc79e5eeba49a5ca",
+          "path": "tests/integration/d6/migration.test.ts",
+          "fingerprint": "6ed7ed8eb686cd159f8e3e0c4c98118514a1feeb8c539809175c77e393025261"
+        },
+        {
+          "item_id": "8fe939d2f0f8b59bd978093c39a1f9616f4fa71cc60b4ea735ff09363a7e4c7a",
+          "path": "tests/integration/d4/seed.test.ts",
+          "fingerprint": "3805be27d028a7b982ecccb3526196c2b85c1bd520afc56ade3ce8e64be9a333"
+        },
+        {
+          "item_id": "928a14a2a47c7ff84e52155556326c6c16c64eb16f6aaaf38772288b8d53ee4d",
+          "path": "src/persistence/schema-v8.test.ts",
+          "fingerprint": "2ea3058e24dc8149b02fda1b2b0e88723a1fa2ca7bbaad3c021079c42a3e2922"
+        },
+        {
+          "item_id": "9293ce5e529781ab2ec223db452614451ade364b0cb93867cf534939847e9b38",
+          "path": "tests/integration/d8/round-trip.test.ts",
+          "fingerprint": "96895ab33ff4206136b4b0838dfcf9bd4a49a8f9511c6653506940a177dabf62"
+        },
+        {
+          "item_id": "9d0cdcf9679c6781f6c70c17310a132ac5654ec98af9bd44f24d66a97ceae7cb",
+          "path": "tests/integration/d95/seed-6.test.ts",
+          "fingerprint": "7edf751b40448bda64f185d6a3c4f6eec358e6e7d8cf49524f173f6d638b0614"
+        },
+        {
+          "item_id": "9de434b2317018c8a35954646b152ae0929ed92527dbae8e5b3a258e16cf69e8",
+          "path": "src/persistence/schema-v3.test.ts",
+          "fingerprint": "622140d0a521071f3c73d10a9936487495b0e31c9eeda51e1b4939247bed859b"
+        },
+        {
+          "item_id": "9fd6e129b76b77e349b0358bce8fcb42baa44f2b1b97af0cadbadbea59cb6043",
+          "path": "e2e/d8/support.ts",
+          "fingerprint": "458f4571e465f40aaf18858bcd13446f2b2d7b11cdfdd6b2dda05e200b7eb45f"
+        },
+        {
+          "item_id": "a3ef6b2e83ad666f68560fdf0344650550acb5041511133b7ea93e9d5cdd214a",
+          "path": "src/persistence/schema-v5.test.ts",
+          "fingerprint": "a1115b7450a6a74a1706760891c2d6ff9bc5c764fa23a78b2cfbe6b55a688ec9"
+        },
+        {
+          "item_id": "a430d06704d2bc1f6dbb4c14e315635a743a57ea2425b05fdb43bd781fbab753",
+          "path": "tests/integration/d7/migration.test.ts",
+          "fingerprint": "91ae679eca094f73dca6efbb1b644492a9b1f5828748f71db8c3cef609caa52b"
+        },
+        {
+          "item_id": "afd14a1c78b8466bd8ee260f2f2b578fd721f9a65ee0ae9d153f114d85787722",
+          "path": "src/coordinators/trade-views/trade-views.ts",
+          "fingerprint": "557e736406d5693f417fdaa5308081445f0ece1175c383aa22a8cc8de9be687a"
+        },
+        {
+          "item_id": "bca7aad2074f283d89e1c579d526b01316b27caad0ad77d8f74a198fc95d0cd0",
+          "path": "src/coordinators/workspace/backup.ts",
+          "fingerprint": "8b0c379e0e21d88999bcf311924ec3ed7e356b1d111948c8362c25c33783179e"
+        },
+        {
+          "item_id": "c372756e581ad551f3118faa6bf8a33b61abf69768639945d06b225bd579955c",
+          "path": "tests/integration/d2/migration.test.ts",
+          "fingerprint": "120f3e9471f2c5dabda0d7a56956567b3eb40980b7d4c517296ab876a1c98c7f"
+        },
+        {
+          "item_id": "c96387ea98b73fabe477f48a0a7c93a0b4491c3d343389c091fa8fb3a188eb1e",
+          "path": "src/modules/market-data/restore.test.ts",
+          "fingerprint": "4088923e658d970c59c8fe290b851659f96630f66c466eb223b765d0984ed709"
+        },
+        {
+          "item_id": "ce9b61d530187188d28928b8ea617dfad338dfb213e1530f7f437ddf1cb4711b",
+          "path": "tests/integration/d8/prepare.test.ts",
+          "fingerprint": "fab8a69ea08a8306d9e04d50b91103720d784c2f8ae94d04b5afb815cb0fe32b"
+        },
+        {
+          "item_id": "d052e22160bb764f5ae6499b78ac706b434e4d578745d4efee3f5d833ab2fcb1",
+          "path": "src/coordinators/trade-views/replay-view.ts",
+          "fingerprint": "ff6eb354038b2cb152dbfede72f9fed5f783cdf04b6392da3db596732c1eb035"
+        },
+        {
+          "item_id": "d0bc42580fac0ddd03a83a891d5ecad8676e4bf98f5e06d8f564f898e9c052de",
+          "path": "src/persistence/schema-v4.test.ts",
+          "fingerprint": "0492cc14cf29531645b5776c85fd29bfb57b1a3c2b46556a8ed47b4ad47efd74"
+        },
+        {
+          "item_id": "dc8f9c23a5a5b081e5db31258406893b4bf15fb32f483c6e529fac127d3136ed",
+          "path": "src/coordinators/replay/assemble-replay.ts",
+          "fingerprint": "d70969c306f11f9d08373e63ece3d8331854861f55eb23c70a6b31c25e8ee715"
+        },
+        {
+          "item_id": "ddfd003dd9621669848333539e92885f7f7406c7061e7ed07a63acf8bcb8ac42",
+          "path": "src/coordinators/workspace/seed-6.test.ts",
+          "fingerprint": "e0704bb453b9e2ec7a4e734673ae4634e2b3cffa773a9badf8104d81b91cc3a1"
+        },
+        {
+          "item_id": "e29d12cf3e5d32a0f591fd57d2f45295206e42870006be276d1cc6299a2016db",
+          "path": "src/modules/market-data/section.test.ts",
+          "fingerprint": "ba491d312809f1f63c22adb024e2e6ffd6bd6f4f3fdcece745bb744f26be746c"
+        },
+        {
+          "item_id": "e2b2e62949a780ba81628214c47c1c18132ca4a0dc8285ee42603816826c12b1",
+          "path": "src/coordinators/workspace/backup.test.ts",
+          "fingerprint": "5d316de5e3b1db35fe5af5165c24d9ddba7ce1f8347306e66e0b5398973de2ee"
+        },
+        {
+          "item_id": "e5847b56382d3d6010494d9d92a901104e63ee500dab25fd6811ac5594ef57ac",
+          "path": "tests/integration/d8r/restore.test.ts",
+          "fingerprint": "6e7641aa4d5ae973d2e972e9a9f1d4c8a4143c188017502550a9734083cef01d"
+        },
+        {
+          "item_id": "e81a7722e97ef86abfc8d9936db6e9211e14f3fd53ea9b322f3bf73cddebc275",
+          "path": "tests/integration/d8/recovery-only.test.ts",
+          "fingerprint": "aef22001822b764920a657e5d7437f2d540edd535a5ea3540eb128ce1dc3c60c"
+        },
+        {
+          "item_id": "f2a57293cd9c7f290f22f0364d39462bc5d980ace14ca19cbe30d5fe62a78419",
+          "path": "src/ui/screens/AboutView.test.tsx",
+          "fingerprint": "9ac6e0e903d2f15ea092832c824af5816035d9c657adbb3f89159babd59abc25"
+        },
+        {
+          "item_id": "f8b9f4a55de73aeb09bcbafe2db28e6fc92f4e0c4eac69a15b2f5b5f0146aea4",
+          "path": "src/modules/market-data/option-section.test.ts",
+          "fingerprint": "47e67c20fa480c16d3fa9039837092b31cac748fda3062ce0671114e554b7619"
+        },
+        {
+          "item_id": "fd063924bb4962b58e5cb383b97b0bfd305804b5e029b6490537c525ae49a4f2",
+          "path": "src/coordinators/workspace/capabilities.ts",
+          "fingerprint": "3fb25426da20277600f5fd69af0b295ff0a7bfeb86566349ab6dae5a2e6e5a82"
+        },
+        {
+          "item_id": "fddc0a609ed0940da8fec22b9eef6ed45749de0ecdf46cd12dec06a00e595598",
+          "path": "src/coordinators/workspace/migration.test.ts",
+          "fingerprint": "6a9396f417eb73a9f7db9cbf4a484d086c0b4ba4b1a19ec5085d88d70a61d284"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "0861ff0105fb819d5e0853ea5b2ded9b66442a2d65d9dc2c8363aa630433e484",
+          "path": "src/ui/screens/MarkEntry.tsx",
+          "fingerprint": "9a4d6e492661e0ad0c46adfbd18ea261626e336a76cf3d04935f17598ddb75a3"
+        },
+        {
+          "item_id": "0e7e626919385a5c781b59e29c2c7d3bec2e0f2a8f0ed70e8ba6b4ba6b786b55",
+          "path": "src/persistence/migrations/v7-to-v8.ts",
+          "fingerprint": "dbab387a440ed2939a17bb030b392e439d407950a092bed16113f0ed028c075f"
+        },
+        {
+          "item_id": "181830eb011a660b752459b425a0d9f9ae9014367c001c7aca0fac10f8289d0c",
+          "path": "src/coordinators/workspace/workspace.test.ts",
+          "fingerprint": "2600a5ae3e6a0fa3c9a7aacb511761a57ac8e2a93113c53e877cb8817e8c90b3"
+        },
+        {
+          "item_id": "18fd73757f3ebdee87edda0ae947cc1fe5e15d9c83185ca8108f71fb53083b3f",
+          "path": "src/persistence/schema.ts",
+          "fingerprint": "219c7571781f76ebb34a7bbcd88a9b664ddbe34e7f997ddcb30b71561afea973"
+        },
+        {
+          "item_id": "1f36a61139999682119cf780b8fb221355748c4738cc3ae68b7e3666cc96d15f",
+          "path": "src/persistence/persistence.test.ts",
+          "fingerprint": "f2abcf519f41d03a36af736ff4c259d14cb2fb698a09146ff0b03453402ec88a"
+        },
+        {
+          "item_id": "282fd7eee761fa1577393299454b6bdd2570152f98080dfe6dde06d7be035379",
+          "path": "src/modules/market-data/restore.ts",
+          "fingerprint": "f0ae7c04bf29d4803c95d729365053813946b6f0b270aadbe5bb9005d376ea95"
+        },
+        {
+          "item_id": "303d35650de1b455f6ceaf9f6368b51a87d82c1cde6ca2bd22c2af8dbd11e621",
+          "path": "src/coordinators/workspace/restore.test.ts",
+          "fingerprint": "584951ca7a7e99dbac6607be47de7ca0e1c54b5870662c6b882ab27b867861d8"
+        },
+        {
+          "item_id": "3190668e8c36e75fb2c4ef40ac2e8488e0a9c1ecf0d75e627ef484c2ed718876",
+          "path": "src/persistence/schema-v6.test.ts",
+          "fingerprint": "f0170864455a0363aeebf6e29c1e23e1ff475b390f46a13a21dac483f4b1758d"
+        },
+        {
+          "item_id": "3419f465119ff186ff0cf66b90f6456285889425d7a6a27e01b94e7edfa3d96b",
+          "path": "src/app/bench-generator.ts",
+          "fingerprint": "0bc1ab1becb0ebd894db5a728a5ca6ad4a97e07c1ad8eda060b1be70ba3edaeb"
+        },
+        {
+          "item_id": "34d1797b5dac47e1020c8a712c16bc75bc374425c9a74e7742bb761a7f0a36f6",
+          "path": "src/app/bench-generator.test.ts",
+          "fingerprint": "09c8fc6e583af9b33fd3324fae830a0294425aac6612ed604974787953cfa706"
+        },
+        {
+          "item_id": "3c6aecb4bb983a3d9571e7d30e6708f325e3362662544f91048abe90ea841408",
+          "path": "src/coordinators/workspace/restore-apply.test.ts",
+          "fingerprint": "4d3f6802e3d91fcbfe18de2d53f7d23b4a08b00c69261881d893fd1ef47a0b8d"
+        },
+        {
+          "item_id": "3d09d4b2c7e354af90994d8158ba117315b309bf777532a69108f3b4040afe8a",
+          "path": "src/modules/market-data/section.ts",
+          "fingerprint": "2cb414b5be9f9e89e988d6247e20acccb89ad35c8cfd2f06ce5f0b59295c777f"
+        },
+        {
+          "item_id": "3f21880fe5e6cb236cf8d119eba04014db42fb805d44968f47b47dce2f6111c1",
+          "path": "src/modules/market-data/market-data.ts",
+          "fingerprint": "a723fd703113e345a39f520074af5390a0d577f8d93756c98c7bc5d0446a639e"
+        },
+        {
+          "item_id": "3f6f312ccedd8e0dd0a7ef60ed8bdd0ade9fb5dca70617c4057264e40a332c92",
+          "path": "src/modules/market-data/records.ts",
+          "fingerprint": "c6a0d0d3dc07f3f9ce1c4d49a944ac9e1930aa495a9f7adc544c60819573b32d"
+        },
+        {
+          "item_id": "43d0c1bd7d43dbe60127b5d1db2490e4f8d110855b976315d4676170055c2151",
+          "path": "src/persistence/export-snapshot.test.ts",
+          "fingerprint": "9c1485db4bef81adb4a76823980054cda3047737f054201e8de1a90550cd5452"
+        },
+        {
+          "item_id": "468955dc512394f53f0f14fbaaf7423c75ba9d3f2766061a0562fef6ff1ee50e",
+          "path": "src/modules/market-data/index.ts",
+          "fingerprint": "3ecc9dc1462b787abef227e42f300b7f47c34bf1b79cca578ae338b09abe4bd0"
+        },
+        {
+          "item_id": "4dfb05ec6c45d8f15676d910f9bf61246c56d28979c72d54e748c2fc908536c2",
+          "path": "src/persistence/candidate.test.ts",
+          "fingerprint": "8b0a34b979706dc3f9fb6a95f29174abdf0a3baf6421f2ca442d81df09731553"
+        },
+        {
+          "item_id": "53be287e2636e4b193f00427213247596e95556d0077f56ae20f9cf91a34973b",
+          "path": "tests/integration/d8/blocked.test.ts",
+          "fingerprint": "ce220d9fc2f623eed3444cc3090c9d9e8b07e4c39b2529353146851ff4621e84"
+        },
+        {
+          "item_id": "5686c07e62e730544500b0de50e82aadbec43876b6c76d27e13edaa4c3f6a102",
+          "path": "tests/integration/d4/migration.test.ts",
+          "fingerprint": "931087e6d275e0fb5fed21b43108342adcbf9340aa2e668c222e52718b90e404"
+        },
+        {
+          "item_id": "600a067b50395148d53948f2b7a52348e8f18502af892e7742874a900cc2e803",
+          "path": "src/persistence/migrations/index.ts",
+          "fingerprint": "1a6844d09b15039d9a8e66f0c2435af1b030ccc246ec76798012f32435ace06e"
+        },
+        {
+          "item_id": "6a6d2b0f235dee288a5029bd8118c2d79a19623d9ddedab101bcb04674979207",
+          "path": "tests/integration/d2/seed.test.ts",
+          "fingerprint": "8dcf014379d1803db0da9ab4fea3f5bd5c8b361b6116d25b2aed09efaedb9ac5"
+        },
+        {
+          "item_id": "74685ce50650eb572e02299e1f766dcb5c3bbb9df9b15d907519f454394f5893",
+          "path": "tests/integration/d6/seed.test.ts",
+          "fingerprint": "b799e6bf32925997217c09a06a209f800af2db6469395db222224126266868c6"
+        },
+        {
+          "item_id": "752f085546aba4f4a0d30350955cb9364b466f42fce0131e6b4e30aa6beba3fa",
+          "path": "tests/integration/d7s/migration.test.ts",
+          "fingerprint": "1d9834d202b27c2b827e66253261488285177f2018b6d3fda8333d69b128e213"
+        },
+        {
+          "item_id": "774b510c23da4b288238ebd962beed1fa4f19b17ff34a66f8cf295c2cacb344c",
+          "path": "src/persistence/export-layout.ts",
+          "fingerprint": "ccbfa4e9a3295e66aefea41f808981eb2893bc9505b059c3695237b3b90c3343"
+        },
+        {
+          "item_id": "77ce23512278f607e03c1bce500e95a41bf07b176f8afb8b4f8d51c40a8b2161",
+          "path": "src/persistence/schema-v7.test.ts",
+          "fingerprint": "b73c87165442d4134dcc90c9ad2d2a47774683eb6c888d253a3cdae009650a76"
+        },
+        {
+          "item_id": "78e220bf7d780aa73405fd271b915e878d1aab68ba54281d9692ac6bd1ffa5ef",
+          "path": "tests/integration/d8/responses.test.ts",
+          "fingerprint": "442ae81b4b1ef56755797412b64216fea44be82dbb06142cc53b36d9753d88b4"
+        },
+        {
+          "item_id": "7f009312d7e85beda99142367efbf1d738a33cae04718a4cc1cb8638f62022a7",
+          "path": "tests/integration/d7/seed.test.ts",
+          "fingerprint": "b98db303e8889bfa0bec7d88a6b28d93a6c9747e06ef3bbee68a4eafa02125a9"
+        },
+        {
+          "item_id": "820c2811bc1e7cd68e9758a6937080b7618a9704b72f541f8c873dc87453363f",
+          "path": "tests/integration/d5/migration.test.ts",
+          "fingerprint": "b521785308bd3d6cb09dab0eaab03806d4cf98997b6d5faf8967bc802f169e81"
+        },
+        {
+          "item_id": "86b8c6afa8337c142afddc938e03fc0a10a7fe5e831c781d59d55305c555d706",
+          "path": "tests/integration/d5/seed.test.ts",
+          "fingerprint": "dba5b54b0d7fc8959f0c8b371036cd61cf1b02d11539c1b087c6c51bd1126973"
+        },
+        {
+          "item_id": "8cbef56e9216a0ed1bfd1db2a64871d0c623e18b20831d365c5f980d4863b6ad",
+          "path": "tests/integration/d8/backup.test.ts",
+          "fingerprint": "3de86636f83a1dfc83ffa51779f8ecaa31903fce10d6226b7158d11314864112"
+        },
+        {
+          "item_id": "8f3e8ccde3f39cfe56770cba806e829d396871937be98a24fc79e5eeba49a5ca",
+          "path": "tests/integration/d6/migration.test.ts",
+          "fingerprint": "6ed7ed8eb686cd159f8e3e0c4c98118514a1feeb8c539809175c77e393025261"
+        },
+        {
+          "item_id": "8fe939d2f0f8b59bd978093c39a1f9616f4fa71cc60b4ea735ff09363a7e4c7a",
+          "path": "tests/integration/d4/seed.test.ts",
+          "fingerprint": "3805be27d028a7b982ecccb3526196c2b85c1bd520afc56ade3ce8e64be9a333"
+        },
+        {
+          "item_id": "928a14a2a47c7ff84e52155556326c6c16c64eb16f6aaaf38772288b8d53ee4d",
+          "path": "src/persistence/schema-v8.test.ts",
+          "fingerprint": "2ea3058e24dc8149b02fda1b2b0e88723a1fa2ca7bbaad3c021079c42a3e2922"
+        },
+        {
+          "item_id": "9293ce5e529781ab2ec223db452614451ade364b0cb93867cf534939847e9b38",
+          "path": "tests/integration/d8/round-trip.test.ts",
+          "fingerprint": "96895ab33ff4206136b4b0838dfcf9bd4a49a8f9511c6653506940a177dabf62"
+        },
+        {
+          "item_id": "9d0cdcf9679c6781f6c70c17310a132ac5654ec98af9bd44f24d66a97ceae7cb",
+          "path": "tests/integration/d95/seed-6.test.ts",
+          "fingerprint": "7edf751b40448bda64f185d6a3c4f6eec358e6e7d8cf49524f173f6d638b0614"
+        },
+        {
+          "item_id": "9de434b2317018c8a35954646b152ae0929ed92527dbae8e5b3a258e16cf69e8",
+          "path": "src/persistence/schema-v3.test.ts",
+          "fingerprint": "622140d0a521071f3c73d10a9936487495b0e31c9eeda51e1b4939247bed859b"
+        },
+        {
+          "item_id": "9fd6e129b76b77e349b0358bce8fcb42baa44f2b1b97af0cadbadbea59cb6043",
+          "path": "e2e/d8/support.ts",
+          "fingerprint": "458f4571e465f40aaf18858bcd13446f2b2d7b11cdfdd6b2dda05e200b7eb45f"
+        },
+        {
+          "item_id": "a3ef6b2e83ad666f68560fdf0344650550acb5041511133b7ea93e9d5cdd214a",
+          "path": "src/persistence/schema-v5.test.ts",
+          "fingerprint": "a1115b7450a6a74a1706760891c2d6ff9bc5c764fa23a78b2cfbe6b55a688ec9"
+        },
+        {
+          "item_id": "a430d06704d2bc1f6dbb4c14e315635a743a57ea2425b05fdb43bd781fbab753",
+          "path": "tests/integration/d7/migration.test.ts",
+          "fingerprint": "91ae679eca094f73dca6efbb1b644492a9b1f5828748f71db8c3cef609caa52b"
+        },
+        {
+          "item_id": "afd14a1c78b8466bd8ee260f2f2b578fd721f9a65ee0ae9d153f114d85787722",
+          "path": "src/coordinators/trade-views/trade-views.ts",
+          "fingerprint": "557e736406d5693f417fdaa5308081445f0ece1175c383aa22a8cc8de9be687a"
+        },
+        {
+          "item_id": "bca7aad2074f283d89e1c579d526b01316b27caad0ad77d8f74a198fc95d0cd0",
+          "path": "src/coordinators/workspace/backup.ts",
+          "fingerprint": "8b0c379e0e21d88999bcf311924ec3ed7e356b1d111948c8362c25c33783179e"
+        },
+        {
+          "item_id": "c372756e581ad551f3118faa6bf8a33b61abf69768639945d06b225bd579955c",
+          "path": "tests/integration/d2/migration.test.ts",
+          "fingerprint": "120f3e9471f2c5dabda0d7a56956567b3eb40980b7d4c517296ab876a1c98c7f"
+        },
+        {
+          "item_id": "c96387ea98b73fabe477f48a0a7c93a0b4491c3d343389c091fa8fb3a188eb1e",
+          "path": "src/modules/market-data/restore.test.ts",
+          "fingerprint": "4088923e658d970c59c8fe290b851659f96630f66c466eb223b765d0984ed709"
+        },
+        {
+          "item_id": "ce9b61d530187188d28928b8ea617dfad338dfb213e1530f7f437ddf1cb4711b",
+          "path": "tests/integration/d8/prepare.test.ts",
+          "fingerprint": "fab8a69ea08a8306d9e04d50b91103720d784c2f8ae94d04b5afb815cb0fe32b"
+        },
+        {
+          "item_id": "d052e22160bb764f5ae6499b78ac706b434e4d578745d4efee3f5d833ab2fcb1",
+          "path": "src/coordinators/trade-views/replay-view.ts",
+          "fingerprint": "ff6eb354038b2cb152dbfede72f9fed5f783cdf04b6392da3db596732c1eb035"
+        },
+        {
+          "item_id": "d0bc42580fac0ddd03a83a891d5ecad8676e4bf98f5e06d8f564f898e9c052de",
+          "path": "src/persistence/schema-v4.test.ts",
+          "fingerprint": "0492cc14cf29531645b5776c85fd29bfb57b1a3c2b46556a8ed47b4ad47efd74"
+        },
+        {
+          "item_id": "dc8f9c23a5a5b081e5db31258406893b4bf15fb32f483c6e529fac127d3136ed",
+          "path": "src/coordinators/replay/assemble-replay.ts",
+          "fingerprint": "d70969c306f11f9d08373e63ece3d8331854861f55eb23c70a6b31c25e8ee715"
+        },
+        {
+          "item_id": "ddfd003dd9621669848333539e92885f7f7406c7061e7ed07a63acf8bcb8ac42",
+          "path": "src/coordinators/workspace/seed-6.test.ts",
+          "fingerprint": "e0704bb453b9e2ec7a4e734673ae4634e2b3cffa773a9badf8104d81b91cc3a1"
+        },
+        {
+          "item_id": "e29d12cf3e5d32a0f591fd57d2f45295206e42870006be276d1cc6299a2016db",
+          "path": "src/modules/market-data/section.test.ts",
+          "fingerprint": "ba491d312809f1f63c22adb024e2e6ffd6bd6f4f3fdcece745bb744f26be746c"
+        },
+        {
+          "item_id": "e2b2e62949a780ba81628214c47c1c18132ca4a0dc8285ee42603816826c12b1",
+          "path": "src/coordinators/workspace/backup.test.ts",
+          "fingerprint": "5d316de5e3b1db35fe5af5165c24d9ddba7ce1f8347306e66e0b5398973de2ee"
+        },
+        {
+          "item_id": "e5847b56382d3d6010494d9d92a901104e63ee500dab25fd6811ac5594ef57ac",
+          "path": "tests/integration/d8r/restore.test.ts",
+          "fingerprint": "6e7641aa4d5ae973d2e972e9a9f1d4c8a4143c188017502550a9734083cef01d"
+        },
+        {
+          "item_id": "e81a7722e97ef86abfc8d9936db6e9211e14f3fd53ea9b322f3bf73cddebc275",
+          "path": "tests/integration/d8/recovery-only.test.ts",
+          "fingerprint": "aef22001822b764920a657e5d7437f2d540edd535a5ea3540eb128ce1dc3c60c"
+        },
+        {
+          "item_id": "f2a57293cd9c7f290f22f0364d39462bc5d980ace14ca19cbe30d5fe62a78419",
+          "path": "src/ui/screens/AboutView.test.tsx",
+          "fingerprint": "9ac6e0e903d2f15ea092832c824af5816035d9c657adbb3f89159babd59abc25"
+        },
+        {
+          "item_id": "f8b9f4a55de73aeb09bcbafe2db28e6fc92f4e0c4eac69a15b2f5b5f0146aea4",
+          "path": "src/modules/market-data/option-section.test.ts",
+          "fingerprint": "47e67c20fa480c16d3fa9039837092b31cac748fda3062ce0671114e554b7619"
+        },
+        {
+          "item_id": "fd063924bb4962b58e5cb383b97b0bfd305804b5e029b6490537c525ae49a4f2",
+          "path": "src/coordinators/workspace/capabilities.ts",
+          "fingerprint": "3fb25426da20277600f5fd69af0b295ff0a7bfeb86566349ab6dae5a2e6e5a82"
+        },
+        {
+          "item_id": "fddc0a609ed0940da8fec22b9eef6ed45749de0ecdf46cd12dec06a00e595598",
+          "path": "src/coordinators/workspace/migration.test.ts",
+          "fingerprint": "6a9396f417eb73a9f7db9cbf4a484d086c0b4ba4b1a19ec5085d88d70a61d284"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "295202c688db5ad26ca5bee58db6637a9c36863fd5dcc25e1b913a7b04262cc3",
+          "path": "evidence/D11/provider-check.md",
+          "exclude_reason": "user_exclude"
+        },
+        {
+          "item_id": "875256170a44a91b5da739ac405595f9b5d1db29f5345fc971d11ee8b61ce008",
+          "path": "plan/implementation-plan.md",
+          "exclude_reason": "unsupported_ext"
+        },
+        {
+          "item_id": "a9a9613c1823a7c77197cf9f6ed5daad1ccae812f41b415937068fe59a76197e",
+          "path": "plan/D11-handoff.md",
+          "exclude_reason": "unsupported_ext"
+        },
+        {
+          "item_id": "b83fd66c72405db398c640f3213358a39f499bb8428eb3e55c93d243dc372dc6",
+          "path": "evidence/D11/DECISIONS-PENDING.md",
+          "exclude_reason": "user_exclude"
+        },
+        {
+          "item_id": "bdaa6a8f3a1c74ef01710214fbbba243318d24075e7bad7af449524a46b8878c",
+          "path": "plan/revisions.md",
+          "exclude_reason": "unsupported_ext"
+        },
+        {
+          "item_id": "e29ff62b8e37df09f692d692d0c57d3a1486ff56821b16fdd77f18d3a0f47f53",
+          "path": "plan/D11-pricing-provider.md",
+          "exclude_reason": "unsupported_ext"
+        },
+        {
+          "item_id": "faf8843163c6a8b3d3ba04f1e02adeb5718edba392a351b3cc267f4daa9d0eea",
+          "path": "evidence/D11/tdd-log/T11.6.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 59563
+  }
+}

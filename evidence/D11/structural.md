@@ -38,3 +38,56 @@ ocr of T11.2-B1 (session 8bde2de4): complete, 2 files, no findings. `evidence/D1
 ocr of T11.2-B2 (session bf34c30a): complete, 2 files, no findings. `evidence/D11/ocr/T11.2-B2-b7e58c0b.json`.
 
 **Suite run `t11.2-port-registry`** (browser-auto 468b5f01 chose the task tier: no changed path is on the full-tier list; no `e2e/d11` yet), at `b7e58c0b`: unit 270 files / 3302 tests pass; integration 163 / 398 pass; browser `@every-task` 5 pass (13.2 s); checks 14 of 14 exit 0. `run-complete.sh`: run complete.
+
+## T11.6 — Schema 8: Daily Bars, provider provenance, the configuration store (Full)
+
+Commits `e30ec6f2` (the task, 55 files) and `9dfc58ac` (follow-up in the same task: `e2e/d8/support.ts`'s R-new header now claims schema 9; a comment). `SCHEMA_VERSION` 8, `migrationChain` step 7, `v7-to-v8.ts`; `ObservationRecord` gains `bars: BarRevision[]` and `effectiveBarId`; `ObservationSource = 'Manual' | { provider }`; intentions gain `ProviderInitial`, `ProviderRefresh`, `ManualOverride`; `providerConfig` store with `ProviderConfigRevision { revisionId, revisionNumber, providerId, enabled, savedAt }` (the subagent's shape, for T11.8); `section.ts` codes `InvalidSource`, `IntentionSourceMismatch`, `InvalidObservedAt`, `BarOutOfOrder`. `tests/fixtures` unchanged (S2: no view shape changed).
+- **Known failures carried to T11.6.1 and T11.6.2** (handoff rule): `verify:fixtures` ("no fixture for schema 8", "workspace-v8-seed6: no fixture") and `verify:capacity` ("basis measured at schema version 7, current is 8"). Unit and integration otherwise pass (integration 394 tests).
+- **First-run passes:** case 3 (the migration coordinator already discards a failed candidate; mutation: skip `discardCandidate` in `block`, assertion failure) and case 6 (the chain already built it; mutation: `v7ToV8` empties `marks`, assertion failure). Logged in `tdd-log/T11.6.md`.
+- **Placement:** cases 3 and 6 run through the app facade (`launchOn`) because `lint:deps` forbids a persistence test importing a coordinator; cases 4 and 5 are in `section.test.ts`.
+- **Backup-area changes forced by the bump** (T11.14 owns the rest): `export-layout.ts` row 8 (as 7, without `providerConfig`), `SEED_MANIFEST_VERSIONS[8]`, `market-data/restore.ts` requires `bars` and `effectiveBarId` (Manual source only); `bench-generator.ts` emits empty bars (no version bump; T11.33).
+- **Screen file touched:** `MarkEntry.tsx` gains `sourceWords`, printing the raw `ProviderId` for a provider Mark (unreachable today); `ReplayMarkResolution.source` is now a `string`. T11.12 and T11.18 replace both with provider-neutral words.
+- **Existing tests rewritten for schema 8 (subagent's list):** a schema-7 backup now previews as a 7-to-8 step with `OlderSchema`; "newer" headers use 9; `schemaVersion` literals 7 to 8 in about 25 files; `seed-6.test.ts` compares stores with `revision`, `bars`, `effectiveBarId` and `providerConfig` set aside and reads saved answers from the fixture; `tests/integration/d8/backup.test.ts` I8.2 migrates first and answers the plan-departure prompt, and I8.3 compares `sectionDigests` instead of `fullDigest`; `d95/seed-6.test.ts` reads the owed debt from the fixture. Main-session note: T11.6.2 and T11.14 should bring these back onto `workspace-v8` and `backup-v8` (brief notes for both).
+- **Browser (decision 143):** `e2e/d4/correct-mark`, `d9r2/editor`, `d8r/history` 6 pass; `e2e/d8/restore`, `after-restore`, `offline`, `responsive-a11y`, `d9r2/drafts`, `d4/runtime-failure`, `gaps`, `responsive-a11y`, `d5r/marks`, `durability` 37 of 38, the failure (R-new) fixed by `9dfc58ac` and `e2e/d8/restore.spec.ts` then 6 of 6.
+- **Narrowed lookups:** S1 34 files (production readers left for T11.12: `trade-views.ts`, `replay-view.ts`, `assemble-replay.ts`, `market-data.ts`, `daily-review.ts:1267`, `held-review.ts:7`, `MarkEntry.tsx`); S3 27 files; N1 56 files (stale schema-7 comments in the fixture freezers and `verify-fixtures.ts`, for T11.6.2).
+- **Suite run:** deferred to after T11.6.2 (main-session decision): the handoff runs nothing between T11.6 and T11.6.2, and a run before then fails the two known checks. One run with `browser-auto 492f956d` after T11.6.2 covers T11.6, T11.6.1 and T11.6.2.
+
+## T11.6
+
+ocr of T11.6 (session 87c2d81d): complete, 56 files, 2 findings. `evidence/D11/ocr/T11.6-9dfc58ac.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| high | bug | `src/modules/market-data/restore.ts:89` | The restore parser's Mark schema still requires `source: 'Manual'` and only `InitialManual` and `Correction`, so a schema-8 backup holding a provider Mark or a `ManualOverride` is rejected as MalformedRecord, while `section.ts` accepts them | Valid (not reachable until T11.9, T11.11 write such Marks, but the parser and the validator disagree in this commit) | bug task T11.6-B1 |
+| medium | bug | `src/modules/market-data/section.ts:124` | Bar chains get no revision-number or `supersedes` check, as Marks do (`MarkChainBroken`), so a broken Bar history passes validation | Valid | bug task T11.6-B2 |
+
+**T11.6-B1.** Finding: `market-data/restore.ts`'s strict Mark schema accepts only `source: 'Manual'` and `InitialManual`/`Correction`. Defect: a schema-8 backup with a provider Mark (`source: { provider }`, `ProviderInitial`/`ProviderRefresh`) or a `ManualOverride` revision fails preparation as MalformedRecord. Cases: "it should accept a provider Mark revision and a ManualOverride revision in a restore candidate"; "it should reject a provider intention with a Manual source in a restore candidate, as section validation does". Run after T11.6.1, before T11.6.2 (main-session order: T11.6's own bug tasks, then the fixture freeze).
+**T11.6-B2.** Finding: `section.ts` checks Mark chains' revision numbers and `supersedes` links but not Bar chains'. Defect: a Bar chain with two revisions numbered 1, or a broken `supersedes` link, passes section validation. Case: "it should report a broken Bar chain, a repeated revision number or a missing supersedes link, as it does for Marks".
+*T11.6-B1 done:* commit `fce0861c`. The restore parser's Mark schema accepts `'Manual' | { provider: string }` and the five intentions; a provider intention with a Manual source parses and is then refused by restore validation with `IntentionSourceMismatch`, as section validation does (one safeguard per risk; the subagent's choice, case 2 asserts the prepared result).
+
+### T11.6-B1
+
+ocr of T11.6-B1 (session fb332014): complete, 2 files, no findings. `evidence/D11/ocr/T11.6-B1-fce0861c.json`.
+*T11.6-B2 done:* commit `9bd17043`. New issue code `BarChainBroken` (shape of `MarkChainBroken`); the Mark and Bar chain checks share one loop.
+
+## T11.6.2 ordering (main-session decision)
+
+T11.6.2 runs before T11.6.1, which is paused on Q3. The graph's "T11.6.2 blocked by T11.6.1" is ordering only (section 1.5: both checks fail at schema 8 until each lands); freezing the schema-8 fixtures needs no capacity basis. `verify:capacity` stays a known failure in every run until T11.6.1 lands.
+
+### T11.6-B2
+
+ocr of T11.6-B2 (session 7864e51d): complete, 2 files, no findings. `evidence/D11/ocr/T11.6-B2-9bd17043.json`.
+
+## T11.6.2 — Fixtures frozen for schema 8, Manual content (Full)
+
+Commit `1a5f3d2c`. New `tests/fixtures/workspace-v8/` and `backup-v8/`; new `tools/fixtures/freeze-migrated.ts`; `verify:fixtures` exits 0 at schema 8 (every Workspace fixture from v1 and `workspace-v7-seed6` migrates to equal views; every backup fixture restores with 0 repairs; `backup-v8` equals `workspace-v8`). No existing snapshot changed. Integration 396 pass; unit 3311 pass on a rerun.
+- **How `workspace-v8` was made (main-session acceptance, recorded for review):** the from-scratch freezer no longer runs (its Sell is refused: the Journal now asks a Plan Departure Reason, the same D9.5 drift as Q3), so `workspace-v8` is `workspace-v7` opened and migrated by the release's own code. The breakdown asks for it "made by the app's own commands from `workspace-v7`'s content"; the main session takes the migration as meeting that and records it here. The old freezer stays with a header note.
+- `verify-fixtures.ts` requires `workspace-v7-seed6` by name at every schema; the two-`StructureValue` snapshot check covers schema 7 and later; `BACKUP_SCHEMAS` is 3 to 8.
+- Tests brought back onto the current fixture (`w8Device`, `w8Stack`): `d8/backup.test.ts` I8.2, I8.3 (`fullDigest` against `backup-v8` again, both files scanned), I8.4, I8.5 (`recovery-only.test.ts`); `workspace/backup.test.ts`'s manifest and Not Verified cases. Left on `workspace-v7` because they test the Journal seed 5 to 6 delivery: `seed-6.test.ts`, `d95/seed-6`, `d95/launch-seed`, `restore-seed`, `close-review`; the A7 restore previews stay valid as 7-to-8 Restores (T11.14 may add `backup-v8` ones).
+- **Possible flake:** the first unit run, in parallel with the integration run, showed 1 failure that was not captured and did not repeat.
+
+## T11.6.2
+
+ocr of T11.6.2 (session 112648d5): complete, 9 files, no findings. `evidence/D11/ocr/T11.6.2-1a5f3d2c.json`.
+
+**Suite run `t11.6-schema8`** (covers T11.6, T11.6-B1, T11.6-B2, T11.6.2; browser-auto 492f956d chose the full tier: `e2e/d8/support.ts` changed), at `1a5f3d2c`: unit 271 files / 3311 tests pass; integration 163 / 396 pass; browser-1 129 pass (5.7 m), browser-2 79 pass (4.6 m), browser-3 55 pass (3.6 m), browser-4 193 pass, 4 skipped (5.6 m); checks 13 of 14 exit 0, `verify:capacity` the known failure until T11.6.1 (Q3). `run-complete.sh`: run complete.
