@@ -30,7 +30,9 @@ const CALL_KEY = 'XYZ261120C00055000';
 // Market Data names the latest session completed by the end of the exchange date: Tuesday's own session, or Friday's on the weekend.
 const sessionAnswer = (request: { readonly context: { readonly asOf: string } }) => {
   const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(request.context.asOf));
-  return Promise.resolve(date === '2026-10-13' ? { kind: 'Session', tradingDate: '2026-10-13', closeInstant: '2026-10-13T20:00:00Z' } : { kind: 'Session', tradingDate: '2026-10-09', closeInstant: '2026-10-09T20:00:00Z' });
+  // Tuesday's session is the latest completed one from 20:30Z; before that an earlier one's.
+  const tuesdayDone = Date.parse(request.context.asOf) >= Date.parse('2026-10-13T20:30:00Z');
+  return Promise.resolve(date === '2026-10-13' && tuesdayDone ? { kind: 'Session', tradingDate: '2026-10-13', closeInstant: '2026-10-13T20:00:00Z' } : { kind: 'Session', tradingDate: '2026-10-09', closeInstant: '2026-10-09T20:00:00Z' });
 };
 const enabled = { state: 'Enabled', revision: 1, providerId: 'p', keySaved: true } as const;
 const recovered = (diagnostics: readonly unknown[] = []) => ({ kind: 'Recovered', frames: [], resolutions: [], gaps: [], manualTasks: [], diagnostics, provisional: [] }) as never;
@@ -264,6 +266,43 @@ describe('after a reload or the session completes', () => {
     await ready();
     expect(screen.queryByText(/provisional/)).toBeNull();
     expect(screen.queryByText(/mark as of/)).toBeNull();
+  });
+});
+
+describe('a list left open past the session', () => {
+  it('should show the Mark-based figures once the session completes while the list stays open', async () => {
+    // The screen's 10 s tick is the real timer here; capture it and fire it by hand after the clock moves.
+    const ticks: Array<() => void> = [];
+    const realSetInterval = globalThis.setInterval;
+    const spy = vi.spyOn(globalThis, 'setInterval').mockImplementation(((fn: () => void, ms?: number) => {
+      if (ms === 10_000) ticks.push(fn);
+      return realSetInterval(fn, ms);
+    }) as never);
+    const priced = provisionalRow(stock, '2026-10-13T19:15:00Z', 12345n);
+    const facade = openList([priced]);
+    await ready();
+    const browse = vi.mocked(facade.TradeViewsAndReporting.browseTrades);
+    expect(screen.getByText('Prices at 3:15 PM · provisional')).toBeTruthy();
+    browse.mockResolvedValue({ kind: 'Ready', view: { items: [stock] }, binding: {} } as never);
+
+    // After the close and before the completion Market Data still holds the prices: nothing is read again.
+    vi.setSystemTime(new Date('2026-10-13T20:10:00Z'));
+    act(() => ticks.forEach((tick) => tick()));
+    await waitFor(() => expect(button().getAttribute('aria-disabled')).toBe('true'));
+    expect(browse).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Prices at 3:15 PM · provisional')).toBeTruthy();
+
+    // Once the session completes the list is read once, with no press.
+    vi.setSystemTime(new Date('2026-10-13T20:31:00Z'));
+    act(() => ticks.forEach((tick) => tick()));
+    await waitFor(() => expect(screen.queryByText(/provisional/)).toBeNull());
+    expect(within(rowOf('ABC')).queryByText(/\$123\.45/)).toBeNull();
+    expect(browse).toHaveBeenCalledTimes(2);
+    vi.setSystemTime(new Date('2026-10-13T20:32:00Z'));
+    act(() => ticks.forEach((tick) => tick()));
+    await act(() => Promise.resolve());
+    expect(browse).toHaveBeenCalledTimes(2);
+    spy.mockRestore();
   });
 });
 
