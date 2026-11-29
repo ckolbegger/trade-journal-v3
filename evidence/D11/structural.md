@@ -565,3 +565,30 @@ Commit `0c37e05a`. New `tests/integration/d11/capabilities.test.ts` (I11.8 Part 
 ocr of T11.20 (session 840fc6ab): complete, 6 files, no findings. `evidence/D11/ocr/T11.20-0c37e05a.json`.
 
 **Suite run `t11.20-capabilities`** (browser-auto 89871a21 chose the full tier: `src/app/compose.ts`), at `0c37e05a`: unit 284 / 3471 pass; integration 164 / 398 pass; browser all pass (129, 79, 55, 193 with 4 skipped); checks 13 of 14, `verify:capacity` known (Q3). `run-complete.sh`: run complete.
+
+## T11.21 — Integration suite, Part A (Standard)
+
+Commit `ccd9507a`. `tests/integration/d11/`: `support.ts` and I11.1 `recover` (10), I11.2 `manual-sticky` (2), I11.3 `acknowledge` (6), I11.4 `open-recovery` (4), I11.5 `closing-stamp` (3), I11.6 `configure` (7), I11.7 `backup` (1), I11.9 `query-count` (5), I11.10 `migration` (2); with I11.8, 10 files / 41 tests pass. Acceptance tests over existing code, so every case is a first-run pass; mutation checks for I11.1 (two), I11.2, I11.5 and I11.6 each failed by assertion (a removed expected-revision check failed nothing, because the commit's binding check still returns `Conflict`: recorded as not a valid mutation). Part A acceptance rows all show tests.
+Main-session decision (plan text in conflict, recorded for review): I11.2's "a later recovery returns a different close and a changed Bar … the Bar refreshes" and I11.4's "a Bar changed by recovery after a form opened" can't happen through the facade, because `recover` asks only for keys with no effective Mark (I11.1, A330's "Manual keys never asked"). I11.1's rule stands; the Bar refresh on a Manual key is proven in `applyProviderEvidence` (T11.9-B1) and the Bar-only `ReviewChanged` at unit level (T11.12-B1). The suites prove the rest: I11.4 recovers an acknowledged key, so a Mark and its Bar arrive together and the save returns `ReviewChanged`. "Has not published" is reachable through the facade only as `NotPublished` for an option quote stamped before the close. A fetching `open` reads `providerConfig` three times (pinned; T11.13's recorded deviation).
+
+## T11.21
+
+ocr of T11.21 (session a9e03af5): complete, 10 files, 3 findings. `evidence/D11/ocr/T11.21-ccd9507a.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | test | `query-count.test.ts:110` | R3 compares 1-entry and 2-entry transaction lists but never pins the absolute list, so "one snapshot" isn't held | Valid | bug task T11.21-B1 |
+| medium | test | `closing-stamp.test.ts:13` | Quote fixture omits `mid`; the asserted 2.1 is also the bid/ask midpoint, so provider mid vs recomputed midpoint isn't told apart | Valid | bug task T11.21-B2 |
+| medium | bug | `support.ts:79` | `seededWorld` (and `newWorld`) track the emulator and app only after seeding, so a throw leaks a listener and an open app | Valid (failure path only) | bug task T11.21-B3 |
+
+**T11.21-B1.** R3 pins no absolute transaction list. Fix: pin it as R1 and R2 do (one snapshot, one commit).
+**T11.21-B2.** The closing-stamp fixture's price equals the bid/ask midpoint. Fix: give the fixture an explicit `mid` different from the midpoint and assert it.
+**T11.21-B3.** `seededWorld` and `newWorld` register the emulator and app after seeding. Fix: track each as soon as it exists.
+*T11.21-B1 done:* `eafce991` (pins the save's own snapshot and commit and the full set of writes; mutation in the counted run failed by assertion). *T11.21-B2 done:* `80d39ceb` (mid 2.13; mutation `(bid+ask)/2` failed all three cases; the failure text was not read). *T11.21-B3 done:* `af5f7bdb` (`watch` registers the emulator and first app at once; a throwaway throwing-seed check showed the leak, then the fix).
+
+### T11.21-B3
+
+ocr of T11.21-B3 (session a599838f): complete, 3 files, no findings. `evidence/D11/ocr/T11.21-B3-af5f7bdb.json`.
+(The ocr record filed under T11.21-B3 covers `ccd9507a..af5f7bdb`, B1 to B3 together: no findings.)
+
+**Suite run `t11.21-integration-a`** (browser-auto 8267fb80 chose the task tier: tests only), at `af5f7bdb`: unit 284 / 3471 pass; integration 173 / 438 pass; browser `@every-task` 5 pass; checks 13 of 14, `verify:capacity` known (Q3). `run-complete.sh`: run complete.

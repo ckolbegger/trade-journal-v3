@@ -1,0 +1,123 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 3 selected item(s).",
+  "summary": {
+    "files_reviewed": 3,
+    "comments": 0,
+    "total_tokens": 30116,
+    "input_tokens": 29856,
+    "output_tokens": 260,
+    "cache_read_tokens": 4992,
+    "elapsed": "10s"
+  },
+  "tool_calls": {
+    "total": 6,
+    "by_tool": {
+      "code_search": 2,
+      "file_read": 4
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "small change set",
+      "files": [
+        "tests/integration/d11/closing-stamp.test.ts",
+        "tests/integration/d11/query-count.test.ts",
+        "tests/integration/d11/support.ts"
+      ]
+    }
+  ],
+  "session_id": "a599838f-c08d-477f-ae8c-83486f6e77d0",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "a599838f-c08d-477f-ae8c-83486f6e77d0",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "range",
+      "requested_from": "ccd9507a",
+      "requested_head": "af5f7bdb",
+      "resolved_base": "ccd9507a7de6a56108c1aad136b032d0fed6b617",
+      "resolved_head": "af5f7bdbdb1f75c6b6c9c3b63fa2081bac94b490",
+      "exact_range": "ccd9507a7de6a56108c1aad136b032d0fed6b617..af5f7bdbdb1f75c6b6c9c3b63fa2081bac94b490",
+      "source_artifact_sha256": "80556be0d887110e2fef0260b83ba7e722a4921bbab87ecb1607e568a9cefaa9"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "78c071ccca22dae19d676add9535dc302dc0ebc929ade8733a3b721d53f4d32f",
+          "path": "tests/integration/d11/query-count.test.ts",
+          "fingerprint": "ccf2ece78900e216da9a4e0336983550f79654b9385561a231d5b1a11375f664"
+        },
+        {
+          "item_id": "8e8af6d16ea681159bd2d6338a847f5616fbabfbbbacf63d4fcce645d62ef6e5",
+          "path": "tests/integration/d11/closing-stamp.test.ts",
+          "fingerprint": "1a19522be756a77874760a88d75bff0a16dca72c4fe275ad3ede600a2c8f2e9c"
+        },
+        {
+          "item_id": "f600f2c94ec35435e5122a8fa9a46d0acb59e7659db0d81bebf4e0fd2621d683",
+          "path": "tests/integration/d11/support.ts",
+          "fingerprint": "2c06f4feee2c4a7b41a3190e8114e9079faa5d0d44e829968c90a75bc27ba018"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "78c071ccca22dae19d676add9535dc302dc0ebc929ade8733a3b721d53f4d32f",
+          "path": "tests/integration/d11/query-count.test.ts",
+          "fingerprint": "ccf2ece78900e216da9a4e0336983550f79654b9385561a231d5b1a11375f664"
+        },
+        {
+          "item_id": "8e8af6d16ea681159bd2d6338a847f5616fbabfbbbacf63d4fcce645d62ef6e5",
+          "path": "tests/integration/d11/closing-stamp.test.ts",
+          "fingerprint": "1a19522be756a77874760a88d75bff0a16dca72c4fe275ad3ede600a2c8f2e9c"
+        },
+        {
+          "item_id": "f600f2c94ec35435e5122a8fa9a46d0acb59e7659db0d81bebf4e0fd2621d683",
+          "path": "tests/integration/d11/support.ts",
+          "fingerprint": "2c06f4feee2c4a7b41a3190e8114e9079faa5d0d44e829968c90a75bc27ba018"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "370897ffd5467f380034832cc91c6c36710dbc1790dafe3262ca309650412119",
+          "path": "evidence/D11/tdd-log/T11.21-B3.md",
+          "exclude_reason": "user_exclude"
+        },
+        {
+          "item_id": "474e3bf71e3bbca006c094ac8c23ce563cf8f8bca7bf1d39d1dd21633fa9abf2",
+          "path": "evidence/D11/tdd-log/T11.21-B1.md",
+          "exclude_reason": "user_exclude"
+        },
+        {
+          "item_id": "bc78da45a1aedc76dd7681bd3fb4be143a4204bcea295e1f406bf2562195b46b",
+          "path": "evidence/D11/tdd-log/T11.21-B2.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 9646
+  }
+}

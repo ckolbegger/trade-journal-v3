@@ -1,0 +1,218 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 3 finding(s) across 10 selected item(s).",
+  "summary": {
+    "files_reviewed": 10,
+    "comments": 3,
+    "total_tokens": 324975,
+    "input_tokens": 322951,
+    "output_tokens": 2024,
+    "cache_read_tokens": 13312,
+    "elapsed": "1m3s"
+  },
+  "tool_calls": {
+    "total": 18,
+    "by_tool": {
+      "code_comment": 2,
+      "code_search": 2,
+      "file_read": 14
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "tests/integration/d11/support.ts",
+      "content": "The emulator is only registered with `track` after onboarding, seeding, and relaunch succeed. If `seed` throws (for example, because a facade regression rejects a planned trade), `closeWorlds` cannot find either the listening server or `first`, so the failed test leaks both resources. The same registration window exists in `newWorld` and the backup test's custom setup. Register the emulator immediately after starting it and the initial application before seeding, or close them in failure-path cleanup.",
+      "existing_code": "  const emulator = await startEmulator({ token: CANARY });\n  const { d, app: first } = await onboardedAt(now);\n  const seeded = await seed(first, d);",
+      "start_line": 79,
+      "end_line": 81,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "tests/integration/d11/query-count.test.ts",
+      "content": "Comparing the one-entry and two-entry transaction lists only proves that the count does not scale with entries; both can acquire additional identical read snapshots and still pass. Consequently this R3 test does not protect the stated one-snapshot requirement. Pin the absolute expected snapshot transactions (distinguishing preparation from any post-save view reads), as well as the single write commit.",
+      "existing_code": "    expect(transactions(two.requests)).toEqual(transactions(one.requests));\n    expect(commits(two.requests)).toHaveLength(1);",
+      "start_line": 110,
+      "end_line": 111,
+      "category": "test",
+      "severity": "medium"
+    },
+    {
+      "path": "tests/integration/d11/closing-stamp.test.ts",
+      "content": "The quote fixture omits `mid`, so the emulator computes it as `(bid + ask) / 2`. Consequently, these assertions cannot distinguish using the provider's own mid from incorrectly recomputing the bid/ask midpoint, despite this suite's stated provider-mid contract. Supply an explicit mid different from both the midpoint and last (the emulator supports this), and assert that value on the saved Mark.",
+      "existing_code": "const quote = (updated: string) =\u003e ({ bid: '2.00', ask: '2.20', last: '2.05', updated: epoch(updated) });",
+      "start_line": 13,
+      "end_line": 13,
+      "category": "test",
+      "severity": "medium"
+    }
+  ],
+  "groups": [
+    {
+      "label": "D11 integration test suite and shared support",
+      "files": [
+        "tests/integration/d11/acknowledge.test.ts",
+        "tests/integration/d11/backup.test.ts",
+        "tests/integration/d11/closing-stamp.test.ts",
+        "tests/integration/d11/configure.test.ts",
+        "tests/integration/d11/manual-sticky.test.ts",
+        "tests/integration/d11/migration.test.ts",
+        "tests/integration/d11/open-recovery.test.ts",
+        "tests/integration/d11/query-count.test.ts",
+        "tests/integration/d11/recover.test.ts",
+        "tests/integration/d11/support.ts"
+      ]
+    }
+  ],
+  "session_id": "a9e03af5-7fa0-4e27-8892-cc38b93e7e96",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "a9e03af5-7fa0-4e27-8892-cc38b93e7e96",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "ccd9507a",
+      "resolved_base": "8267fb806744b2035304a7c2f946a71eedb43e85",
+      "resolved_head": "ccd9507a7de6a56108c1aad136b032d0fed6b617",
+      "exact_range": "8267fb806744b2035304a7c2f946a71eedb43e85..ccd9507a7de6a56108c1aad136b032d0fed6b617",
+      "source_artifact_sha256": "3e2aa1866fc30be5e01c482cf7280713a5e3176f9740755de4b49aa3399916b6"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "1fddf854dc29075615a9e666891d23248ba9d384d40178b3b99638906449a890",
+          "path": "tests/integration/d11/closing-stamp.test.ts",
+          "fingerprint": "e40961c1d1c9439d0271975d746a0bc25e8106a68b35f86bf909f02af5a28997"
+        },
+        {
+          "item_id": "2939ca7f8f6dcf4b86dfbe2341b7ab94f6d1f05122c0f5e87b84c8cd7d9b05bd",
+          "path": "tests/integration/d11/open-recovery.test.ts",
+          "fingerprint": "964212b05b64da98e2500b2cc9d6d9f045202b2f84eab8b29ded2aaf7098708d"
+        },
+        {
+          "item_id": "4a01db56937c26f2227daf33fe344974e11ae908d4248f696b151ed31c0379c0",
+          "path": "tests/integration/d11/backup.test.ts",
+          "fingerprint": "d247e03e5fb92a9c35299001f3d0e84b3c1cd7db211753258fd02c543487db2e"
+        },
+        {
+          "item_id": "640325bda6c8c8cbf42466ca3b6f40819ace22e3103c3911b0f7c6a667af8313",
+          "path": "tests/integration/d11/support.ts",
+          "fingerprint": "2c39fde414b267399ce03eff88f9f477d7dc0f89c7ec66aa0d62db5a5a4b512d"
+        },
+        {
+          "item_id": "a60810817d8d10d086cb488be795f386a92cd3b9ca091eaf4ec65c28757e7d5c",
+          "path": "tests/integration/d11/manual-sticky.test.ts",
+          "fingerprint": "6ccb15c3fd4b6ea1ec8e2874f6e1ffc0bf7ce81b0bbb40fdcb3e7aee51376363"
+        },
+        {
+          "item_id": "b0161795dc40c05addec960a11608314b89ef9dcf2d226b45e7a3aac1407e32e",
+          "path": "tests/integration/d11/query-count.test.ts",
+          "fingerprint": "e6f7e6e09949da1dfde37b5ce9dbae7e2b6d7e21f136d27b8dea92517143d098"
+        },
+        {
+          "item_id": "c9a9ad832e1d30b1196aa3a149b39628bc4cab2661da9bca3a7d0cfc67dca312",
+          "path": "tests/integration/d11/migration.test.ts",
+          "fingerprint": "39b94b840e75a35af09d9f23bc4c7714a536fa9d273a9131f9d359eed87f471b"
+        },
+        {
+          "item_id": "e43d336c1b261c8d437d307cd05349ecb90369cf14f721e2bfcd41a029ceeaa8",
+          "path": "tests/integration/d11/configure.test.ts",
+          "fingerprint": "2236bcd67a7654ce82b26513a30370f9fc29cca8b7246ddb857aa999fcafc50b"
+        },
+        {
+          "item_id": "eaf7cd328031b471bc0e3570a5a284ae8ab52c801f2f1fc88cd642f303ec4d75",
+          "path": "tests/integration/d11/acknowledge.test.ts",
+          "fingerprint": "0dc9b73fddecfb315cd9d2102833d57e9bc0b2e9a6988664eb7635b6edb20145"
+        },
+        {
+          "item_id": "fdd71a5e4be067a96dd7fbb7aa09550ffd6a2f7938cf803a9f8f4c7af37208b1",
+          "path": "tests/integration/d11/recover.test.ts",
+          "fingerprint": "615c626808eef03a6f8558d19f0a86e3871f60efa72d20e52f178088509399fc"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "1fddf854dc29075615a9e666891d23248ba9d384d40178b3b99638906449a890",
+          "path": "tests/integration/d11/closing-stamp.test.ts",
+          "fingerprint": "e40961c1d1c9439d0271975d746a0bc25e8106a68b35f86bf909f02af5a28997"
+        },
+        {
+          "item_id": "2939ca7f8f6dcf4b86dfbe2341b7ab94f6d1f05122c0f5e87b84c8cd7d9b05bd",
+          "path": "tests/integration/d11/open-recovery.test.ts",
+          "fingerprint": "964212b05b64da98e2500b2cc9d6d9f045202b2f84eab8b29ded2aaf7098708d"
+        },
+        {
+          "item_id": "4a01db56937c26f2227daf33fe344974e11ae908d4248f696b151ed31c0379c0",
+          "path": "tests/integration/d11/backup.test.ts",
+          "fingerprint": "d247e03e5fb92a9c35299001f3d0e84b3c1cd7db211753258fd02c543487db2e"
+        },
+        {
+          "item_id": "640325bda6c8c8cbf42466ca3b6f40819ace22e3103c3911b0f7c6a667af8313",
+          "path": "tests/integration/d11/support.ts",
+          "fingerprint": "2c39fde414b267399ce03eff88f9f477d7dc0f89c7ec66aa0d62db5a5a4b512d"
+        },
+        {
+          "item_id": "a60810817d8d10d086cb488be795f386a92cd3b9ca091eaf4ec65c28757e7d5c",
+          "path": "tests/integration/d11/manual-sticky.test.ts",
+          "fingerprint": "6ccb15c3fd4b6ea1ec8e2874f6e1ffc0bf7ce81b0bbb40fdcb3e7aee51376363"
+        },
+        {
+          "item_id": "b0161795dc40c05addec960a11608314b89ef9dcf2d226b45e7a3aac1407e32e",
+          "path": "tests/integration/d11/query-count.test.ts",
+          "fingerprint": "e6f7e6e09949da1dfde37b5ce9dbae7e2b6d7e21f136d27b8dea92517143d098"
+        },
+        {
+          "item_id": "c9a9ad832e1d30b1196aa3a149b39628bc4cab2661da9bca3a7d0cfc67dca312",
+          "path": "tests/integration/d11/migration.test.ts",
+          "fingerprint": "39b94b840e75a35af09d9f23bc4c7714a536fa9d273a9131f9d359eed87f471b"
+        },
+        {
+          "item_id": "e43d336c1b261c8d437d307cd05349ecb90369cf14f721e2bfcd41a029ceeaa8",
+          "path": "tests/integration/d11/configure.test.ts",
+          "fingerprint": "2236bcd67a7654ce82b26513a30370f9fc29cca8b7246ddb857aa999fcafc50b"
+        },
+        {
+          "item_id": "eaf7cd328031b471bc0e3570a5a284ae8ab52c801f2f1fc88cd642f303ec4d75",
+          "path": "tests/integration/d11/acknowledge.test.ts",
+          "fingerprint": "0dc9b73fddecfb315cd9d2102833d57e9bc0b2e9a6988664eb7635b6edb20145"
+        },
+        {
+          "item_id": "fdd71a5e4be067a96dd7fbb7aa09550ffd6a2f7938cf803a9f8f4c7af37208b1",
+          "path": "tests/integration/d11/recover.test.ts",
+          "fingerprint": "615c626808eef03a6f8558d19f0a86e3871f60efa72d20e52f178088509399fc"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "dc525cf22f06d4f6cb865d0d268e16a49573aabec6317545608718b2a699e764",
+          "path": "evidence/D11/tdd-log/T11.21.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 62653
+  }
+}
