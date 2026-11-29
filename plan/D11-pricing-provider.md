@@ -197,7 +197,7 @@ New screen words, numbered from W157. None is approved yet (section 11, Q7). Eac
 | W175 | The button disabled, no provider or Needs Setup | "Connect Price data to get latest prices." (a link to Price data) |
 | W176 | After a press, the provider could not be reached | "Couldn't get prices from Marketdata.app. Try again later." |
 | W177 | After a press, the day's credits are used up | "Marketdata.app's daily limit is used up. It resets at 9:30 AM." |
-| W178 | After a press, an Instrument had no price and its last Mark is used | "XYZ 50C Dec 18: no new price; its Mark of Nov 27 is used." |
+| W178 | After a press, beside the price of an Instrument with no current price, in place of W157's price form | "mark as of Nov 27" |
 
 ---
 
@@ -480,7 +480,7 @@ Files: `src/ui/screens/TradeList.tsx`, a shared `src/ui/useLatestPrices.ts` (cal
 1. it should fetch every held Instrument and each held option's Underlying on a press of W173, then re-read the list
 2. it should show W157's line above the rows and each figure from the provisional valuation, once each
 3. it should disable the button with W174 outside a regular session and after the close, with W175 without a provider, while offline, and while a fetch runs
-4. it should show W176 or W177 after a press that failed or ran out of credits, and W178 for each Instrument valued from its last Mark
+4. it should show W176 or W177 after a press that failed or ran out of credits, and W178 beside each Instrument valued from its last Mark
 5. it should show the Mark-based figures again after a reload, and once the session completes
 
 Screen states: a save in progress does not apply (nothing is saved); a failed re-read keeps the last figures and says so; a read-only Workspace can still press (nothing is written); a narrow screen keeps W157's line above the rows; focus stays on the button after a press (`expectFocusOnNamed`). Clock set at 10:00, 15:59, 16:10 and 16:40. Figure sources: `browseTrades`' `rows[]` figures from T11.25's provisional valuation, `rows[].pricesAt`.
@@ -490,7 +490,7 @@ Screen states: a save in progress does not apply (nothing is saved); a failed re
 Files: `src/ui/screens/TradeDetail.tsx` (the Today drawer and the figures above it), `useLatestPrices.ts` from T11.26, tests.
 1. it should fetch that Trade's Instruments and its Underlying on a press of W173, then re-read the page
 2. it should show W157's line and each figure, Stop and Target status from the provisional valuation, once each
-3. it should show each Instrument's Provisional Price with W157's price form where the page shows its Mark
+3. it should show each Instrument's Provisional Price with W157's price form where the page shows its Mark, and W178 beside an Instrument with no current price
 4. it should disable and report as T11.26 cases 3 and 4
 5. it should show nothing provisional on a Closed or Abandoned Trade's page, which has no held Instrument
 
