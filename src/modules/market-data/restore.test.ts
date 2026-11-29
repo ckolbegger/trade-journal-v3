@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { SessionPolicy } from '../../domain/session-policy/index.ts';
+import { nyseSessionPolicy, type SessionPolicy } from '../../domain/session-policy/index.ts';
 import type { ExportBatch } from '../../persistence/export-snapshot.ts';
 import { recordSourceOf } from '../../../tests/support/record-source.ts';
 import { exportSnapshot } from './export.ts';
@@ -73,6 +73,50 @@ describe('record parsing of instant formats (T8.6-B3)', () => {
         issue(ackAt + 3, 'acknowledgments.0.savedAt'),
       ]),
     );
+  });
+});
+
+describe('record parsing of provider Marks (T11.6-B1, A335)', () => {
+  const markLine = (revisionId: string, revisionNumber: number, extra: Record<string, unknown>) => ({
+    revisionId,
+    revisionNumber,
+    price: '52',
+    source: 'Manual',
+    intention: 'InitialManual',
+    observedAt: '2026-10-12T20:00:00Z',
+    savedAt: '2026-10-12T20:00:00Z',
+    ...extra,
+  });
+  const observationOf = (instrumentKey: string, marks: unknown[]) => ({
+    instrumentKey,
+    tradingDate: '2026-10-12',
+    resolutionRevision: 1,
+    marks,
+    effectiveMarkId: (marks.at(-1) as { revisionId: string }).revisionId,
+    bars: [],
+    effectiveBarId: null,
+    acknowledgments: [],
+    effectiveAcknowledgmentId: null,
+  });
+
+  it('should accept a provider Mark revision and a ManualOverride revision in a restore candidate', () => {
+    const records = [
+      observationOf('AAA', [
+        markLine('a-1', 1, { source: { provider: 'marketdata' }, intention: 'ProviderInitial' }),
+        markLine('a-2', 2, { source: { provider: 'marketdata' }, intention: 'ProviderRefresh', supersedes: 'a-1' }),
+        markLine('a-3', 3, { intention: 'ManualOverride', supersedes: 'a-2' }),
+      ]),
+    ];
+    expect(preparation.parse('observations', linesOf(records))).toEqual({ kind: 'Parsed', records });
+  });
+
+  it('should reject a provider intention with a Manual source in a restore candidate, as section validation does', async () => {
+    const records = [observationOf('BAD1', [markLine('b-1', 1, { intention: 'ProviderInitial' })])];
+    const parsed = preparation.parse('observations', linesOf(records));
+    expect(parsed.kind).toBe('Parsed');
+    const candidate = prepareRestore({ policy: nyseSessionPolicy });
+    const result = await candidate.validate(recordSourceOf({ meta: [{ key: 'sessionPolicy', policy: nyseSessionPolicy.identity }], observations: records }));
+    expect(result.issues).toEqual([{ code: 'IntentionSourceMismatch', instrumentKey: 'BAD1', tradingDate: '2026-10-12', revisionId: 'b-1' }]);
   });
 });
 

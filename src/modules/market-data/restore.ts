@@ -51,8 +51,9 @@ const mark = z.strictObject({
   revisionId: z.string(),
   revisionNumber: z.number().int(),
   price: z.string(),
-  source: z.literal('Manual'),
-  intention: z.enum(['InitialManual', 'Correction']),
+  // A335: a Mark's source is Manual or a provider; section validation pairs it with its intention.
+  source: z.union([z.literal('Manual'), z.strictObject({ provider: z.string() })]),
+  intention: z.enum(['InitialManual', 'Correction', 'ManualOverride', 'ProviderInitial', 'ProviderRefresh']),
   reason: z.string().optional(),
   supersedes: z.string().optional(),
   correctionFootprint: z
