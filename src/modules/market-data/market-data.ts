@@ -1332,12 +1332,10 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
           providerDiagnostics.push(...fetched.diagnostics);
           const saved = await saveProviderEvidence(adapter.descriptor.providerId, fetched.observations);
           providerDiagnostics.push(...saved.diagnostics);
-          // What was saved is read again, so the result shows the saved Marks, not the ones before the fetch.
-          if (saved.committed) {
-            const reread = await readRecovery(request, resolved.day);
-            if (reread.kind === 'Rejected') return reread;
-            current = reread;
-          }
+          // The Workspace is read again whether or not this recovery saved: the result shows the saved Marks, or a Manual Mark saved meanwhile, not the ones before the fetch.
+          const reread = await readRecovery(request, resolved.day);
+          if (reread.kind === 'Rejected') return reread;
+          current = reread;
         }
       }
       const { read, queried } = current;

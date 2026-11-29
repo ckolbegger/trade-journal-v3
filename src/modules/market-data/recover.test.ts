@@ -476,6 +476,22 @@ describe('recover from the provider (T11.10)', () => {
     expect(stored.find((r) => r['instrumentKey'] === 'MNO')?.['marks']).toHaveLength(1);
   });
 
+  it('should return the current frames when a recovery saves nothing', async () => {
+    const quote: ProviderObservation = { kind: 'Quote', instrumentKey: 'MNO', tradingDate: '2026-10-12', price: '13', observedAt: TUESDAY_NOON };
+    const { marketData } = await providerWorld({
+      respond: () => ({ observations: [quote], diagnostics: [] }),
+      afterRead: async (n, plain) => {
+        if (n === 2) await plain.save(mark('MNO', '2026-10-12', '99'));
+      },
+    });
+    const result = await marketData.recover(review([MNO]));
+    if (result.kind !== 'Recovered') throw new Error('expected a recovery');
+    const found = result.resolutions[0]!;
+    expect(found.resolution.kind === 'Available' ? [found.resolution.mark.price, found.resolution.mark.source] : found.resolution.kind).toEqual(['99', 'Manual']);
+    expect(found.resolutionRevision).toBe(1);
+    expect(result.manualTasks).toEqual([]);
+  });
+
   it('should report each provider diagnostic and create no Mark, acknowledgment or Journal fact from it', async () => {
     const diagnostics: ProviderFetchResult['diagnostics'] = [
       { kind: 'Unreachable', instrumentKey: 'MNO' },
