@@ -1,0 +1,137 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 3 finding(s) across 2 selected item(s).",
+  "summary": {
+    "files_reviewed": 2,
+    "comments": 3,
+    "total_tokens": 112425,
+    "input_tokens": 109940,
+    "output_tokens": 2485,
+    "cache_read_tokens": 16640,
+    "elapsed": "44s"
+  },
+  "tool_calls": {
+    "total": 17,
+    "by_tool": {
+      "code_comment": 2,
+      "code_search": 4,
+      "file_find": 1,
+      "file_read": 8,
+      "file_read_diff": 2
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "src/persistence/credentials.ts",
+      "content": "A rejected database-open promise remains cached in `connection`. If the initial open fails (for example, an upgrade transaction aborts or IndexedDB reports a transient storage error), every subsequent read, save, and deletion on this store immediately rejects with the same error, even when opening the database would now succeed. Clear the cached promise on rejection so a later operation can retry; add a test that fails the first open and succeeds on the same store instance afterward.",
+      "existing_code": "    connection ??= openDatabase(deps.indexedDB, CREDENTIALS_DATABASE, CREDENTIALS_VERSION, (db) =\u003e {\n      db.createObjectStore(STORE, { keyPath: 'providerId' });\n    });",
+      "start_line": 32,
+      "end_line": 34,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "src/persistence/credentials.test.ts",
+      "content": "Both gate methods return the same value, so this test also passes if mutations use only the cached `current()` result and never rerun readiness. Add a case where `current()` remains null but `recheck()` returns the refusal, and verify that save, remove, and removeAll leave the stored credential unchanged. This protects the runtime revalidation contract rather than just the already-blocked case.",
+      "existing_code": "    const s = store({ current: () =\u003e blocked, recheck: () =\u003e Promise.resolve(blocked) });",
+      "start_line": 156,
+      "end_line": 156,
+      "category": "test",
+      "severity": "medium"
+    },
+    {
+      "path": "src/persistence/credentials.test.ts",
+      "content": "Checking that the original credential database is unchanged proves survival, but would still pass if migration also copied the key into the Workspace. A334 explicitly prohibits candidate copies and export reads. Extend coverage with the saved canary: inspect the candidate for credential data and exercise export, asserting that no exported records contain the canary (and, for the no-read contract, that export never opens tj-credentials).",
+      "existing_code": "    expect(await rawGetAll('tj-credentials', 'credentials')).toEqual(before);",
+      "start_line": 182,
+      "end_line": 182,
+      "category": "test",
+      "severity": "medium"
+    }
+  ],
+  "groups": [
+    {
+      "label": "src/persistence/credentials.test.ts",
+      "files": [
+        "src/persistence/credentials.test.ts"
+      ]
+    },
+    {
+      "label": "src/persistence/credentials.ts",
+      "files": [
+        "src/persistence/credentials.ts"
+      ]
+    }
+  ],
+  "session_id": "77a61817-f7ae-46a3-8e4a-9bb77c3cb996",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "77a61817-f7ae-46a3-8e4a-9bb77c3cb996",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "745ec5dd",
+      "resolved_base": "dcd0b3f837d350b439ff0cccf1ed98c9812aa6f3",
+      "resolved_head": "745ec5dd73b45fcbb5ab4d9f0adc5ab012714bae",
+      "exact_range": "dcd0b3f837d350b439ff0cccf1ed98c9812aa6f3..745ec5dd73b45fcbb5ab4d9f0adc5ab012714bae",
+      "source_artifact_sha256": "c124c6d0df731d1b993a559916de72334ef9e34a8ad021a706421f9db063b480"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "2c80180fdba81270a2598e86ba68138a5e8c941b4b7344a6db68cca255e24a46",
+          "path": "src/persistence/credentials.ts",
+          "fingerprint": "d3fead6763ef8147384f79acd5603df354c62281a8bd03fcc7adc75167ebc328"
+        },
+        {
+          "item_id": "70aaa49ff27f63371e0c2ffbe031bd1eb2493b7f454cc3840290c7771b9cdd25",
+          "path": "src/persistence/credentials.test.ts",
+          "fingerprint": "7679dd95e1248cac62180e976d8f43194ec66800df3801b725ebb48a6e324728"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "2c80180fdba81270a2598e86ba68138a5e8c941b4b7344a6db68cca255e24a46",
+          "path": "src/persistence/credentials.ts",
+          "fingerprint": "d3fead6763ef8147384f79acd5603df354c62281a8bd03fcc7adc75167ebc328"
+        },
+        {
+          "item_id": "70aaa49ff27f63371e0c2ffbe031bd1eb2493b7f454cc3840290c7771b9cdd25",
+          "path": "src/persistence/credentials.test.ts",
+          "fingerprint": "7679dd95e1248cac62180e976d8f43194ec66800df3801b725ebb48a6e324728"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "c0d055199c378f0be6f3d62cd951bd0a820065fe0aa8056427a73eac57ab6856",
+          "path": "evidence/D11/tdd-log/T11.7.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 43800
+  }
+}

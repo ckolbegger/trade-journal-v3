@@ -1,0 +1,89 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 1 selected item(s).",
+  "summary": {
+    "files_reviewed": 1,
+    "comments": 0,
+    "total_tokens": 11109,
+    "input_tokens": 11010,
+    "output_tokens": 99,
+    "cache_read_tokens": 3328,
+    "elapsed": "6s"
+  },
+  "tool_calls": {
+    "total": 2,
+    "by_tool": {
+      "file_read": 2
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "src/persistence/credentials.test.ts",
+      "files": [
+        "src/persistence/credentials.test.ts"
+      ]
+    }
+  ],
+  "session_id": "d61254b6-2eb2-446f-9bde-326633108697",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "d61254b6-2eb2-446f-9bde-326633108697",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "c5933b03",
+      "resolved_base": "a62d2204166c927e415d6a69581b0da14f1486bf",
+      "resolved_head": "c5933b03f7620a89030c34b64277ffc821e420ce",
+      "exact_range": "a62d2204166c927e415d6a69581b0da14f1486bf..c5933b03f7620a89030c34b64277ffc821e420ce",
+      "source_artifact_sha256": "b259210738dfa60a1d1878e1f16cc8415eac5c5935e9d2839f356d225d0ee583"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "70aaa49ff27f63371e0c2ffbe031bd1eb2493b7f454cc3840290c7771b9cdd25",
+          "path": "src/persistence/credentials.test.ts",
+          "fingerprint": "813f31ec21b3c210684c5d7cfcc69131109b9b4e2d6127010693da566f5d5da0"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "70aaa49ff27f63371e0c2ffbe031bd1eb2493b7f454cc3840290c7771b9cdd25",
+          "path": "src/persistence/credentials.test.ts",
+          "fingerprint": "813f31ec21b3c210684c5d7cfcc69131109b9b4e2d6127010693da566f5d5da0"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "02602f0eb78a57d48edae83596c6fd06861463e36ebf49947d5a340dd0873a77",
+          "path": "evidence/D11/tdd-log/T11.7-B2.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 5563
+  }
+}

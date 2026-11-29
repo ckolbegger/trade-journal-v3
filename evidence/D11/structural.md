@@ -212,3 +212,32 @@ ocr of T11.5-B2 (session 55ebff6a): complete, 6 files, no findings. `evidence/D1
 ocr of T11.5-B3 (session 737b5b96): complete, 6 files, no findings. `evidence/D11/ocr/T11.5-B3-9f6b9477.json`.
 
 **Suite run `t11.5-conformance`** (browser-auto a17f4b99 chose the full tier: `vite.config.ts` changed), at `9f6b9477`: unit 275 files / 3360 tests pass; integration 163 / 396 pass; browser-1 129 pass (5.9 m), browser-2 79 (4.6 m), browser-3 55 (3.2 m), browser-4 193, 4 skipped (5.6 m); checks 13 of 14 exit 0, `verify:capacity` the known failure (Q3). `run-complete.sh`: run complete.
+
+## T11.7 — The credential store (its own database) (Full)
+
+Commit `745ec5dd`. `src/persistence/credentials.ts`: `createCredentialStore({indexedDB, writeGate})` → `save`, `isSaved` (boolean), `readerFor(providerId)` (the only way the value leaves), `remove`, `removeAll`; writes recheck the write gate (`RuntimeNotWritable`), reads ungated. First-run passes: case 3 (mutation: `isSaved` returns the value cast, assertion failure) and case 5 (mutation: `read` returns null after a migration, assertion failure; the test runs the real `createCandidate`, `copySnapshot(migrationChain(7))`, `activateCandidate`). `CredentialReader` declared locally because `lint:deps` keeps persistence from importing the port (same shape).
+
+## T11.7
+
+ocr of T11.7 (session 77a61817): complete, 2 files, 3 findings. `evidence/D11/ocr/T11.7-745ec5dd.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | bug | `src/persistence/credentials.ts:32` | A rejected database-open promise stays cached, so the store never retries until reload | Valid (`persistence.ts:337` caches the same way) | bug task T11.7-B1 |
+| medium | test | `src/persistence/credentials.test.ts:156` | The not-Writable test gives `current()` and `recheck()` the same value, so it passes if writes skip the re-run check | Valid, test only | bug task T11.7-B2 |
+| medium | test | `src/persistence/credentials.test.ts:182` | The migration test doesn't prove the key isn't copied into the Workspace or the export | Doubtful: `copySnapshot` copies one named Workspace database and never opens `tj-credentials`; the export's exclusion is T11.14's case 3 | tech debt |
+
+**T11.7-B1.** Finding: `connection ??= openDatabase(...)` keeps a rejected open. Defect: one transient open failure disables the credential store until reload. Case: "it should open the credential database again after a failed open".
+**T11.7-B2.** Finding: the not-Writable test makes `current()` and `recheck()` agree. Defect: writes that read the cached state instead of rerunning readiness would pass. Case: "it should refuse a write when readiness rerun refuses, even if the cached state is Writable".
+*T11.7-B1 done:* commit `a62d2204`. `open()` clears the cached connection when the open rejects.
+
+### T11.7-B1
+
+ocr of T11.7-B1 (session bba672e7): complete, 2 files, no findings. `evidence/D11/ocr/T11.7-B1-a62d2204.json`.
+*T11.7-B2 done:* commit `c5933b03` (test only). First-run pass, flagged: `gated()` already called `recheck()`; mutation `writeGate.current() ?? write()` failed by assertion (`expected { kind: 'Saved' } to deeply equal { kind: 'RuntimeNotWritable', … }`); restored, note row in `tdd-log/T11.7-B2.md`.
+
+### T11.7-B2
+
+ocr of T11.7-B2 (session d61254b6): complete, 1 file, no findings. `evidence/D11/ocr/T11.7-B2-c5933b03.json`.
+
+**Suite run `t11.7-credentials`** (browser-auto dcd0b3f8 chose the full tier: `src/persistence/credentials.ts`), at `c5933b03`: unit 276 files / 3368 tests pass; integration 163 / 396 pass; browser-1 129 pass (5.7 m), browser-2 79 (4.6 m), browser-3 55 (3.2 m), browser-4 193, 4 skipped (5.7 m); checks 13 of 14 exit 0, `verify:capacity` the known failure (Q3). `run-complete.sh`: run complete.
