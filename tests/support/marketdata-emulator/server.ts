@@ -17,6 +17,8 @@ export interface Emulator {
   readonly server: Server;
   readonly state: EmulatorState;
   readonly calls: EmulatorCall[];
+  // The calls that got past any scripted failure and the token check (an answer, data or none).
+  readonly answered: EmulatorCall[];
   // The raw request URL of each call, token included: only for a test to check a key never travels in a URL.
   readonly rawUrls: string[];
   close(): Promise<void>;
@@ -28,6 +30,7 @@ const round = (x: number, places: number) => Number((x + 1e-9).toFixed(places));
 export async function startEmulator(options: { token?: string } = {}): Promise<Emulator> {
   const state = new EmulatorState();
   const calls: EmulatorCall[] = [];
+  const answered: EmulatorCall[] = [];
   const rawUrls: string[] = [];
 
   const server = createServer((req, res) => {
@@ -68,6 +71,7 @@ export async function startEmulator(options: { token?: string } = {}): Promise<E
       return send(401, { s: 'error', errmsg: 'The token supplied with the request is missing, invalid, or cannot be used.' });
     }
 
+    answered.push(calls[calls.length - 1]!);
     const ok = (body: Record<string, unknown>) => send(state.successStatus, { s: 'ok', ...body });
     const noData = () => send(404, { s: 'no_data', nextTime: null, prevTime: null });
     const inRange = (date: string) => date >= (query.from ?? '0000-01-01') && date <= (query.to ?? '9999-12-31');
@@ -149,6 +153,7 @@ export async function startEmulator(options: { token?: string } = {}): Promise<E
     server,
     state,
     calls,
+    answered,
     rawUrls,
     close: () =>
       new Promise<void>((resolve) => {

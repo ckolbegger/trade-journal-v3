@@ -1,7 +1,7 @@
 // A deliberately broken adapter and its own double, for proving the conformance suite can fail (T11.5). Every answer is
 // right except that a quote has no stamp. It names no real adapter and makes no network call.
 import type { PricingProvider, ProviderAdapterModule, ProviderObservation } from '../../src/modules/market-data/provider/port.ts';
-import type { ConformanceHarness, SeenRequest, World } from './pricing-provider.ts';
+import type { ConformanceHarness, SeenRequest, SucceededRequest, World } from './pricing-provider.ts';
 
 const descriptor = {
   providerId: 'broken-fixture',
@@ -15,6 +15,7 @@ const descriptor = {
 export function brokenModule(): { module: ProviderAdapterModule; harness: ConformanceHarness } {
   let world: World = { stocks: [], options: [] };
   const seen: SeenRequest[] = [];
+  const answered: SucceededRequest[] = [];
   const failures = new Map<string, string>();
   const module: ProviderAdapterModule = {
     descriptor,
@@ -32,6 +33,7 @@ export function brokenModule(): { module: ProviderAdapterModule; harness: Confor
               diagnostics.push({ kind: failure as 'Unreachable', instrumentKey });
               continue;
             }
+            if (span.kind === 'Closing') answered.push({ instrumentKey, span });
             const inSpan = (date: string) => span.kind === 'Latest' || (date >= span.from && date <= span.to);
             const stock = world.stocks.find((s) => s.key === instrumentKey);
             const option = world.options.find((o) => o.key === instrumentKey);
@@ -55,6 +57,7 @@ export function brokenModule(): { module: ProviderAdapterModule; harness: Confor
         },
         failNext: (key, kind) => void failures.set(key, kind),
         requests: () => seen,
+        succeeded: () => answered,
         urls: () => ['https://broken.invalid/x'],
         close: () => Promise.resolve(),
       }),

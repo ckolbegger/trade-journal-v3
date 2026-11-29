@@ -21,6 +21,9 @@ const failedBy = (options: VariantOptions) => {
   return failedChecks(module, harness);
 };
 
+const EXACT = 'gives each price as the exact decimal string the provider holds';
+const RATE_LIMIT = 'keeps what arrived when the provider stops answering, and every observation is still right';
+const PARTIAL = 'keeps what arrived when one request fails';
 const BOUNDS = 'stays within the descriptor bounds: a request count a fetch, and Instruments and span a request';
 
 describe('T11.5-B1 the conformance suite, against variant adapters', () => {
@@ -52,5 +55,29 @@ describe('T11.5-B1 the conformance suite, against variant adapters', () => {
     expect(await failedBy({ sessionsPerRequest: 5 })).not.toContain(BOUNDS);
     // Six sessions in a request are over it.
     expect(await failedBy({ sessionsPerRequest: 6 })).toContain(BOUNDS);
+  });
+});
+
+describe('T11.5-B3 the conformance suite, against variant adapters', () => {
+  it('should fail an option-only adapter that prints a small price in exponent form', async () => {
+    expect(await failedBy({ supports: ['Option'], exponentPrices: true })).toContain(EXACT);
+  });
+
+  it('should refuse loudly a bound larger than the scripted window can exercise', async () => {
+    // Three times 300 sessions is more than the window holds: the check throws, not a short span that passes.
+    const { module, harness } = variantModule({ maxSessionsPerRequest: 300 });
+    const bounds = conformanceChecks(module, harness).find((c) => c.name === BOUNDS)!;
+    await expect(bounds.run()).rejects.toThrow(/window/);
+  });
+
+  it('should accept an adapter that fetches the rate-limited Instrument first, and fail one that drops what succeeded before the limit', async () => {
+    expect(await failedBy({ rateLimitedFirst: true })).toEqual([]);
+    expect(await failedBy({ dropOnRateLimit: true })).toContain(RATE_LIMIT);
+  });
+
+  it('should fail a split adapter that drops the chunks that succeeded', async () => {
+    // Each session is its own request: the failing one is lost, the others were answered and must be kept.
+    expect(await failedBy({ sessionsPerRequest: 1, dropSplitOnFailure: true })).toContain(PARTIAL);
+    expect(await failedBy({ sessionsPerRequest: 1 })).toEqual([]);
   });
 });

@@ -4,7 +4,7 @@
 // are faults (a price in exponent form, throwing away what arrived before a rate limit). It makes no network call.
 import { nyseSessionPolicy } from '../../src/domain/session-policy/index.ts';
 import type { PricingProvider, ProviderAdapterModule, ProviderDescriptor, ProviderDiagnostic, ProviderFetchRequest, ProviderInstrumentKind, ProviderObservation } from '../../src/modules/market-data/provider/port.ts';
-import type { ConformanceHarness, FailureKind, SeenRequest, World } from './pricing-provider.ts';
+import type { ConformanceHarness, FailureKind, SeenRequest, SucceededRequest, World } from './pricing-provider.ts';
 
 export interface VariantOptions {
   readonly supports?: readonly ProviderInstrumentKind[];
@@ -17,6 +17,10 @@ export interface VariantOptions {
   readonly sessionsPerRequest?: number;
   // Every Latest stock price in one request, whatever the descriptor's bound for a Latest request.
   readonly latestInOneRequest?: boolean;
+  // The Instrument that will be rate limited is fetched first, whatever its place in the ask (the port fixes no order).
+  readonly rateLimitedFirst?: boolean;
+  // When one request of a split span fails, what the Instrument's other requests answered is thrown away.
+  readonly dropSplitOnFailure?: boolean;
 }
 
 // An option's key is an OCC key, longer than any ticker.
@@ -38,6 +42,7 @@ export function variantModule(options: VariantOptions = {}): { module: ProviderA
   let world: World = { stocks: [], options: [] };
   let seen: SeenRequest[] = [];
   let failures = new Map<string, FailureKind>();
+  let answered: SucceededRequest[] = [];
 
   function observationsOf(instrumentKey: string, span: { from: string; to: string } | null): ProviderObservation[] {
     const out: ProviderObservation[] = [];
@@ -76,7 +81,9 @@ export function variantModule(options: VariantOptions = {}): { module: ProviderA
           seen.push({ instruments: bulk.length, span: null });
           for (const { instrumentKey } of bulk) observations.push(...observationsOf(instrumentKey, null));
         }
-        for (const { instrumentKey, span } of request.instruments) {
+        const ordered = options.rateLimitedFirst === true ? [...request.instruments].sort((a, b) => Number(failures.get(b.instrumentKey) === 'RateLimited') - Number(failures.get(a.instrumentKey) === 'RateLimited')) : request.instruments;
+        const discarded = new Set<string>();
+        for (const { instrumentKey, span } of ordered) {
           if (bulk.some((i) => i.instrumentKey === instrumentKey)) continue;
           if (!descriptor.supports.includes(kindOf(instrumentKey))) {
             diagnostics.push({ kind: 'Unsupported', instrumentKey });
@@ -94,13 +101,18 @@ export function variantModule(options: VariantOptions = {}): { module: ProviderA
             if (failure !== undefined) {
               failures.delete(instrumentKey);
               diagnostics.push({ kind: failure, instrumentKey });
+              if (options.dropSplitOnFailure === true) {
+                discarded.add(instrumentKey);
+                for (let i = observations.length - 1; i >= 0; i--) if (observations[i]!.instrumentKey === instrumentKey) observations.splice(i, 1);
+              }
               if (failure === 'RateLimited') {
                 if (options.dropOnRateLimit === true) observations.length = 0;
                 return Promise.resolve({ observations, diagnostics });
               }
               continue;
             }
-            observations.push(...observationsOf(instrumentKey, part));
+            if (part !== null) answered.push({ instrumentKey, span: part });
+            if (!discarded.has(instrumentKey)) observations.push(...observationsOf(instrumentKey, part));
           }
         }
         if (left.length > 0) diagnostics.push({ kind: 'Partial', instrumentKeys: left });
@@ -115,6 +127,7 @@ export function variantModule(options: VariantOptions = {}): { module: ProviderA
       world = { stocks: [], options: [] };
       seen = [];
       failures = new Map();
+      answered = [];
       return Promise.resolve({
         baseUrl: descriptor.baseUrl,
         key: 'variant-canary-key',
@@ -123,6 +136,7 @@ export function variantModule(options: VariantOptions = {}): { module: ProviderA
         },
         failNext: (instrumentKey: string, kind: FailureKind) => void failures.set(instrumentKey, kind),
         requests: () => seen,
+        succeeded: () => answered,
         urls: () => ['https://variant.invalid/x'],
         close: () => Promise.resolve(),
       });

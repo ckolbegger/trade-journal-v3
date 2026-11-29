@@ -32,6 +32,14 @@ export const harness: ConformanceHarness = {
           instruments: c.path === '/v1/stocks/quotes/' ? (c.query.symbols ?? '').split(',').length : 1,
           span: c.query.from && c.query.to ? { from: c.query.from, to: c.query.to } : null,
         })),
+      succeeded: () =>
+        e.answered.flatMap((c) => {
+          const named = /^\/v1\/(?:stocks\/candles\/D|options\/quotes)\/([^/]+)\/$/.exec(c.path);
+          // A span is from and to, or one date.
+          const from = c.query.from ?? c.query.date;
+          const to = c.query.to ?? c.query.date;
+          return named && from && to ? [{ instrumentKey: decodeURIComponent(named[1]!), span: { from, to } }] : [];
+        }),
       urls: () => e.rawUrls,
       close: () => e.close(),
     };

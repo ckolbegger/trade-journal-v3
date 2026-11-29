@@ -31,6 +31,12 @@ export interface SeenRequest {
   readonly span: { readonly from: string; readonly to: string } | null;
 }
 
+// A Closing request the double answered (it did not fail it): the Instrument and the span of dates it covered.
+export interface SucceededRequest {
+  readonly instrumentKey: string;
+  readonly span: { readonly from: string; readonly to: string };
+}
+
 export interface ConformanceDouble {
   readonly baseUrl: string;
   // The key the double requires; a canary, so any leak of it is the adapter's.
@@ -39,6 +45,8 @@ export interface ConformanceDouble {
   // The next Closing request about this Instrument fails once this way.
   failNext(instrumentKey: string, kind: FailureKind): void;
   requests(): readonly SeenRequest[];
+  // The Closing requests it answered, so a check can require what came of each.
+  succeeded(): readonly SucceededRequest[];
   // The raw URL of every request, where the double sees them.
   urls(): readonly string[];
   close(): Promise<void>;
@@ -162,9 +170,11 @@ export function conformanceChecks(module: ProviderAdapterModule, harness: Confor
       expect(result.diagnostics.some((d) => d.kind === 'Unreachable')).toBe(true);
       const kept = [lineup.before, ...lineup.after];
       expect(keyed(result.observations.filter((o) => o.instrumentKey !== lineup.failing))).toEqual(keyed(expectedOf(WORLD, kept, 'closing')));
-      // An adapter may split the failing Instrument's span into several requests, one of which fails: what comes of the rest is right, or nothing.
+      // An adapter may split the failing Instrument's span into several requests, one of which fails: what comes of the rest is right,
+      // and holds what the requests the double answered gave.
       const right = new Set(keyed(expectedOf(WORLD, [lineup.failing], 'closing')));
       for (const line of keyed(result.observations.filter((o) => o.instrumentKey === lineup.failing))) expect(right.has(line)).toBe(true);
+      expectAnsweredKept(double, result);
     }),
   );
 
@@ -176,8 +186,8 @@ export function conformanceChecks(module: ProviderAdapterModule, harness: Confor
       expect(result.diagnostics.some((d) => d.kind === 'RateLimited')).toBe(true);
       const right = new Set(keyed(expectedOf(WORLD, [lineup.before, lineup.failing], 'closing')));
       for (const line of keyed(result.observations)) expect(right.has(line)).toBe(true);
-      // What was fetched before the limit is kept.
-      expect(keyed(result.observations.filter((o) => o.instrumentKey === lineup.before))).toEqual(keyed(expectedOf(WORLD, [lineup.before], 'closing')));
+      // What the double answered before the limit is kept, in whatever order the adapter fetched.
+      expectAnsweredKept(double, result);
     }),
   );
 
@@ -237,7 +247,7 @@ const UNKNOWN_OPTION = 'QQQZ261231C00100000';
 const OPTION = 'AAPL261231C00355000';
 const OTHER_OPTION = 'MSFT261231C00500000';
 
-// Prices with digits a float would smear, and one (a ten-millionth) a float prints in exponent form, as 1e-7.
+// Prices with digits a float would smear, and one of a stock (a ten-millionth) and one of an option (10 to the 24th power) that a float prints in exponent form, as 1e-7 and 1e+24. An option's price is large because a provider may give an option price only to cents (Marketdata.app's mid), so no small one could reach the adapter.
 const WORLD: World = {
   stocks: [
     {
@@ -263,7 +273,7 @@ const WORLD: World = {
     {
       key: OPTION,
       quotes: [
-        { date: '2026-11-24', price: '11.15', observedAt: '2026-11-24T21:00:00.000Z' },
+        { date: '2026-11-24', price: '1000000000000000000000000', observedAt: '2026-11-24T21:00:00.000Z' },
         { date: '2026-11-25', price: '12.3', observedAt: '2026-11-25T21:00:00.000Z' },
       ],
     },
@@ -294,6 +304,15 @@ function keyed(observations: readonly ProviderObservation[]): string[] {
         : `DailyBar|${o.instrumentKey}|${o.tradingDate}|${o.open}|${o.high}|${o.low}|${o.close}`,
     )
     .sort();
+}
+
+// The result holds, right, every observation of each Closing request the double answered.
+function expectAnsweredKept(double: ConformanceDouble, result: ProviderFetchResult): void {
+  const got = new Set(keyed(result.observations));
+  for (const { instrumentKey, span } of double.succeeded()) {
+    const wanted = expectedOf(WORLD, [instrumentKey], 'closing').filter((o) => o.tradingDate >= span.from && o.tradingDate <= span.to);
+    for (const line of keyed(wanted)) expect(got.has(line)).toBe(true);
+  }
 }
 
 // The Instruments a diagnostic names.
@@ -332,6 +351,8 @@ function manyOf(kind: 'Stock' | 'Option', count: number): World {
 // One Instrument of the kind with a price on each of the last `sessions` sessions up to 2026-11-25; its key and dates too.
 function spanOf(kind: 'Stock' | 'Option', sessions: number): World & { readonly key: string; readonly dates: readonly string[] } {
   const all = sessionsBetween('2024-01-02', '2026-11-25');
+  // A span longer than the window would wrap and come back short, so a bound that large is never really split-tested.
+  if (sessions > all.length) throw new Error(`the scripted window holds ${all.length} sessions, fewer than the ${sessions} the bound needs: widen the window`);
   const dates = all.slice(all.length - sessions).map((s) => s.date);
   return kind === 'Stock'
     ? { key: 'SPAN', dates, stocks: [{ key: 'SPAN', bars: dates.map((date) => ({ date, open: '20.5', high: '21', low: '20.25', close: '20.75' })) }], options: [] }
