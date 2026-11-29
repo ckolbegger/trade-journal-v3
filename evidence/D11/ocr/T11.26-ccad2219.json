@@ -1,0 +1,169 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 3 finding(s) across 5 selected item(s).",
+  "summary": {
+    "files_reviewed": 5,
+    "comments": 3,
+    "total_tokens": 237921,
+    "input_tokens": 234820,
+    "output_tokens": 3101,
+    "cache_read_tokens": 60672,
+    "elapsed": "1m33s"
+  },
+  "tool_calls": {
+    "total": 25,
+    "by_tool": {
+      "code_comment": 1,
+      "code_search": 14,
+      "file_find": 1,
+      "file_read": 9
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "src/ui/screens/TradeList.tsx",
+      "content": "The displayed provisional rows never expire while this screen stays mounted. `useNow` only changes button availability; it does not call `reread`, and Market Data drops completed-session prices only on a subsequent read. Thus prices fetched before close remain displayed after session completion, when the disabled button can no longer refresh them. Arrange a list re-read at session completion (not merely at close). The completion test should advance the clock through completion without clicking the button; currently it only changes the mocked response and clicks at 10:00.",
+      "existing_code": "  const latest = useLatestPrices(facade, state.kind === 'Ready' ? heldKeys(state.items as readonly (OpenTradeItem | IncoherentOpenTradeItem)[]) : [], reread);",
+      "start_line": 212,
+      "end_line": 212,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "src/ui/useLatestPrices.ts",
+      "content": "This enables recovery before the market opens: e.g. at 08:00 New York on a trading day, the date matches and the close is still in the future. The requirement says the button is disabled outside a regular session, so checking only the upper boundary is insufficient. Include the regular-session opening boundary and add pre-open/exact-open coverage.",
+      "existing_code": "const inSession = (today: Today, now: number): boolean =\u003e today !== 'None' \u0026\u0026 today.tradingDate === exchangeDateOf(now) \u0026\u0026 now \u003c Date.parse(today.closeInstant);",
+      "start_line": 51,
+      "end_line": 51,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "src/ui/useLatestPrices.ts",
+      "content": "The resolved session is loaded only on mount/facade replacement. If the list stays open overnight, `today` still refers to the previous trading day, so `inSession` stays false throughout the next trading session despite the ticking clock. Re-resolve the session when the exchange-local date changes, and test rollover with the component left mounted.",
+      "existing_code": "        const found = await facade.MarketData.query({ kind: 'ResolveSession', context: { kind: 'Current', asOf: endOfExchangeDate(Date.now()) } });\n        setToday(found.kind === 'Session' ? { tradingDate: found.tradingDate, closeInstant: found.closeInstant } : 'None');",
+      "start_line": 101,
+      "end_line": 102,
+      "category": "bug",
+      "severity": "medium"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Trade list latest prices feature, UI integration, and tests",
+      "files": [
+        "src/ui/LatestPricesButton.tsx",
+        "src/ui/screens/TradeList.tsx",
+        "src/ui/screens/TradeListLatestPrices.test.tsx",
+        "src/ui/useLatestPrices.ts",
+        "tests/support/facade-double.ts"
+      ]
+    }
+  ],
+  "session_id": "1b0f6e3f-87ca-4518-8b43-a1d18df05d60",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "1b0f6e3f-87ca-4518-8b43-a1d18df05d60",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "ccad2219",
+      "resolved_base": "30466a4d985e2e38c72b5ee8fb8e171da496dbc5",
+      "resolved_head": "ccad2219fac937c7313ed20572733931791b7a9c",
+      "exact_range": "30466a4d985e2e38c72b5ee8fb8e171da496dbc5..ccad2219fac937c7313ed20572733931791b7a9c",
+      "source_artifact_sha256": "4aef9745c4eaaef080722bcaedf2e3dee8f5828e986796846f4adb7f1d2e86bc"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "283ebefac2c60d6d6998b55d1afd9be604b7deab20c19c170a05cdbec6e41100",
+          "path": "src/ui/screens/TradeListLatestPrices.test.tsx",
+          "fingerprint": "b3d4b735c383de4f8dd68760989779c7f2cf52bb29014a5236700eeceb893f9f"
+        },
+        {
+          "item_id": "6e7d02f2dce21403f224c076e38494318259a8ee86684d10c8046c72a60cf8ec",
+          "path": "tests/support/facade-double.ts",
+          "fingerprint": "62dcf2fbe26088edd5723b163d74e854997140aed9a46cda9c36ecb2d5401276"
+        },
+        {
+          "item_id": "bd89945794b582a5dc4c1bd60d9b38e3f6b1c7c01eebcd61eec907922b0a0a0f",
+          "path": "src/ui/screens/TradeList.tsx",
+          "fingerprint": "aa7b93ff0902157fc9cae63a09ebe11df27d826b409448072ae4067a7bd04338"
+        },
+        {
+          "item_id": "f31f7191b8872a473d8d8784496ac09fee1f1736424d8d1f409ca7f7fb300d70",
+          "path": "src/ui/LatestPricesButton.tsx",
+          "fingerprint": "124c5c8a11927d7ef3ec9d37fcb644f0099504b22374502df35fe42d0b6887c7"
+        },
+        {
+          "item_id": "f9fb7eed6e9400ff64882ae35fad73de1aa1800845c0dff130471fab5dbca3f7",
+          "path": "src/ui/useLatestPrices.ts",
+          "fingerprint": "5e7bb0f92300c6a7827142567b62678c02648eb95689a8b06ca59ec43b96d902"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "283ebefac2c60d6d6998b55d1afd9be604b7deab20c19c170a05cdbec6e41100",
+          "path": "src/ui/screens/TradeListLatestPrices.test.tsx",
+          "fingerprint": "b3d4b735c383de4f8dd68760989779c7f2cf52bb29014a5236700eeceb893f9f"
+        },
+        {
+          "item_id": "6e7d02f2dce21403f224c076e38494318259a8ee86684d10c8046c72a60cf8ec",
+          "path": "tests/support/facade-double.ts",
+          "fingerprint": "62dcf2fbe26088edd5723b163d74e854997140aed9a46cda9c36ecb2d5401276"
+        },
+        {
+          "item_id": "bd89945794b582a5dc4c1bd60d9b38e3f6b1c7c01eebcd61eec907922b0a0a0f",
+          "path": "src/ui/screens/TradeList.tsx",
+          "fingerprint": "aa7b93ff0902157fc9cae63a09ebe11df27d826b409448072ae4067a7bd04338"
+        },
+        {
+          "item_id": "f31f7191b8872a473d8d8784496ac09fee1f1736424d8d1f409ca7f7fb300d70",
+          "path": "src/ui/LatestPricesButton.tsx",
+          "fingerprint": "124c5c8a11927d7ef3ec9d37fcb644f0099504b22374502df35fe42d0b6887c7"
+        },
+        {
+          "item_id": "f9fb7eed6e9400ff64882ae35fad73de1aa1800845c0dff130471fab5dbca3f7",
+          "path": "src/ui/useLatestPrices.ts",
+          "fingerprint": "5e7bb0f92300c6a7827142567b62678c02648eb95689a8b06ca59ec43b96d902"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "7beb93a1883c2a9c7a4b6ae63b8345dc38b1e532a02596cc65c9d0719d47b476",
+          "path": "evidence/D11/tdd-log/T11.26.md",
+          "exclude_reason": "user_exclude"
+        },
+        {
+          "item_id": "953139a5d9f1d797d7dbd35b95039db435b52620f4a638de59627645373a52b2",
+          "path": "evidence/D11/new-words.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 93014
+  }
+}

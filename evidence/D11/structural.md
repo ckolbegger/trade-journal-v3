@@ -768,3 +768,73 @@ ocr of T11.25-B1 (session 7e44631d): complete, 2 files, no findings. `evidence/D
 **ocr:** T11.25 one Valid finding, bug task T11.25-B1; T11.25-B1 no findings.
 
 **Suite run `t11.25-provisional-valuation`** (browser-auto 0f181ef5 chose the task tier), at `635bb193`: unit 286 / 3489 pass; integration 173 / 438 pass; browser `@every-task` 5 and `e2e/d11` 26 pass; checks 14 of 14 exit 0. `run-complete.sh`: run complete.
+
+## T11.26 — The Open list: Get latest prices and provisional figures (Standard)
+
+Commit `ccad2219`. Five planned cases plus one for the failed re-read screen state; red by assertion for cases 1 to 4 and the extra case; case 5 a first-run pass with a mutation check (the re-read kept the old rows; failed by assertion), after an invalid red from a regex typo in the test. New `src/ui/useLatestPrices.ts` (`{busy, failure, unavailable, press}`, `pricesAtLine`, `markAsOf`) and `src/ui/LatestPricesButton.tsx` (outside the Files line, shared with T11.27; `aria-disabled` so focus stays). Offline and failed re-read words in `evidence/D11/new-words.md`. Browser (decision 143): 12 spec files that assert on the Open list, 80 pass.
+
+*Deviations recorded:*
+- **Regular session:** `lint:deps` keeps the session policy out of `src/ui`, so the hook asks `MarketData.query({kind: 'ResolveSession'})` for today's close; no open-time check (a `Session` has no open instant), so a press before 9:30 is allowed (Market Data holds only quotes for the as-of date stamped before the close).
+- **Precedence:** W175, then W174, then offline.
+- **Instrument keys rebuilt in the UI** from the row's underlying and summary (`OpenTradeItem` carries no keys); matches `PlanForm`, the only creation path.
+- **Routes:** the Trades route's requirement list doesn't name `MarketData.recover`, `query` or `getProviderConfiguration`; not edited (note for T11.31).
+- Unauthorized shows W176; W178 once per row; the button's state ticks every 10 s and the session is resolved once per mount.
+
+## T11.26
+
+ocr of T11.26 (session 1b0f6e3f): complete, 5 files, 3 findings. `evidence/D11/ocr/T11.26-ccad2219.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | bug | `useLatestPrices.ts:101-102` | The session is resolved only on mount; a list left open overnight keeps the button off the next day | Valid | bug task T11.26-B1 |
+| medium | bug | `TradeList.tsx:212` | Provisional figures never expire while the list stays mounted after the session completes | Valid | bug task T11.26-B2 |
+| medium | bug | `useLatestPrices.ts:51` | The button is enabled before the open | Valid | bug task T11.26-B3 |
+
+**T11.26-B1.** Finding (ocr, Valid): useLatestPrices resolves the session only on mount (src/ui/useLatestPrices.ts:101-102): today is set once per facade and never re-resolved, and inSession requires today.tradingDate === exchangeDateOf(now), so an Open list left open overnight keeps yesterday's session and the button stays off with W174 through the next trading day. Case: "it should enable the button again on the next trading day when the list stays open overnight".
+
+**T11.26-B2.** Finding (ocr, Valid): Provisional rows and W157's line never expire while the Open list stays mounted (src/ui/screens/TradeList.tsx:212): useNow only changes the button's state and never re-reads, and the only re-read is a press, disabled after the close. The test for 'once the session completes' (TradeListLatestPrices.test.tsx about line 229) only swaps the mocked response and presses at 10:00, so the real path is untested; the provisional figures stay on screen after the session completes until a navigation or reload. Case: "it should show the Mark-based figures once the session completes while the list stays open".
+
+**T11.26-B3.** Finding (ocr, Valid): inSession checks only the upper bound (src/ui/useLatestPrices.ts:51): the button is enabled before the open (for example 08:00 on a trading day), spending credits on prices not yet in the session. ResolveSession's answer carries only closeInstant, so the fix needs the regular session's open from Market Data. Case: "it should disable the button with W174 before the open". Market Data's `ResolveSession` answer gains the session's open instant (additive), so the screen needs no session policy (`lint:deps`).
+
+*T11.26-B1 done:* `950e2543`. Red by assertion (the button stayed disabled on Wednesday), then green; the hook re-resolves the session when the exchange date changes, and a stale answer can't overwrite the new one. Browser: 4 Open list specs, 12 pass.
+
+*T11.26-B2 done:* `4bb49513`. Red by assertion (the provisional line stayed after completion), then green. The session answer carries only the close, and completion comes 30 minutes later, so after the close the hook asks Market Data on each tick for the latest completed session as of now; when that is today's, it re-reads once (only if it saw the session before completion). The test's session double now names Tuesday's session only from its completion. Browser: 4 Open list specs, 12 pass.
+
+*T11.26-B3 done:* `b94277ab`. Two cases red by assertion then green (the button disabled at 8:00 New York and enabled at the open; the `ResolveSession` answer names the open, 14:30Z on the early-close day 2026-11-27). The domain `Session` gains `open` (9:30 New York, in `createSessionPolicy`); Market Data's Session answer gains `openInstant`; the hook checks open ≤ now < close. Browser: 4 Open list specs, 12 pass.
+
+### T11.26-B1
+
+ocr of T11.26-B1 (session eb9ab839): complete, 2 files, no findings. `evidence/D11/ocr/T11.26-B1-950e2543.json`.
+
+### T11.26-B3
+
+ocr of T11.26-B3 (session a55607ad): complete, 6 files, no findings. `evidence/D11/ocr/T11.26-B3-b94277ab.json`.
+
+### T11.26-B2
+
+ocr of T11.26-B2 (session a2d76f0b): complete, 2 files, 2 findings. `evidence/D11/ocr/T11.26-B2-4bb49513.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | bug | `useLatestPrices.ts:123` | A tick on a later exchange date (asleep through completion) skips the completion check; yesterday's provisional figures stay | Valid | bug task T11.26-B4 |
+| medium | bug | `useLatestPrices.ts:135` | The completion is marked consumed before a re-read that a loading list drops | Valid | bug task T11.26-B5 |
+
+**T11.26-B4** (second round on T11.26). Finding (ocr of T11.26-B2, Valid): If the next tick falls on a later exchange date (a laptop asleep through the completion, resumed next morning), the completion watch in src/ui/useLatestPrices.ts (about line 123) returns early because today.tradingDate !== exchangeDate, and the session effect then loads the new day's session (or 'None' on a weekend) and overwrites watch.date, so no re-read happens and yesterday's provisional figures stay on screen until a press or reload. Case: "it should show the Mark-based figures when the screen wakes on a later day after the session completed".
+
+**T11.26-B5.** Finding (ocr of T11.26-B2, Valid): The completion is marked consumed (watch.completed = date, src/ui/useLatestPrices.ts about line 135) before the re-read, even when the list is still loading; TradeList's reread applies results only in the Ready state (TradeList.tsx lines 95-98), so the re-read is dropped, and an initial read that straddles the completion can install pre-completion provisional figures that later ticks never refresh. Case: "it should re-read after the completion when the list was still loading at the completion".
+
+*T11.26-B4 done:* `2a330916`. Red by assertion (the provisional line stayed on Wednesday 9:00), then green. The watch keeps the date seen before completion until a re-read follows; while a watched date is earlier than today or today's session has closed, each tick asks Market Data once for the latest completed session and re-reads once it reaches the watched date. Browser: 4 Open list specs, 12 pass.
+
+*T11.26-B5 done:* `b7ba5c39`. Red by assertion (a dropped re-read left the pre-completion line), then green. `reread` now resolves to whether the list took the answer (from a ref of the settled state); the watch clears only after an applied re-read. A failed re-read of a Ready list counts as applied, since its "Couldn't refresh" notice shows (kept: the trader is told the figures are not current). `useLatestPrices`' `reread` is now `() => Promise<boolean>`; T11.27 must pass one that returns true only when its view took the answer. Browser: 4 Open list specs, 12 pass.
+
+### T11.26-B4
+
+ocr of T11.26-B4 (session 8c4e961f): complete, 2 files, no findings. `evidence/D11/ocr/T11.26-B4-2a330916.json`.
+
+### T11.26-B5
+
+ocr of T11.26-B5 (session 48d9345e): complete, 3 files, no findings. `evidence/D11/ocr/T11.26-B5-b7ba5c39.json`.
+
+**ocr:** T11.26 three Valid findings, bug tasks T11.26-B1, T11.26-B2, T11.26-B3; T11.26-B2's review two Valid findings (second round), bug tasks T11.26-B4, T11.26-B5; T11.26-B1, T11.26-B3, T11.26-B4 and T11.26-B5 no findings.
+
+**Suite runs:** `t11.26-open-latest` (browser-task) at `ccad2219`, all pass (unit 287 / 3495; integration 173 / 438; browser 26 and 31; checks 14 of 14), before the bug tasks. **`t11.26-open-latest-b`** (browser-task), at `b7ba5c39`: unit 287 / 3501 pass; integration 173 / 438 pass; browser 26 and 31 pass; checks 14 of 14 exit 0. `run-complete.sh`: run complete.

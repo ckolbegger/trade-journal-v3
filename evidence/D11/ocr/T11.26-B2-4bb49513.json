@@ -1,0 +1,121 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 2 finding(s) across 2 selected item(s).",
+  "summary": {
+    "files_reviewed": 2,
+    "comments": 2,
+    "total_tokens": 145685,
+    "input_tokens": 144147,
+    "output_tokens": 1538,
+    "cache_read_tokens": 16640,
+    "elapsed": "53s"
+  },
+  "tool_calls": {
+    "total": 14,
+    "by_tool": {
+      "code_comment": 2,
+      "code_search": 4,
+      "file_read": 8
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "src/ui/useLatestPrices.ts",
+      "content": "The completion check is lost if the next timer tick occurs on a later exchange date (for example, a laptop sleeps before the close and resumes the next morning). The old `today` is rejected here, then the session-loading effect replaces it with the new day's session. `watch.date` is consequently overwritten without re-reading, leaving yesterday's provisional figures displayed until another press or session completion. Resolve completion for the watched session across date changes, and add a test that jumps directly from before the close to the next morning.",
+      "existing_code": "    if (today === undefined || today === 'None' || today.tradingDate !== exchangeDate || watch.completed === today.tradingDate) return;",
+      "start_line": 123,
+      "end_line": 123,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "src/ui/useLatestPrices.ts",
+      "content": "The completion can be consumed while the initial list request is still loading. For example, open shortly before completion with a delayed initial `browseTrades` response, then let the timer detect completion before that response arrives. `TradeList`'s `reread` only applies results when the current state is `Ready`, so the completion refresh is discarded; the initial request can subsequently install its pre-completion provisional figures. Since `completed` is already set, later ticks never refresh them. Defer the completion refresh until the list is ready, or ensure the completion read supersedes the pending initial request, and cover this with a deferred initial-response test.",
+      "existing_code": "        watch.completed = date;\n        if (watch.date === date) void rereadNow.current();",
+      "start_line": 135,
+      "end_line": 136,
+      "category": "bug",
+      "severity": "medium"
+    }
+  ],
+  "groups": [
+    {
+      "label": "small change set",
+      "files": [
+        "src/ui/screens/TradeListLatestPrices.test.tsx",
+        "src/ui/useLatestPrices.ts"
+      ]
+    }
+  ],
+  "session_id": "a2d76f0b-2d19-492b-92d6-92fa9aa958c8",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "a2d76f0b-2d19-492b-92d6-92fa9aa958c8",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "4bb49513",
+      "resolved_base": "950e254302a80b9e6a245b0e938f73a2e60220f9",
+      "resolved_head": "4bb495139549baff6c9e4278e6683015ea3bdaa1",
+      "exact_range": "950e254302a80b9e6a245b0e938f73a2e60220f9..4bb495139549baff6c9e4278e6683015ea3bdaa1",
+      "source_artifact_sha256": "74c0b2917a0aa770d3dead785446d5614be4c600a514ce0380e5dcf8cad954af"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "283ebefac2c60d6d6998b55d1afd9be604b7deab20c19c170a05cdbec6e41100",
+          "path": "src/ui/screens/TradeListLatestPrices.test.tsx",
+          "fingerprint": "cc9810bcf9e4125c944617c3c9b57586923bf0a9fb8fd84770dc57cface29718"
+        },
+        {
+          "item_id": "f9fb7eed6e9400ff64882ae35fad73de1aa1800845c0dff130471fab5dbca3f7",
+          "path": "src/ui/useLatestPrices.ts",
+          "fingerprint": "352ade17e1d55c3774c752a768dca3c36f99ff4d324f0e88f7f5783e93712e67"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "283ebefac2c60d6d6998b55d1afd9be604b7deab20c19c170a05cdbec6e41100",
+          "path": "src/ui/screens/TradeListLatestPrices.test.tsx",
+          "fingerprint": "cc9810bcf9e4125c944617c3c9b57586923bf0a9fb8fd84770dc57cface29718"
+        },
+        {
+          "item_id": "f9fb7eed6e9400ff64882ae35fad73de1aa1800845c0dff130471fab5dbca3f7",
+          "path": "src/ui/useLatestPrices.ts",
+          "fingerprint": "352ade17e1d55c3774c752a768dca3c36f99ff4d324f0e88f7f5783e93712e67"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "7ff097898084016237a24f9054cead960548ca5780e841367383e7b8aebe83af",
+          "path": "evidence/D11/tdd-log/T11.26-B2.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 53311
+  }
+}

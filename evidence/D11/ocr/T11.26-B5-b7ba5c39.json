@@ -1,0 +1,111 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 3 selected item(s).",
+  "summary": {
+    "files_reviewed": 3,
+    "comments": 0,
+    "total_tokens": 20353,
+    "input_tokens": 20072,
+    "output_tokens": 281,
+    "cache_read_tokens": 3328,
+    "elapsed": "11s"
+  },
+  "tool_calls": {
+    "total": 3,
+    "by_tool": {
+      "file_read": 3
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "small change set",
+      "files": [
+        "src/ui/screens/TradeList.tsx",
+        "src/ui/screens/TradeListLatestPrices.test.tsx",
+        "src/ui/useLatestPrices.ts"
+      ]
+    }
+  ],
+  "session_id": "48d9345e-a637-4a92-b774-6672a112ad9f",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "48d9345e-a637-4a92-b774-6672a112ad9f",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "b7ba5c39",
+      "resolved_base": "2a3309168907c4ba9f89b88fdd89394e01d63414",
+      "resolved_head": "b7ba5c39ffae37a4c8df3a570c4b72be36bb2860",
+      "exact_range": "2a3309168907c4ba9f89b88fdd89394e01d63414..b7ba5c39ffae37a4c8df3a570c4b72be36bb2860",
+      "source_artifact_sha256": "bfe5418ca8dc7b3c644a43cd33b5dee36da44b70d2f673f63f3a0d8a87565700"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "283ebefac2c60d6d6998b55d1afd9be604b7deab20c19c170a05cdbec6e41100",
+          "path": "src/ui/screens/TradeListLatestPrices.test.tsx",
+          "fingerprint": "48b486249511f80482b2ea925ea058a1e2759688900d8ba237bbdde2281b31dc"
+        },
+        {
+          "item_id": "bd89945794b582a5dc4c1bd60d9b38e3f6b1c7c01eebcd61eec907922b0a0a0f",
+          "path": "src/ui/screens/TradeList.tsx",
+          "fingerprint": "6b665c70bdddae3907d5bd3bfa176b1af2061eaa5d6f78b1281d9cfe5380e208"
+        },
+        {
+          "item_id": "f9fb7eed6e9400ff64882ae35fad73de1aa1800845c0dff130471fab5dbca3f7",
+          "path": "src/ui/useLatestPrices.ts",
+          "fingerprint": "ab11df4ebdb6cc23256c760b5f07d7cd9d1d555559197da919827acbee952719"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "283ebefac2c60d6d6998b55d1afd9be604b7deab20c19c170a05cdbec6e41100",
+          "path": "src/ui/screens/TradeListLatestPrices.test.tsx",
+          "fingerprint": "48b486249511f80482b2ea925ea058a1e2759688900d8ba237bbdde2281b31dc"
+        },
+        {
+          "item_id": "bd89945794b582a5dc4c1bd60d9b38e3f6b1c7c01eebcd61eec907922b0a0a0f",
+          "path": "src/ui/screens/TradeList.tsx",
+          "fingerprint": "6b665c70bdddae3907d5bd3bfa176b1af2061eaa5d6f78b1281d9cfe5380e208"
+        },
+        {
+          "item_id": "f9fb7eed6e9400ff64882ae35fad73de1aa1800845c0dff130471fab5dbca3f7",
+          "path": "src/ui/useLatestPrices.ts",
+          "fingerprint": "ab11df4ebdb6cc23256c760b5f07d7cd9d1d555559197da919827acbee952719"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "c8480db57643cd9907f1506eaa1c642fce514d3935f4c0c92ac8ac02e149ca19",
+          "path": "evidence/D11/tdd-log/T11.26-B5.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 10519
+  }
+}

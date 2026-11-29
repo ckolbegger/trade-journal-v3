@@ -1,0 +1,100 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 2 selected item(s).",
+  "summary": {
+    "files_reviewed": 2,
+    "comments": 0,
+    "total_tokens": 25835,
+    "input_tokens": 25588,
+    "output_tokens": 247,
+    "cache_read_tokens": 4992,
+    "elapsed": "10s"
+  },
+  "tool_calls": {
+    "total": 2,
+    "by_tool": {
+      "file_read": 2
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "small change set",
+      "files": [
+        "src/ui/screens/TradeListLatestPrices.test.tsx",
+        "src/ui/useLatestPrices.ts"
+      ]
+    }
+  ],
+  "session_id": "8c4e961f-e19e-45f7-afae-d476b98b98bf",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "8c4e961f-e19e-45f7-afae-d476b98b98bf",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "2a330916",
+      "resolved_base": "b94277ab8fc76f045360469fbad4a8f374351ecc",
+      "resolved_head": "2a3309168907c4ba9f89b88fdd89394e01d63414",
+      "exact_range": "b94277ab8fc76f045360469fbad4a8f374351ecc..2a3309168907c4ba9f89b88fdd89394e01d63414",
+      "source_artifact_sha256": "53664e092947a34a37aa9e82ad967de0ee34a90cca8207bc84b7d8be81386412"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "283ebefac2c60d6d6998b55d1afd9be604b7deab20c19c170a05cdbec6e41100",
+          "path": "src/ui/screens/TradeListLatestPrices.test.tsx",
+          "fingerprint": "b548b0edee0a01bff28a29c54d8e75620cb0d6984aa6a2ac73f9bab55c96bd27"
+        },
+        {
+          "item_id": "f9fb7eed6e9400ff64882ae35fad73de1aa1800845c0dff130471fab5dbca3f7",
+          "path": "src/ui/useLatestPrices.ts",
+          "fingerprint": "bd26179b8200578ca16575a2314e48e1afb10783d96d9c7ba3f9c85f790d0c11"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "283ebefac2c60d6d6998b55d1afd9be604b7deab20c19c170a05cdbec6e41100",
+          "path": "src/ui/screens/TradeListLatestPrices.test.tsx",
+          "fingerprint": "b548b0edee0a01bff28a29c54d8e75620cb0d6984aa6a2ac73f9bab55c96bd27"
+        },
+        {
+          "item_id": "f9fb7eed6e9400ff64882ae35fad73de1aa1800845c0dff130471fab5dbca3f7",
+          "path": "src/ui/useLatestPrices.ts",
+          "fingerprint": "bd26179b8200578ca16575a2314e48e1afb10783d96d9c7ba3f9c85f790d0c11"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "ea09c5432e12fb612471224694fb003a21f392b44cac5171f073e29e57aace3f",
+          "path": "evidence/D11/tdd-log/T11.26-B4.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 10185
+  }
+}

@@ -1,0 +1,151 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 6 selected item(s).",
+  "summary": {
+    "files_reviewed": 6,
+    "comments": 0,
+    "total_tokens": 48582,
+    "input_tokens": 48101,
+    "output_tokens": 481,
+    "cache_read_tokens": 8320,
+    "elapsed": "13s"
+  },
+  "tool_calls": {
+    "total": 10,
+    "by_tool": {
+      "code_search": 3,
+      "file_read": 6,
+      "file_read_diff": 1
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "Session policy logic and types",
+      "files": [
+        "src/domain/session-policy/policy.ts",
+        "src/domain/session-policy/types.ts"
+      ]
+    },
+    {
+      "label": "Latest market prices data flow and tests",
+      "files": [
+        "src/modules/market-data/market-data.ts",
+        "src/modules/market-data/query.test.ts",
+        "src/ui/screens/TradeListLatestPrices.test.tsx",
+        "src/ui/useLatestPrices.ts"
+      ]
+    }
+  ],
+  "session_id": "a55607ad-f842-4086-b604-e12675210487",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "a55607ad-f842-4086-b604-e12675210487",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "b94277ab",
+      "resolved_base": "4bb495139549baff6c9e4278e6683015ea3bdaa1",
+      "resolved_head": "b94277ab8fc76f045360469fbad4a8f374351ecc",
+      "exact_range": "4bb495139549baff6c9e4278e6683015ea3bdaa1..b94277ab8fc76f045360469fbad4a8f374351ecc",
+      "source_artifact_sha256": "cc2b799c2d9cb9df9d0dd14d885769cdfb4a0728a31e38c0f8cbe550de0878b5"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "11883c4c79292d276e47d3385ca457611cbde089311e3d48133ad11db8ed6dfc",
+          "path": "src/domain/session-policy/policy.ts",
+          "fingerprint": "4f5f6ce732f4aa456768750146fbf861e0c7bf56b180d6e92ef42d1e1388ff8c"
+        },
+        {
+          "item_id": "283ebefac2c60d6d6998b55d1afd9be604b7deab20c19c170a05cdbec6e41100",
+          "path": "src/ui/screens/TradeListLatestPrices.test.tsx",
+          "fingerprint": "8b02468c6041cdf9e58b359d07779f5981256f2aced3a9ef4f1cd4b77bc499ce"
+        },
+        {
+          "item_id": "36c6731061f48d925d1a10e04a5acf880c14b02c0c4463fb7bcfcb4596a6b32e",
+          "path": "src/modules/market-data/query.test.ts",
+          "fingerprint": "a1f22ef56e1fe4b109920edbb106110b4f2d4fb96dfb4b2e3c9b6c6941061a3f"
+        },
+        {
+          "item_id": "70c9d5b6c3936c08c792eaf13450c0216fd2c8094414ca3361baf96d37547c3e",
+          "path": "src/modules/market-data/market-data.ts",
+          "fingerprint": "19689d786a15e2ea0442849b7fed9026868f18df2505721e2c2148a1503d0ee3"
+        },
+        {
+          "item_id": "b52193565402f00e2e0e64f41541bd9f154fdaa736890fd9baae41477c99c736",
+          "path": "src/domain/session-policy/types.ts",
+          "fingerprint": "25e5a1573e260542b24e7f089cbcf7d6e521dd4b2684c069b798f1ed73870492"
+        },
+        {
+          "item_id": "f9fb7eed6e9400ff64882ae35fad73de1aa1800845c0dff130471fab5dbca3f7",
+          "path": "src/ui/useLatestPrices.ts",
+          "fingerprint": "b3e8af172d39ae73db3913416b7560acf6ef511184adc90bc7f1e69e8938f58e"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "11883c4c79292d276e47d3385ca457611cbde089311e3d48133ad11db8ed6dfc",
+          "path": "src/domain/session-policy/policy.ts",
+          "fingerprint": "4f5f6ce732f4aa456768750146fbf861e0c7bf56b180d6e92ef42d1e1388ff8c"
+        },
+        {
+          "item_id": "283ebefac2c60d6d6998b55d1afd9be604b7deab20c19c170a05cdbec6e41100",
+          "path": "src/ui/screens/TradeListLatestPrices.test.tsx",
+          "fingerprint": "8b02468c6041cdf9e58b359d07779f5981256f2aced3a9ef4f1cd4b77bc499ce"
+        },
+        {
+          "item_id": "36c6731061f48d925d1a10e04a5acf880c14b02c0c4463fb7bcfcb4596a6b32e",
+          "path": "src/modules/market-data/query.test.ts",
+          "fingerprint": "a1f22ef56e1fe4b109920edbb106110b4f2d4fb96dfb4b2e3c9b6c6941061a3f"
+        },
+        {
+          "item_id": "70c9d5b6c3936c08c792eaf13450c0216fd2c8094414ca3361baf96d37547c3e",
+          "path": "src/modules/market-data/market-data.ts",
+          "fingerprint": "19689d786a15e2ea0442849b7fed9026868f18df2505721e2c2148a1503d0ee3"
+        },
+        {
+          "item_id": "b52193565402f00e2e0e64f41541bd9f154fdaa736890fd9baae41477c99c736",
+          "path": "src/domain/session-policy/types.ts",
+          "fingerprint": "25e5a1573e260542b24e7f089cbcf7d6e521dd4b2684c069b798f1ed73870492"
+        },
+        {
+          "item_id": "f9fb7eed6e9400ff64882ae35fad73de1aa1800845c0dff130471fab5dbca3f7",
+          "path": "src/ui/useLatestPrices.ts",
+          "fingerprint": "b3e8af172d39ae73db3913416b7560acf6ef511184adc90bc7f1e69e8938f58e"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "bb00a3da168031560933ef0260737d255722cd4ee7ddb11e0a8e528e8d8af882",
+          "path": "evidence/D11/tdd-log/T11.26-B3.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 13352
+  }
+}
