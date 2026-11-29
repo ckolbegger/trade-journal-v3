@@ -88,7 +88,7 @@ Read [.claude/docs/implementing.md](../.claude/docs/implementing.md) first, all 
 - **Earlier breakdowns, only the parts named:** `plan/D04-daily-review.md` (Manual Marks and the session policy: its section 1 decisions on Market Data); `plan/D09R2-review-marks-grid.md` (P156, P157, P160, P161: the grid and Save Marks); `plan/D09.5-daily-review-redesign.md` (the Marks step and the slip check: its section 1.2 rows on Marks); `plan/D08-backup-and-restore.md` (the backup sections and secrets exclusion: I8.3); `plan/D09-trade-replay.md` (the series and the Replay chart).
 - **`plan/D07-approved-words.md`:** conventions C1 to C8.
 
-`specs/` and the frozen plan are read-only. A deviation, or a question the specs and plan leave to the user, is a pending decision (decision 113 as amended): ask in an ordinary message, one question at a time, queue any other in `evidence/D11/DECISIONS-PENDING.md`, and pause only the tasks it blocks. An approved revision is committed and tagged `claude-opus-5.5-plan-r<n>`. The next revision is r136, the next decision 145, and the breakdown's numbering continues at P189, A348 and W181. Editing the Progress section alone is not a revision, nor is a word-only decision (decision 122; `implementing.md`, "Plan revisions and evidence").
+`specs/` and the frozen plan are read-only. A deviation, or a question the specs and plan leave to the user, is a pending decision (decision 113 as amended): ask in an ordinary message, one question at a time, queue any other in `evidence/D11/DECISIONS-PENDING.md`, and pause only the tasks it blocks. An approved revision is committed and tagged `claude-opus-5.5-plan-r<n>`. The next revision is r137, the next decision 146 (decision 145, revision 136, moved T11.2.5 to at once), and the breakdown's numbering continues at P189, A348 and W181. Editing the Progress section alone is not a revision, nor is a word-only decision (decision 122; `implementing.md`, "Plan revisions and evidence").
 
 ## 3. D11 specifics
 
@@ -108,7 +108,7 @@ Raise a task's level when its commits touch a higher level's paths; never lower 
 
 ### Rules
 
-- **T11.2.5 waits for a trading day.** It runs after 16:30 ET on a trading day (the first is Monday 2026-11-30), before T11.3, and records the four provider points of A345. If a point differs from A329, A332 or A345, it is a pending decision before T11.3 starts; every task that does not depend on T11.3 goes on (for example T11.6, T11.6.1, T11.6.2, T11.7, T11.8, T11.9, T11.11, T11.12 and T11.14 need no provider).
+- **T11.2.5 is done** (decision 145, revision 136: recorded 2026-11-28 from completed sessions, timed fetches dropped). The text below is how it read before. **T11.2.5 waits for a trading day.** It runs after 16:30 ET on a trading day (the first is Monday 2026-11-30), before T11.3, and records the four provider points of A345. If a point differs from A329, A332 or A345, it is a pending decision before T11.3 starts; every task that does not depend on T11.3 goes on (for example T11.6, T11.6.1, T11.6.2, T11.7, T11.8, T11.9, T11.11, T11.12 and T11.14 need no provider).
 - **Schema 8 is followed at once by T11.6.1 and T11.6.2.** `verify:capacity` and `verify:fixtures` both key on `SCHEMA_VERSION`, so T11.6 carries their known failure and nothing else runs between T11.6 and T11.6.2 (the breakdown's section 1.5, as D7S did).
 - **Only a closing observation becomes a Mark** (spec item 3, A332): its session has completed and any time it carries is at or after the close. A typed Mark always wins (ADR 0011 binding, A337). A fetched Mark is not slip-checked (U8). An option's Mark is the provider's `mid`; no bid or no ask means no Mark (U7).
 - **A Provisional Price is never recorded** (AC-MARK-007, U5, U6). It is fetched only when the trader presses "Get latest prices", held in memory, and dropped when the session completes. It values only the Open list and Open Trade Detail, labelled provisional; an Instrument without one keeps its latest Mark ("mark as of Nov 27"). Any design inside a task that would store it, bind it as evidence, record a Deviation from it, or show it in the Review, the Replay, Price History or a report is a defect.
@@ -223,9 +223,10 @@ The main session saves the reports itself (`implementing.md`, "Final report"). A
 
 ### Notes for later tasks
 
+- For T11.3, T11.4, T11.24: the recorded shapes are in `evidence/D11/provider-check.md`, "Recording of 2026-11-28": candles' `t` is the trading date's New York midnight; a ranged option request gives one row a session stamped at the close (13:00 on an early close); no bid is bid 0 with mid = ask / 2 (treat as no quote, U7); 404 `no_data` carries `nextTime` and `prevTime`; the bulk stock quote's `last` and `mid` differ outside the session.
 - For T11.4, T11.5: an adapter folder's `index.ts` exports `ProviderAdapterModule` (`{descriptor, create(options)}`, `src/modules/market-data/provider/port.ts`); the registry's `createAdapter` returns only `descriptor` and `fetchClosingObservations`. The lint rule `pricing-adapter/no-dynamic-import` and `no-restricted-imports` keep other folders from importing an adapter folder (T11.2, T11.2-B1, T11.2-B2).
 - For T11.4, T11.9, T11.10, T11.24: `tdd.sh` filters on the test name from "should", and a colon in the name breaks `-t` filtering (T11.2-B1's note).
 
 ### Open questions
 
-- (none yet)
+- For the final report: T11.2.5 found that a contract with no bid comes back with bid 0 and a mid of half the ask; under U7 the adapter (T11.4) treats a bid or ask of 0 as none and saves no Mark (decision 145, "Found").

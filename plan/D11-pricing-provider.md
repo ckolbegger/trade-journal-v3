@@ -103,7 +103,7 @@ Each holds unless a question in section 11 changes it. The question each depends
 | A342 | **The configuration lives on a "Price data" page**, in the wide sidebar and from the About page on narrow screens, as Backup does (D8's P106) (Q6). The Settings page stays D23's. |
 | A343 | **The live smoke test** is `npm run smoke:provider`. It reads `MARKETDATA_TOKEN` from `.env.local` as the provider check's script does, never prints it, and is skipped without it. It is in no suite and no gate. |
 | A344 | **The Review shows no candles** (U9, Q5). The Replay draws a candle for a Bar session. Price History's table is unchanged: a Bar session's high and low join the Mark cell's existing hover text and its screen-reader label (W179). A phone has no hover, so there the Replay's candles show them. |
-| A345 | **Provider behaviour inferred, not verified.** The provider check (2026-11-26) and the public docs (read 2026-11-28) do not settle four points:<br>- that `/v1/options/quotes/` with `from` and `to` returns one row a session;<br>- that the session's option quotes are in by 16:30 ET on the Starter plan (16:15 is inferred from "15 minutes delayed");<br>- what `updated` and `mid` show for a contract with no quote at the bell;<br>- how a daily candle fetched during the session looks.<br>T11.2.5 records the real responses on a trading day before the emulator is written. If a point fails, the affected task's cases change before it starts, and a spec point goes back to the user. |
+| A345 | **Provider behaviour inferred, not verified.** The provider check (2026-11-26) and the public docs (read 2026-11-28) do not settle four points:<br>- that `/v1/options/quotes/` with `from` and `to` returns one row a session;<br>- that the session's option quotes are in by 16:30 ET on the Starter plan (16:15 is inferred from "15 minutes delayed");<br>- what `updated` and `mid` show for a contract with no quote at the bell;<br>- how a daily candle fetched during the session looks.<br>T11.2.5 records the real responses before the emulator is written (decision 145: from completed sessions, at once; the second point is dropped and the fourth optional). If a point fails, the affected task's cases change before it starts, and a spec point goes back to the user. |
 | A346 | **The provisional valuation** (U5; spec items 16 and 17). `valueTrade` (`src/coordinators/valuation/value-trade.ts`) gains a `provisional` option. It builds the frame from each required Instrument's Provisional Price, dated the as-of exchange date. An Instrument with no Provisional Price (the provider had none, or it was not asked) uses its latest eligible Mark, the Expected Mark Date's, as the Mark-based valuation would, and the screen names it (W178). An Instrument with neither is Missing, its older Mark only Stale context, and that figure is Unavailable with the covered subtotal shown, as today. It then calls `derive` and `evaluate` unchanged. Trade Analysis's code is not changed. **Per Trade:** Trade Views values a Trade (an Open row, or Trade Detail) provisionally when Market Data holds a Provisional Price for at least one of its Instruments, labelled with the oldest of those prices' times; a Trade with none keeps its Mark-based figures and no label. So after a press on one Trade page, the Open list shows that Trade's row provisional and every other row as before. The returned Deviations are never recorded (Trade Views: "Reads never record a Deviation"). |
 | A347 | **The Open list keeps its order.** The default Open order stays the attention order at the current Expected Mark Date (Trade Views, `browseTrades`), so rows don't move when prices arrive. A row whose Stop or Target is crossed at a Provisional Price shows it, labelled, where it stands. |
 
@@ -535,15 +535,16 @@ Screen states: as T11.18; the cell shows only the Mark at every width. Figure so
 
 Verification: `.claude/scripts/status.sh D11` reads `evidence/D11`; `tdd.sh` maps `T11.` to `evidence/D11`; `full-suite.sh` maps it to `e2e/d11`; the existing `status.test.sh` passes. A change is made only if one of them fails. `T11` must not match `T1.` (D1's prefix): the check runs `tdd.sh` with a `T1.1` and a `T11.1` ID.
 
-### T11.2.5 — Live recording of the provider's responses on a trading day (Light)
+### T11.2.5 — Live recording of the provider's responses (Light)
 
-Run by the main session after 16:30 ET on a trading day (the next is Monday 2026-11-30), before T11.3, with a script like the provider check's. It reads `MARKETDATA_TOKEN` from `.env.local` and prints and stores nothing of it. It records, with the token masked, the four points A345 lists:
-- a stock's candles over a week, and the same candle fetched once more during the next session;
+Run by the main session, before T11.3, with a script like the provider check's. It reads `MARKETDATA_TOKEN` from `.env.local` and prints and stores nothing of it. **Amended by decision 145 (revision 136):** it runs at once from completed sessions, not after 16:30 on a trading day, and records, with the token masked:
+- a stock's candles over a week;
 - an option's quotes with `from` and `to` over a week;
-- the session's option quote at 16:20 and at 16:35;
 - a thinly traded contract's quote.
 
-Verification: `evidence/D11/provider-check.md` gains a dated section with the responses' shapes and the answer to each point. Any point that differs from A329, A332 or A345 is a question to the user before T11.3 starts.
+The timed fetches (the session's option quote at 16:20 and at 16:35) are dropped: the Review asks again for a missing Mark each time it opens (W159), so when the quotes arrive changes nothing built. A candle fetched during a session is optional: A332 refuses a candle until its session has completed by the clock, whatever it looks like.
+
+Verification: `evidence/D11/provider-check.md` gains a dated section with the responses' shapes and the answer to each of A345's points. Any point that differs from A329, A332 or A345 is a question to the user before T11.3 starts.
 
 ### T11.3 — The Marketdata.app emulator (Standard)
 
@@ -722,11 +723,11 @@ Status, not plan: editing this section is not a plan revision (decision 100, ame
 |---|---|---|---|
 | T11.1 | Light | Done | `a99e84ac` (evidence only; no script change needed) |
 | T11.2 | Full | Done | `4a15a3f8`; B1 `660b36cf`; B2 `b7e58c0b` |
-| T11.2.5 | Light | Waiting: a trading day (Mon 2026-11-30 after 16:30 ET) | |
+| T11.2.5 | Light | Done (main session; decision 145) | evidence only |
 | T11.3 | Standard | Not started | |
 | T11.4 | Full | Not started | |
 | T11.5 | Full | Not started | |
-| T11.6 | Full | Not started | |
+| T11.6 | Full | In progress from `492f956d` | |
 | T11.6.1 | Standard | Not started | |
 | T11.6.2 | Full | Not started | |
 | T11.7 | Full | Not started | |
