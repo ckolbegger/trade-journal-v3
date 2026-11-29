@@ -518,3 +518,24 @@ ocr of T11.16-F1 (session efc6179b): complete, 2 files, no findings. `evidence/D
 **Suite run `t11.16-price-data-rerun`** (full tier) at `7f7319fe`: integration 163 / 397 pass; browser all pass (129, 79, 55, 193 with 4 skipped); checks 13 of 14 (`verify:capacity` known; `verify:capabilities` exits 0); **unit: 1 new failure**, `src/coordinators/workspace/workspace.test.ts` "should list exactly the public operations and variants through D8 …" pins the installed manifest, which now has the two configure operations. T11.16-F1 missed this pin.
 **T11.16-F2** (main-session follow-on, structural): add `'MarketData.configureProvider': []` and `'MarketData.getProviderConfiguration': []` to that test's expected manifest. Verification: the test passes; the rest of the unit project is unchanged.
 *T11.16-F2 done:* `61d32e63` (test expectation only). Full unit project at `61d32e63`: 284 files / 3455 tests pass; typecheck and lint exit 0. With the rerun's integration, browser and checks at `7f7319fe` (F2 changes one unit test only), T11.16 closes with `verify:capacity` as its only failure (known, Q3).
+
+## T11.17 — The Marks step with fetched Marks (Full)
+
+Commit `9045be8e`. Cases 1, 2, 3, 4, 8 red then green (plus a `review-drafts.test.ts` case for the override intention); first-run passes 5, 6, 7, 9, each with a mutation failing by assertion. Outside the Files line: `review-drafts.ts` and `useMarkDrafts.ts` (`saveEntries` picks each entry's intention; a fetched Review Date key now sends `OverrideManualValuation`). Diagnostic line (assumption, accepted by the main session): Unauthorized → W171, RateLimited → W160, Unreachable → W158, NotPublished → W159, one line in that order; Partial, NoQuote and the others show nothing (the missing cells stay to type, and each wording row names only these four). The all-fetched fold shows only in a writable Workspace. W167's time comes from a new `fetchedWords` in `marks-grid.ts` (no existing "Oct 14 4:16 PM" formatter); a note for T11.18. Case 9 reuses the existing out-of-date banner. The 15:30, 16:20 and 16:40 clock case is left to the browser suite (T11.22). Browser (decision 143): 23 Marks-step specs, 68 pass.
+
+## T11.17
+
+ocr of T11.17 (session d68802eb): complete, 8 files, 1 finding. `evidence/D11/ocr/T11.17-9045be8e.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | bug | `MarksStep.tsx:397` | A link into the Marks step (an Instrument's cell, the skipped sessions' columns) doesn't open a folded all-fetched step, so it does nothing | Valid: reachable from DayCard's "Add them" when today's Marks are fetched and earlier Marks have a gap | bug task T11.17-B1 |
+
+**T11.17-B1.** Finding: the `go` handler never opens the all-fetched fold. Defect: on a day whose Review Date Marks were all fetched, "Add them" (earlier Marks missing) or a link to an Instrument's cell leaves the step folded and focuses nothing. Case: "it should open a folded all-fetched step when a link goes to a cell or the earlier sessions".
+*T11.17-B1 done:* `edbb8bd0` (the `go` handler opens the fold; red seen for the cell link, the "Add them" scenario runs through the same line). Browser: d95 keyboard-day, marks-step; d9r2 grid, drafts, editor, responsive-a11y: 21 pass.
+
+### T11.17-B1
+
+ocr of T11.17-B1 (session 25f0e6e9): complete, 2 files, no findings. `evidence/D11/ocr/T11.17-B1-edbb8bd0.json`.
+
+**Suite run `t11.17-marks-fetched`** (browser-auto db3c1852 chose the full tier: `src/ui/screens/MarksGrid.tsx`), at `edbb8bd0`: unit 284 / 3466 pass; integration 163 / 397 pass; browser all pass (129, 79, 55, 193 with 4 skipped); checks 13 of 14, `verify:capacity` known (Q3). `run-complete.sh`: run complete.

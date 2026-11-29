@@ -1,0 +1,184 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 1 finding(s) across 8 selected item(s).",
+  "summary": {
+    "files_reviewed": 8,
+    "comments": 1,
+    "total_tokens": 377896,
+    "input_tokens": 374857,
+    "output_tokens": 3039,
+    "cache_read_tokens": 23296,
+    "elapsed": "1m21s"
+  },
+  "tool_calls": {
+    "total": 33,
+    "by_tool": {
+      "code_comment": 1,
+      "code_search": 13,
+      "file_read": 17,
+      "file_read_diff": 2
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "src/ui/screens/MarksStep.tsx",
+      "content": "Explicit links to Marks no longer unfold an all-fetched day. The `go` handler clears `saved` and selects the requested cell (or opens skipped sessions), but never sets `fetchedOpened`, so `allFetched` stays true and the focus effect cannot find the unmounted grid. This also prevents 'skipped sessions' navigation when today's Marks are fetched but earlier Marks are missing. End the automatic fetched fold when handling an accepted `go` request, and test both instrument and skipped-session links on an all-fetched day.",
+      "existing_code": "  const allFetched = writable \u0026\u0026 !fetchedOpened \u0026\u0026 todayResolutions.length \u003e 0 \u0026\u0026 todayResolutions.every(fetchedMark) \u0026\u0026 count === 0 \u0026\u0026 dirtyIds.size === 0;",
+      "start_line": 397,
+      "end_line": 397,
+      "category": "bug",
+      "severity": "medium"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Marks grid and step UI behavior",
+      "files": [
+        "src/ui/screens/MarksGrid.tsx",
+        "src/ui/screens/MarksStep.test.tsx",
+        "src/ui/screens/MarksStep.tsx",
+        "src/ui/screens/marks-grid.ts",
+        "src/ui/screens/marks-step.ts"
+      ]
+    },
+    {
+      "label": "Mark draft state and review handling",
+      "files": [
+        "src/ui/screens/review-drafts.test.ts",
+        "src/ui/screens/review-drafts.ts",
+        "src/ui/screens/useMarkDrafts.ts"
+      ]
+    }
+  ],
+  "session_id": "d68802eb-debe-4a48-b0df-787c47d85ca1",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "d68802eb-debe-4a48-b0df-787c47d85ca1",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "9045be8e",
+      "resolved_base": "db3c1852d0bba58cd3e46db7ada9cef68b03870d",
+      "resolved_head": "9045be8eba8ef6d96756f0b39cfdddb029870a91",
+      "exact_range": "db3c1852d0bba58cd3e46db7ada9cef68b03870d..9045be8eba8ef6d96756f0b39cfdddb029870a91",
+      "source_artifact_sha256": "8380f9360a7cd953f6ad9f2b76ad65d119838cd72809d4cd423706d8c0dd0807"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "12319d33c547d3bcaf4e14a648f805c09846ce77b4a6f34879bc95a365e84b87",
+          "path": "src/ui/screens/review-drafts.test.ts",
+          "fingerprint": "088b23d9bb51cdc20c957bd9726f1d0dcd4415847c67e311efc90f4accafa6f1"
+        },
+        {
+          "item_id": "1a8b204813f2ba42444221ccf71dd5d66d82adae9a0ef7d191f74dc7f17e40e2",
+          "path": "src/ui/screens/MarksStep.test.tsx",
+          "fingerprint": "da02924e0c0b030c2ca04e409b50bc2c3ccda3b54cf45cff3646988bb55561e0"
+        },
+        {
+          "item_id": "3986a6a0a4abf89307704f3b17b626724059c9e58101376110817356339499eb",
+          "path": "src/ui/screens/MarksStep.tsx",
+          "fingerprint": "40f5af91945e8df878e62e7308ff3f17083c42d31d52abac2564782fb8f06bc0"
+        },
+        {
+          "item_id": "54b1fd7afd4f98d42f436fc52a547112c9d5ff9c1fdb76fbdc6e7864b1be9e18",
+          "path": "src/ui/screens/review-drafts.ts",
+          "fingerprint": "b3642640956b6f14bc9e7f724740251b94ba7f9ffc16b87b37a7c5879e23272e"
+        },
+        {
+          "item_id": "6b3ea2ff8de74765e3af18e89799b9b10bb04a902bac37f58df69f7eda81b1bd",
+          "path": "src/ui/screens/MarksGrid.tsx",
+          "fingerprint": "930dafae88bb3547f7e8bac0ea8a6ba9a4b47c4e40d5196f5f61d4424791ca13"
+        },
+        {
+          "item_id": "96c7c6472e6933bb71f4cab0181de2c6d68c2ad2d66131a372b8004c149c310f",
+          "path": "src/ui/screens/marks-grid.ts",
+          "fingerprint": "31b033044f04338040fb6b97763ecb719637becb92a885f891a3a8436adb0609"
+        },
+        {
+          "item_id": "bda3437c3bc9b98f7537a91c07696598ce01f573b70fd20936a3a455525c851a",
+          "path": "src/ui/screens/useMarkDrafts.ts",
+          "fingerprint": "7076a3e1687da56bfee43b03f5848fa06cf1473dc97cf1b817784a2ae931a294"
+        },
+        {
+          "item_id": "db0477566aab4b725ca72523d8df1c82d36f9bf9b93ed8f2d04a60d9519ddc83",
+          "path": "src/ui/screens/marks-step.ts",
+          "fingerprint": "2985cd59a34c8dad5e63ffd889711da3d9e829beca97e6d5397a73330814a6a1"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "12319d33c547d3bcaf4e14a648f805c09846ce77b4a6f34879bc95a365e84b87",
+          "path": "src/ui/screens/review-drafts.test.ts",
+          "fingerprint": "088b23d9bb51cdc20c957bd9726f1d0dcd4415847c67e311efc90f4accafa6f1"
+        },
+        {
+          "item_id": "1a8b204813f2ba42444221ccf71dd5d66d82adae9a0ef7d191f74dc7f17e40e2",
+          "path": "src/ui/screens/MarksStep.test.tsx",
+          "fingerprint": "da02924e0c0b030c2ca04e409b50bc2c3ccda3b54cf45cff3646988bb55561e0"
+        },
+        {
+          "item_id": "3986a6a0a4abf89307704f3b17b626724059c9e58101376110817356339499eb",
+          "path": "src/ui/screens/MarksStep.tsx",
+          "fingerprint": "40f5af91945e8df878e62e7308ff3f17083c42d31d52abac2564782fb8f06bc0"
+        },
+        {
+          "item_id": "54b1fd7afd4f98d42f436fc52a547112c9d5ff9c1fdb76fbdc6e7864b1be9e18",
+          "path": "src/ui/screens/review-drafts.ts",
+          "fingerprint": "b3642640956b6f14bc9e7f724740251b94ba7f9ffc16b87b37a7c5879e23272e"
+        },
+        {
+          "item_id": "6b3ea2ff8de74765e3af18e89799b9b10bb04a902bac37f58df69f7eda81b1bd",
+          "path": "src/ui/screens/MarksGrid.tsx",
+          "fingerprint": "930dafae88bb3547f7e8bac0ea8a6ba9a4b47c4e40d5196f5f61d4424791ca13"
+        },
+        {
+          "item_id": "96c7c6472e6933bb71f4cab0181de2c6d68c2ad2d66131a372b8004c149c310f",
+          "path": "src/ui/screens/marks-grid.ts",
+          "fingerprint": "31b033044f04338040fb6b97763ecb719637becb92a885f891a3a8436adb0609"
+        },
+        {
+          "item_id": "bda3437c3bc9b98f7537a91c07696598ce01f573b70fd20936a3a455525c851a",
+          "path": "src/ui/screens/useMarkDrafts.ts",
+          "fingerprint": "7076a3e1687da56bfee43b03f5848fa06cf1473dc97cf1b817784a2ae931a294"
+        },
+        {
+          "item_id": "db0477566aab4b725ca72523d8df1c82d36f9bf9b93ed8f2d04a60d9519ddc83",
+          "path": "src/ui/screens/marks-step.ts",
+          "fingerprint": "2985cd59a34c8dad5e63ffd889711da3d9e829beca97e6d5397a73330814a6a1"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "c5ef9d003550191308de65fd9a24b66befac06b4a203eede567c5edde2db73c3",
+          "path": "evidence/D11/tdd-log/T11.17.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 81401
+  }
+}

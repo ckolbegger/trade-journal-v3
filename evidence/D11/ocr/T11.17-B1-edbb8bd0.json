@@ -1,0 +1,100 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 2 selected item(s).",
+  "summary": {
+    "files_reviewed": 2,
+    "comments": 0,
+    "total_tokens": 23971,
+    "input_tokens": 23843,
+    "output_tokens": 128,
+    "cache_read_tokens": 4992,
+    "elapsed": "8s"
+  },
+  "tool_calls": {
+    "total": 2,
+    "by_tool": {
+      "file_read": 2
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "small change set",
+      "files": [
+        "src/ui/screens/MarksStep.test.tsx",
+        "src/ui/screens/MarksStep.tsx"
+      ]
+    }
+  ],
+  "session_id": "25f0e6e9-9548-44e2-9aba-e2c840d73e5c",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "25f0e6e9-9548-44e2-9aba-e2c840d73e5c",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "edbb8bd0",
+      "resolved_base": "9045be8eba8ef6d96756f0b39cfdddb029870a91",
+      "resolved_head": "edbb8bd044f64d9d33fe69fd54a6df15f84f50c3",
+      "exact_range": "9045be8eba8ef6d96756f0b39cfdddb029870a91..edbb8bd044f64d9d33fe69fd54a6df15f84f50c3",
+      "source_artifact_sha256": "0ada97c5b76859393ed848f708fc125592b20696450712430efce7f8dffce271"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "1a8b204813f2ba42444221ccf71dd5d66d82adae9a0ef7d191f74dc7f17e40e2",
+          "path": "src/ui/screens/MarksStep.test.tsx",
+          "fingerprint": "2a5bf16c397d01c7a6328e127c559521f98ba5aab2b7852cd076b050dbfaf69a"
+        },
+        {
+          "item_id": "3986a6a0a4abf89307704f3b17b626724059c9e58101376110817356339499eb",
+          "path": "src/ui/screens/MarksStep.tsx",
+          "fingerprint": "793768f24fccb31528fc791f3c55b824312a342f59712cbfab2b64c3b53c6e4a"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "1a8b204813f2ba42444221ccf71dd5d66d82adae9a0ef7d191f74dc7f17e40e2",
+          "path": "src/ui/screens/MarksStep.test.tsx",
+          "fingerprint": "2a5bf16c397d01c7a6328e127c559521f98ba5aab2b7852cd076b050dbfaf69a"
+        },
+        {
+          "item_id": "3986a6a0a4abf89307704f3b17b626724059c9e58101376110817356339499eb",
+          "path": "src/ui/screens/MarksStep.tsx",
+          "fingerprint": "793768f24fccb31528fc791f3c55b824312a342f59712cbfab2b64c3b53c6e4a"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "d710c60304151f316625a8be5a3bd7d30234ea78a47a059658f1e68dba94a7e2",
+          "path": "evidence/D11/tdd-log/T11.17-B1.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 7755
+  }
+}
