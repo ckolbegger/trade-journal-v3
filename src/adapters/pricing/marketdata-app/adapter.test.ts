@@ -73,6 +73,14 @@ describe('T11.4 The Marketdata.app adapter', () => {
     expect(JSON.stringify(e.calls)).not.toContain(CANARY);
   });
 
+  it('should ask for an option whose root has a digit at the option quotes endpoint, as the domain Instrument key allows', async () => {
+    const { e, adapter } = await setup();
+    const key = 'AAPL1261231C00355000';
+    e.state.setOptionQuote(key, '2026-11-25', { bid: '10.25', ask: '11.65', last: '11.15', updated: Date.parse('2026-11-25T21:00:00Z') / 1000 });
+    await adapter.fetchClosingObservations({ instruments: [{ instrumentKey: key, span: { kind: 'Closing', from: '2026-11-25', to: '2026-11-25' } }] });
+    expect(e.calls.map((c) => c.path)).toEqual([`/v1/options/quotes/${key}/`]);
+  });
+
   it('should return each quote mid as the closing observation, stamped with its updated time', async () => {
     const { e, adapter } = await setup();
     const key = 'AAPL261231C00355000';
