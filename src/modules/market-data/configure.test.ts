@@ -32,7 +32,7 @@ const REFUSAL: RuntimeNotWritable = {
 async function setup() {
   const indexedDB = new IDBFactory();
   // The Workspace commit reads `current` (ready); the credential store reruns readiness with `recheck`, which refuses once `passes` rechecks have been used: ready at the commit, not at the key write.
-  const state = { refusal: null as RuntimeNotWritable | null, passes: Infinity, onRecheck: null as (() => Promise<void>) | null };
+  const state = { refusal: null as RuntimeNotWritable | null, passes: Infinity, onRecheck: null as (() => Promise<void>) | null, onSaved: null as (() => void) | null };
   const writeGate: WriteGate = { current: () => state.refusal, recheck: async () => {
       await state.onRecheck?.();
       return state.refusal ?? (state.passes-- > 0 ? null : REFUSAL);
@@ -47,13 +47,19 @@ async function setup() {
     ids: sequentialIds('rev'),
     clock: fixedClock('2026-10-13T16:00:00Z'),
     sessionPolicy: nyseSessionPolicy,
-    pricing: { providers: [PROVIDER], credentials },
+    // `onSaved` tells a test the moment a key save has finished, so it can order two calls without waiting on the clock.
+    pricing: { providers: [PROVIDER], credentials: { ...credentials, save: async (providerId, key) => { const saved = await credentials.save(providerId, key); state.onSaved?.(); return saved; } } },
   });
   return { marketData, persistence, credentials, state };
 }
 
 async function storedRevisions(persistence: Awaited<ReturnType<typeof setup>>['persistence']) {
   return (await persistence.readSnapshot(['providerConfig'], (tx) => tx.getAll('providerConfig'))).value;
+}
+
+// Resolves after `count` event-loop turns, a count that does not depend on how fast the machine is.
+async function turns(count: number): Promise<void> {
+  for (let i = 0; i < count; i++) await new Promise<void>((resolve) => setImmediate(resolve));
 }
 
 const enable = (apiKey = CANARY, expectedRevision: 'None' | number = 'None') => ({ expectedRevision, change: { kind: 'Enable' as const, providerId: 'testprov', apiKey } });
@@ -229,8 +235,13 @@ describe('configureProvider and getProviderConfiguration', () => {
     };
     const disabling = marketData.configureProvider({ expectedRevision: 1, change: { kind: 'Disable' } });
     await atRemoval;
+    let enableSaved!: () => void;
+    const enableKeySaved = new Promise<void>((resolve) => (enableSaved = resolve));
+    state.onSaved = enableSaved;
     const enabling = marketData.configureProvider(enable('CANARY-newer-key-0008', 2));
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // Hold the Disable until the Enable's key is saved, which only happens if calls do not queue. When they queue the
+    // Enable cannot start, so no signal comes: give up after a fixed count of event-loop turns, never an elapsed time.
+    await Promise.race([enableKeySaved, turns(500)]);
     release();
     await disabling;
     expect(await enabling).toEqual({ kind: 'Saved', view: { state: 'Enabled', revision: 3, providerId: 'testprov', label: 'Test Provider', keySaved: true } });
