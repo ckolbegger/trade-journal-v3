@@ -46,6 +46,8 @@ export interface WorkspaceDeps {
   readonly backup?: BackupPorts;
   // The credential store: Restore deletes every credential before it replaces the Workspace (D11 A334).
   readonly credentials: Pick<CredentialStore, 'removeAll' | 'exclusive'>;
+  // The ids of the pricing adapters the composition installed (D11), reported in the manifest.
+  readonly providerAdapters?: readonly string[];
 }
 
 export interface InitializeWorkspace {
@@ -198,7 +200,7 @@ export function createWorkspace(deps: WorkspaceDeps): Workspace {
       binding,
       timeZone: (value as { timeZone: string }).timeZone,
       onboarding: accounts.kind === 'Page' && accounts.items.length > 0 ? 'ReadyForTradePlanning' : 'NeedsInstitutionAndAccount',
-      installedCapabilities: installedCapabilities(deps.releaseId, deps.sessionPolicy.identity),
+      installedCapabilities: installedCapabilities(deps.releaseId, deps.sessionPolicy.identity, deps.providerAdapters),
       readiness,
       protection: protectionOf(readiness),
       schemaVersion: SCHEMA_VERSION,
@@ -283,7 +285,7 @@ export function createWorkspace(deps: WorkspaceDeps): Workspace {
       const inspection = readiness.rootInspection;
       const base: StatusBase = {
         observedAt: deps.clock.now(),
-        installedCapabilities: installedCapabilities(deps.releaseId, deps.sessionPolicy.identity),
+        installedCapabilities: installedCapabilities(deps.releaseId, deps.sessionPolicy.identity, deps.providerAdapters),
         readiness,
         protection: protectionOf(readiness),
       };

@@ -83,7 +83,8 @@ export async function createApplication(deps: ApplicationDeps) {
   const catalog = createReferenceCatalog({ persistence, ids: deps.ids });
   const journal = createJournal({ persistence, ids: deps.ids, clock: deps.clock });
   const tradeRecord = createTradeRecord({ persistence, ids: deps.ids });
-  const workspace = createWorkspace({ persistence, session, catalog, journal, host: deps.host, ids: deps.ids, clock: deps.clock, releaseId: deps.releaseId, sessionPolicy, locks: deps.locks, migrationHooks: deps.migrationHooks, restoreHooks: deps.restoreHooks, credentials, backup: { ...(deps.exportPort && { export: deps.exportPort }), ...(deps.download && { download: deps.download }) } });
+  const pricingAdapterIds = (deps.pricingAdapters ?? []).map((a) => a.descriptor.providerId);
+  const workspace = createWorkspace({ persistence, session, catalog, journal, host: deps.host, ids: deps.ids, clock: deps.clock, releaseId: deps.releaseId, sessionPolicy, locks: deps.locks, migrationHooks: deps.migrationHooks, restoreHooks: deps.restoreHooks, credentials, providerAdapters: pricingAdapterIds, backup: { ...(deps.exportPort && { export: deps.exportPort }), ...(deps.download && { download: deps.download }) } });
   const marketData = createMarketData({ persistence, ids: deps.ids, clock: deps.clock, sessionPolicy, pricing: { providers: (deps.pricingAdapters ?? []).map((a) => a.descriptor), adapters: deps.pricingAdapters ?? [], credentials, writeGate } });
   const tradeWorkflows = createTradeWorkflows({ persistence, catalog, journal, marketData, tradeRecord, clock: deps.clock, guard });
   // Daily Review shares this one Market Data (D4 A39): it never builds its own or sees the policy.
@@ -138,7 +139,7 @@ export async function createApplication(deps: ApplicationDeps) {
       // Both overloads pass through: Action and Debt saves keep their result, SaveReviewMarks may answer a bare ReviewChanged.
       save: dailyReview.save,
     },
-    capabilities: installedCapabilities(deps.releaseId, sessionPolicy.identity),
+    capabilities: installedCapabilities(deps.releaseId, sessionPolicy.identity, pricingAdapterIds),
     session,
     persistence,
     // The host's file selection, for the screens that choose a backup file (the UI facade does not carry it).

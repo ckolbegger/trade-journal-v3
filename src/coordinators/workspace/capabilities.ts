@@ -90,11 +90,13 @@ const OPERATIONS: Readonly<Record<string, readonly string[]>> = {
   // D9A-R A272: and the Plan's terms and odds, each fill against the Plan, and each first crossing.
   'TradeViewsAndReporting.replayTrade': ['ConditionStatus', 'Markers', 'PlanComparison', 'Odds', 'SessionActions', 'KeyMoments'],
   // D4: Manual Marks, acknowledgments, and withdrawals of Stock Instruments; point-context frames
-  // and the session a context names; recovery from stored observations (no provider adapter).
-  'MarketData.save': ['RecordInitialManualMark', 'CorrectMark', 'AssertUnavailable', 'WithdrawAcknowledgment', 'Stock', 'Option'],
+  // and the session a context names; recovery from stored observations.
+  // D11 A: OverrideManualValuation replaces a fetched Mark's valuation with a typed price.
+  'MarketData.save': ['RecordInitialManualMark', 'CorrectMark', 'AssertUnavailable', 'WithdrawAcknowledgment', 'Stock', 'Option', 'OverrideManualValuation'],
   // D5: frames carry the previous session's close.
   'MarketData.query': ['ResolveFrames', 'ResolveSession', 'Current', 'Review', 'Historical', 'PreviousClose', 'Option', 'ReadSeries'],
-  'MarketData.recover': [],
+  // D11 A: Provider fetches missing closing Marks and Daily Bars from the configured pricing provider.
+  'MarketData.recover': ['Provider'],
   // D11 A: the Price data page reads and saves the provider configuration (no variants).
   'MarketData.configureProvider': [],
   'MarketData.getProviderConfiguration': [],
@@ -118,7 +120,8 @@ const OPERATIONS: Readonly<Record<string, readonly string[]>> = {
   'Workspace.applyPreparedRestore': [],
 };
 
-export function installedCapabilities(releaseId: string, sessionPolicy: SessionPolicyIdentity): InstalledCapabilityManifest {
+// providerAdapters names the pricing adapters the composition installed (D11), never read from the registry here.
+export function installedCapabilities(releaseId: string, sessionPolicy: SessionPolicyIdentity, providerAdapters: readonly string[] = []): InstalledCapabilityManifest {
   return {
     releaseId,
     sessionPolicy,
@@ -134,6 +137,6 @@ export function installedCapabilities(releaseId: string, sessionPolicy: SessionP
     // Export the current schema (8) in format 1; Restore from schemas 3 through 8 in format 1 (A145 as amended by Q14:
     // schemas 1 and 2 were never used, and their artifacts lack workspace.sessionPolicy).
     backupSchemaRange: { formatVersion: BACKUP_FORMAT_VERSION, export: { from: SCHEMA_VERSION, to: SCHEMA_VERSION }, restore: { from: 3, to: SCHEMA_VERSION } },
-    providerAdapters: [],
+    providerAdapters,
   };
 }
