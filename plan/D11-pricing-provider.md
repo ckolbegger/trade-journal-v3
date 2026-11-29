@@ -2,7 +2,7 @@
 
 Definition: `plan/implementation-plan.md`, "D11 — Automatic closing prices (Pricing Provider)" (decisions 13, 14, 15, 24, 38, 124 and 142). Sources: the provider check (`evidence/D11/provider-check.md`, 2026-11-26), the user's settled points in `plan/D11-drafting-handoff.md` (section 4), and the proposed spec changes (`plan/D11-spec-changes.md`). Drafted on `claude-opus-5.5` at `2a3fc568`, after D9.5 closed (tag `claude-opus-5.5-d9.5`) and plan revision 133.
 
-Status: **Draft, not agreed.** Q1, Q2, Q3 and Q4 were answered on 2026-11-28 (U5, U6, U7, U8). The rest of section 11 is open, the spec text in `plan/D11-spec-changes.md` is not agreed, and the words W157 through W178 are not approved. Numbering continues from D9.5: P180, A329, W157, and decisions from 144.
+Status: **Draft, not agreed.** Q1, Q2, Q3, Q4 and Q5 were answered on 2026-11-28 (U5, U6, U7, U8, U9). The rest of section 11 is open, the spec text in `plan/D11-spec-changes.md` is not agreed, and the words W157 through W179 are not approved. Numbering continues from D9.5: P180, A329, W157, and decisions from 144.
 
 **Checked against all of `specs/`, 2026-11-28.**
 - **Read in full by the drafting session:** Market Data, Daily Review, the overview, the delivery contract, the UI contract, Workspace, Trade Views and Reporting, the glossary, Trade Analysis, ADR 0007, and the acceptance scenarios D11 names.
@@ -40,6 +40,7 @@ Settled by the user before drafting (`plan/D11-drafting-handoff.md`, section 4).
 | U6 | **Fetched only on request** (agreed 2026-11-28, Q2). Screens use the last final Mark by default. The trader presses "Get latest prices" when they want a current price: on the Open list it fetches every held Instrument, on a Trade page that Trade's. Nothing refreshes on a timer. |
 | U7 | **An option's Mark is the mid** (agreed 2026-11-28, Q3): the provider's `mid` at the close. With no bid or no ask, no Mark is saved and the trader types it. |
 | U8 | **A fetched Mark is not slip-checked** (agreed 2026-11-28, Q4). Typed Marks keep D9.5's check. |
+| U9 | **Candles** (agreed 2026-11-28, Q5). The Replay draws a candle for each stock session with a Bar. Price History's table shows only the Mark; a Bar session's high and low appear when the trader hovers over it. The Review shows no candles. |
 
 How the draft carries out U3. Each point is in the spec proposal and is put to the user there.
 - **The name.** The provisional price is named a Provisional Price, not a Mark (spec Choice 1), because the glossary's Mark is saved.
@@ -101,7 +102,7 @@ Each holds unless a question in section 11 changes it. The question each depends
 | A347 | **The Open list keeps its order.** The default Open order stays the attention order at the current Expected Mark Date (Trade Views, `browseTrades`), so rows don't move when prices arrive. A row whose Stop or Target is crossed at a Provisional Price shows it, labelled, where it stands. |
 | A342 | **The configuration lives on a "Price data" page**, in the wide sidebar and from the About page on narrow screens, as Backup does (decision 113) (Q6). The Settings page stays D23's. |
 | A343 | **The live smoke test** is `npm run smoke:provider`. It reads `MARKETDATA_TOKEN` from `.env.local` as the provider check's script does, never prints it, and is skipped without it. It is in no suite and no gate. |
-| A344 | **The Review shows no candles** (Q5). The Replay draws a candle for a Bar session; Price History lists a Bar session's high and low beside its Mark. |
+| A344 | **The Review shows no candles** (U9, Q5). The Replay draws a candle for a Bar session. Price History's table is unchanged: a Bar session's high and low join the Mark cell's existing hover text and its screen-reader label (W179). A phone has no hover, so there the Replay's candles show them. |
 | A345 | **Provider behaviour inferred, not verified.** The provider check (2026-11-26) and the public docs (read 2026-11-28) do not settle four points:<br>- that `/v1/options/quotes/` with `from` and `to` returns one row a session;<br>- that the session's option quotes are in by 16:30 ET on the Starter plan (16:15 is inferred from "15 minutes delayed");<br>- what `updated` and `mid` show for a contract with no quote at the bell;<br>- how a daily candle fetched during the session looks.<br>T11.2.5 records the real responses on a trading day before the emulator is written. If a point fails, the affected task's cases change before it starts, and a spec point goes back to the user. |
 
 ### 1.5 Size check and the split
@@ -200,6 +201,7 @@ New screen words, numbered from W157. None is approved yet (section 11, Q7). Eac
 | W176 | After a press, the provider could not be reached | "Couldn't get prices from Marketdata.app. Try again later." |
 | W177 | After a press, the day's credits are used up | "Marketdata.app's daily limit is used up. It resets at 9:30 AM." |
 | W178 | After a press, beside the price of an Instrument with no current price, in place of W157's price form | "mark as of Nov 27" |
+| W179 | Price History, a Bar session's Mark cell, hover text and screen-reader label after the source | "H 58.40 L 56.90" |
 
 ---
 
@@ -270,7 +272,7 @@ Levels are decision 122's: Full, Standard, Light. "Outside `src/ui/`" says wheth
 | T11.27 | The Trade page: "Get latest prices" and provisional figures | Standard | no | T11.25 | — |
 | T11.28 | The replay's sessions carry each Bar | Full | yes | T11.23 | Q5 |
 | T11.29 | Candles in the Replay chart | Standard | no | T11.28 | Q5 |
-| T11.30 | Price History lists a Bar's high and low | Standard | no | T11.28 | Q5 |
+| T11.30 | Price History's hover text gains a Bar's high and low | Standard | no | T11.28 | — |
 | T11.31 | Capability variants and routes, Part B | Standard | yes | T11.24, T11.25, T11.28 | — |
 | T11.32 | Fixtures frozen with provider content (`workspace-v8-provider`, `backup-v8-provider`) | Full | yes (`tests/`, `tools/`) | T11.31 | — |
 | T11.33 | Benchmark generator with provider Marks and Bars | Standard | yes (`tools/`) | T11.32 | — |
@@ -514,13 +516,13 @@ Files: the Replay chart and its data table.
 
 Screen states: save, read-only and re-read do not apply (read-only overlay); after a closing sale the last session ends the chart, as today; the hour before and after the close: the newest session is the latest completed one, with no candle for the session in progress. Figure sources: the replay view's `sessions[].marks[].bar` (`open`, `high`, `low`, `close`), from T11.28.
 
-### T11.30 — Price History lists a Bar's high and low (Standard; Q5)
+### T11.30 — Price History's hover text gains a Bar's high and low (Standard)
 
-Files: `src/ui/cockpit/drawers/price-history*.tsx`.
-1. it should list a Bar session's high and low beside its Mark
-2. it should list nothing extra for a close-only session
+Files: `src/ui/cockpit/drawers/price-history.props.ts` (the cell's `provenance` and `label`), its test. The table and `session-grid.tsx` are unchanged.
+1. it should add W179 to a Bar session's hover text and screen-reader label, after the source
+2. it should add nothing for a close-only session or an option
 
-Screen states: as T11.18. Figure sources: `ReadSeries`' `points[].bar.high`, `bar.low`.
+Screen states: as T11.18; the cell shows only the Mark at every width. Figure sources: `ReadSeries`' `points[].bar.high`, `bar.low`.
 
 ## 6. Structural tasks
 
@@ -632,7 +634,7 @@ Every spec runs at 1280 and at 375 wide through one helper in `e2e/d11/support.t
 | B11.5 | `restore-key.spec.ts` | A | A backup made with a key, restored: the preview's line, then Price data in Needs Setup; the downloaded file holds no key. |
 | B11.6 | `offline.spec.ts` | A | The stopped application reopens offline with a provider configured; the Review opens with W158 and every Manual path works (AC-DEL-001). |
 | B11.7 | `provisional.spec.ts` | B | Nothing provisional until a press; after W173 the Open list and a Trade page show W157 and provisional figures, a crossed Stop labelled; the button's disabled states; gone after a reload and after completion. |
-| B11.8 | `candles.spec.ts` | B | Candles, points and gaps in the Replay and its table; Price History's high and low (AC-MARK-004). |
+| B11.8 | `candles.spec.ts` | B | Candles, points and gaps in the Replay and its table; Price History's hover text and cell label carry a Bar session's high and low (AC-MARK-004). |
 | B11.9 | `resize.spec.ts` | B | Resizing between 1280 and 375 keeps a half-typed key and an open Replay (AC-UI-001). |
 
 ## 8. Critic flows
@@ -674,13 +676,11 @@ Asked one at a time, in this order, each with a recommendation. The breakdown is
 2. **Q2. When Provisional Prices are fetched.** Agreed 2026-11-28 (U6): only when the trader presses "Get latest prices".
 3. **Q3. An option's Mark: mid or last.** Agreed 2026-11-28 (U7): mid at the close; with no bid or no ask, no Mark is saved and the trader types it.
 4. **Q4. Is a fetched Mark slip-checked?** Agreed 2026-11-28 (U8): no; typed Marks keep the check.
-5. **Q5. Daily Bars and candles.**
-   - **Recommended:** a candle in the Replay for each Bar session, with points for close-only sessions and gaps for gaps. Price History lists a Bar session's high and low. The Review shows no candles. Options get no candles: the provider's docs list none.
-   - **Rejected:** a candle chart on the Review card, a figure the card's design left out.
+5. **Q5. Daily Bars and candles.** Agreed 2026-11-28 (U9): candles in the Replay; Price History's table unchanged, with a Bar session's high and low in the Mark's hover text; no candles in the Review.
 6. **Q6. Where the key is entered.**
    - **Recommended:** a "Price data" page, in the wide sidebar and from the About page on narrow screens, as Backup is placed (decision 113). The Settings page stays D23's.
    - **Rejected:** a panel inside the Review, hidden on other days. Waiting for D23, which leaves no way to enter the key.
-7. **Q7. The words W157 through W178** (section 1.7).
+7. **Q7. The words W157 through W179** (section 1.7).
 
 Also for the user, not a question: the emulator listens on an operating-system-assigned port (A338). It never uses 5175 and never a fixed port of its own, and the standing rule says never to invent one. The four provider points in A345 are inferences until T11.2.5 records them on a trading day.
 
