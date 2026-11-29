@@ -102,13 +102,19 @@ export function create(options: ProviderAdapterOptions): PricingProvider {
         continue;
       }
       const [instrumentKey] = job.instrumentKeys as [string];
-      if (job.kind === 'Candles') {
-        observations.push(...barsOf(instrumentKey, body));
-        continue;
+      // A body of the wrong shape, or with a time stamp no date can hold, is no answer: that request's Instruments are
+      // Unreachable and the other requests carry on.
+      try {
+        if (job.kind === 'Candles') {
+          observations.push(...barsOf(instrumentKey, body));
+          continue;
+        }
+        const mapped = job.kind === 'Bulk' ? latestStocksOf(job.instrumentKeys, body) : quotesOf(instrumentKey, body);
+        observations.push(...mapped.observations);
+        diagnostics.push(...mapped.diagnostics);
+      } catch {
+        failed(job, 'Unreachable');
       }
-      const mapped = job.kind === 'Bulk' ? latestStocksOf(job.instrumentKeys, body) : quotesOf(instrumentKey, body);
-      observations.push(...mapped.observations);
-      diagnostics.push(...mapped.diagnostics);
     }
     const left = [...new Set(jobs.slice(done).flatMap((job) => job.instrumentKeys))];
     if (left.length > 0) diagnostics.push({ kind: 'Partial', instrumentKeys: left });

@@ -289,4 +289,46 @@ describe('T11.4 The Marketdata.app adapter', () => {
       broken.close();
     }
   });
+  it('should report Unreachable for a request whose body has the wrong shape or an impossible time stamp, and keep the other Instruments observations, with no exception', async () => {
+    const stamp = Date.parse('2026-11-25T05:00:00Z') / 1000;
+    const good = { s: 'ok', t: [stamp], o: [1.5], h: [2.5], l: [1], c: [2] };
+    const bodies: Record<string, unknown>[] = [
+      { s: 'ok', t: [1e20], o: [1], h: [1], l: [1], c: [1] },
+      { s: 'ok', t: 'x', o: 1, h: 1, l: 1, c: 1 },
+      { s: 'ok', t: [stamp, stamp], o: [1], h: [1], l: [1], c: [1] },
+      { s: 'ok' },
+    ];
+    let bad: unknown = bodies[0];
+    const server = createServer((req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify((req.url ?? '').includes('/AAPL/') ? good : bad));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const { port } = server.address() as AddressInfo;
+      const adapter = marketdata.create({ readCredential: () => Promise.resolve(CANARY), baseUrl: 'http://127.0.0.1:' + port });
+      const closing = { kind: 'Closing', from: '2026-11-25', to: '2026-11-25' } as const;
+      for (bad of bodies) {
+        const result = await adapter.fetchClosingObservations({
+          instruments: [
+            { instrumentKey: 'MSFT', span: closing },
+            { instrumentKey: 'AAPL', span: closing },
+          ],
+        });
+        expect(result.observations).toEqual([{ kind: 'DailyBar', instrumentKey: 'AAPL', tradingDate: '2026-11-25', open: '1.5', high: '2.5', low: '1', close: '2' }]);
+        expect(result.diagnostics).toEqual([{ kind: 'Unreachable', instrumentKey: 'MSFT' }]);
+      }
+      // The latest quotes and an option's quotes: an impossible stamp is Unreachable too, and no exception.
+      bad = { s: 'ok', symbol: ['MSFT'], last: [1], updated: [1e20] };
+      const latest = await adapter.fetchClosingObservations({ instruments: [{ instrumentKey: 'MSFT', span: { kind: 'Latest' } }] });
+      expect(latest).toEqual({ observations: [], diagnostics: [{ kind: 'Unreachable', instrumentKey: 'MSFT' }] });
+      bad = { s: 'ok', mid: [1], bid: [1], ask: [1], updated: [1e20] };
+      const option = 'MSFT261231C00400000';
+      const quotes = await adapter.fetchClosingObservations({ instruments: [{ instrumentKey: option, span: closing }] });
+      expect(quotes).toEqual({ observations: [], diagnostics: [{ kind: 'Unreachable', instrumentKey: option }] });
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
 });

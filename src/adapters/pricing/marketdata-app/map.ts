@@ -18,7 +18,13 @@ export function tradingDateOf(epochSeconds: number): string {
   return newYorkDate.format(new Date(epochSeconds * 1000));
 }
 
-const column = (body: Record<string, unknown>, name: string): readonly unknown[] => (Array.isArray(body[name]) ? (body[name] as unknown[]) : []);
+// The named columns of an answer: each an array and all of one length, or the answer is of the wrong shape and this throws,
+// for the caller to treat as no answer.
+function columnsOf(body: Record<string, unknown>, names: readonly string[]): (readonly unknown[])[] {
+  const columns = names.map((name) => body[name]);
+  if (!columns.every((c): c is unknown[] => Array.isArray(c)) || columns.some((c) => c.length !== columns[0]!.length)) throw new TypeError('answer of the wrong shape');
+  return columns;
+}
 
 // A positive price: a bid or ask of 0 (the provider's way to say none, recorded 2026-11-28) or an absent one is not.
 const isPositive = (value: unknown): boolean => typeof value === 'number' && value > 0;
@@ -26,7 +32,7 @@ const isPositive = (value: unknown): boolean => typeof value === 'number' && val
 // An option's quotes, a row each: the provider's own `mid` stamped with the row's `updated` instant (A329). A row with
 // no bid or no ask gives no observation, whatever its `mid` says (U7, Q2), and the Instrument one `NoQuote`.
 export function quotesOf(instrumentKey: string, body: Record<string, unknown>): { observations: ProviderObservation[]; diagnostics: ProviderDiagnostic[] } {
-  const [mid, bid, ask, updated] = ['mid', 'bid', 'ask', 'updated'].map((name) => column(body, name));
+  const [mid, bid, ask, updated] = columnsOf(body, ['mid', 'bid', 'ask', 'updated']);
   const observations: ProviderObservation[] = [];
   const diagnostics: ProviderDiagnostic[] = [];
   for (let i = 0; i < updated!.length; i += 1) {
@@ -44,7 +50,7 @@ export function quotesOf(instrumentKey: string, body: Record<string, unknown>): 
 
 // A daily candle's `t` is the trading date's midnight in New York (recorded 2026-11-28): it names the date and holds no time.
 export function barsOf(instrumentKey: string, body: Record<string, unknown>): ProviderObservation[] {
-  const [t, o, h, l, c] = ['t', 'o', 'h', 'l', 'c'].map((name) => column(body, name));
+  const [t, o, h, l, c] = columnsOf(body, ['t', 'o', 'h', 'l', 'c']);
   const bars: ProviderObservation[] = [];
   for (let i = 0; i < t!.length; i += 1) {
     const stamp = t![i];
@@ -58,7 +64,7 @@ export function barsOf(instrumentKey: string, body: Record<string, unknown>): Pr
 // The latest quote of each requested stock from one bulk answer, as its last traded price stamped with the quote's
 // `updated` instant. A stock the answer leaves out is one the provider does not carry.
 export function latestStocksOf(instrumentKeys: readonly string[], body: Record<string, unknown>): { observations: ProviderObservation[]; diagnostics: ProviderDiagnostic[] } {
-  const [symbol, last, updated] = ['symbol', 'last', 'updated'].map((name) => column(body, name));
+  const [symbol, last, updated] = columnsOf(body, ['symbol', 'last', 'updated']);
   const observations: ProviderObservation[] = [];
   const diagnostics: ProviderDiagnostic[] = [];
   for (const instrumentKey of instrumentKeys) {
