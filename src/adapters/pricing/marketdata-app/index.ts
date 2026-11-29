@@ -90,12 +90,14 @@ export function create(options: ProviderAdapterOptions): PricingProvider {
       // Only the status classifies a failure: the provider publishes no body for 429 or 401.
       if (response.status === 429) return { observations, diagnostics: [...diagnostics, { kind: 'RateLimited' }] };
       if (response.status === 401 || response.status === 403) return { observations, diagnostics: [...diagnostics, { kind: 'Unauthorized' }] };
-      const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-      if (response.status === 404 && body.s === 'no_data') {
+      // A body that cannot be read or parsed is no answer: the Instruments are Unreachable, never silently empty.
+      const parsed: unknown = await response.json().catch(() => undefined);
+      const body = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : undefined;
+      if (response.status === 404 && body?.s === 'no_data') {
         failed(job, 'Unsupported');
         continue;
       }
-      if (response.status !== 200 && response.status !== 203) {
+      if ((response.status !== 200 && response.status !== 203) || body === undefined) {
         failed(job, 'Unreachable');
         continue;
       }

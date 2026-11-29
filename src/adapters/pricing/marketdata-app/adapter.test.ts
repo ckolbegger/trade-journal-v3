@@ -247,4 +247,46 @@ describe('T11.4 The Marketdata.app adapter', () => {
     ]);
     expect(result.diagnostics).toEqual([{ kind: 'Unsupported', instrumentKey: 'ZZZZ' }]);
   });
+
+  it('should report Unreachable for the Instruments of a request whose body can not be read or parsed after a success status', async () => {
+    // A provider that sends 200 or 203 headers and then a body that is cut short, or is not JSON.
+    let mode: 'truncated' | 'html' = 'truncated';
+    let status = 200;
+    const broken = createServer((_req, res) => {
+      if (mode === 'html') {
+        res.writeHead(status, { 'Content-Type': 'text/html' });
+        res.end('<html>oops</html>');
+        return;
+      }
+      res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': '500' });
+      res.write('{"s":"ok","t":[17');
+      setTimeout(() => res.destroy(), 20);
+    });
+    await new Promise<void>((resolve) => broken.listen(0, '127.0.0.1', resolve));
+    try {
+      const { port } = broken.address() as AddressInfo;
+      const adapter = marketdata.create({ readCredential: () => Promise.resolve(CANARY), baseUrl: 'http://127.0.0.1:' + port });
+      const closing = { kind: 'Closing', from: '2026-11-25', to: '2026-11-25' } as const;
+      const latest = { kind: 'Latest' } as const;
+      for (const m of ['truncated', 'html'] as const) {
+        for (const code of [200, 203]) {
+          mode = m;
+          status = code;
+          const candles = await adapter.fetchClosingObservations({ instruments: [{ instrumentKey: 'AAPL', span: closing }] });
+          expect(candles).toEqual({ observations: [], diagnostics: [{ kind: 'Unreachable', instrumentKey: 'AAPL' }] });
+          const bulk = await adapter.fetchClosingObservations({ instruments: ['AAPL', 'MSFT'].map((instrumentKey) => ({ instrumentKey, span: latest })) });
+          expect(bulk).toEqual({
+            observations: [],
+            diagnostics: [
+              { kind: 'Unreachable', instrumentKey: 'AAPL' },
+              { kind: 'Unreachable', instrumentKey: 'MSFT' },
+            ],
+          });
+        }
+      }
+    } finally {
+      broken.closeAllConnections();
+      broken.close();
+    }
+  });
 });
