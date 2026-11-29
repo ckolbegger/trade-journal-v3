@@ -334,6 +334,41 @@ describe('a list left open past the session', () => {
   });
 });
 
+describe('a list left open past a night', () => {
+  it('should show the Mark-based figures when the screen wakes on a later day after the session completed', async () => {
+    // The screen's 10 s tick is the real timer here; capture it and fire it by hand after the clock moves.
+    const ticks: Array<() => void> = [];
+    const realSetInterval = globalThis.setInterval;
+    const spy = vi.spyOn(globalThis, 'setInterval').mockImplementation(((fn: () => void, ms?: number) => {
+      if (ms === 10_000) ticks.push(fn);
+      return realSetInterval(fn, ms);
+    }) as never);
+    const priced = provisionalRow(stock, '2026-10-13T19:15:00Z', 12345n);
+    const facade = openList([priced]);
+    await ready();
+    const browse = vi.mocked(facade.TradeViewsAndReporting.browseTrades);
+    expect(screen.getByText('Prices at 3:15 PM · provisional')).toBeTruthy();
+    browse.mockResolvedValue({ kind: 'Ready', view: { items: [stock] }, binding: {} } as never);
+
+    // The laptop sleeps through the completion and wakes at 9:00 New York on Wednesday: that day's session is not complete, Tuesday's is the latest completed one.
+    const tuesday = { kind: 'Session', tradingDate: '2026-10-13', openInstant: '2026-10-13T13:30:00Z', closeInstant: '2026-10-13T20:00:00Z' };
+    const wednesday = { kind: 'Session', tradingDate: '2026-10-14', openInstant: '2026-10-14T13:30:00Z', closeInstant: '2026-10-14T20:00:00Z' };
+    vi.mocked(facade.MarketData.query).mockImplementation(((request: { context: { asOf: string } }) => Promise.resolve(Date.parse(request.context.asOf) < Date.parse('2026-10-14T20:30:00Z') && request.context.asOf.startsWith('2026-10-14T13') ? tuesday : wednesday)) as never);
+    vi.setSystemTime(new Date('2026-10-14T13:00:00Z'));
+    act(() => ticks.forEach((tick) => tick()));
+    await waitFor(() => expect(screen.queryByText(/provisional/)).toBeNull());
+    expect(within(rowOf('ABC')).queryByText(/\$123\.45/)).toBeNull();
+    expect(browse).toHaveBeenCalledTimes(2);
+
+    // Read once: later ticks of the same day read nothing more.
+    vi.setSystemTime(new Date('2026-10-14T13:01:00Z'));
+    act(() => ticks.forEach((tick) => tick()));
+    await act(() => Promise.resolve());
+    expect(browse).toHaveBeenCalledTimes(2);
+    spy.mockRestore();
+  });
+});
+
 describe('a failed re-read', () => {
   it('should keep the last figures and say so when the re-read after a press fails', async () => {
     const priced = provisionalRow(stock, '2026-10-13T19:15:00Z', 12345n);

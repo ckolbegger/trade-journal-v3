@@ -117,23 +117,23 @@ export function useLatestPrices(facade: UiFacade, keys: readonly string[], rerea
   useEffect(() => {
     rereadNow.current = reread;
   });
-  const watching = useRef<{ date?: string; probing: boolean; completed?: string }>({ probing: false });
+  // `date` is the session the screen saw before its completion, so its figures may be provisional; it stays until a re-read follows that session's completion, which may come on a later day (a laptop asleep through it).
+  const watching = useRef<{ date?: string; probing: boolean }>({ probing: false });
   useEffect(() => {
     const watch = watching.current;
-    if (today === undefined || today === 'None' || today.tradingDate !== exchangeDate || watch.completed === today.tradingDate) return;
-    const date = today.tradingDate;
+    const inToday = today !== undefined && today !== 'None' && today.tradingDate === exchangeDate;
     // Watching from before the completion: a screen that opens after it already reads Mark-based figures.
-    if (now < Date.parse(today.closeInstant)) watch.date = date;
-    if (now < Date.parse(today.closeInstant) || watch.probing) return;
+    if (inToday && watch.date === undefined && now < Date.parse(today.closeInstant)) watch.date = today.tradingDate;
+    const date = watch.date;
+    if (date === undefined || watch.probing) return;
+    // Nothing to ask while the watched session is still today's and has not closed.
+    if (date === exchangeDate && !(inToday && now >= Date.parse(today.closeInstant))) return;
     watch.probing = true;
     facade.MarketData.query({ kind: 'ResolveSession', context: { kind: 'Current', asOf: new Date(now).toISOString() } })
       .then((found) => {
-        if (found.kind !== 'Session' || found.tradingDate !== date) {
-          watch.date = date;
-          return;
-        }
-        watch.completed = date;
-        if (watch.date === date) void rereadNow.current();
+        if (found.kind !== 'Session' || found.tradingDate < date || watch.date !== date) return;
+        watch.date = undefined;
+        void rereadNow.current();
       })
       .catch(() => undefined)
       .finally(() => {
