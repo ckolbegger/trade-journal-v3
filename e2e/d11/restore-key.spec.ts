@@ -1,6 +1,7 @@
 // B11.5 A backup made with a key, restored: the preview's line (W168), then Price data in Needs Setup; the downloaded file holds no key (AC-BACK-001, AC-REST-001, AC-UI-002).
 import { readFileSync } from 'node:fs';
 import { chooseRestoreFile, declineSafetyBackup, downloadBackup, replaceEntire, restoreComplete, restoreSection, scratch, understood } from '../d8/support.ts';
+import { probe } from '../d1/support.ts';
 import { CONNECTED, expect, forBothWidths, KEY, launchD11, MONDAY_1700, openApp, openBackup, openPriceData } from './support.ts';
 
 forBothWidths('should keep the key out of the backup file, say in the Restore preview that it is needed again, and show Needs Setup after the Restore', async (width, { copySetup, profile, emulator }) => {
@@ -11,6 +12,8 @@ forBothWidths('should keep the key out of the backup file, say in the Restore pr
   await expect(page.getByText('Connected · key saved', { exact: true })).toBeVisible();
 
   // The backup of a Workspace with a key holds no key, in any line.
+  const storedKeys = async () => ((await probe(page))['tj-credentials']?.stores['credentials'] ?? []) as { key: string }[];
+  expect((await storedKeys()).map((record) => record.key === KEY), 'the key was saved before the Restore').toEqual([true]);
   await openBackup(page);
   const file = scratch('with-key.tjbackup');
   await downloadBackup(page, file);
@@ -27,6 +30,9 @@ forBothWidths('should keep the key out of the backup file, say in the Restore pr
   await declineSafetyBackup(page);
   await replaceEntire(page).click();
   await expect(restoreComplete(page)).toBeVisible();
+
+  // The stored credential is gone (read-only probe of the credentials database; the key itself is never printed).
+  expect((await storedKeys()).length, 'a credential is still stored after the Restore').toBe(0);
 
   // After the Restore the configuration is Needs Setup: the words, the field, Save key, and the old key shown nowhere.
   await openPriceData(page);
