@@ -67,6 +67,18 @@ const mark = z.strictObject({
   observedAt: instant,
   savedAt: instant,
 });
+const bar = z.strictObject({
+  revisionId: z.string(),
+  revisionNumber: z.number().int(),
+  open: z.string(),
+  high: z.string(),
+  low: z.string(),
+  close: z.string(),
+  source: z.strictObject({ provider: z.string() }),
+  supersedes: z.string().optional(),
+  observedAt: instant,
+  savedAt: instant,
+});
 const acknowledgment = z.strictObject({ versionId: z.string(), kind: z.enum(['Asserted', 'Withdrawn']), reason: z.string().optional(), savedAt: instant });
 const observation = z.strictObject({
   instrumentKey: z.string(),
@@ -74,6 +86,8 @@ const observation = z.strictObject({
   resolutionRevision: z.number().int(),
   marks: z.array(mark),
   effectiveMarkId: z.string().nullable(),
+  bars: z.array(bar),
+  effectiveBarId: z.string().nullable(),
   acknowledgments: z.array(acknowledgment),
   effectiveAcknowledgmentId: z.string().nullable(),
 });

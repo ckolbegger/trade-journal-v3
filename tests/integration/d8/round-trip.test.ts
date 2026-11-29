@@ -95,7 +95,7 @@ describe('I8.1 Round trip', () => {
 describe('I8.12 Every backup fixture', () => {
   for (const schema of BACKUP_SCHEMAS) {
     const { name } = backupFixtureName(schema);
-    it(`should restore ${name} into an empty factory and be Ready at schema 7 after restart, with views equal to the fixture's expected views`, async () => {
+    it(`should restore ${name} into an empty factory and be Ready at the current schema after restart, with views equal to the fixture's expected views`, async () => {
       const asOf = (JSON.parse(readFileSync(`${FIXTURES}/${name}/downloaded.json`, 'utf8')) as { asOf: string }).asOf;
       const target = await device(new IDBFactory(), asOf, 'bk');
       const first = await launch(target);
@@ -107,7 +107,7 @@ describe('I8.12 Every backup fixture', () => {
 
       const app = await restart(first, target);
       const status = await app.Workspace.getStatus();
-      expect(status.kind === 'Ready' && status.schemaVersion).toBe(7);
+      expect(status.kind === 'Ready' && status.schemaVersion).toBe(8);
       const expected = JSON.parse(readFileSync(`${FIXTURES}/${name}/expected-views.json`, 'utf8')) as unknown;
       const views = withWalkedReflections(await viewsOf(app, schema, asOf));
       expect(compareSnapshot(views, expected)).toEqual([]);

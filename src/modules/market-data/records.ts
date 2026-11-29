@@ -1,4 +1,5 @@
-// Market Data records (D4 A36, A38). One observation record per key holds its whole history.
+// Market Data records (D4 A36, A38; D11 A335). One observation record per key holds its whole history.
+import type { ProviderId } from './provider/port.ts';
 
 export interface ObservationKey {
   readonly instrumentKey: string;
@@ -17,17 +18,45 @@ export interface CorrectionFootprint {
   readonly replayInterval: { readonly from: string; readonly to: string };
 }
 
-// One immutable Mark revision. For a Manual Mark `observedAt` equals `savedAt` (A36).
+// Where a Mark or Bar came from: the trader, or a Pricing Provider (A335). A Manual Mark keeps the string.
+export type ObservationSource = 'Manual' | { readonly provider: ProviderId };
+
+// One immutable Mark revision. For a Manual Mark `observedAt` equals `savedAt` (A36). A provider revision's
+// `observedAt` is the provider's stamp, or the session's close instant for a Mark seeded from a Daily Bar (A332).
 export interface MarkRevision {
   readonly revisionId: string;
   readonly revisionNumber: number;
   readonly price: string;
-  readonly source: 'Manual';
-  readonly intention: 'InitialManual' | 'Correction';
+  readonly source: ObservationSource;
+  readonly intention: 'InitialManual' | 'Correction' | 'ProviderInitial' | 'ProviderRefresh' | 'ManualOverride';
   readonly reason?: string;
   readonly supersedes?: string;
   readonly correctionFootprint?: CorrectionFootprint;
   readonly observedAt: string;
+  readonly savedAt: string;
+}
+
+// One immutable Daily Bar revision (A335). A candle has no time stamp, so `observedAt` is the session's close
+// instant (A332). Prices are exact decimal strings.
+export interface BarRevision {
+  readonly revisionId: string;
+  readonly revisionNumber: number;
+  readonly open: string;
+  readonly high: string;
+  readonly low: string;
+  readonly close: string;
+  readonly source: { readonly provider: ProviderId };
+  readonly supersedes?: string;
+  readonly observedAt: string;
+  readonly savedAt: string;
+}
+
+// One revision of the provider configuration, with no secret: the credential lives in a database of its own (A334).
+export interface ProviderConfigRevision {
+  readonly revisionId: string;
+  readonly revisionNumber: number;
+  readonly providerId: ProviderId;
+  readonly enabled: boolean;
   readonly savedAt: string;
 }
 
@@ -47,6 +76,9 @@ export interface ObservationRecord extends ObservationKey {
   readonly marks: readonly MarkRevision[];
   // The effective heads: the revision or version that currently decides the key's status.
   readonly effectiveMarkId: string | null;
+  // The Daily Bar chain is independent of the Mark chain (A335).
+  readonly bars: readonly BarRevision[];
+  readonly effectiveBarId: string | null;
   readonly acknowledgments: readonly AcknowledgmentVersion[];
   readonly effectiveAcknowledgmentId: string | null;
 }

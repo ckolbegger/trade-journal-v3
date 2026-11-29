@@ -162,13 +162,13 @@ const linesOf = (parts: readonly Uint8Array[]) => {
 };
 
 describe('bench generator artifact (D8 P35)', () => {
-  it('should write the mix as a schema-7 format-1 artifact with a header, the five sections in order and a manifest, whose counts agree', async () => {
+  it('should write the mix as a schema-8 format-1 artifact with a header, the five sections in order and a manifest, whose counts agree', async () => {
     const { artifact, storeCounts } = await smoke();
     const lines = linesOf(artifact.parts).map((line) => JSON.parse(line) as Record<string, unknown>);
     const header = lines[0]!;
     const manifest = lines.at(-1)!;
-    expect(header).toMatchObject({ kind: 'header', formatVersion: 1, schemaVersion: 7, exportKind: 'Normal', sections: ['workspace', 'catalog', 'marketData', 'trades', 'journal'] });
-    expect(manifest).toMatchObject({ kind: 'manifest', formatVersion: 1, schemaVersion: 7, fullDigest: artifact.fullDigest });
+    expect(header).toMatchObject({ kind: 'header', formatVersion: 1, schemaVersion: 8, exportKind: 'Normal', sections: ['workspace', 'catalog', 'marketData', 'trades', 'journal'] });
+    expect(manifest).toMatchObject({ kind: 'manifest', formatVersion: 1, schemaVersion: 8, fullDigest: artifact.fullDigest });
     expect(header['counts']).toEqual(storeCounts);
     expect(manifest['counts']).toEqual(storeCounts);
     expect(lines.filter((line) => line['kind'] === 'sectionEnd').map((line) => line['section'])).toEqual(['workspace', 'catalog', 'marketData', 'trades', 'journal']);

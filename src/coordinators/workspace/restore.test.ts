@@ -66,7 +66,7 @@ const WT_COUNTS = {
 const liveDatabaseOf = (dump: Awaited<ReturnType<typeof dumpAll>>): string => (dump['tj-root']!['pointer'] as { databaseName: string }[])[0]!.databaseName;
 
 describe('valid artifact (AC-REST-001, A133)', () => {
-  it('should prepare A7 and return a preview with the source (created Fri 20 Nov 2026 18:00, release, schema 7, Normal), A7 exact counts per kind with version counts, no migrations, no repairs, the target impact (user data present, W-t counts, time zones America/Chicago and America/New_York), the warning TimeZoneDiffers, and safety choice required, leaving W-t binding and every live store unchanged', async () => {
+  it('should prepare A7 and return a preview with the source (created Fri 20 Nov 2026 18:00, release, schema 7, BlockedDatabase), A7 exact counts per kind with version counts, the 7 to 8 migration step, no repairs, the target impact (user data present, W-t counts, time zones America/Chicago and America/New_York), the warnings TimeZoneDiffers and OlderSchema, and safety choice required, leaving W-t binding and every live store unchanged', async () => {
     const a7 = await exportedArtifact(await loadDump(W7));
     const target = await targetWorkspace();
     const before = await dumpAll(target.factory);
@@ -83,13 +83,13 @@ describe('valid artifact (AC-REST-001, A133)', () => {
       releaseId: target.testHost.releaseId,
     });
     expect(result.preview).toEqual({
-      source: { createdAt: '2026-11-20T18:00', releaseId: a7.releaseId, schemaVersion: 7, exportKind: 'Normal' },
+      source: { createdAt: '2026-11-20T18:00', releaseId: a7.releaseId, schemaVersion: 7, exportKind: 'BlockedDatabase' },
       counts: A7_COUNTS,
-      migrations: { steps: [], seedAdditions: [] },
+      migrations: { steps: [{ from: 7, to: 8 }], seedAdditions: [] },
       repairs: [],
       providerNeedsSetup: [],
       target: { hasUserData: true, counts: WT_COUNTS, currentTimeZone: 'America/Chicago', restoredTimeZone: 'America/New_York' },
-      warnings: ['TimeZoneDiffers'],
+      warnings: ['TimeZoneDiffers', 'OlderSchema'],
       safetyChoiceRequired: true,
     });
     // Preparation wrote only its own candidate: W-t's database and the pointer are as they were.
@@ -144,7 +144,7 @@ describe('rejections before anything is written', () => {
     const before = await dumpAll(target.factory);
     const liveBinding = { databaseName: liveDatabaseOf(before), contentRevision: expect.any(Number) as unknown };
 
-    const newer = await target.workspace.prepareRestore({ file: backupFile(withHeader(a7.bytes, { schemaVersion: 8 })) });
+    const newer = await target.workspace.prepareRestore({ file: backupFile(withHeader(a7.bytes, { schemaVersion: 9 })) });
     expect(newer).toMatchObject({ kind: 'Rejected', issues: [{ code: 'UnsupportedNewerSchema' }], totalIssues: 1, liveBinding });
     const format = await target.workspace.prepareRestore({ file: backupFile(withHeader(a7.bytes, { formatVersion: 2 })) });
     expect(format).toMatchObject({ kind: 'Rejected', issues: [{ code: 'UnsupportedFormat' }], totalIssues: 1, liveBinding });
@@ -209,7 +209,7 @@ describe('releasing the file after an early rejection', () => {
   it('should cancel the file stream when the header names a newer schema', async () => {
     const a7 = await exportedArtifact(await loadDump(W7));
     const target = await targetWorkspace();
-    const watched = watchedFile(withHeader(a7.bytes, { schemaVersion: 8 }));
+    const watched = watchedFile(withHeader(a7.bytes, { schemaVersion: 9 }));
 
     const result = await target.workspace.prepareRestore({ file: watched.file });
 
@@ -603,7 +603,7 @@ describe('repairs (AC-LIFE-003, decision 23, D6 review-queue item 2)', () => {
 });
 
 describe('older artifact (P31, P32)', () => {
-  it('should prepare A5b through the 5 to 6 and 6 to 7 transforms, list both migration steps and the seed additions Long Call, Long Put, and Cash-Secured Put, and warn OlderSchema', async () => {
+  it('should prepare A5b through the 5 to 6, 6 to 7 and 7 to 8 transforms, list the migration steps and the seed additions Long Call, Long Put, and Cash-Secured Put, and warn OlderSchema', async () => {
     // A5b: the schema-5 fixture exported as it stands, a blocked-database artifact (P32).
     const V5 = JSON.parse(readFileSync('tests/fixtures/workspace-v5/dump.json', 'utf8')) as WorkspaceDump;
     const a5b = await exportedArtifact(await loadDump(V5), '2026-10-20T22:00:00Z');
@@ -613,7 +613,7 @@ describe('older artifact (P31, P32)', () => {
 
     if (result.kind !== 'Prepared') throw new Error(`expected Prepared, got ${JSON.stringify(result)}`);
     expect(result.preview.source).toMatchObject({ schemaVersion: 5, exportKind: 'BlockedDatabase' });
-    expect(result.preview.migrations).toEqual({ steps: [{ from: 5, to: 6 }, { from: 6, to: 7 }], seedAdditions: ['Long Call', 'Long Put', 'Cash-Secured Put'] });
+    expect(result.preview.migrations).toEqual({ steps: [{ from: 5, to: 6 }, { from: 6, to: 7 }, { from: 7, to: 8 }], seedAdditions: ['Long Call', 'Long Put', 'Cash-Secured Put'] });
     expect(result.preview.warnings).toEqual(['TimeZoneDiffers', 'OlderSchema']);
     // The candidate holds the migrated records, with the seeds that schema 5 lacked.
     const candidate = (await dumpAll(target.factory))[result.token.candidateId]!;
@@ -642,7 +642,7 @@ describe('failure detail for the developer log (Q5, Q9)', () => {
     const before = await dumpAll(target.factory);
 
     // A rejection names its first issue and how many there were, and no record contents.
-    const newer = await target.workspace.prepareRestore({ file: backupFile(withHeader(a7.bytes, { schemaVersion: 8 })) });
+    const newer = await target.workspace.prepareRestore({ file: backupFile(withHeader(a7.bytes, { schemaVersion: 9 })) });
     expect(newer).toMatchObject({ kind: 'Rejected', detail: { stage: 'Prepare', name: 'UnsupportedNewerSchema', context: { code: 'UnsupportedNewerSchema', totalIssues: 1 } } });
     const notJson = editedArtifact(a7.bytes, (artifact) => {
       artifact.lines[lineOf(artifact.lines, 'catalog')] = '{"r":this is not json';
@@ -680,7 +680,7 @@ describe('availability (P30)', () => {
     if (result.kind !== 'Prepared') throw new Error(`expected Prepared, got ${JSON.stringify(result)}`);
     expect(result.token.targetBinding).toBe('NoWorkspace');
     expect(result.preview.target).toEqual({ hasUserData: false, counts: null, currentTimeZone: null, restoredTimeZone: 'America/New_York' });
-    expect(result.preview.warnings).toEqual([]);
+    expect(result.preview.warnings).toEqual(['OlderSchema']);
     expect(result.preview.safetyChoiceRequired).toBe(false);
   });
 });

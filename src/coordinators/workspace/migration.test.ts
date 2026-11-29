@@ -69,7 +69,7 @@ describe('migration from schema 1', () => {
     const result = await workspace.initialize({});
     expect(result).toEqual({
       kind: 'Opened',
-      status: expect.objectContaining({ kind: 'Ready', schemaVersion: 7 }) as unknown,
+      status: expect.objectContaining({ kind: 'Ready', schemaVersion: 8 }) as unknown,
       receipt: {
         fresh: false,
         readiness: expect.objectContaining({ outcome: 'Writable' }) as unknown,
@@ -83,7 +83,7 @@ describe('migration from schema 1', () => {
         sessionPolicy: { recorded: nyseSessionPolicy.identity, findings: [] },
         migration: {
           fromVersion: 1,
-          toVersion: 7,
+          toVersion: 8,
           sourceDatabase: V1_DATABASE,
           databaseName: expect.stringMatching(/^tj-ws-/) as string,
           counts: { catalog: 6, journalDefinitions: 1, journalEntries: 5, journalTypes: 2, meta: 3, trades: 5 },
@@ -98,7 +98,7 @@ describe('migration from schema 1', () => {
     expect(dump['tj-root']!['pointer']).toEqual(
       expect.arrayContaining([{ key: 'current', databaseName: result.receipt.migration.databaseName }]),
     );
-    expect(migrated['meta']).toEqual(expect.arrayContaining([{ key: 'schema', schemaVersion: 7 }]));
+    expect(migrated['meta']).toEqual(expect.arrayContaining([{ key: 'schema', schemaVersion: 8 }]));
     expect(migrated['trades']).toEqual(expect.arrayContaining([expect.objectContaining({ tradeId: 'fx-0009', lifecycle: 'Planned' })]));
     expect(migrated['journalTypes']).toHaveLength(9);
     expect(migrated['journalObligations']).toHaveLength(5);
@@ -148,7 +148,7 @@ describe('migration failure AC-REST-004', () => {
       stage: 'Validate',
       issues: [{ code: 'UnknownAccount', tradeId: 'fx-0009', accountId: 'fx-unknown' }],
       fromVersion: 1,
-      toVersion: 7,
+      toVersion: 8,
       unchangedData: {
         databaseName: V1_DATABASE,
         contentRevision: 11,
@@ -193,10 +193,10 @@ describe('migration failure AC-REST-004', () => {
     expect(retried).toEqual(
       expect.objectContaining({
         kind: 'Opened',
-        receipt: expect.objectContaining({ migration: expect.objectContaining({ fromVersion: 1, toVersion: 7 }) as unknown }) as unknown,
+        receipt: expect.objectContaining({ migration: expect.objectContaining({ fromVersion: 1, toVersion: 8 }) as unknown }) as unknown,
       }),
     );
-    expect(await workspace.getStatus()).toEqual(expect.objectContaining({ kind: 'Ready', schemaVersion: 7 }));
+    expect(await workspace.getStatus()).toEqual(expect.objectContaining({ kind: 'Ready', schemaVersion: 8 }));
   });
 });
 
@@ -216,7 +216,7 @@ describe('activation failure', () => {
       stage: 'Activate',
       issues: [{ code: 'ActivationFailed' }],
       fromVersion: 1,
-      toVersion: 7,
+      toVersion: 8,
       unchangedData: {
         databaseName: V1_DATABASE,
         contentRevision: 11,
@@ -284,7 +284,7 @@ describe('unsupported versions', () => {
   it('should return IntegrityBlocked UnsupportedNewerSchema and write nothing when the stored schema is newer than the release', async () => {
     const { workspace, factory } = await v1Stack((dump) => {
       const schema = v1Records(dump, 'meta').find((record) => record['key'] === 'schema')!;
-      schema['schemaVersion'] = 8;
+      schema['schemaVersion'] = 9;
     });
     const before = await dumpAll(factory);
     expect(await workspace.initialize({})).toEqual({
@@ -311,7 +311,7 @@ describe('migration to the current schema', () => {
     const { workspace } = await v2Stack();
     expect(await workspace.initialize({})).toEqual({
       kind: 'Opened',
-      status: expect.objectContaining({ kind: 'Ready', schemaVersion: 7 }) as unknown,
+      status: expect.objectContaining({ kind: 'Ready', schemaVersion: 8 }) as unknown,
       receipt: {
         fresh: false,
         readiness: expect.objectContaining({ outcome: 'Writable' }) as unknown,
@@ -322,7 +322,7 @@ describe('migration to the current schema', () => {
         sessionPolicy: { recorded: nyseSessionPolicy.identity, findings: [] },
         migration: {
           fromVersion: 2,
-          toVersion: 7,
+          toVersion: 8,
           sourceDatabase: V2_DATABASE,
           databaseName: expect.stringMatching(/^tj-ws-/) as string,
           counts: { catalog: 6, journalDeclines: 3, journalDefinitions: 2, journalEntries: 11, journalTypes: 4, meta: 4, trades: 8 },
@@ -345,7 +345,7 @@ describe('migration to the current schema', () => {
     if (result.kind !== 'Opened' || !result.receipt.migration) throw new Error('expected a migration receipt');
     // Exactly one candidate database was ever opened beside the root and the source, even one deleted afterwards.
     expect([...opened].filter((name) => name !== 'tj-root' && name !== V1_DATABASE)).toEqual([result.receipt.migration.databaseName]);
-    expect(result.receipt.migration).toMatchObject({ fromVersion: 1, toVersion: 7, sourceDatabase: V1_DATABASE });
+    expect(result.receipt.migration).toMatchObject({ fromVersion: 1, toVersion: 8, sourceDatabase: V1_DATABASE });
     expect(result.receipt.seeds.journal).toEqual({
       manifestVersion: 6,
       additions: ['entry-type.position-change-reflection', 'entry-type.daily-trade-review', 'entry-type.close-review', 'source.position-change', 'source.daily-review', 'source.trade-detail', 'source.trade-close'],
@@ -355,7 +355,7 @@ describe('migration to the current schema', () => {
     expect(Object.keys(dump).sort()).toEqual(['tj-root', result.receipt.migration.databaseName]);
     const migrated = dump[result.receipt.migration.databaseName]!;
     expect(migrated['meta']).toEqual(
-      expect.arrayContaining([{ key: 'schema', schemaVersion: 7 }, expect.objectContaining({ key: 'sessionPolicy', policy: nyseSessionPolicy.identity })]),
+      expect.arrayContaining([{ key: 'schema', schemaVersion: 8 }, expect.objectContaining({ key: 'sessionPolicy', policy: nyseSessionPolicy.identity })]),
     );
     expect(migrated['journalTypes']).toHaveLength(9);
     expect(migrated['observations']).toEqual([]);
@@ -420,7 +420,7 @@ describe('migration to the current schema', () => {
         stage: 'Validate',
         issues: [{ code: 'UnknownAccount', tradeId: 'fx-0010', accountId: 'fx-unknown' }],
         fromVersion: 2,
-        toVersion: 7,
+        toVersion: 8,
       }),
     );
     const after = await dumpAll(factory);
@@ -431,10 +431,10 @@ describe('migration to the current schema', () => {
     expect(await workspace.initialize({})).toEqual(
       expect.objectContaining({
         kind: 'Opened',
-        receipt: expect.objectContaining({ migration: expect.objectContaining({ fromVersion: 2, toVersion: 7 }) as unknown }) as unknown,
+        receipt: expect.objectContaining({ migration: expect.objectContaining({ fromVersion: 2, toVersion: 8 }) as unknown }) as unknown,
       }),
     );
-    expect(await workspace.getStatus()).toEqual(expect.objectContaining({ kind: 'Ready', schemaVersion: 7 }));
+    expect(await workspace.getStatus()).toEqual(expect.objectContaining({ kind: 'Ready', schemaVersion: 8 }));
   });
 });
 
@@ -460,7 +460,7 @@ describe('migration to the current schema, from v1 through v3', () => {
       const result = await workspace.initialize({});
       expect(result).toEqual({
         kind: 'Opened',
-        status: expect.objectContaining({ kind: 'Ready', schemaVersion: 7 }) as unknown,
+        status: expect.objectContaining({ kind: 'Ready', schemaVersion: 8 }) as unknown,
         receipt: {
           fresh: false,
           readiness: expect.objectContaining({ outcome: 'Writable' }) as unknown,
@@ -469,10 +469,10 @@ describe('migration to the current schema, from v1 through v3', () => {
             journal: { manifestVersion: 6, additions },
           },
           sessionPolicy: { recorded: nyseSessionPolicy.identity, findings: [] },
-          migration: expect.objectContaining({ fromVersion: from, toVersion: 7, sourceDatabase: source, counts: counts[index] }) as unknown,
+          migration: expect.objectContaining({ fromVersion: from, toVersion: 8, sourceDatabase: source, counts: counts[index] }) as unknown,
         },
       });
-      expect(await workspace.getStatus()).toEqual(expect.objectContaining({ kind: 'Ready', schemaVersion: 7 }));
+      expect(await workspace.getStatus()).toEqual(expect.objectContaining({ kind: 'Ready', schemaVersion: 8 }));
     }
   });
 });
@@ -508,16 +508,16 @@ describe('migration to schema 5', () => {
       const result = await workspace.initialize({});
       expect(result).toEqual({
         kind: 'Opened',
-        status: expect.objectContaining({ kind: 'Ready', schemaVersion: 7 }) as unknown,
+        status: expect.objectContaining({ kind: 'Ready', schemaVersion: 8 }) as unknown,
         receipt: {
           fresh: false,
           readiness: expect.objectContaining({ outcome: 'Writable' }) as unknown,
           seeds,
           sessionPolicy: { recorded: nyseSessionPolicy.identity, findings: [] },
-          migration: expect.objectContaining({ fromVersion: from, toVersion: 7, sourceDatabase: source, counts: counts[index] }) as unknown,
+          migration: expect.objectContaining({ fromVersion: from, toVersion: 8, sourceDatabase: source, counts: counts[index] }) as unknown,
         },
       });
-      expect(await workspace.getStatus()).toEqual(expect.objectContaining({ kind: 'Ready', schemaVersion: 7 }));
+      expect(await workspace.getStatus()).toEqual(expect.objectContaining({ kind: 'Ready', schemaVersion: 8 }));
 
       // The candidate holds the four Close Reasons in seed order, the Close Review definition, and the Source.
       const dump = await dumpAll(factory);

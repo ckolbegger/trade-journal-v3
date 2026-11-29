@@ -6,7 +6,7 @@ export const WORKSPACE_PREFIX = 'tj-ws-';
 export const POINTER_KEY = 'current';
 
 // The Workspace schema this release reads and writes.
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 export function upgradeRoot(db: IDBDatabase, oldVersion: number): void {
   if (oldVersion < 1) {
@@ -34,7 +34,8 @@ export type WorkspaceStore =
   | 'journalObligations'
   | 'journalDebts'
   | 'trades'
-  | 'observations';
+  | 'observations'
+  | 'providerConfig';
 
 export const WORKSPACE_KEY_PATHS: Readonly<Record<WorkspaceStore, string | readonly string[]>> = {
   meta: 'key',
@@ -51,6 +52,9 @@ export const WORKSPACE_KEY_PATHS: Readonly<Record<WorkspaceStore, string | reado
   trades: 'tradeId',
   // One record per Market Data key, with its Mark and acknowledgment chains (D4 A38).
   observations: ['tradingDate', 'instrumentKey'],
+  // The provider configuration's nonsecret revision chain, one record per revision (D11 A335). The credential
+  // is in a database of its own, never here (A334).
+  providerConfig: 'revisionId',
 };
 
 // A record's primary key, whether its store's key path is one field or several.

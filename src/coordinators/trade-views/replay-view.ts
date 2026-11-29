@@ -30,7 +30,8 @@ export type ReplayMarkResolution =
       readonly mark: {
         readonly price: string;
         readonly revisionNumber: number;
-        readonly source: 'Manual';
+        // 'Manual', or the Pricing Provider's identity (T11.12 shapes it further).
+        readonly source: string;
         readonly savedAt: string;
         // The reason given when this revision corrected an earlier one (revision 93).
         readonly correctionReason?: string;

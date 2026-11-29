@@ -33,8 +33,23 @@ describe('Journal seed manifest 6 delivery', () => {
       expect(definition.revisionNumber).toBe(latestBefore + 1);
       expect(definition.prompts).toEqual(formOf(definition.entryTypeKey));
     }
-    // Every other store is as it was; the Journal's revision counter is the one thing the seed moves.
-    const rest = (dump: Dump) => Object.fromEntries(Object.entries(storesOf(dump)).filter(([store]) => store !== 'journalDefinitions' && store !== 'meta'));
+    // Every other store is as it was; the Journal's revision counter is the one thing the seed moves. The schema 8
+    // migration copies each record under a fresh persistence stamp, gives each observation record empty Bars, and creates
+    // the empty providerConfig store; those are set aside.
+    const rest = (dump: Dump) =>
+      Object.fromEntries(
+        Object.entries(storesOf(dump))
+          .filter(([store]) => store !== 'journalDefinitions' && store !== 'meta' && store !== 'providerConfig')
+          .map(([store, records]) => [
+            store,
+            (records as Record<string, unknown>[]).map(({ revision, bars, effectiveBarId, ...record }) => {
+              void revision;
+              void bars;
+              void effectiveBarId;
+              return record;
+            }),
+          ]),
+      );
     expect(rest(after)).toEqual(rest(before));
   }, 60_000);
 
@@ -85,19 +100,20 @@ describe('Journal seed manifest 6 delivery', () => {
   }, 120_000);
 
   it('should keep an Action saved under the earlier form readable as it was saved', async () => {
-    const stored = Object.values(dumpOf('workspace-v7').databases).flatMap((db) => (db.stores['journalEntries']?.records ?? []) as unknown as { entryTypeKey: string; anchor: { tradeId: string } }[]);
+    const stored = Object.values(dumpOf('workspace-v7').databases).flatMap((db) => (db.stores['journalEntries']?.records ?? []) as unknown as { entryTypeKey: string; anchor: { tradeId: string }; versions: { responses: { value: { kind: string; text?: string } }[] }[] }[]);
     const saved = stored.find((entry) => entry.entryTypeKey === 'entry-type.daily-trade-review');
     if (!saved) throw new Error('workspace-v7 holds no Daily Trade Review');
     const app = await launch(await w7Device());
     const narrative = { scope: 'TradeNarrative', tradeId: saved.anchor.tradeId } as const;
-    const before = await app.Journal.query(narrative);
     const opened = await app.Workspace.initialize({});
     if (opened.kind !== 'Opened') throw new Error(`initialize: ${opened.kind}`);
 
-    const after = await app.Journal.query(narrative);
-    expect(JSON.stringify(after)).toContain('Why are you taking this action?');
-    // Only the Journal's revision counter moved with the seed; every saved answer reads as it did.
-    expect(JSON.stringify(after).replace(/"journalRevision":\d+/, '')).toBe(JSON.stringify(before).replace(/"journalRevision":\d+/, ''));
+    // The schema-7 Workspace is not open before it migrates, so its saved answers are read from the committed fixture.
+    const after = JSON.stringify(await app.Journal.query(narrative));
+    expect(after).toContain('Why are you taking this action?');
+    const answers = saved.versions.flatMap((version) => version.responses.flatMap((response) => (response.value.text === undefined ? [] : [response.value.text])));
+    expect(answers.length).toBeGreaterThan(0);
+    for (const answer of answers) expect(after).toContain(answer);
   }, 60_000);
 
   it('should give a revised form the same identity whichever route seeds it', async () => {

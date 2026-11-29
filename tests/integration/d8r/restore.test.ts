@@ -23,7 +23,7 @@ describe('I8R.6 Frozen backups still restore', () => {
 
       const app = await restart(first, target);
       const status = await app.Workspace.getStatus();
-      expect(status.kind === 'Ready' && status.schemaVersion).toBe(7);
+      expect(status.kind === 'Ready' && status.schemaVersion).toBe(8);
 
       const expectedText = readFileSync(`${FIXTURES}/${name}/expected-views.json`, 'utf8');
       const views = withWalkedReflections(await viewsOf(app, schema, asOf));

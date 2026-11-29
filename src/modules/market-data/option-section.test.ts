@@ -12,7 +12,7 @@ function mark(revisionId: string, price: string): MarkRevision {
 }
 
 function observation(instrumentKey: string, tradingDate: string, price: string, revisionId: string): ObservationRecord {
-  return { instrumentKey, tradingDate, resolutionRevision: 1, marks: [mark(revisionId, price)], effectiveMarkId: revisionId, acknowledgments: [], effectiveAcknowledgmentId: null };
+  return { instrumentKey, tradingDate, resolutionRevision: 1, marks: [mark(revisionId, price)], effectiveMarkId: revisionId, bars: [], effectiveBarId: null, acknowledgments: [], effectiveAcknowledgmentId: null };
 }
 
 describe('Market Data section, options', () => {

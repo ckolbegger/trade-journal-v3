@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { nyseSessionPolicy } from '../../domain/session-policy/index.ts';
 import { recordSourceOf } from '../../../tests/support/record-source.ts';
 import { validateSection } from './index.ts';
-import type { AcknowledgmentVersion, MarkRevision, ObservationRecord } from './records.ts';
+import type { AcknowledgmentVersion, BarRevision, MarkRevision, ObservationRecord } from './records.ts';
 
 // T4.13: the Market Data section validator (D4 A36, A37, A38).
 
@@ -33,7 +33,7 @@ function acknowledgment(versionId: string, kind: 'Asserted' | 'Withdrawn', saved
 }
 
 function record(instrumentKey: string, tradingDate: string, parts: Partial<ObservationRecord>): ObservationRecord {
-  return { instrumentKey, tradingDate, resolutionRevision: 1, marks: [], effectiveMarkId: null, acknowledgments: [], effectiveAcknowledgmentId: null, ...parts };
+  return { instrumentKey, tradingDate, resolutionRevision: 1, marks: [], effectiveMarkId: null, bars: [], effectiveBarId: null, acknowledgments: [], effectiveAcknowledgmentId: null, ...parts };
 }
 
 const sessionPolicyMeta = { key: 'sessionPolicy', policy: nyseSessionPolicy.identity };
@@ -187,5 +187,88 @@ describe('Market Data section', () => {
     const result = await validateSection(source, nyseSessionPolicy);
 
     expect(result.issues).toEqual([{ code: 'WithdrawnWhileMarkEffective', instrumentKey: 'AAA', tradingDate: '2026-10-12', versionId: 'a-2' }]);
+  });
+
+  it('should validate a provider Mark revision source, intention and observedAt, and refuse a provider intention with a Manual source', async () => {
+    const provider = (revisionId: string, revisionNumber: number, extra: Partial<MarkRevision> = {}): MarkRevision =>
+      mark(revisionId, revisionNumber, '52', { source: { provider: 'marketdata' }, intention: 'ProviderInitial', observedAt: '2026-10-12T20:00:00Z', ...extra });
+    const source = recordSourceOf({
+      meta: [sessionPolicyMeta],
+      observations: [
+        // A provider seed refreshed by the provider, then overridden by a Manual revision: all accepted.
+        record('OK1', '2026-10-12', {
+          marks: [provider('o-1', 1), provider('o-2', 2, { price: '53', intention: 'ProviderRefresh', supersedes: 'o-1', observedAt: '2026-10-12T20:05:00Z' }), mark('o-3', 3, '54', { intention: 'ManualOverride', supersedes: 'o-2' })],
+          effectiveMarkId: 'o-3',
+        }),
+        // A provider intention with the Manual source.
+        record('BAD1', '2026-10-12', { marks: [provider('b-1', 1, { source: 'Manual' })], effectiveMarkId: 'b-1' }),
+        // A Manual intention with a provider source.
+        record('BAD2', '2026-10-12', { marks: [provider('c-1', 1, { intention: 'InitialManual' })], effectiveMarkId: 'c-1' }),
+        // A provider source with no provider identity.
+        record('BAD3', '2026-10-12', { marks: [provider('d-1', 1, { source: { provider: '' } })], effectiveMarkId: 'd-1' }),
+        // A provider revision with no valid observation instant.
+        record('BAD4', '2026-10-12', { marks: [provider('e-1', 1, { observedAt: 'yesterday' })], effectiveMarkId: 'e-1' }),
+      ],
+    });
+
+    const result = await validateSection(source, nyseSessionPolicy);
+
+    expect(result.issues).toEqual([
+      { code: 'IntentionSourceMismatch', instrumentKey: 'BAD1', tradingDate: '2026-10-12', revisionId: 'b-1' },
+      { code: 'IntentionSourceMismatch', instrumentKey: 'BAD2', tradingDate: '2026-10-12', revisionId: 'c-1' },
+      { code: 'InvalidSource', instrumentKey: 'BAD3', tradingDate: '2026-10-12', revisionId: 'd-1' },
+      { code: 'InvalidObservedAt', instrumentKey: 'BAD4', tradingDate: '2026-10-12', revisionId: 'e-1' },
+    ]);
+  });
+
+  it('should validate a Bar OHLC order, finite prices and its date, and refuse a Bar with low above high', async () => {
+    // 4 pm Eastern on 2026-10-12, the session's close instant: a candle has no stamp of its own (A332).
+    const close = '2026-10-12T20:00:00Z';
+    const bar = (revisionId: string, revisionNumber: number, prices: { open: string; high: string; low: string; close: string }, extra: Partial<BarRevision> = {}): BarRevision => ({
+      revisionId,
+      revisionNumber,
+      ...prices,
+      source: { provider: 'marketdata' },
+      observedAt: close,
+      savedAt: '2026-10-13T12:00:00Z',
+      ...extra,
+    });
+    const sound = { open: '52', high: '54', low: '51', close: '53' };
+    const source = recordSourceOf({
+      meta: [sessionPolicyMeta],
+      observations: [
+        // A sound Bar, a changed one superseding it, a flat Bar, and a zero Bar are accepted.
+        record('OK1', '2026-10-12', { bars: [bar('b-1', 1, sound), bar('b-2', 2, { ...sound, close: '53.5' }, { supersedes: 'b-1' })], effectiveBarId: 'b-2' }),
+        record('OK2', '2026-10-12', { bars: [bar('b-3', 1, { open: '52', high: '52', low: '52', close: '52' })], effectiveBarId: 'b-3' }),
+        record('OK3', '2026-10-12', { bars: [bar('b-4', 1, { open: '0', high: '0', low: '0', close: '0' })], effectiveBarId: 'b-4' }),
+        // Low above high.
+        record('BAD1', '2026-10-12', { bars: [bar('c-1', 1, { open: '52', high: '51', low: '53', close: '52' })], effectiveBarId: 'c-1' }),
+        // Open below the low; close above the high.
+        record('BAD2', '2026-10-12', { bars: [bar('d-1', 1, { ...sound, open: '50' })], effectiveBarId: 'd-1' }),
+        record('BAD3', '2026-10-12', { bars: [bar('e-1', 1, { ...sound, close: '55' })], effectiveBarId: 'e-1' }),
+        // A negative price; a price that is not finite.
+        record('BAD4', '2026-10-12', { bars: [bar('f-1', 1, { ...sound, low: '-1' })], effectiveBarId: 'f-1' }),
+        record('BAD5', '2026-10-12', { bars: [bar('g-1', 1, { ...sound, high: 'Infinity' })], effectiveBarId: 'g-1' }),
+        // A Bar not stamped at its own session's close; a Bar with no provider.
+        record('BAD6', '2026-10-12', { bars: [bar('h-1', 1, sound, { observedAt: '2026-10-12T21:00:00Z' })], effectiveBarId: 'h-1' }),
+        record('BAD7', '2026-10-12', { bars: [bar('i-1', 1, sound, { source: { provider: '' } })], effectiveBarId: 'i-1' }),
+        // An effective Bar that is not the last in its chain.
+        record('BAD8', '2026-10-12', { bars: [bar('j-1', 1, sound), bar('j-2', 2, sound, { supersedes: 'j-1' })], effectiveBarId: 'j-1' }),
+      ],
+    });
+
+    const result = await validateSection(source, nyseSessionPolicy);
+
+    const at = (instrumentKey: string) => ({ instrumentKey, tradingDate: '2026-10-12' });
+    expect(result.issues).toEqual([
+      { code: 'BarOutOfOrder', ...at('BAD1'), revisionId: 'c-1' },
+      { code: 'BarOutOfOrder', ...at('BAD2'), revisionId: 'd-1' },
+      { code: 'BarOutOfOrder', ...at('BAD3'), revisionId: 'e-1' },
+      { code: 'PriceNegative', ...at('BAD4'), revisionId: 'f-1' },
+      { code: 'InvalidPrice', ...at('BAD5'), revisionId: 'g-1' },
+      { code: 'InvalidObservedAt', ...at('BAD6'), revisionId: 'h-1' },
+      { code: 'InvalidSource', ...at('BAD7'), revisionId: 'i-1' },
+      { code: 'EffectiveHeadNotLast', ...at('BAD8'), chain: 'bars', effectiveId: 'j-1', lastId: 'j-2' },
+    ]);
   });
 });

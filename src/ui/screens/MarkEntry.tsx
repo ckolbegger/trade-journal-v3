@@ -46,10 +46,13 @@ const FITS: Record<'Enter' | 'Correct' | 'Acknowledge', readonly MarkResolution[
   Acknowledge: ['Missing'],
 };
 
+// A Mark's source in words: Manual, or the Pricing Provider's identity.
+const sourceWords = (source: Extract<MarkResolution, { kind: 'Available' }>['mark']['source']): string => (source === 'Manual' ? source : source.provider);
+
 // The status words of a key's resolution, as its editor's status line has them.
 // An Available key's figure is in its status line below, so its title says only the source.
 function statusWords(resolution: MarkResolution): string {
-  if (resolution.kind === 'Available') return resolution.mark.source;
+  if (resolution.kind === 'Available') return sourceWords(resolution.mark.source);
   return resolution.kind === 'Missing' ? 'Missing' : acknowledgedUnavailableStatusLabel();
 }
 
@@ -171,7 +174,7 @@ export function MarkEntry({ facade, instrumentKey, instrument, tradingDate, reso
       {titled && <div className="cell-editor-title" data-title={`${instrumentLabel(instrument, timeZone)} Mark, ${shortDate(tradingDate)} · ${draftStatus ?? statusWords(resolution)}`} />}
       {resolution.kind === 'Available' && (
         <p>
-          <span className="number">{decimalMoney(resolution.mark.price)}</span> · {resolution.mark.source}
+          <span className="number">{decimalMoney(resolution.mark.price)}</span> · {sourceWords(resolution.mark.source)}
           {resolution.mark.correctionReason !== undefined && ` · Corrected: ${resolution.mark.correctionReason}`}
         </p>
       )}

@@ -127,7 +127,7 @@ const V6_RECORDS: readonly StoreRecord[] = [
 ];
 
 describe('schema 7 (A199)', () => {
-  it('should open a schema-6 database holding an option Trade at schema 7 with every authoritative record unchanged, private fields dropped for the rebuild, and migrationChain(1) reaching 7', async () => {
+  it('should open a schema-6 database holding an option Trade at schema 7 with every authoritative record unchanged, private fields dropped for the rebuild, and migrationChain(1) reaching the current schema', async () => {
     // A stale private terminalTime and terminalDesc are never copied; nothing else is touched.
     const stalePrivate = { terminalTime: '2026-10-13T14:00:00Z', terminalDesc: 'stale' };
     const v6 = V6_RECORDS.map((r) => (r.store === 'trades' ? { ...r, value: { ...r.value, ...stalePrivate } } : r));
@@ -142,12 +142,12 @@ describe('schema 7 (A199)', () => {
     expect(await rawGetAll(candidate, 'trades')).toEqual([{ ...V6_TRADE, revision: 1 }]);
     for (const store of ['catalog', 'journalEntries', 'observations']) {
       const [{ value }] = V6_RECORDS.filter((r) => r.store === store) as [StoreRecord];
-      expect(await rawGetAll(candidate, store)).toEqual([{ ...value, revision: 1 }]);
+      expect(await rawGetAll(candidate, store)).toEqual([{ ...value, ...(store === 'observations' ? { bars: [], effectiveBarId: null } : {}), revision: 1 }]);
     }
     expect(await rawGetAll(candidate, 'meta')).toEqual(
-      expect.arrayContaining([{ key: 'schema', schemaVersion: 7 }, { key: 'settings', timeZone: 'America/New_York', revision: 1 }]),
+      expect.arrayContaining([{ key: 'schema', schemaVersion: 8 }, { key: 'settings', timeZone: 'America/New_York', revision: 1 }]),
     );
-    expect(await storeNames(candidate)).toEqual(Object.keys(V6_STORES).sort());
+    expect(await storeNames(candidate)).toEqual([...Object.keys(V6_STORES), 'providerConfig'].sort());
 
     // A v1 Workspace passes through every step to v7 in one candidate.
     const v1Trade = { tradeId: 'trade-9', lifecycle: 'Planned', planTime: '2026-10-12T13:30:00Z', plannedLegs: [{ legId: 'leg-1', instrument: stock }], ...stalePrivate };
@@ -158,6 +158,6 @@ describe('schema 7 (A199)', () => {
     expect(await rawGetAll(chained, 'trades')).toEqual([
       { tradeId: 'trade-9', lifecycle: 'Planned', planTime: '2026-10-12T13:30:00Z', plannedLegs: [{ legId: 'leg-1', instrument: stock }], closeReasonFacts: [], revision: 1 },
     ]);
-    expect(await rawGetAll(chained, 'meta')).toEqual(expect.arrayContaining([{ key: 'schema', schemaVersion: 7 }]));
+    expect(await rawGetAll(chained, 'meta')).toEqual(expect.arrayContaining([{ key: 'schema', schemaVersion: 8 }]));
   });
 });

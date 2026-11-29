@@ -65,7 +65,7 @@ describe('schema v4 layout', () => {
     if (created.kind !== 'Created') throw new Error('workspace not created');
     p.close();
 
-    expect(await p.inspectRoot()).toEqual(expect.objectContaining({ kind: 'KnownWorkspace', schemaVersion: 7 }));
+    expect(await p.inspectRoot()).toEqual(expect.objectContaining({ kind: 'KnownWorkspace', schemaVersion: 8 }));
     const db = await rawOpen(created.databaseName);
     const debts = db.transaction('journalDebts').objectStore('journalDebts');
     const keyPath = debts.keyPath;
@@ -76,7 +76,7 @@ describe('schema v4 layout', () => {
 
     expect(keyPath).toBe('debtId');
     expect(shape).toEqual({ due: [['outstandingDue', 'debtId'], false], anchor: ['anchorTradeId', false] });
-    expect(await rawGetAll(created.databaseName, 'meta')).toEqual(expect.arrayContaining([{ key: 'schema', schemaVersion: 7 }]));
+    expect(await rawGetAll(created.databaseName, 'meta')).toEqual(expect.arrayContaining([{ key: 'schema', schemaVersion: 8 }]));
   });
 });
 
@@ -130,11 +130,11 @@ describe('v3 → v4 transform', () => {
     expect(counts).toEqual({ meta: 1, catalog: 1, trades: 1, journalEntries: 1, journalDeclines: 1, observations: 1 });
     for (const { store, value } of V3_RECORDS.filter((r) => r.store !== 'meta')) {
       // Later steps in the chain give each Trade its empty Close Reason fact list (v4→v5).
-      expect(await rawGetAll(candidate, store)).toEqual([{ ...value, ...(store === 'trades' ? { closeReasonFacts: [] } : {}), revision: 1 }]);
+      expect(await rawGetAll(candidate, store)).toEqual([{ ...value, ...(store === 'trades' ? { closeReasonFacts: [] } : {}), ...(store === 'observations' ? { bars: [], effectiveBarId: null } : {}), revision: 1 }]);
     }
     expect(await rawGetAll(candidate, 'journalDebts')).toEqual([]);
     expect(await rawGetAll(candidate, 'meta')).toEqual(
-      expect.arrayContaining([{ key: 'schema', schemaVersion: 7 }, { key: 'settings', timeZone: 'America/New_York', revision: 1 }]),
+      expect.arrayContaining([{ key: 'schema', schemaVersion: 8 }, { key: 'settings', timeZone: 'America/New_York', revision: 1 }]),
     );
 
     // A v1 Workspace passes through v1→v2, v2→v3, and v3→v4 in one candidate.

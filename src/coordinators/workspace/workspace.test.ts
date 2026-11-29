@@ -264,7 +264,7 @@ describe('getStatus', () => {
         }) as unknown,
       }) as unknown,
       protection: 'BestEffort',
-      schemaVersion: 7,
+      schemaVersion: 8,
       latestReceipt: opened.receipt,
     });
   });
@@ -429,8 +429,8 @@ describe('Installed Capability Manifest', () => {
         'entry-type.daily-trade-review',
         'entry-type.close-review',
       ],
-      schemaVersion: 7,
-      backupSchemaRange: { formatVersion: 1, export: { from: 7, to: 7 }, restore: { from: 3, to: 7 } },
+      schemaVersion: 8,
+      backupSchemaRange: { formatVersion: 1, export: { from: 8, to: 8 }, restore: { from: 3, to: 8 } },
       providerAdapters: [],
     });
   });

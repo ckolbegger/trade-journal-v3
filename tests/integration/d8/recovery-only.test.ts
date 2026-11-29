@@ -10,6 +10,8 @@ describe('I8.5 Recovery Only', () => {
     it(`should export, verify and receipt in Recovery Only but refuse preparation and apply naming the failed checks, creating no candidate, when the host fails ${failing.join(' and ')}`, async () => {
       const d = await w7Device();
       const healthy = await launch(d);
+      // W7 is a schema-7 Workspace: opening it migrates it to the current schema.
+      await healthy.Workspace.initialize({});
       expect((await healthy.Workspace.getStatus()).kind).toBe('Ready');
       d.testHost.fail(failing);
       const app = await restart(healthy, d);

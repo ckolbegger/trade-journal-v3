@@ -16,7 +16,7 @@ describe('I8.9 Atomicity, responses', () => {
       binding: restored.receipt.newBinding,
       timeZone: 'America/New_York',
       onboarding: 'ReadyForTradePlanning',
-      schemaVersion: 7,
+      schemaVersion: 8,
     });
     expect(restored.receipt.readiness).toMatchObject({ outcome: 'Writable', failures: [] });
     expect(restored.landing).toEqual({ kind: 'RestoreComplete', next: 'Trades' });

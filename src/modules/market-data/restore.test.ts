@@ -15,7 +15,8 @@ const stores = dump.databases['tj-ws-fx-0013']!.stores;
 // A7's observation records: W7's through T8.2's exporter (A7's committed fixture is T8.17's).
 const exported = (): Record<string, unknown>[] => {
   const batch: ExportBatch = { store: 'observations', records: stores['observations']!.records };
-  return structuredClone(exportSnapshot(batch)!.records) as Record<string, unknown>[];
+  // Restore parses each record after the migration chain, so these carry the schema 8 fields that step adds.
+  return (structuredClone(exportSnapshot(batch)!.records) as Record<string, unknown>[]).map((record) => ({ ...record, bars: [], effectiveBarId: null }));
 };
 const linesOf = (records: readonly unknown[]): RestoreLine[] => records.map((record, i) => ({ line: i + 3, record }));
 // Validation is not exercised here (D4's cases prove it), so the policy is a stub.

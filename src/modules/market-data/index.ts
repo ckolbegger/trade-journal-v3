@@ -41,6 +41,7 @@ export type {
   MarkRevision,
   ObservationKey,
   ObservationRecord,
+  ObservationSource,
   StaleMarkContext,
 } from './records.ts';
 export { exportSnapshot, type MarketDataSectionBatch } from './export.ts';

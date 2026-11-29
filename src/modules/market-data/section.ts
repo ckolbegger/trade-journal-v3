@@ -1,11 +1,11 @@
 import { Temporal } from 'temporal-polyfill';
 import { expiredOn, instrumentOf } from '../../domain/instrument/index.ts';
 import type { SessionPolicy } from '../../domain/session-policy/index.ts';
-import { parseDecimal } from '../../domain/values/index.ts';
+import { parseDecimal, type Rational } from '../../domain/values/index.ts';
 import type { RecordSource } from '../../persistence/index.ts';
 import type { ObservationRecord } from './records.ts';
 
-type Chain = 'marks' | 'acknowledgments';
+type Chain = 'marks' | 'acknowledgments' | 'bars';
 
 export type MarketDataSectionIssue = { readonly instrumentKey: string; readonly tradingDate: string } & (
   | { readonly code: 'MissingRevisionIdentity'; readonly chain: Chain }
@@ -16,6 +16,7 @@ export type MarketDataSectionIssue = { readonly instrumentKey: string; readonly 
   | { readonly code: 'AssertedWhileMarkEffective' | 'WithdrawnWhileMarkEffective' | 'WithdrawalWithoutAssertion'; readonly versionId: string }
   | { readonly code: 'MarkChainBroken'; readonly revisionId: string; readonly field: 'supersedes' | 'revisionNumber' }
   | { readonly code: 'PriceNegative' | 'InvalidPrice'; readonly revisionId: string }
+  | { readonly code: 'InvalidSource' | 'IntentionSourceMismatch' | 'InvalidObservedAt' | 'BarOutOfOrder'; readonly revisionId: string }
   | { readonly code: 'EffectiveHeadNotLast'; readonly chain: Chain; readonly effectiveId: string | null; readonly lastId: string | null }
 );
 
@@ -24,6 +25,15 @@ export interface MarketDataSectionValidation {
   // The Market Data section has no repairable disagreement in D4.
   readonly repairs: readonly never[];
 }
+
+const isInstant = (value: unknown): boolean => {
+  try {
+    Temporal.Instant.from(value as string);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 // classify throws on a malformed or impossible calendar date; a stored key may hold one.
 export function classifyDate(policy: SessionPolicy, date: string): ReturnType<SessionPolicy['classify']> | 'Invalid' {
@@ -51,6 +61,7 @@ export async function validateSection(source: RecordSource, policy: SessionPolic
       const chains: readonly (readonly [Chain, readonly (string | undefined)[], string | null])[] = [
         ['marks', record.marks.map((m) => m.revisionId), record.effectiveMarkId],
         ['acknowledgments', record.acknowledgments.map((a) => a.versionId), record.effectiveAcknowledgmentId],
+        ['bars', record.bars.map((b) => b.revisionId), record.effectiveBarId],
       ];
       for (const [chain, ids, effectiveId] of chains) {
         for (const id of ids) {
@@ -91,6 +102,17 @@ export async function validateSection(source: RecordSource, policy: SessionPolic
         }
       });
       for (const mark of record.marks) {
+        // A source is 'Manual' or a named provider. A provider intention needs a provider source and a Manual one a
+        // Manual source; a provider revision's observation instant is its stamp, so it must be an instant (A335).
+        const { source } = mark;
+        const named = typeof source === 'object' && source !== null && typeof source.provider === 'string' && source.provider.trim() !== '';
+        if (source !== 'Manual' && !named) issues.push({ code: 'InvalidSource', instrumentKey, tradingDate, revisionId: mark.revisionId });
+        else {
+          if ((mark.intention === 'ProviderInitial' || mark.intention === 'ProviderRefresh') !== (source !== 'Manual')) {
+            issues.push({ code: 'IntentionSourceMismatch', instrumentKey, tradingDate, revisionId: mark.revisionId });
+          }
+          if (source !== 'Manual' && !isInstant(mark.observedAt)) issues.push({ code: 'InvalidObservedAt', instrumentKey, tradingDate, revisionId: mark.revisionId });
+        }
         // A price is a finite decimal with at most 6 fractional digits (A37); zero is valid.
         const price = parseDecimal(mark.price);
         if (!price.ok) issues.push({ code: 'InvalidPrice', instrumentKey, tradingDate, revisionId: mark.revisionId });
@@ -98,6 +120,21 @@ export async function validateSection(source: RecordSource, policy: SessionPolic
         if (mark.intention !== 'Correction') continue;
         if ((mark.reason ?? '').trim() === '') issues.push({ code: 'CorrectionReasonMissing', instrumentKey, tradingDate, revisionId: mark.revisionId });
         if (mark.correctionFootprint === undefined) issues.push({ code: 'CorrectionFootprintMissing', instrumentKey, tradingDate, revisionId: mark.revisionId });
+      }
+      for (const bar of record.bars) {
+        const { revisionId } = bar;
+        const issue = (code: 'InvalidSource' | 'InvalidObservedAt' | 'InvalidPrice' | 'PriceNegative' | 'BarOutOfOrder') => issues.push({ code, instrumentKey, tradingDate, revisionId });
+        if (typeof bar.source?.provider !== 'string' || bar.source.provider.trim() === '') issue('InvalidSource');
+        // A candle has no stamp: its observation instant is its own session's close (A332).
+        if (!isInstant(bar.observedAt) || (day !== 'Invalid' && day.kind === 'Session' && !Temporal.Instant.from(bar.observedAt).equals(Temporal.Instant.from(day.close)))) issue('InvalidObservedAt');
+        // Each price is a finite decimal, never negative; a Bar's low is at most its open, close and high, which are at most its high.
+        const prices = [bar.open, bar.high, bar.low, bar.close].map((p) => parseDecimal(p));
+        if (prices.some((p) => !p.ok)) issue('InvalidPrice');
+        else if (prices.some((p) => p.ok && p.normalized.startsWith('-'))) issue('PriceNegative');
+        else {
+          const [open, high, low, last] = prices.map((p) => (p.ok ? p.value : undefined)) as [Rational, Rational, Rational, Rational];
+          if (low.compare(open) > 0 || low.compare(last) > 0 || low.compare(high) > 0 || open.compare(high) > 0 || last.compare(high) > 0) issue('BarOutOfOrder');
+        }
       }
     }
   }

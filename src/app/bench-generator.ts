@@ -1,5 +1,5 @@
 // The bench build's generator (D2 T2.20, rewritten by D8 T8.18, plan P35). It writes the benchmark dataset of the
-// plan's section 1.4 directly as a schema-7 backup artifact, with the production artifact writer, and records its
+// plan's section 1.4 directly as a schema-8 backup artifact, with the production artifact writer, and records its
 // own expected values: no domain command is driven and no browser is needed. The dataset is deterministic for its
 // generator version: identities are formulas of a record's place, times come from the session policy, and every
 // choice is a function of the seed and the Trade's place in the order.
@@ -698,6 +698,8 @@ function observationsOf(sessions: readonly BenchSession[], profile: ReturnType<t
               ]
             : [initial],
           effectiveMarkId: corrected ? `${id}-2` : `${id}-1`,
+          bars: [],
+          effectiveBarId: null,
           acknowledgments: [],
           effectiveAcknowledgmentId: null,
         });
@@ -1204,7 +1206,7 @@ export function assertFullProfile(counts: BenchCounts): void {
   if (!exact) throw new Error(`the full profile misses section 1.4: ${JSON.stringify(counts)}`);
 }
 
-// Writes the dataset as a schema-7 backup artifact through the production export pipeline and its artifact writer,
+// Writes the dataset as a schema-8 backup artifact through the production export pipeline and its artifact writer,
 // feeding it the records a snapshot read would give. `sessions` limits the run to the first N real sessions and scales
 // every count (a smoke run); omitted, it is the full profile of plan section 1.4.
 export async function generateBenchArtifact(options: { readonly calendar: BenchCalendar; readonly sessions?: number; readonly views?: BenchViewsPort }): Promise<GeneratedBench> {

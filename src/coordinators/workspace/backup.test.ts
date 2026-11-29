@@ -25,6 +25,14 @@ async function w7Stack() {
   return { ...stack, workspace };
 }
 
+// The schema-7 fixture opened first, so it migrates into a Workspace at the current schema, which exports as a Normal backup.
+async function migratedStack() {
+  const stack = await w7Stack();
+  const opened = await stack.workspace.initialize({});
+  if (opened.kind !== 'Opened' || opened.receipt.migration === undefined) throw new Error('expected a migration');
+  return { ...stack, database: opened.receipt.migration.databaseName };
+}
+
 async function linesOf(bytes: Uint8Array): Promise<ArtifactLine[]> {
   const lines: ArtifactLine[] = [];
   for await (const line of readArtifact(new Blob([bytes as BlobPart]))) lines.push(line);
@@ -82,9 +90,9 @@ describe('Downloaded (AC-BACK-001)', () => {
     expect(await dumpAll(factory)).toEqual(before);
   });
 
-  it('should write a manifest with formatVersion 1, schemaVersion 7, export kind Normal, the footprint, counts, section digests, full digest, and the exclusions of A125', async () => {
-    const { workspace, factory, testHost } = await w7Stack();
-    const stored = (await dumpAll(factory))[W7_DATABASE]!;
+  it('should write a manifest with formatVersion 1, schemaVersion 8, export kind Normal, the footprint, counts, section digests, full digest, and the exclusions of A125', async () => {
+    const { workspace, factory, testHost, database } = await migratedStack();
+    const stored = (await dumpAll(factory))[database]!;
     const result = await workspace.exportBackup({});
     if (result.kind !== 'Downloaded') throw new Error('expected Downloaded');
     const lines = await linesOf(testHost.downloads.offered[0]!.bytes);
@@ -93,7 +101,7 @@ describe('Downloaded (AC-BACK-001)', () => {
     expect(manifest.value).toEqual({
       kind: 'manifest',
       formatVersion: 1,
-      schemaVersion: 7,
+      schemaVersion: 8,
       exportKind: 'Normal',
       // W7 holds every data kind A126 lists at schema 7.
       footprint: [
@@ -542,7 +550,7 @@ describe('Completed (A130)', () => {
 
 describe('Not Verified', () => {
   it('should return IncompleteOrCorrupt for R-cut and for R-flip, DifferentArtifact for a second export of W7 made after one Mark save, and Unreadable when the file read fails, each with no receipt', async () => {
-    const stack = await w7Stack();
+    const stack = await migratedStack();
     const { workspace, testHost } = stack;
     const first = await workspace.exportBackup({});
     if (first.kind !== 'Downloaded') throw new Error('expected Downloaded');

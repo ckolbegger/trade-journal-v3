@@ -131,12 +131,12 @@ describe('schema v6 layout', () => {
     if (created.kind !== 'Created') throw new Error('workspace not created');
     p.close();
 
-    expect(await p.inspectRoot()).toEqual(expect.objectContaining({ kind: 'KnownWorkspace', schemaVersion: 7 }));
-    expect(await rawGetAll(created.databaseName, 'meta')).toEqual(expect.arrayContaining([{ key: 'schema', schemaVersion: 7 }]));
+    expect(await p.inspectRoot()).toEqual(expect.objectContaining({ kind: 'KnownWorkspace', schemaVersion: 8 }));
+    expect(await rawGetAll(created.databaseName, 'meta')).toEqual(expect.arrayContaining([{ key: 'schema', schemaVersion: 8 }]));
 
     // The schema 5 layout, unchanged: the v5 stores, the byInstrumentDate and byLifecycleTerminal indexes.
     const stores = await layout(created.databaseName);
-    expect(Object.keys(stores).sort()).toEqual(Object.keys(V5_STORES).sort());
+    expect(Object.keys(stores).sort()).toEqual([...Object.keys(V5_STORES), 'providerConfig'].sort());
     expect(stores['trades']!.indexes['byLifecycleTerminal']).toEqual([['lifecycle', 'terminalDesc', 'tradeId'], false]);
     expect(Object.keys(stores['observations']!.indexes)).toContain('byInstrumentDate');
   });
@@ -160,10 +160,10 @@ describe('v5 → v6 transform (A118, decision 84)', () => {
     expect(JSON.stringify(migrated)).not.toContain('multiplier');
     for (const store of ['catalog', 'journalEntries', 'journalDebts', 'observations']) {
       const [{ value }] = V5_RECORDS.filter((r) => r.store === store) as [StoreRecord];
-      expect(await rawGetAll(candidate, store)).toEqual([{ ...value, revision: 1 }]);
+      expect(await rawGetAll(candidate, store)).toEqual([{ ...value, ...(store === 'observations' ? { bars: [], effectiveBarId: null } : {}), revision: 1 }]);
     }
     expect(await rawGetAll(candidate, 'meta')).toEqual(
-      expect.arrayContaining([{ key: 'schema', schemaVersion: 7 }, { key: 'settings', timeZone: 'America/New_York', revision: 1 }]),
+      expect.arrayContaining([{ key: 'schema', schemaVersion: 8 }, { key: 'settings', timeZone: 'America/New_York', revision: 1 }]),
     );
 
     // A v1 Workspace passes through every step to v6 in one candidate.

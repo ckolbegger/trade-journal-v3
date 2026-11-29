@@ -118,7 +118,7 @@ describe('replacement (AC-REST-003)', () => {
       replacedBinding: token.targetBinding,
       newBinding,
       counts: preview.counts,
-      migrations: { steps: [], seedAdditions: [] },
+      migrations: { steps: [{ from: 7, to: 8 }], seedAdditions: [] },
       repairs: [],
       readiness: expect.objectContaining({ outcome: 'Writable' }) as unknown,
     });

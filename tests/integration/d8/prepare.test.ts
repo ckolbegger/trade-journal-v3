@@ -31,7 +31,7 @@ describe('I8.6 Preparation is nonmutating', () => {
       artifact.lines[at] = JSON.stringify(record);
     });
     const newer = editedArtifact(a7, (artifact) => {
-      artifact.lines[0] = JSON.stringify({ ...(JSON.parse(artifact.lines[0]!) as Record<string, unknown>), schemaVersion: 8 });
+      artifact.lines[0] = JSON.stringify({ ...(JSON.parse(artifact.lines[0]!) as Record<string, unknown>), schemaVersion: 9 });
     });
 
     // After each call: W-t's binding and every store of W-t, and the pointer, are as they were.
@@ -48,7 +48,7 @@ describe('I8.6 Preparation is nonmutating', () => {
     const valid = await prepare(app, a7);
     if (valid.kind !== 'Prepared') throw new Error(`prepareRestore A7: ${JSON.stringify(valid)}`);
     candidates.push(valid.token.candidateId);
-    expect(valid.preview).toMatchObject({ source: { schemaVersion: 7, exportKind: 'Normal' }, migrations: { steps: [] }, repairs: [], safetyChoiceRequired: true });
+    expect(valid.preview).toMatchObject({ source: { schemaVersion: 7, exportKind: 'Normal' }, migrations: { steps: [{ from: 7, to: 8 }] }, repairs: [], safetyChoiceRequired: true });
     await untouched();
 
     const rejections = [
@@ -66,7 +66,7 @@ describe('I8.6 Preparation is nonmutating', () => {
     const older = await prepare(app, artifactOf('backup-v5-blocked'));
     if (older.kind !== 'Prepared') throw new Error(`prepareRestore A5b: ${JSON.stringify(older)}`);
     candidates.push(older.token.candidateId);
-    expect(older.preview.migrations.steps).toEqual([{ from: 5, to: 6 }, { from: 6, to: 7 }]);
+    expect(older.preview.migrations.steps).toEqual([{ from: 5, to: 6 }, { from: 6, to: 7 }, { from: 7, to: 8 }]);
     expect(older.preview.warnings).toContain('OlderSchema');
     await untouched();
     expect(requests).not.toHaveBeenCalled();

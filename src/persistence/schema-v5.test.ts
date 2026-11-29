@@ -66,14 +66,14 @@ describe('schema v5 layout', () => {
     if (created.kind !== 'Created') throw new Error('workspace not created');
     p.close();
 
-    expect(await p.inspectRoot()).toEqual(expect.objectContaining({ kind: 'KnownWorkspace', schemaVersion: 7 }));
+    expect(await p.inspectRoot()).toEqual(expect.objectContaining({ kind: 'KnownWorkspace', schemaVersion: 8 }));
     const db = await rawOpen(created.databaseName);
     const index = db.transaction('trades').objectStore('trades').index('byLifecycleTerminal');
     const shape = [index.keyPath, index.unique];
     db.close();
 
     expect(shape).toEqual([['lifecycle', 'terminalDesc', 'tradeId'], false]);
-    expect(await rawGetAll(created.databaseName, 'meta')).toEqual(expect.arrayContaining([{ key: 'schema', schemaVersion: 7 }]));
+    expect(await rawGetAll(created.databaseName, 'meta')).toEqual(expect.arrayContaining([{ key: 'schema', schemaVersion: 8 }]));
   });
 });
 
@@ -137,10 +137,10 @@ describe('v4 → v5 transform', () => {
     ]);
     for (const store of ['catalog', 'journalEntries', 'journalDeclines', 'journalDebts', 'observations']) {
       const [{ value }] = V4_RECORDS.filter((r) => r.store === store) as [StoreRecord];
-      expect(await rawGetAll(candidate, store)).toEqual([{ ...value, revision: 1 }]);
+      expect(await rawGetAll(candidate, store)).toEqual([{ ...value, ...(store === 'observations' ? { bars: [], effectiveBarId: null } : {}), revision: 1 }]);
     }
     expect(await rawGetAll(candidate, 'meta')).toEqual(
-      expect.arrayContaining([{ key: 'schema', schemaVersion: 7 }, { key: 'settings', timeZone: 'America/New_York', revision: 1 }]),
+      expect.arrayContaining([{ key: 'schema', schemaVersion: 8 }, { key: 'settings', timeZone: 'America/New_York', revision: 1 }]),
     );
 
     // A v1 Workspace passes through v1→v2, v2→v3, v3→v4, and v4→v5 in one candidate.

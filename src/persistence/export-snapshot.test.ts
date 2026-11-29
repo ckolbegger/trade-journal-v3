@@ -60,7 +60,7 @@ async function workspaceWith(records: readonly (readonly [string, Record<string,
 const journalType = (n: number): readonly [string, Record<string, unknown>] => ['journalTypes', { id: `type-${String(n).padStart(5, '0')}`, n }];
 
 describe('one read snapshot (P29, A128)', () => {
-  it('should read every store of the schema-7 layout in one readonly transaction, in key order and batches of 500, calling onBatch synchronously, and return the meta record and per-store counts read first in that transaction', async () => {
+  it('should read every store of the schema-8 layout in one readonly transaction, in key order and batches of 500, calling onBatch synchronously, and return the meta record and per-store counts read first in that transaction', async () => {
     const trade = { tradeId: 't-1', lifecycle: 'Closed', activityDesc: 'x', exposureStart: 'x', terminalTime: 'x', terminalDesc: 'x', revision: 4 };
     const { p, database } = await workspaceWith([
       ...Array.from({ length: 1200 }, (_, i) => journalType(1200 - i)),
@@ -72,7 +72,7 @@ describe('one read snapshot (P29, A128)', () => {
     const transactions = vi.spyOn(FakeIDBDatabase.prototype, 'transaction');
     const batches: ExportBatch[] = [];
 
-    const result = await p.readExportSnapshot(database, exportLayoutFor(7)!, (batch) => {
+    const result = await p.readExportSnapshot(database, exportLayoutFor(8)!, (batch) => {
       batches.push(batch);
     });
 
@@ -83,7 +83,7 @@ describe('one read snapshot (P29, A128)', () => {
     expect([...(onSource[0]?.[0] as string[])].sort()).toEqual(
       ['catalog', 'journalDebts', 'journalDeclines', 'journalDefinitions', 'journalEntries', 'journalTypes', 'meta', 'observations', 'trades'],
     );
-    expect(result.schemaVersion).toBe(7);
+    expect(result.schemaVersion).toBe(8);
     expect(result.binding).toEqual({ databaseName: database, contentRevision: 1 });
     expect(result.counts).toEqual({
       catalog: 1,
@@ -119,7 +119,7 @@ describe('one read snapshot (P29, A128)', () => {
 
     const result = await p.readExportSnapshot(
       database,
-      exportLayoutFor(7)!,
+      exportLayoutFor(8)!,
       (batch) => {
         calls.push(`batch:${batch.store}`);
       },
@@ -141,7 +141,7 @@ describe('one read snapshot (P29, A128)', () => {
     let commit: Promise<unknown> | undefined;
     let committedEarly = false;
 
-    const result = await p.readExportSnapshot(database, exportLayoutFor(7)!, (batch) => {
+    const result = await p.readExportSnapshot(database, exportLayoutFor(8)!, (batch) => {
       batches.push(batch);
       // A later key than every stored record: a batch read after the commit would contain it.
       commit ??= p
@@ -163,7 +163,7 @@ describe('one read snapshot (P29, A128)', () => {
 
   it('should fail with EarlyAutoCommitGuard when onBatch returns a promise, and with ReadFailed naming the store when a request errors, returning no batches after the failure', async () => {
     const { p, database } = await workspaceWith([...Array.from({ length: 1200 }, (_, i) => journalType(i + 1)), ['catalog', { id: 'c-1' }]]);
-    const layout = exportLayoutFor(7)!;
+    const layout = exportLayoutFor(8)!;
 
     const guarded: ExportBatch[] = [];
     const early = await p.readExportSnapshot(database, layout, (batch) => {
@@ -210,7 +210,7 @@ describe('one read snapshot (P29, A128)', () => {
     };
     process.on('unhandledRejection', record);
     try {
-      const result = await p.readExportSnapshot(database, exportLayoutFor(7)!, () => Promise.reject(new Error('late failure')) as unknown as void);
+      const result = await p.readExportSnapshot(database, exportLayoutFor(8)!, () => Promise.reject(new Error('late failure')) as unknown as void);
       await new Promise((resolve) => setTimeout(resolve, 20));
 
       expect(result).toEqual({ kind: 'EarlyAutoCommitGuard' });
@@ -231,7 +231,7 @@ describe('one read snapshot (P29, A128)', () => {
       const batches: ExportBatch[] = [];
       const result = await p.readExportSnapshot(
         database,
-        exportLayoutFor(7)!,
+        exportLayoutFor(8)!,
         (batch) => {
           batches.push(batch);
         },
@@ -273,7 +273,7 @@ describe('a missing database (T8.3-B2)', () => {
   it('should report ReadFailed for a missing database without creating it', async () => {
     const p = persistence();
 
-    const read = await p.readExportSnapshot('no-such-workspace', exportLayoutFor(7)!, () => {});
+    const read = await p.readExportSnapshot('no-such-workspace', exportLayoutFor(8)!, () => {});
 
     expect(read).toEqual({ kind: 'ReadFailed', store: 'meta' });
     expect((await factory.databases()).map((d) => d.name)).not.toContain('no-such-workspace');
@@ -281,8 +281,8 @@ describe('a missing database (T8.3-B2)', () => {
 });
 
 describe('an older schema (T8.3-B3)', () => {
-  it('should report UnknownLayout when a schema-1 database is read with the schema-7 layout', async () => {
-    // A schema-1 database holds only `meta`, so every store the schema-7 layout names is missing.
+  it('should report UnknownLayout when a schema-1 database is read with the schema-8 layout', async () => {
+    // A schema-1 database holds only `meta`, so every store the schema-8 layout names is missing.
     const name = 'tj-ws-schema-1';
     await new Promise<void>((resolve, reject) => {
       const open = factory.open(name);
@@ -297,7 +297,7 @@ describe('an older schema (T8.3-B3)', () => {
     });
     const batches: ExportBatch[] = [];
 
-    const read = await persistence().readExportSnapshot(name, exportLayoutFor(7)!, (batch) => {
+    const read = await persistence().readExportSnapshot(name, exportLayoutFor(8)!, (batch) => {
       batches.push(batch);
     });
 
@@ -328,7 +328,7 @@ describe('an older schema (T8.3-B3)', () => {
       return request as never;
     });
 
-    const read = await persistence().readExportSnapshot(name, exportLayoutFor(7)!, () => {});
+    const read = await persistence().readExportSnapshot(name, exportLayoutFor(8)!, () => {});
 
     expect(read).toEqual({ kind: 'ReadFailed', store: 'meta' });
   });
@@ -339,7 +339,7 @@ describe('paging key (T8.3-B4)', () => {
     const { p, database } = await workspaceWith(Array.from({ length: 1200 }, (_, i) => journalType(i + 1)));
     const delivered: unknown[] = [];
 
-    const result = await p.readExportSnapshot(database, exportLayoutFor(7)!, (batch) => {
+    const result = await p.readExportSnapshot(database, exportLayoutFor(8)!, (batch) => {
       if (batch.store !== 'journalTypes') return;
       delivered.push(...batch.records.map((r) => r['id']));
       // A callback that rewrites the last record's key field must not move the next page.
@@ -367,7 +367,7 @@ describe('layouts per schema (A149)', () => {
       batches.push(batch);
     });
     const unknown: ExportBatch[] = [];
-    const refused = await p.readExportSnapshot(v9, exportLayoutFor(7)!, (batch) => {
+    const refused = await p.readExportSnapshot(v9, exportLayoutFor(8)!, (batch) => {
       unknown.push(batch);
     });
 

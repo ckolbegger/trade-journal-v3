@@ -23,6 +23,8 @@ const STORES_BY_VERSION: Readonly<Record<number, readonly WorkspaceStore[]>> = {
   5: ['catalog', 'observations', 'trades', 'journalTypes', 'journalDefinitions', 'journalEntries', 'journalDeclines', 'journalDebts'],
   6: ['catalog', 'observations', 'trades', 'journalTypes', 'journalDefinitions', 'journalEntries', 'journalDeclines', 'journalDebts'],
   7: ['catalog', 'observations', 'trades', 'journalTypes', 'journalDefinitions', 'journalEntries', 'journalDeclines', 'journalDebts'],
+  // Schema 8's `providerConfig` joins the section in T11.14.
+  8: ['catalog', 'observations', 'trades', 'journalTypes', 'journalDefinitions', 'journalEntries', 'journalDeclines', 'journalDebts'],
 };
 
 // The layout of a schema version this release can read, or undefined when it has none.

@@ -23,18 +23,18 @@ function conditionKinds(node: unknown, kinds: string[] = []): string[] {
 
 describe('I7S.1 Migrate earlier fixtures', () => {
   for (const version of [1, 2, 3, 4, 5, 6] as const satisfies readonly FixtureVersion[]) {
-    it(`should migrate the v${version} fixture to schema 7 and be Ready after restart with views equal to its snapshot, every condition UnderlyingPrice, the pointer naming the new database and no candidate listed`, async () => {
+    it(`should migrate the v${version} fixture to the current schema and be Ready after restart with views equal to its snapshot, every condition UnderlyingPrice, the pointer naming the new database and no candidate listed`, async () => {
       const d = await fixtureDevice(version);
       const app = await launch(d);
       const opened = await app.Workspace.initialize({});
       if (opened.kind !== 'Opened') throw new Error(`initialize: ${opened.kind}`);
       expect(opened.receipt.migration).toEqual(
-        expect.objectContaining({ fromVersion: version, toVersion: 7, sourceDatabase: fixtureDatabase(version), databaseName: expect.stringMatching(/^tj-ws-/) as string }),
+        expect.objectContaining({ fromVersion: version, toVersion: 8, sourceDatabase: fixtureDatabase(version), databaseName: expect.stringMatching(/^tj-ws-/) as string }),
       );
 
       const again = await restart(app, d);
       const status = await again.Workspace.getStatus();
-      expect(status.kind === 'Ready' && [status.schemaVersion, status.binding.databaseName]).toEqual([7, opened.receipt.migration!.databaseName]);
+      expect(status.kind === 'Ready' && [status.schemaVersion, status.binding.databaseName]).toEqual([8, opened.receipt.migration!.databaseName]);
       expect(await currentDatabase(d.factory)).toBe(opened.receipt.migration!.databaseName);
 
       const views = withWalkedReflections(await viewsOf(again, version, fixtureDump(version).asOf));
@@ -57,7 +57,7 @@ describe('I7S.1 Migrate earlier fixtures', () => {
 });
 
 describe('I7S.2 Migration failure and retry', () => {
-  it('should block the v6 fixture naming the Close Reason fact with an unknown Catalog identity, leave the old stores and no candidate, never be Ready, then migrate on Retry and be Ready at schema 7 after restart', async () => {
+  it('should block the v6 fixture naming the Close Reason fact with an unknown Catalog identity, leave the old stores and no candidate, never be Ready, then migrate on Retry and be Ready at the current schema after restart', async () => {
     const source = fixtureDatabase(6);
     const trade = (fixtureDump(6).databases[source]!.stores['trades']!.records as { tradeId: string; closeReasonFacts?: { factId: string; versions: { value: { closeReasonId: string } }[] }[] }[]).find(
       (t) => (t.closeReasonFacts?.length ?? 0) > 0,
@@ -90,27 +90,27 @@ describe('I7S.2 Migration failure and retry', () => {
     // The cause is removed, then Retry is initialize again.
     await rawUpdate(d.factory, source, 'trades', trade.tradeId, damage(original));
     const retried = await app.Workspace.initialize({});
-    expect(retried.kind === 'Opened' && retried.receipt.migration).toEqual(expect.objectContaining({ fromVersion: 6, toVersion: 7 }));
+    expect(retried.kind === 'Opened' && retried.receipt.migration).toEqual(expect.objectContaining({ fromVersion: 6, toVersion: 8 }));
     const again = await restart(app, d);
     const status = await again.Workspace.getStatus();
-    expect(status.kind === 'Ready' && status.schemaVersion).toBe(7);
+    expect(status.kind === 'Ready' && status.schemaVersion).toBe(8);
   }, 60_000);
 });
 
-describe('I7S.9 Fresh initialization at schema 7', () => {
-  it('should create schema 7 directly with no migration and report schema 7 in the Installed Capability Manifest', async () => {
+describe('I7S.9 Fresh initialization at the current schema', () => {
+  it('should create the current schema directly with no migration and report it in the Installed Capability Manifest', async () => {
     const d = await device();
     const app = await launch(d);
     const opened = await app.Workspace.initialize({ timeZone: 'America/New_York' });
     if (opened.kind !== 'Opened') throw new Error(`initialize: ${opened.kind}`);
-    expect(opened.status.schemaVersion).toBe(7);
+    expect(opened.status.schemaVersion).toBe(8);
     expect(opened.receipt.fresh).toBe(true);
     expect(opened.receipt.migration).toBeUndefined();
 
     const status = await (await restart(app, d)).Workspace.getStatus();
     if (status.kind !== 'Ready') throw new Error(`getStatus: ${status.kind}`);
-    expect(status.schemaVersion).toBe(7);
-    expect(status.installedCapabilities.schemaVersion).toBe(7);
+    expect(status.schemaVersion).toBe(8);
+    expect(status.installedCapabilities.schemaVersion).toBe(8);
     expect(status.installedCapabilities.operations['TradeWorkflows.confirmPlan']).toContain('StructureValueCondition');
   }, 60_000);
 });

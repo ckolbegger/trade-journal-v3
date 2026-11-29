@@ -29,7 +29,7 @@ import { closedLongStockSummary, openTradeSummary, optionSummary, plannedTradeSu
 import type { Clock, Instant } from '../../domain/time/index.ts';
 import { parseDecimal, Rational } from '../../domain/values/index.ts';
 import type { Journal, NarrativeEntry, NarrativeItem, TradeNarrativeItem } from '../../modules/journal/index.ts';
-import type { MarkFrame, MarketData, MarketDataReadSession, MarkResolution, SeriesPoint } from '../../modules/market-data/index.ts';
+import type { MarkFrame, MarketData, MarketDataReadSession, MarkResolution, ObservationSource, SeriesPoint } from '../../modules/market-data/index.ts';
 import type { ReferenceCatalog } from '../../modules/reference-catalog/index.ts';
 import type { BrowseRecord, TradeRecord, TradeSummary as RecordSummary } from '../../modules/trade-record/index.ts';
 import type { Persistence, WorkspaceSnapshotBinding } from '../../persistence/index.ts';
@@ -249,7 +249,7 @@ export interface PlannedTradeDetail {
 
 // The Mark that valued the figures and where it came from (Market Data, "Observation model").
 export interface MarkProvenance {
-  readonly source: 'Manual';
+  readonly source: ObservationSource;
   readonly revisionId: string;
   readonly revisionNumber: number;
   readonly price: string;

@@ -48,6 +48,8 @@ const SEED_MANIFEST_VERSIONS: Readonly<Record<number, { readonly catalog: number
   5: { catalog: 2, journal: 5 },
   6: { catalog: D7_CATALOG_MANIFEST.version, journal: D5_JOURNAL_MANIFEST.version },
   7: { catalog: D7_CATALOG_MANIFEST.version, journal: D5_JOURNAL_MANIFEST.version },
+  // Schema 8 changed no seed (D11 A335).
+  8: { catalog: D7_CATALOG_MANIFEST.version, journal: D5_JOURNAL_MANIFEST.version },
 };
 
 const bindingShape = z.object({ databaseName: z.string(), contentRevision: z.number() });

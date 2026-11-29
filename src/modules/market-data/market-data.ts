@@ -15,6 +15,7 @@ import {
   type MarkRevision,
   type ObservationKey,
   type ObservationRecord,
+  type ObservationSource,
   type StaleMarkContext,
 } from './records.ts';
 import { classifyDate } from './section.ts';
@@ -190,7 +191,7 @@ export type MarketDataQuery = ResolveFramesQuery | ResolveSessionQuery | ReadSer
 
 // One completed session of a series: the effective Mark, or an explicit gap. Nothing is carried forward (A210).
 export type SeriesPoint =
-  | { readonly kind: 'Available'; readonly tradingDate: string; readonly closeInstant: string; readonly price: string; readonly revisionNumber: number; readonly resolutionRevision: number; readonly source: 'Manual'; readonly savedAt: string; readonly reason?: string }
+  | { readonly kind: 'Available'; readonly tradingDate: string; readonly closeInstant: string; readonly price: string; readonly revisionNumber: number; readonly resolutionRevision: number; readonly source: ObservationSource; readonly savedAt: string; readonly reason?: string }
   | { readonly kind: 'Missing'; readonly tradingDate: string; readonly closeInstant: string }
   | { readonly kind: 'AcknowledgedUnavailable'; readonly tradingDate: string; readonly closeInstant: string; readonly acknowledgment: AcknowledgmentVersion };
 
@@ -738,6 +739,8 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
             resolutionRevision,
             marks: current?.marks ?? [],
             effectiveMarkId: current?.effectiveMarkId ?? null,
+            bars: current?.bars ?? [],
+            effectiveBarId: current?.effectiveBarId ?? null,
             acknowledgments: [...(current?.acknowledgments ?? []), acknowledgment],
             effectiveAcknowledgmentId: acknowledgment.versionId,
           };
@@ -745,7 +748,7 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
         }
         const effective = current?.marks.find((m) => m.revisionId === current.effectiveMarkId);
         const base = { revisionId: deps.ids.next(), price: normalizedPrice(intention.price), source: 'Manual', observedAt: savedAt, savedAt } as const;
-        const revision: MarkRevision =
+        const revision: MarkRevision & { readonly intention: 'InitialManual' | 'Correction' } =
           intention.kind === 'RecordInitialManualMark'
             ? { ...base, revisionNumber: 1, intention: 'InitialManual' }
             : {
@@ -768,6 +771,8 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
           resolutionRevision,
           marks: [...(current?.marks ?? []), revision],
           effectiveMarkId: revision.revisionId,
+          bars: current?.bars ?? [],
+          effectiveBarId: current?.effectiveBarId ?? null,
           acknowledgments: current?.acknowledgments ?? [],
           effectiveAcknowledgmentId: current?.effectiveAcknowledgmentId ?? null,
         };

@@ -51,11 +51,11 @@ describe('I8.10 Blocked databases are exportable', () => {
     const target = await device(new IDBFactory(), asOf, 'bk');
     const first = await launch(target);
     const { token, preview } = await prepared(first, exported.bytes);
-    expect(preview.migrations.steps).toEqual([{ from: 5, to: 6 }, { from: 6, to: 7 }]);
+    expect(preview.migrations.steps).toEqual([{ from: 5, to: 6 }, { from: 6, to: 7 }, { from: 7, to: 8 }]);
     expect((await first.Workspace.applyPreparedRestore({ token, confirmation: CONFIRM })).kind).toBe('Restored');
     const restored = await restart(first, target);
     const restoredStatus = await restored.Workspace.getStatus();
-    expect(restoredStatus.kind === 'Ready' && restoredStatus.schemaVersion).toBe(7);
+    expect(restoredStatus.kind === 'Ready' && restoredStatus.schemaVersion).toBe(8);
     const views = withWalkedReflections(await viewsOf(restored, 5, asOf));
     expect(compareSnapshot(views, fixtureViews(5))).toEqual([]);
   }, 120_000);

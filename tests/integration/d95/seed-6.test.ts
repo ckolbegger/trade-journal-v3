@@ -2,7 +2,7 @@
 // a second start. Expected forms are written out from the Journal contract, "Initial Entry Definitions", not read from the manifest.
 import { describe, expect, it } from 'vitest';
 import type { Application } from '../../../src/app/compose.ts';
-import { dumpAll, emptyDevice, launch, restart, w7Device } from '../d8/support.ts';
+import { dumpAll, dumpOf, emptyDevice, launch, restart, w7Device } from '../d8/support.ts';
 import { CONTRACT, definitionsOf, latestForm, REFLECTION, REVISED, shapeOf } from './seed-support.ts';
 
 async function opened(app: Application) {
@@ -50,9 +50,9 @@ describe('I95.8 Journal seed 6 (AC-JOUR-007)', () => {
   it('should keep an owed reflection on the form it was owed under and let it be answered with that form', { timeout: 120_000 }, async () => {
     const d = await w7Device();
     const app = await launch(d);
-    const owedBefore = (await app.Journal.query({ scope: 'OutstandingDebt' }));
-    if (!('debts' in owedBefore)) throw new Error('no debts page');
-    const debt = owedBefore.debts.find((x) => x.entryTypeKey === REFLECTION);
+    // The schema-7 Workspace is not open before it migrates, so the owed reflection is read from the committed fixture.
+    const stored = Object.values(dumpOf('workspace-v7').databases).flatMap((db) => (db.stores['journalDebts']?.records ?? []) as unknown as { debtId: string; entryTypeKey: string; definitionId: string; versions: { status: string }[] }[]);
+    const debt = stored.find((x) => x.entryTypeKey === REFLECTION && x.versions.at(-1)!.status === 'Outstanding');
     if (!debt) throw new Error('workspace-v7 owes no Position Change Reflection');
     await opened(app);
 
