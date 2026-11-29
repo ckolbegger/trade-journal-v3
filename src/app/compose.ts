@@ -14,6 +14,8 @@ import { createReferenceCatalog } from '../modules/reference-catalog/index.ts';
 import { createTradeRecord } from '../modules/trade-record/index.ts';
 import { nyseSessionPolicy, type SessionPolicy } from '../domain/session-policy/index.ts';
 import { createPersistence, type IdGenerator, type LifecycleLock } from '../persistence/index.ts';
+import { createCredentialStore } from '../persistence/credentials.ts';
+import { adapters } from '../adapters/pricing/registry.ts';
 
 export interface ApplicationDeps {
   readonly indexedDB: IDBFactory;
@@ -49,15 +51,13 @@ export async function createApplication(deps: ApplicationDeps) {
   // The session and the persistence write gate refer to each other.
   const holder: { session?: ReadinessSession } = {};
   const sessionPolicy = deps.sessionPolicy ?? nyseSessionPolicy;
-  const persistence = createPersistence({
-    indexedDB: deps.indexedDB,
-    ids: deps.ids,
-    sessionPolicy: sessionPolicy.identity,
-    writeGate: {
-      current: () => toRuntimeNotWritable(holder.session!.current()),
-      recheck: async () => toRuntimeNotWritable(await holder.session!.recheck()),
-    },
-  });
+  const writeGate = {
+    current: () => toRuntimeNotWritable(holder.session!.current()),
+    recheck: async () => toRuntimeNotWritable(await holder.session!.recheck()),
+  };
+  const persistence = createPersistence({ indexedDB: deps.indexedDB, ids: deps.ids, sessionPolicy: sessionPolicy.identity, writeGate });
+  // The key lives in a database of its own, behind the same write gate (D11 A334).
+  const credentials = createCredentialStore({ indexedDB: deps.indexedDB, writeGate });
   // Launch inspects the root with its startup cleanup (D2 T2.8), which also tells persistence which
   // database is current. Once this instance knows a Workspace, a recheck only reads the root, so a
   // prepared Restore candidate survives until apply (D8 A135, Q10). Until then (first run, where no
@@ -81,7 +81,7 @@ export async function createApplication(deps: ApplicationDeps) {
   const journal = createJournal({ persistence, ids: deps.ids, clock: deps.clock });
   const tradeRecord = createTradeRecord({ persistence, ids: deps.ids });
   const workspace = createWorkspace({ persistence, session, catalog, journal, host: deps.host, ids: deps.ids, clock: deps.clock, releaseId: deps.releaseId, sessionPolicy, locks: deps.locks, migrationHooks: deps.migrationHooks, restoreHooks: deps.restoreHooks, backup: { ...(deps.exportPort && { export: deps.exportPort }), ...(deps.download && { download: deps.download }) } });
-  const marketData = createMarketData({ persistence, ids: deps.ids, clock: deps.clock, sessionPolicy });
+  const marketData = createMarketData({ persistence, ids: deps.ids, clock: deps.clock, sessionPolicy, pricing: { providers: adapters.map((a) => a.descriptor), credentials } });
   const tradeWorkflows = createTradeWorkflows({ persistence, catalog, journal, marketData, tradeRecord, clock: deps.clock, guard });
   // Daily Review shares this one Market Data (D4 A39): it never builds its own or sees the policy.
   const dailyReview = createDailyReview({ persistence, tradeRecord, catalog, journal, marketData, guard });
@@ -125,6 +125,9 @@ export async function createApplication(deps: ApplicationDeps) {
       save: (command: Parameters<typeof marketData.save>[0]) => guard.run('MarketData.save', () => marketData.save(command)),
       query: (query: Parameters<typeof marketData.query>[0]) => marketData.query(query),
       recover: (request: Parameters<typeof marketData.recover>[0]) => marketData.recover(request),
+      // The key is write-only: neither operation returns it (D11 A334).
+      configureProvider: (command: Parameters<typeof marketData.configureProvider>[0]) => guard.run('MarketData.configureProvider', () => marketData.configureProvider(command)),
+      getProviderConfiguration: () => marketData.getProviderConfiguration(),
     },
     DailyReview: {
       open: (request: Parameters<typeof dailyReview.open>[0]) => dailyReview.open(request),

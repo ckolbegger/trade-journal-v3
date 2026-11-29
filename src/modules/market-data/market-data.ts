@@ -16,8 +16,11 @@ import {
   type ObservationKey,
   type ObservationRecord,
   type ObservationSource,
+  type ProviderConfigRevision,
   type StaleMarkContext,
 } from './records.ts';
+import type { CredentialStore } from '../../persistence/credentials.ts';
+import type { ProviderDescriptor } from './provider/port.ts';
 import { classifyDate } from './section.ts';
 
 export interface MarketDataDeps {
@@ -25,6 +28,8 @@ export interface MarketDataDeps {
   readonly ids: IdGenerator;
   readonly clock: Clock;
   readonly sessionPolicy: SessionPolicy;
+  // The installed pricing providers and the device's credential store (D11 A334); absent, no provider is installed.
+  readonly pricing?: { readonly providers: readonly ProviderDescriptor[]; readonly credentials: CredentialStore };
 }
 
 // The resolution revision a command was prepared against; a key with no record binds as `None`.
@@ -337,7 +342,37 @@ export interface MarketData {
   // `withoutStale` reads each Instrument's date alone, with no earlier-Mark lookup for one missing on it: a Missing frame has no Stale context.
   openReadSession(context: FrameContext, options?: { readonly withoutStale?: boolean }): Promise<MarketDataReadSession>;
   recover(request: RecoverRequest): Promise<RecoverResult>;
+  getProviderConfiguration(): Promise<ProviderConfigurationView>;
+  configureProvider(command: ConfigureProviderCommand): Promise<ConfigureProviderResult>;
 }
+
+// The complete provider configuration at one revision (D11 A335). The credential is never in it: `keySaved` says only
+// whether one is saved.
+export interface ProviderConfigurationView {
+  readonly state: 'Disabled' | 'Enabled' | 'NeedsSetup';
+  readonly revision: ExpectedResolutionRevision;
+  readonly providerId: string | null;
+  readonly label: string | null;
+  readonly keySaved: boolean;
+}
+
+// The credential input is write-only: it goes to the credential store and nowhere else (D11 A334).
+export interface ConfigureProviderCommand {
+  readonly expectedRevision: ExpectedResolutionRevision;
+  readonly change: { readonly kind: 'Enable'; readonly providerId: string; readonly apiKey: string } | { readonly kind: 'Disable' };
+}
+
+export interface ConfigureProviderIssue {
+  readonly field: 'providerId' | 'apiKey';
+  readonly code: 'UnknownProvider' | 'KeyRequired';
+}
+
+export type ConfigureProviderResult =
+  | { readonly kind: 'Saved'; readonly view: ProviderConfigurationView }
+  | { readonly kind: 'Rejected'; readonly issues: readonly ConfigureProviderIssue[] }
+  // The configuration changed since the command was prepared: nothing was written.
+  | { readonly kind: 'Conflict'; readonly view: ProviderConfigurationView }
+  | RuntimeNotWritable;
 
 const MAX_REASON = 500;
 const MAX_ENTRIES = 100;
@@ -476,6 +511,27 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
     if (intention.kind !== 'WithdrawAcknowledgment' && reason === '') issues.push({ field: 'reason', code: 'ReasonRequired' });
     else if (reason.length > MAX_REASON) issues.push({ field: 'reason', code: 'ReasonTooLong' });
     return issues;
+  }
+
+  async function readConfigurationChain(): Promise<readonly ProviderConfigRevision[]> {
+    const { value } = await deps.persistence.readSnapshot(['providerConfig'], (tx) => tx.getAll('providerConfig'));
+    return (value as unknown as ProviderConfigRevision[]).sort((a, b) => a.revisionNumber - b.revisionNumber);
+  }
+
+  // The next revision of the chain, which only ever grows.
+  function appendRevision(chain: readonly ProviderConfigRevision[], providerId: string, enabled: boolean) {
+    const revision: ProviderConfigRevision = { revisionId: deps.ids.next(), revisionNumber: chain.length + 1, providerId, enabled, savedAt: deps.clock.now() };
+    return deps.persistence.commit({ checks: [], writes: [{ op: 'add', store: 'providerConfig', value: { ...revision } }] });
+  }
+
+  async function readProviderConfiguration(): Promise<ProviderConfigurationView> {
+    const head = (await readConfigurationChain()).at(-1);
+    if (!head) return { state: 'Disabled', revision: 'None', providerId: null, label: null, keySaved: false };
+    const label = deps.pricing?.providers.find((p) => p.providerId === head.providerId)?.label ?? null;
+    const keySaved = await deps.pricing!.credentials.isSaved(head.providerId);
+    let state: ProviderConfigurationView['state'] = 'Disabled';
+    if (head.enabled) state = keySaved ? 'Enabled' : 'NeedsSetup';
+    return { state, revision: head.revisionNumber, providerId: head.providerId, label, keySaved };
   }
 
   async function latestRecord(key: ObservationKey): Promise<ObservationRecord | undefined> {
@@ -1053,6 +1109,33 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
       const { resolution, resolutionRevision } = entry!;
       if ('revision' in entry!) return { kind: 'Saved', key, resolution, resolutionRevision, classification: entry.classification, revision: entry.revision, binding };
       return { kind: 'Saved', key, resolution, resolutionRevision, classification: entry!.classification, acknowledgment: entry!.acknowledgment, binding };
+    },
+    getProviderConfiguration: readProviderConfiguration,
+    async configureProvider(command) {
+      const chain = await readConfigurationChain();
+      if (command.expectedRevision !== (chain.at(-1)?.revisionNumber ?? 'None')) return { kind: 'Conflict', view: await readProviderConfiguration() };
+      if (command.change.kind === 'Disable') {
+        const head = chain.at(-1);
+        if (!head) return { kind: 'Saved', view: await readProviderConfiguration() };
+        // The key first, then the revision: a failure between them leaves an enabled provider with no key, which reads Needs Setup.
+        const removed = await deps.pricing!.credentials.remove(head.providerId);
+        if (removed.kind === 'RuntimeNotWritable') return removed;
+        const committed = await appendRevision(chain, head.providerId, false);
+        if (committed.kind === 'RuntimeNotWritable') return committed;
+        return { kind: 'Saved', view: await readProviderConfiguration() };
+      }
+      const { providerId } = command.change;
+      const apiKey = command.change.apiKey.trim();
+      const issues: ConfigureProviderIssue[] = [];
+      if (!deps.pricing?.providers.some((p) => p.providerId === providerId)) issues.push({ field: 'providerId', code: 'UnknownProvider' });
+      if (apiKey === '') issues.push({ field: 'apiKey', code: 'KeyRequired' });
+      if (issues.length > 0) return { kind: 'Rejected', issues };
+      // The revision first, then the key: a failure between them leaves an enabled provider with no key, which reads Needs Setup.
+      const committed = await appendRevision(chain, providerId, true);
+      if (committed.kind === 'RuntimeNotWritable') return committed;
+      const saved = await deps.pricing!.credentials.save(providerId, apiKey);
+      if (saved.kind === 'RuntimeNotWritable') return saved;
+      return { kind: 'Saved', view: await readProviderConfiguration() };
     },
     async recover(request) {
       const invalid = request.instruments.filter((i) => !isInstant(i.earliestExposure));
