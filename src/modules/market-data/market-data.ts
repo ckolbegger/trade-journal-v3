@@ -721,10 +721,16 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
     });
     const observations: ProviderObservation[] = [];
     const diagnostics: ProviderDiagnostic[] = [];
+    let notWritable = false;
     // One recovery makes at most maxRequestsPerRecovery requests; what is left stays a gap (A336).
     const { maxInstrumentsPerRequest: perRequest, maxRequestsPerRecovery } = descriptor.bounds;
     const asked = Math.min(entries.length, perRequest * maxRequestsPerRecovery);
     for (let at = 0; at < asked; at += perRequest) {
+      // Each request rechecks the gate: once the Workspace is not Writable nothing could be saved, so no more is asked (A337).
+      if (at > 0 && (await deps.pricing!.writeGate?.recheck())) {
+        notWritable = true;
+        break;
+      }
       let answer: ProviderFetchResult;
       try {
         answer = await provider.fetchClosingObservations({ instruments: entries.slice(at, Math.min(at + perRequest, asked)) });
@@ -740,7 +746,7 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
     }
     const left = [...new Set(entries.slice(asked).map((e) => e.instrumentKey))].sort();
     if (left.length > 0) diagnostics.push({ kind: 'Partial', instrumentKeys: left });
-    return { observations, diagnostics };
+    return { observations, diagnostics, notWritable };
   }
 
   // Saves each key's provider evidence in one commit, each key bound to the revision it was read at (A337).
@@ -1330,8 +1336,10 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
         else {
           const fetched = await fetchFromProvider(adapter, current.read.historical.gaps, current.queried.frames, request, resolved.day);
           providerDiagnostics.push(...fetched.diagnostics);
+          if (fetched.notWritable) providerDiagnostics.push({ kind: 'NotWritable' });
           const saved = await saveProviderEvidence(adapter.descriptor.providerId, fetched.observations);
-          providerDiagnostics.push(...saved.diagnostics);
+          // The fetch may already have reported NotWritable for the same loss.
+          providerDiagnostics.push(...saved.diagnostics.filter((d) => d.kind !== 'NotWritable' || !fetched.notWritable));
           // The Workspace is read again whether or not this recovery saved: the result shows the saved Marks, or a Manual Mark saved meanwhile, not the ones before the fetch.
           const reread = await readRecovery(request, resolved.day);
           if (reread.kind === 'Rejected') return reread;

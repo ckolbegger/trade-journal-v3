@@ -550,6 +550,23 @@ describe('recover from the provider (T11.10)', () => {
     expect((await late.persistence.readSnapshot(['observations'], (tx) => tx.getAll('observations'))).value).toEqual([]);
   });
 
+  it('should stop fetching once the Workspace stops being Writable', async () => {
+    // The gate refuses after the first adapter call: the second batch is never requested.
+    const lost: { gate?: { refusal: RuntimeNotWritable | null } } = {};
+    const world = await providerWorld({
+      bounds: { maxInstrumentsPerRequest: 1, maxSessionsPerRequest: 10, maxRequestsPerRecovery: 5 },
+      respond: (request) => { lost.gate!.refusal = REFUSAL; return { observations: request.instruments.map((i) => dailyBar(i.instrumentKey, '2026-10-12', '13')), diagnostics: [] }; },
+    });
+    lost.gate = world.gate;
+    const open = (instrumentKey: string) => ({ instrumentKey, earliestExposure: XYZ_PC1 });
+    const result = await world.marketData.recover(review([open('AAA'), open('BBB')]));
+    if (result.kind !== 'Recovered') throw new Error('expected a recovery');
+    expect(world.calls).toHaveLength(1);
+    expect(result.diagnostics).toEqual([{ kind: 'NotWritable' }]);
+    world.gate.refusal = null;
+    expect((await world.persistence.readSnapshot(['observations'], (tx) => tx.getAll('observations'))).value).toEqual([]);
+  });
+
   it('should stay within maxRequestsPerRecovery across all Instruments, leaving the rest as gaps with a Partial diagnostic', async () => {
     const { marketData, calls } = await providerWorld({
       bounds: { maxInstrumentsPerRequest: 1, maxSessionsPerRequest: 10, maxRequestsPerRecovery: 2 },
