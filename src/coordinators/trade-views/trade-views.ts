@@ -37,7 +37,7 @@ import { payoffOf } from '../settlement.ts';
 import { assembleReplay } from '../replay/index.ts';
 import type { ReplayChange, ReplayNotApplicable, ReplayTradeRequest, ReplayTradeResult, TradeReplayView } from './replay-view.ts';
 import type { ReadViewResult, TradeDetailDebt, TradeDetailNarrativeItem, ViewBinding } from './view-types.ts';
-import { attentionOf, byAttention, holdsBefore, meterReadingOf, planExitFactsOf, valueTrade, type Attention, type DatedLine, type PlanExitFacts, type MeterReading, type SettlementItem } from '../valuation/index.ts';
+import { attentionOf, byAttention, holdsBefore, meterReadingOf, planExitFactsOf, valueTrade, type Attention, type DatedLine, type PlanExitFacts, type MeterReading, type ProvisionalValuation, type SettlementItem } from '../valuation/index.ts';
 
 export interface TradeViewsDeps {
   readonly persistence: Persistence;
@@ -99,6 +99,16 @@ export interface OpenCurrentFigures {
   readonly atEntry: AtEntryFigures | null;
   // The Position held at the last close with an exact Mark, valued with that Mark; absent when none applies.
   readonly datedLine?: DatedLine;
+  // Present when the figures above are valued from Provisional Prices (A346); a Trade with none keeps Mark-based figures and no label.
+  readonly provisional?: ProvisionalFigures;
+}
+
+// What labels a provisional valuation: the Instruments it valued from their latest Mark instead of a price (W178).
+export interface ProvisionalFigures {
+  readonly markValued: readonly string[];
+  readonly prices: readonly { readonly instrumentKey: string; readonly price: string; readonly observedAt: string }[];
+  // The oldest of the prices' times.
+  readonly pricesAt: string;
 }
 
 // One Open Trade as the list presents it (D2 A32): factual Position and entry figures, with the
@@ -274,6 +284,8 @@ export interface OpenCurrentEvaluation {
   readonly coverage: readonly { readonly instrument: TradeEvaluation['observation']['instrument']; readonly coverage: TradeEvaluation['coverage'] }[];
   readonly evaluation: TradeEvaluation;
   readonly datedLine?: DatedLine;
+  // Present when `evaluation` is valued from Provisional Prices (A346); the Mark, its coverage and the rest stay Mark-based.
+  readonly provisional?: ProvisionalFigures;
   // The trading date whose close brings the Trade's first Marks: present only while no session's Marks have valued it
   // (no dated line, every Lot at entry, nothing settling) and its figures wait on that close, not on a Mark (revision 90).
   readonly firstMarksDue?: string;
@@ -537,7 +549,7 @@ function openLotsAverageOf(derived: DerivedTradeState): Rational | undefined {
   return openQuantity.compare(Rational.of(0n)) === 0 ? undefined : sum(lots.map((lot) => lot.quantity.mul(lot.price))).div(openQuantity);
 }
 
-function openItem(summary: RecordSummary, analysis: TradeAnalysisRecord, derived: DerivedTradeState, labels: Labels, expected: ExpectedMark, evaluation: TradeEvaluation, settlement: readonly SettlementItem[], datedLine: DatedLine | undefined): Omit<OpenTradeItem, 'attention' | 'meter'> {
+function openItem(summary: RecordSummary, analysis: TradeAnalysisRecord, derived: DerivedTradeState, labels: Labels, expected: ExpectedMark, evaluation: TradeEvaluation, settlement: readonly SettlementItem[], datedLine: DatedLine | undefined, provisional?: ProvisionalFigures): Omit<OpenTradeItem, 'attention' | 'meter'> {
   // The signed open quantity at the quantity-weighted Open Lot price.
   const lots = derived.positions.flatMap((p) => p.openLots);
   const openQuantity = sum(lots.map((lot) => lot.quantity));
@@ -571,6 +583,7 @@ function openItem(summary: RecordSummary, analysis: TradeAnalysisRecord, derived
       conditions: evaluation.conditions,
       atEntry: evaluation.atEntry,
       ...optional('datedLine', datedLine),
+      ...optional('provisional', provisional),
     },
     settlement,
   };
@@ -581,6 +594,8 @@ function incoherentAttention(findings: readonly IncoherentFact[]): Attention {
   const unavailable = { reason: 'FactsIncoherent', findings } as const;
   return { band: 'Blocker', reasons: [{ code: 'Unavailable', ...unavailable }], basis: { kind: 'Unavailable', ...unavailable } };
 }
+
+const provisionalFiguresOf = ({ markValued, prices, pricesAt }: ProvisionalValuation): ProvisionalFigures => ({ markValued, prices, pricesAt });
 
 // The Open list's default order: the Review's attention order at the current Expected Mark Date (A262).
 const byAttentionOrder = <T extends OpenTradeItem | IncoherentOpenTradeItem>(items: readonly T[]): T[] =>
@@ -829,7 +844,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
         // Valued once through the module, at the session's date, and its state reused for every figure in the view.
         const asOf = deps.clock.now();
         const session = await openSession(asOf);
-        const valuation = await valueTrade(session, analysis);
+        const valuation = await valueTrade(session, analysis, { provisional: { asOf } });
         const resolved = labels.kind === 'Resolved' ? labels.resolved : {};
         const { plan } = analysis;
         const stored: Omit<IncoherentTradeDetail, 'lifecycle' | 'recordedPositionChanges' | 'deviations' | 'findings' | 'journal'> = {
@@ -899,7 +914,9 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
           ...optional('underlyingMark', markProvenance(underlyingFrame)),
           ...optional('underlyingMarkResolution', underlyingFrame && 'resolution' in underlyingFrame ? underlyingFrame.resolution : undefined),
           coverage: [{ instrument: evaluation.observation.instrument, coverage: evaluation.coverage }],
-          evaluation,
+          // The figures are the provisional valuation's when Market Data holds a price for the Trade; the Mark, its coverage and the rest stay Mark-based.
+          evaluation: valuation.provisional?.evaluation ?? evaluation,
+          ...optional('provisional', valuation.provisional && provisionalFiguresOf(valuation.provisional)),
           ...optional('datedLine', datedLine),
           ...optional('firstMarksDue', firstMarksDueOf(session, evaluation, datedLine, settlement)),
           ...optional('noLotsAfterMarks', noLotsAfterMarksOf(evaluation, datedLine)),
@@ -972,10 +989,11 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
         });
         // The Open page values each Trade through the module in one read session, which reads each date and Instrument once
         // for every Trade on the page (A191); the Planned and Closed pages derive each Trade once and read no Market Data.
-        const session = request.lifecycle === 'Open' ? await openSession() : undefined;
+        const asOf = deps.clock.now();
+        const session = request.lifecycle === 'Open' ? await openSession(asOf) : undefined;
         // The session before is read as a session of its own, with one date-wide read for the whole page and no earlier-Mark lookup (P133).
         const beforeSession = session?.previousSessionDate ? await deps.marketData.openReadSession({ kind: 'Review', reviewDate: session.previousSessionDate }, { withoutStale: true }) : undefined;
-        const valuations = session ? await Promise.all(records.map(({ analysis }) => valueTrade(session, analysis))) : [];
+        const valuations = session ? await Promise.all(records.map(({ analysis }) => valueTrade(session, analysis, { provisional: { asOf } }))) : [];
         // The Review's own read of the saved Actions (P168, A301): one range read through the existing index, whatever the number of Trades,
         // from the earliest Plan time on (never later than a first exposure) to the day before the Expected Mark Date. An Exit not carried out is placed first.
         const earliestPlan = records.map((r) => r.summary.planTime).reduce<string | undefined>((a, b) => (a === undefined || Temporal.Instant.compare(b, a) < 0 ? b : a), undefined);
@@ -991,10 +1009,12 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
             if (valuation.kind !== 'Valued') return incoherentItem(summary, analysis, labelsOf(summary), valuation.findings);
             const earlierValuation = earlier[i];
             const before = beforeSession && earlierValuation?.kind === 'Valued' ? { tradingDate: beforeSession.tradingDate, evaluation: earlierValuation.evaluation } : undefined;
+            // A provisional row's meter reads the price, with the last close (the Expected Mark Date's Mark-based result) as its earlier reading.
+            const meter = valuation.provisional ? meterReadingOf(valuation.provisional.evaluation, { tradingDate: session.tradingDate, evaluation: valuation.evaluation }) : meterReadingOf(valuation.evaluation, before);
             return {
-              ...openItem(summary, analysis, valuation.state, labelsOf(summary), expectedMarkOf(session, valuation.frame), valuation.evaluation, valuation.settlement, valuation.datedLine),
+              ...openItem(summary, analysis, valuation.state, labelsOf(summary), expectedMarkOf(session, valuation.frame), valuation.provisional?.evaluation ?? valuation.evaluation, valuation.settlement, valuation.datedLine, valuation.provisional && provisionalFiguresOf(valuation.provisional)),
               attention: attentionOf(valuation.state, valuation.evaluation, valuation.state.findings, lastActions.get(summary.tradeId)),
-              meter: meterReadingOf(valuation.evaluation, before),
+              meter,
             };
           }
           const derived = derive({ record: analysis });

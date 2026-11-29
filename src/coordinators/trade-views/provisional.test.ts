@@ -1,0 +1,317 @@
+import { describe, expect, it } from 'vitest';
+import { instrumentKey } from '../../domain/instrument/index.ts';
+import { nyseSessionPolicy } from '../../domain/session-policy/index.ts';
+import type { Clock } from '../../domain/time/index.ts';
+import { Rational } from '../../domain/values/index.ts';
+import { createMarketData } from '../../modules/market-data/index.ts';
+import type { ProviderAdapterModule, ProviderDescriptor, ProviderObservation } from '../../modules/market-data/provider/port.ts';
+import { D7_CATALOG_MANIFEST, type StrategyRecord } from '../../modules/reference-catalog/index.ts';
+import { countRequests } from '../../../tests/support/request-counter.ts';
+import { dumpAll } from '../../../tests/support/stack.ts';
+import { reviewStack } from '../../../tests/support/review-fixture.ts';
+import { sequentialIds } from '../../../tests/support/workspace.ts';
+import type { ConfirmPlanCommand, PositionChangeMember } from '../trade-workflows/index.ts';
+import { createTradeViews, type OpenTradeDetail, type OpenTradeItem } from './index.ts';
+
+// T11.25: the provisional valuation of the Open list and Trade Detail (D11 A346, A347; AC-MARK-007).
+
+// A canary, never a real key.
+const CANARY = 'CANARY-api-key-value-1125';
+// Tuesday 2026-10-13 at 12:00 New York: the session is open and Monday's close is still the Expected Mark Date.
+const NOON = '2026-10-13T16:00:00Z';
+const MONDAY = '2026-10-12';
+const TUESDAY = '2026-10-13';
+const MONDAY_PLAN = '2026-10-12T13:00:00Z';
+const MONDAY_10 = '2026-10-12T14:00:00Z';
+const MONDAY_11 = '2026-10-12T15:00:00Z';
+const TUESDAY_10 = '2026-10-13T14:00:00Z';
+const XYZ_CALL = { kind: 'Option', symbol: 'XYZ', root: 'XYZ', expiration: '2026-11-20', right: 'Call', strike: '55', multiplier: 100 } as const;
+const CALL_KEY = instrumentKey(XYZ_CALL);
+
+const containing = (fields: object): unknown => expect.objectContaining(fields);
+const value = (v: Rational) => ({ kind: 'Value', value: v });
+
+// The book of a session in progress: the real stack, with one pricing-enabled Market Data shared by the views and by the press.
+async function world(now = NOON) {
+  const stack = await reviewStack(now);
+  await stack.catalog.seedDefaults(D7_CATALOG_MANIFEST);
+  const time = { now };
+  const clock: Clock = { now: () => time.now };
+  const quotes = new Map<string, ProviderObservation>();
+  const descriptor: ProviderDescriptor = {
+    providerId: 'testprov',
+    credentialFields: ['apiKey'],
+    supports: ['Stock', 'Option'],
+    bounds: { maxInstrumentsPerRequest: 1, maxInstrumentsPerLatestRequest: 100, maxSessionsPerRequest: 10, maxRequestsPerRecovery: 10 },
+    baseUrl: 'https://provider.invalid',
+  };
+  const adapter: ProviderAdapterModule = {
+    descriptor,
+    create: ({ readCredential }) => ({
+      descriptor,
+      fetchClosingObservations: async (request) => {
+        await readCredential();
+        return { observations: request.instruments.flatMap((i) => quotes.get(i.instrumentKey) ?? []), diagnostics: [] };
+      },
+    }),
+  };
+  const writeGate = { current: () => null, recheck: () => Promise.resolve(null) };
+  const marketData = createMarketData({ persistence: stack.persistence, ids: sequentialIds('pmd'), clock, sessionPolicy: nyseSessionPolicy, pricing: { providers: [descriptor], adapters: [adapter], credentials: stack.credentials, writeGate } });
+  await marketData.configureProvider({ expectedRevision: 'None', change: { kind: 'Enable', providerId: 'testprov', apiKey: CANARY } });
+  const views = createTradeViews({ ...stack, marketData, clock });
+  const strategies = await stack.catalog.query({ family: 'Strategy' });
+  if (strategies.kind !== 'Page') throw new Error('no strategies');
+  const strategyOf = (productKey: string): StrategyRecord => {
+    const found = strategies.items.find((s): s is StrategyRecord => s.kind === 'Strategy' && s.productKey === productKey);
+    if (!found) throw new Error(`no ${productKey}`);
+    return found;
+  };
+  // A Long Call on XYZ bought Monday: 1 contract at 2.10 and 1 at 1.90, fees 0.65 each.
+  const longCall = async () => {
+    const strategy = strategyOf('strategy.long-call');
+    const plan: ConfirmPlanCommand['plan'] = { underlying: 'XYZ', legs: [{ side: 'Long', instrument: XYZ_CALL, quantity: '2', intendedEntry: '2.00' }], stops: [{ kind: 'UnderlyingPrice', price: '48.00' }], targets: [{ kind: 'UnderlyingPrice', price: '60.00' }], exerciseIntent: 'NotAuthorized' };
+    const confirmed = await stack.tradeWorkflows.confirmPlan({
+      accountId: stack.account.id, accountRevision: stack.account.recordRevision, strategyId: strategy.id, strategyRevision: strategy.recordRevision, economicTime: MONDAY_PLAN, plan,
+      reflection: { definitionId: stack.definition.id, answers: { 'prompt.plan-reflection.thesis': { kind: 'Text', text: 'The setup is worth the risk.' }, 'prompt.plan-reflection.invalidation': { kind: 'Text', text: 'A close beyond the stop.' } } },
+    });
+    if (confirmed.kind !== 'Confirmed') throw new Error(`expected Confirmed, got ${confirmed.kind}`);
+    const tradeId = confirmed.postCommit.trade.tradeId;
+    for (const [economicTime, price] of [[MONDAY_10, '2.10'], [MONDAY_11, '1.90']] as const) {
+      const current = await stack.tradeRecord.getRecord({ tradeId, projection: 'AnalysisInput' });
+      if (current.kind !== 'Found') throw new Error('no Trade');
+      const legId = (current.projection as unknown as { plan: { legs: { factId: string }[] } }).plan.legs[0]!.factId;
+      const members: PositionChangeMember[] = [{ kind: 'Execution', tradeId, action: 'Buy', instrument: XYZ_CALL, intent: { kind: 'ServesPlannedLeg', plannedLegId: legId }, quantity: '1', price, fee: '0.65', economicTime }];
+      const result = await stack.tradeWorkflows.recordPositionChange({ originTradeId: tradeId, trades: [{ tradeId, expectedFactRevision: current.factRevision }], members, reflection: stack.reflection });
+      if (result.kind !== 'Recorded') throw new Error(`expected Recorded, got ${JSON.stringify(result)}`);
+    }
+    return tradeId;
+  };
+  // The trader's press: the provider answers with these prices, stamped at the given instants, and Market Data holds them.
+  const press = async (prices: readonly (readonly [instrumentKey: string, price: string, observedAt: string])[]) => {
+    quotes.clear();
+    for (const [key, price, observedAt] of prices) quotes.set(key, { kind: 'Quote', instrumentKey: key, tradingDate: TUESDAY, price, observedAt });
+    const result = await marketData.recover({ context: { kind: 'Current', asOf: time.now }, instruments: prices.map(([key]) => ({ instrumentKey: key, earliestExposure: MONDAY_10 })) });
+    if (result.kind !== 'Recovered') throw new Error('expected a recovery');
+    return result;
+  };
+  const openItems = async () => {
+    const result = await views.browseTrades({ lifecycle: 'Open' });
+    if (result.kind !== 'Ready') throw new Error(`expected Ready, got ${result.kind}`);
+    return result.view.items as readonly OpenTradeItem[];
+  };
+  const detailOf = async (tradeId: string) => {
+    const result = await views.getTradeDetail({ tradeId });
+    if (result.kind !== 'Ready') throw new Error(`expected Ready, got ${result.kind}`);
+    return result.view as OpenTradeDetail;
+  };
+  return { stack, time, marketData, views, longCall, press, openItems, detailOf };
+}
+
+describe('the provisional valuation of the Open list and Trade Detail (T11.25)', () => {
+  it('should value an Open row from the Provisional Prices of every Instrument it needs, dated the as-of exchange date, when Market Data holds them', async () => {
+    const book = await world();
+    const trade = await book.stack.confirm({ symbol: 'XYZ', shares: '100', entry: '50.00', stop: '47.50', target: '56.00' });
+    // Bought this morning, after Monday's close: the Mark-based row waits on today's close.
+    await book.stack.fill(trade, TUESDAY_10, '100', '50.00');
+    const [before] = await book.openItems();
+    expect(before!.current.currentMarkedPnl).toEqual(containing({ kind: 'Unavailable', reason: 'AwaitingClose' }));
+
+    // A Long Call on XYZ bought Monday, 2 contracts: its contract and its Underlying are both priced.
+    await book.longCall();
+
+    await book.press([['XYZ', '49.00', '2026-10-13T15:40:00Z'], [CALL_KEY, '2.50', '2026-10-13T15:41:00Z']]);
+    const items = await book.openItems();
+    const item = items.find((i) => i.openQuantity.compare(Rational.of(100n)) === 0);
+    const call = items.find((i) => i.openQuantity.compare(Rational.of(2n)) === 0);
+
+    // 100 shares at 50.00 with a 1.00 fee, priced 49.00; 1R is 250.
+    expect(item!.current).toEqual(containing({
+      expectedMarkDate: MONDAY,
+      remainingOpenPnl: value(Rational.of(-101n)),
+      currentMarkedPnl: value(Rational.of(-101n)),
+      ongoingRiskToStop: value(Rational.of(150n)),
+    }));
+    for (const condition of item!.current.conditions) {
+      expect(condition.result).toEqual({ kind: 'Value', value: containing({ evidence: containing({ date: TUESDAY }) }) });
+    }
+    // 2 contracts bought for 400.00 with 1.30 in fees, priced 2.50 on the contract and 49.00 on XYZ: 2 x 100 x 2.50 - 400 - 1.30.
+    expect(call!.current).toEqual(containing({ expectedMarkDate: MONDAY, remainingOpenPnl: value(Rational.of(9870n, 100n)), currentMarkedPnl: value(Rational.of(9870n, 100n)) }));
+    for (const condition of call!.current.conditions) {
+      expect(condition.result).toEqual({ kind: 'Value', value: containing({ evidence: containing({ date: TUESDAY }) }) });
+    }
+  });
+  it('should value an Instrument with no Provisional Price from its latest eligible Mark, name it among the Trade Mark-valued Instruments, and leave an Instrument with neither Missing, its older Mark only Stale context', async () => {
+    // The contract is priced; its Underlying is not, so XYZ keeps Monday's Mark, 52.00, as of today.
+    const fallback = await world();
+    await fallback.longCall();
+    await fallback.stack.saveMark('XYZ', '52.00');
+    await fallback.press([[CALL_KEY, '2.50', '2026-10-13T15:41:00Z']]);
+    const [priced] = await fallback.openItems();
+    expect(priced!.current.remainingOpenPnl).toEqual(value(Rational.of(9870n, 100n)));
+    expect(priced!.current.provisional?.markValued).toEqual(['XYZ']);
+    // The Underlying's condition reads its Monday Mark, dated today.
+    for (const condition of priced!.current.conditions) {
+      expect(condition.result).toEqual({ kind: 'Value', value: containing({ underlying: expect.anything() as unknown, evidence: containing({ date: TUESDAY }) }) });
+    }
+
+    // The Underlying is priced; the contract has no price and no Monday Mark, only a Friday one: it is Missing today, the Friday Mark context only.
+    const missing = await world();
+    await missing.longCall();
+    await missing.stack.saveMark(CALL_KEY, '2.00', '2026-10-09');
+    await missing.press([['XYZ', '49.00', '2026-10-13T15:40:00Z']]);
+    const [unpriced] = await missing.openItems();
+    const unavailable = { kind: 'Unavailable', reason: 'MarkMissing', instrument: XYZ_CALL, date: TUESDAY };
+    expect(unpriced!.current.provisional?.markValued).toEqual([CALL_KEY]);
+    expect(unpriced!.current.markResolution).toEqual({ kind: 'Missing', stale: containing({ tradingDate: '2026-10-09', price: '2' }) });
+    expect(unpriced!.current.remainingOpenPnl).toEqual(unavailable);
+    expect(unpriced!.current.currentMarkedPnl).toEqual(unavailable);
+  });
+
+  it('should value a Trade provisionally when at least one of its Instruments has a Provisional Price, give its figures the oldest of those prices times, and keep a Trade with none Mark-based and unlabelled', async () => {
+    const book = await world();
+    const abc = await book.stack.confirm({ symbol: 'ABC', shares: '100', entry: '50.00', stop: '47.50', target: '56.00' });
+    await book.stack.fill(abc, '2026-10-12T14:00:00Z', '100', '50.00');
+    await book.stack.saveMark('ABC', '51.00');
+    await book.longCall();
+    await book.stack.saveMark('XYZ', '52.00');
+    const markBased = (await book.openItems()).find((i) => i.underlying === 'ABC')!;
+
+    // The press asked for the call's Instruments only: the contract is priced at 11:41, its Underlying at 11:20.
+    await book.press([[CALL_KEY, '2.50', '2026-10-13T15:41:00Z'], ['XYZ', '53.00', '2026-10-13T15:20:00Z']]);
+    const items = await book.openItems();
+
+    const row = items.find((i) => i.underlying === 'XYZ')!;
+    expect(row.current.provisional).toEqual({
+      pricesAt: '2026-10-13T15:20:00Z',
+      markValued: [],
+      prices: [
+        { instrumentKey: CALL_KEY, price: '2.50', observedAt: '2026-10-13T15:41:00Z' },
+        { instrumentKey: 'XYZ', price: '53.00', observedAt: '2026-10-13T15:20:00Z' },
+      ],
+    });
+    // The other row is exactly as before the press, with no label.
+    const other = items.find((i) => i.underlying === 'ABC')!;
+    expect(other.current).toEqual(markBased.current);
+    expect(other.current).not.toHaveProperty('provisional');
+  });
+
+  it('should give a Stop or Target crossed at a Provisional Price its crossed status, and record no Deviation', async () => {
+    const book = await world();
+    const trade = await book.stack.confirm({ symbol: 'XYZ', shares: '100', entry: '50.00', stop: '47.50', target: '56.00' });
+    await book.stack.fill(trade, MONDAY_10, '100', '50.00');
+    await book.stack.saveMark('XYZ', '52.00');
+    const [markBased] = await book.openItems();
+    expect(markBased!.current.conditions.map((c) => c.result.kind === 'Value' && c.result.value.status)).toEqual(['Active', 'Active']);
+    const dumpBefore = await dumpAll(book.stack.factory);
+
+    // 47.00 is 0.50 below the Stop.
+    await book.press([['XYZ', '47.00', '2026-10-13T15:40:00Z']]);
+    const [item] = await book.openItems();
+
+    const [stop, target] = item!.current.conditions;
+    expect(stop).toEqual(containing({ role: 'Stop', result: { kind: 'Value', value: containing({ status: 'Breached', overrun: { dollars: Rational.of(50n), planR: Rational.of(1n, 5n) } }) } }));
+    expect(target).toEqual(containing({ role: 'Target', result: { kind: 'Value', value: containing({ status: 'Active' }) } }));
+    // The meter reads the price too, against the last close as its earlier reading: 100 shares at 47.00, and 199.00 at Monday's Mark.
+    expect(item!.meter.now).toEqual({ kind: 'Value', value: containing({ pnl: Rational.of(-301n) }) });
+    expect(item!.meter.previous).toEqual(containing({ tradingDate: MONDAY, pnl: Rational.of(199n), direction: 'Down' }));
+    // Nothing is written, and no Deviation is recorded.
+    expect(item!.deviationCount).toBe(0);
+    expect(await dumpAll(book.stack.factory)).toEqual(dumpBefore);
+  });
+
+  it('should keep the Open list attention order from the Mark-based valuation', async () => {
+    const book = await world();
+    for (const symbol of ['ABC', 'XYZ']) {
+      const trade = await book.stack.confirm({ symbol, shares: '100', entry: '50.00', stop: '47.50', target: '56.00' });
+      await book.stack.fill(trade, MONDAY_10, '100', '50.00');
+      await book.stack.saveMark(symbol, '52.00');
+    }
+    const orderBefore = (await book.openItems()).map((i) => i.underlying);
+    // The Trade the Marks rank last is the one a price crosses the Stop of.
+    const last = orderBefore.at(-1)!;
+
+    await book.press([[last, '47.00', '2026-10-13T15:40:00Z']]);
+    const items = await book.openItems();
+
+    expect(items.map((i) => i.underlying)).toEqual(orderBefore);
+    expect(items.at(-1)!.current.conditions[0]).toEqual(containing({ role: 'Stop', result: { kind: 'Value', value: containing({ status: 'Breached' }) } }));
+    expect(items.at(-1)!.attention.band).toBe(items[0]!.attention.band);
+  });
+
+  it('should give Trade Detail the same provisional valuation', async () => {
+    const book = await world();
+    const xyz = await book.stack.confirm({ symbol: 'XYZ', shares: '100', entry: '50.00', stop: '47.50', target: '56.00' });
+    await book.stack.fill(xyz, MONDAY_10, '100', '50.00');
+    await book.stack.saveMark('XYZ', '52.00');
+    const abc = await book.stack.confirm({ symbol: 'ABC', shares: '100', entry: '50.00', stop: '47.50', target: '56.00' });
+    await book.stack.fill(abc, MONDAY_10, '100', '50.00');
+    await book.stack.saveMark('ABC', '51.00');
+
+    await book.press([['XYZ', '47.00', '2026-10-13T15:40:00Z']]);
+    const detail = await book.detailOf(xyz.tradeId);
+    const row = (await book.openItems()).find((i) => i.underlying === 'XYZ')!;
+
+    // The figures are the row's: 100 shares at 47.00 with a 1.00 fee, the Stop Breached, dated today.
+    expect(detail.current.evaluation.observation).toEqual(containing({ tradingDate: TUESDAY, mark: containing({ price: '47.00' }) }));
+    expect(detail.current.evaluation.currentMarkedPnl).toEqual(value(Rational.of(-301n)));
+    expect(detail.current.evaluation.currentMarkedPnl).toEqual(row.current.currentMarkedPnl);
+    expect(detail.current.evaluation.conditions[0]).toEqual(containing({ role: 'Stop', result: { kind: 'Value', value: containing({ status: 'Breached' }) } }));
+    expect(detail.current.provisional).toEqual({ pricesAt: '2026-10-13T15:40:00Z', markValued: [], prices: [{ instrumentKey: 'XYZ', price: '47.00', observedAt: '2026-10-13T15:40:00Z' }] });
+    // Monday's Mark stays the Mark it is, and a Trade with no price keeps Mark-based figures and no label.
+    expect(detail.current).toEqual(containing({ expectedMarkDate: MONDAY, mark: containing({ price: '52' }) }));
+    const other = await book.detailOf(abc.tradeId);
+    expect(other.current.evaluation.currentMarkedPnl).toEqual(value(Rational.of(99n)));
+    expect(other.current).not.toHaveProperty('provisional');
+  });
+
+  it('should leave the evidence binding unchanged and add no stored read', async () => {
+    const book = await world();
+    const trade = await book.stack.confirm({ symbol: 'XYZ', shares: '100', entry: '50.00', stop: '47.50', target: '56.00' });
+    await book.stack.fill(trade, MONDAY_10, '100', '50.00');
+    await book.stack.saveMark('XYZ', '52.00');
+    await book.longCall();
+    await book.stack.saveMark(CALL_KEY, '2.20');
+    const listOf = () => countRequests(() => book.views.browseTrades({ lifecycle: 'Open' }));
+    const detailOf = () => countRequests(() => book.views.getTradeDetail({ tradeId: trade.tradeId }));
+    const listBefore = await listOf();
+    const detailBefore = await detailOf();
+
+    await book.press([['XYZ', '47.00', '2026-10-13T15:40:00Z'], [CALL_KEY, '2.50', '2026-10-13T15:41:00Z']]);
+    const listAfter = await listOf();
+    const detailAfter = await detailOf();
+
+    // The figures did change, yet the Workspace binding, the Market Data snapshot and every request made are the same.
+    if (listAfter.result.kind !== 'Ready' || listBefore.result.kind !== 'Ready' || detailAfter.result.kind !== 'Ready' || detailBefore.result.kind !== 'Ready') throw new Error('expected Ready');
+    expect((listAfter.result.view.items as readonly OpenTradeItem[]).every((i) => i.current.provisional !== undefined)).toBe(true);
+    expect((detailAfter.result.view as OpenTradeDetail).current.provisional).toBeDefined();
+    expect(listAfter.result.binding).toEqual(listBefore.result.binding);
+    expect(detailAfter.result.binding).toEqual(detailBefore.result.binding);
+    expect(listBefore.requests.length).toBeGreaterThan(0);
+    expect(listAfter.requests).toEqual(listBefore.requests);
+    expect(detailAfter.requests).toEqual(detailBefore.requests);
+  });
+
+  it('should give the Mark-based figures again once the session completes', async () => {
+    const book = await world();
+    const trade = await book.stack.confirm({ symbol: 'XYZ', shares: '100', entry: '50.00', stop: '47.50', target: '56.00' });
+    await book.stack.fill(trade, MONDAY_10, '100', '50.00');
+    await book.stack.saveMark('XYZ', '52.00');
+    await book.press([['XYZ', '47.00', '2026-10-13T15:40:00Z']]);
+    const [during] = await book.openItems();
+    expect(during!.current.currentMarkedPnl).toEqual(value(Rational.of(-301n)));
+
+    // Tuesday's session completes at 16:30 New York, when its Mark is saved.
+    book.time.now = '2026-10-13T20:31:00Z';
+    const saved = await book.marketData.save({ intention: 'RecordInitialManualMark', instrumentKey: 'XYZ', tradingDate: TUESDAY, price: '51.00', expectedResolutionRevision: 'None' });
+    if (saved.kind !== 'Saved') throw new Error(`expected Saved, got ${saved.kind}`);
+    const [after] = await book.openItems();
+    const detail = await book.detailOf(trade.tradeId);
+
+    // 100 shares bought at 50.00 with a 1.00 fee, Marked 51.00.
+    expect(after!.current).toEqual(containing({ expectedMarkDate: TUESDAY, currentMarkedPnl: value(Rational.of(99n)) }));
+    expect(detail.current).toEqual(containing({ expectedMarkDate: TUESDAY }));
+    expect(detail.current.evaluation.currentMarkedPnl).toEqual(value(Rational.of(99n)));
+    expect(after!.current).not.toHaveProperty('provisional');
+    expect(detail.current).not.toHaveProperty('provisional');
+  });
+});
