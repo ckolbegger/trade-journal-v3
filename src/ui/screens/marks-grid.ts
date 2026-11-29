@@ -1,9 +1,24 @@
-import type { MarkRow, ObservationKey } from '../../app/types.ts';
+import type { MarkResolution, MarkRow, ObservationKey } from '../../app/types.ts';
 import type { Instrument } from '../../domain/instrument/index.ts';
 import type { CardEarlierMarks, GapGroup, Standing } from './held-review.ts';
+import { savedInPlace } from './held-review.ts';
 
 // What one cell of the Marks grid holds (A291): a key's resolution and the revision a save of it binds to.
 export type GridCellState = Standing;
+
+// A Mark the pricing provider fetched: its source is the provider's, not Manual (D11).
+export const fetchedMark = (resolution: MarkResolution): boolean => resolution.kind === 'Available' && resolution.mark.source !== 'Manual';
+
+// A Review Date Mark its cell holds in place: one typed in this Review, or one fetched (W167, W169).
+export const heldInPlace = (reviewDate: string, tradingDate: string, resolution: MarkResolution): boolean =>
+  savedInPlace(reviewDate, tradingDate, resolution) || (tradingDate === reviewDate && fetchedMark(resolution));
+
+// W167: where a fetched Mark came from, said as "Pricing provider · fetched Oct 14 4:16 PM".
+export function fetchedWords(observedAt: string, timeZone?: string): string {
+  const parts = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone }).formatToParts(new Date(observedAt));
+  const part = (type: string): string => parts.find((p) => p.type === type)?.value ?? '';
+  return `Pricing provider · fetched ${part('month')} ${part('day')} ${part('hour')}:${part('minute')} ${part('dayPeriod').toUpperCase()}`;
+}
 
 // The words of the key's `can't get a price` action and of the cell that holds it as a draft.
 export const CANT_GET_A_PRICE = "Can't get a price";

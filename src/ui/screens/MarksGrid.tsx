@@ -6,8 +6,7 @@ import { acknowledgedUnavailableStatusLabel, instrumentLabel } from '../calculat
 import { signed } from '../figures.ts';
 import { decimalMoney, decimalUnderlyingPrice, money, shortDate } from '../format.ts';
 import { useRuntime } from '../runtime.tsx';
-import { savedInPlace } from './held-review.ts';
-import { CANT_GET_A_PRICE, NO_PRICE, NOT_HELD, previousMark, type GridModel } from './marks-grid.ts';
+import { CANT_GET_A_PRICE, fetchedMark, fetchedWords, heldInPlace, NO_PRICE, NOT_HELD, previousMark, type GridModel } from './marks-grid.ts';
 import type { FieldIssue } from './plan-issues.ts';
 import type { DraftValue } from './review-drafts.ts';
 import { SlipQuestion, type SlipChoice, type SlipQuestionProps } from './SlipQuestion.tsx';
@@ -154,11 +153,13 @@ export function MarksGrid({ model, reviewDate, writable, showEarlier, draftOf, n
       return { kind: 'input' as const, label, value: draft?.kind === 'Price' ? draft.price : '', field, key };
     }
     if (state.resolution.kind === 'AcknowledgedUnavailable') return { kind: 'text' as const, text: acknowledgedUnavailableStatusLabel(), label, id };
-    const { price } = state.resolution.mark;
-    // A typed Mark saved in this Review is fixed in place: its cell is an input holding the price (T95.14).
-    if (writable && savedInPlace(reviewDate, date, state.resolution)) return { kind: 'input' as const, label, value: draft?.kind === 'Price' ? draft.price : decimalUnderlyingPrice(price), field: fieldOf(key), key, saved: true };
+    const { price, observedAt } = state.resolution.mark;
+    // A fetched Mark says where it came from in its cell's title (W167).
+    const title = fetchedMark(state.resolution) ? fetchedWords(observedAt, timeZone) : undefined;
+    // A typed or fetched Mark of the Review Date is held in place: its cell is an input holding the price (T95.14).
+    if (writable && heldInPlace(reviewDate, date, state.resolution)) return { kind: 'input' as const, label, value: draft?.kind === 'Price' ? draft.price : decimalUnderlyingPrice(price), field: fieldOf(key), key, saved: true, title };
     const optionTrade = model.instruments.some((i) => i.instrument.kind === 'Option');
-    return { kind: 'text' as const, text: instrument.kind === 'Stock' && optionTrade ? decimalUnderlyingPrice(price) : decimalMoney(price), label, id, corrected: state.resolution.mark.correctionReason !== undefined };
+    return { kind: 'text' as const, text: instrument.kind === 'Stock' && optionTrade ? decimalUnderlyingPrice(price) : decimalMoney(price), label, id, corrected: state.resolution.mark.correctionReason !== undefined, title };
   };
   const goTo = (to: number) => {
     setPage(to);
@@ -192,7 +193,7 @@ export function MarksGrid({ model, reviewDate, writable, showEarlier, draftOf, n
       const invalid = cell.field.issues.some((issue) => issue.field === cell.field.id);
       const describedBy = [invalid ? `${cell.field.id}-error` : undefined, unsavedId].filter(Boolean).join(' ') || undefined;
       return (
-        <input type="text" inputMode="decimal" className="session-grid-control" id={cell.field.id} aria-label={cell.label} aria-invalid={invalid || undefined} aria-describedby={describedBy} value={cell.value} onFocus={() => onChoose(cell.key)} onChange={(event) => onPrice(cell.key, event.target.value)} onBlur={() => cell.key.tradingDate === reviewDate && onLeave?.(cell.key)}
+        <input type="text" inputMode="decimal" className="session-grid-control" id={cell.field.id} aria-label={cell.label} title={cell.title} aria-invalid={invalid || undefined} aria-describedby={describedBy} value={cell.value} onFocus={() => onChoose(cell.key)} onChange={(event) => onPrice(cell.key, event.target.value)} onBlur={() => cell.key.tradingDate === reviewDate && onLeave?.(cell.key)}
           onKeyDown={(event) => {
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault();
@@ -217,7 +218,7 @@ export function MarksGrid({ model, reviewDate, writable, showEarlier, draftOf, n
     }
     const id = idOf({ instrumentKey, tradingDate: date });
     return (
-      <button type="button" className="session-grid-control session-grid-press" aria-label={cell.label} aria-pressed={chosen !== undefined && idOf(chosen) === id} onClick={() => onChoose(keys.get(id)!)}>
+      <button type="button" className="session-grid-control session-grid-press" aria-label={cell.label} title={cell.title} aria-pressed={chosen !== undefined && idOf(chosen) === id} onClick={() => onChoose(keys.get(id)!)}>
         {cell.text}
         {cell.corrected && <span className="price-history-corrected" aria-hidden="true"> Corrected</span>}
       </button>

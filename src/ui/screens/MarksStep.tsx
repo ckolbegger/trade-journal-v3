@@ -8,9 +8,9 @@ import { instrumentLabel } from '../calculation-words.ts';
 import { decimalMoney, decimalUnderlyingPrice, shortDate } from '../format.ts';
 import { useRuntime } from '../runtime.tsx';
 import { fieldIssues } from './form-issues.tsx';
-import { holdersOf, instrumentOf as heldInstrument, savedInPlace, standing as heldStanding, type Held, type HeldResult, type Standing } from './held-review.ts';
-import { CANT_GET_A_PRICE, gridModel, NOT_HELD, previousMark } from './marks-grid.ts';
-import { stepMarks } from './marks-step.ts';
+import { holdersOf, instrumentOf as heldInstrument, standing as heldStanding, type Held, type HeldResult, type Standing } from './held-review.ts';
+import { CANT_GET_A_PRICE, fetchedMark, gridModel, heldInPlace, NOT_HELD, previousMark } from './marks-grid.ts';
+import { diagnosticWords, stepMarks } from './marks-step.ts';
 import { MarkEntry, type MarkEntryProps } from './MarkEntry.tsx';
 import { MarksGrid } from './MarksGrid.tsx';
 import { describeMarkIssues, ZERO_MARK_NOTE } from './mark-issues.ts';
@@ -33,6 +33,10 @@ function ReviewMarkEntry({ instrumentKey, tradingDate, onEntryDirty, onMarkSaved
 const SETTLEMENT_ONLY_NOTE = 'Needed only while settlement is due';
 // The keys the grid takes (W105).
 const KEY_HINT = 'Enter next, then Save · ↑ ↓ move · N no price';
+// W170: every Mark of the day was fetched.
+const ALL_FETCHED_WORDS = 'All Marks fetched.';
+// W169: typing over a fetched Mark.
+const OVERRIDE_WORDS = "Your price replaces the pricing provider's for this day.";
 // W110: a Mark saved in this Review is fixed where it stands.
 const SAVED_FIX_WORDS = 'Saved in this Review: fix it in place, no reason needed.';
 
@@ -236,6 +240,8 @@ export function MarksStep({ facade, held: heldReview, onResult, tradeLine, onEnt
   const [refused, setRefused] = useState(false);
   // A Save Marks just wrote everything typed: the grid folds once no Review Date Mark is left (T95.14). Typing, Edit or a link to a cell ends it.
   const [saved, setSaved] = useState(false);
+  // Edit opened the grid of a day whose Marks were all fetched (W170).
+  const [fetchedOpened, setFetchedOpened] = useState(false);
   // The price each Review Date cell was last left with (T95.13). Whether it is questioned is worked out from the draft each render.
   const [left, setLeft] = useState<Readonly<Record<string, string>>>({});
   // The price each was answered at: it is not asked about again.
@@ -387,7 +393,9 @@ export function MarksStep({ facade, held: heldReview, onResult, tradeLine, onEnt
   const toGo = heldReview.review.day?.toGo.marks ?? todayResolutions.filter((resolution) => resolution.kind === 'Missing').length;
   // A correction in progress, or a saved Mark's input emptied to be retyped, holds the grid open: folding would drop what is being typed.
   const afterSave = saved && !outOfDate && count === 0 && dirtyIds.size === 0 && blanked.size === 0;
-  const folded = afterSave && toGo === 0;
+  // A day whose Marks were all fetched has nothing to enter: the step opens folded, until Edit.
+  const allFetched = writable && !fetchedOpened && todayResolutions.length > 0 && todayResolutions.every(fetchedMark) && count === 0 && dirtyIds.size === 0;
+  const folded = (afterSave && toGo === 0) || allFetched;
   const notifyFolded = useRef(onFolded);
   useEffect(() => {
     notifyFolded.current = onFolded;
@@ -404,16 +412,19 @@ export function MarksStep({ facade, held: heldReview, onResult, tradeLine, onEnt
     editing.current = false;
     section.current?.querySelector<HTMLElement>('td.marks-step-today input')?.focus();
   }, [folded]);
+  const diagnosticLine = diagnosticWords(heldReview.review.diagnostics);
   if (marks.today.length === 0 && opened.length === 0) return null;
   if (folded) {
     return (
       <section className="marks-step" aria-labelledby={`${uid}-marks`} ref={section}>
         <h2 id={`${uid}-marks`}>
-          {`Marks for ${shortDate(reviewDate)} · ${todayResolutions.filter((resolution) => resolution.kind !== 'Missing').length} of ${todayResolutions.length} saved${noPriceCount > 0 ? ` · ${noPriceCount} no price` : ''}`}
+          {allFetched ? `Marks for ${shortDate(reviewDate)}` : `Marks for ${shortDate(reviewDate)} · ${todayResolutions.filter((resolution) => resolution.kind !== 'Missing').length} of ${todayResolutions.length} saved${noPriceCount > 0 ? ` · ${noPriceCount} no price` : ''}`}
         </h2>
+        {allFetched && <p>{ALL_FETCHED_WORDS}</p>}
         <button type="button" className="pill secondary" onClick={() => {
             editing.current = true;
             setSaved(false);
+            setFetchedOpened(true);
           }}>
           Edit
         </button>
@@ -452,7 +463,7 @@ export function MarksStep({ facade, held: heldReview, onResult, tradeLine, onEnt
   // The price of a Mark saved in this Review, which its cell holds in place (T95.14).
   const savedPriceOf = (key: ObservationKey) => {
     const state = model.cellAt(key.instrumentKey, key.tradingDate);
-    return state !== undefined && state !== NOT_HELD && state.resolution.kind === 'Available' && savedInPlace(reviewDate, key.tradingDate, state.resolution) ? state.resolution.mark.price : undefined;
+    return state !== undefined && state !== NOT_HELD && state.resolution.kind === 'Available' && heldInPlace(reviewDate, key.tradingDate, state.resolution) ? state.resolution.mark.price : undefined;
   };
   const leave = (key: ObservationKey) => {
     if (key.tradingDate !== reviewDate) return;
@@ -540,7 +551,8 @@ export function MarksStep({ facade, held: heldReview, onResult, tradeLine, onEnt
   const chosenCell = chosen && model.cellAt(chosen.instrumentKey, chosen.tradingDate);
   const todayRow: MarkRow | undefined = chosen && chosen.tradingDate === heldReview.review.reviewDate ? marks.today.find((row) => row.instrumentKey === chosen.instrumentKey) : undefined;
   // The Review Date's cell of an Instrument still to be priced is typed in the grid itself, with "Can't get a price" beside it: no editor.
-  const chosenSavedInPlace = writable && chosen !== undefined && chosenCell !== undefined && chosenCell !== NOT_HELD && savedInPlace(reviewDate, chosen.tradingDate, chosenCell.resolution);
+  const chosenSavedInPlace = writable && chosen !== undefined && chosenCell !== undefined && chosenCell !== NOT_HELD && heldInPlace(reviewDate, chosen.tradingDate, chosenCell.resolution);
+  const chosenFetched = chosenSavedInPlace && typeof chosenCell === 'object' && fetchedMark(chosenCell.resolution);
   const inGrid = chosenSavedInPlace || (chosen !== undefined && chosen.tradingDate === reviewDate && chosenCell !== undefined && chosenCell !== NOT_HELD && chosenCell.resolution.kind === 'Missing');
   // A shared Instrument names the Trades that hold it, by their summary line (A153, decision 67).
   const heldBy = todayRow?.trades ?? [];
@@ -568,6 +580,7 @@ export function MarksStep({ facade, held: heldReview, onResult, tradeLine, onEnt
           </button>
         </div>
       )}
+      {diagnosticLine && <p>{diagnosticLine}</p>}
       <MarksGrid
         model={model}
         reviewDate={reviewDate}
@@ -626,7 +639,8 @@ export function MarksStep({ facade, held: heldReview, onResult, tradeLine, onEnt
       {opened.length > 0 && (showEarlier || !model.sessions.some(({ role }) => role === undefined)) && <p>Earlier sessions don't block the Review.</p>}
       {walkedTrades.some((trade) => trade.expiresOnReviewDate) && <p>Expired worth nothing: enter 0.</p>}
       {inGrid && <p className="hint">{ZERO_MARK_NOTE}</p>}
-      {chosenSavedInPlace && <p className="hint">{SAVED_FIX_WORDS}</p>}
+      {chosenSavedInPlace && !chosenFetched && <p className="hint">{SAVED_FIX_WORDS}</p>}
+      {chosenFetched && draftAt(drafts, chosen)?.value.kind === 'Price' && <p className="hint">{OVERRIDE_WORDS}</p>}
       {chosenSavedInPlace && heldByLine}
       {writable && <p className="hint">{KEY_HINT}</p>}
       {writable && <p className="hint">{SLIP_LIMITS_WORDS}</p>}

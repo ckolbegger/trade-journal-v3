@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import type { MarketDataPrepareEntry, ObservationKey, SaveReviewMarksResult } from '../../app/types.ts';
 import { useRuntime } from '../runtime.tsx';
 import { holdersOf, listedStanding, savedInPlace, standing, type Held, type HeldResult } from './held-review.ts';
+import { fetchedMark } from './marks-grid.ts';
 import { clearDraft, discardAll, draftAt, draftCount, emptyDrafts, keepOnly, moveDraft, newestTrade, saveEntries, setDraft, type Draft, type Drafts, type DraftValue } from './review-drafts.ts';
 
 const idOf = (key: ObservationKey): string => `${key.instrumentKey}:${key.tradingDate}`;
@@ -111,6 +112,9 @@ export function useMarkDrafts({ latest, onResult, onSave }: Options): MarkDrafts
     const prepared = saveEntries(drafts, (key) => standing(latest(), key)?.revision, (key) => {
       const known = standing(latest(), key);
       return known !== undefined && savedInPlace(latest().review.reviewDate, key.tradingDate, known.resolution);
+    }, (key) => {
+      const known = standing(latest(), key);
+      return known !== undefined && key.tradingDate === latest().review.reviewDate && fetchedMark(known.resolution);
     });
     // Market Data takes 100 entries at once: the screen says so and sends nothing (W76).
     if (prepared.kind === 'TooMany') {

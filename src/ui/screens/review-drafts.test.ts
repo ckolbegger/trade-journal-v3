@@ -95,6 +95,15 @@ describe('drafts by observation key (A292)', () => {
     });
   });
 
+  it('should build an override with no reason for a price typed over a fetched Mark', () => {
+    const drafts = setDraft(emptyDrafts, THURSDAY, { kind: 'Price', price: ' 9.00 ' }, 't-a');
+
+    expect(saveEntries(drafts, revisionOf, () => false, () => true)).toEqual({
+      kind: 'Entries',
+      entries: [{ key: THURSDAY, expectedRevision: 2, intention: { kind: 'OverrideManualValuation', price: '9.00' } }],
+    });
+  });
+
   it('should count the drafts on the page and name the Trade the newest was typed in', () => {
     const typed = setDraft(setDraft(emptyDrafts, THURSDAY, { kind: 'Price', price: '9.00' }, 't-a'), MONDAY, { kind: 'Price', price: '9.50' }, 't-f');
 

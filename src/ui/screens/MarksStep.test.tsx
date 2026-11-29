@@ -2497,3 +2497,189 @@ describe('the grids keys (T95.15)', () => {
     expect(within(step).getByText('Enter next, then Save · ↑ ↓ move · N no price')).toBeTruthy();
   });
 });
+
+describe('the Marks step with fetched Marks (T11.17)', () => {
+  const FETCHED_AT = '2026-10-12T20:16:00Z';
+  const fetchedResolution = (price: string, observedAt = FETCHED_AT): MarkResolution => ({
+    kind: 'Available',
+    mark: { revisionId: 'p1', revisionNumber: 1, price, source: { provider: 'marketdata' }, providerId: 'marketdata', observedAt, savedAt: observedAt },
+  });
+  const fetchedRow = (instrumentKey: string, trades: readonly string[], price: string): MarkRow => ({ ...missingRow(instrumentKey, trades), resolution: fetchedResolution(price), resolutionRevision: 1 });
+  const fetchedReview = (over: Partial<Ready> = {}) => ({ ...gridReview({ today: [fetchedRow('XYZ', ['t-a', 't-f'], '51.20'), missingRow('DEF', ['t-c'])] }), ...over });
+
+  it('should show a fetched Review Date Mark as saved, with the pricing provider words as its cell title', async () => {
+    renderReview(cardFacade(fetchedReview()));
+    const step = await marksPanel();
+
+    const cell = inputOf(step, 'XYZ', MONDAY_LABEL);
+    expect(cell.value).toBe('51.20');
+    expect(cell.getAttribute('title')).toBe('Pricing provider · fetched Oct 12 4:16 PM');
+    expect(within(step).queryByRole('button', { name: 'Correct' })).toBeNull();
+    expect(inputOf(step, 'DEF', MONDAY_LABEL).value).toBe('');
+  });
+
+  it('should fold the step and open at the Trades when every Mark is fetched, showing All Marks fetched', async () => {
+    renderReview(cardFacade(gridReview({ today: [fetchedRow('XYZ', ['t-a', 't-f'], '51.20'), fetchedRow('DEF', ['t-c'], '27.40')] })));
+    const step = await marksPanel();
+    const user = userEvent.setup();
+
+    expect(within(step).getByText('All Marks fetched.')).toBeTruthy();
+    expect(within(step).queryByRole('table')).toBeNull();
+    expect(within(step).queryByRole('button', { name: /^Save Marks/ })).toBeNull();
+    // The page opens at the first Trade, as it does after a Save Marks that finishes the day.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getAllByRole('button', { name: /^Review XYZ\b/ })[0]));
+    // Edit opens the grid again, on the first price.
+    await user.click(within(step).getByRole('button', { name: 'Edit' }));
+    expect(inputOf(await marksPanel(), 'XYZ', MONDAY_LABEL).value).toBe('51.20');
+    expect(screen.queryByText('All Marks fetched.')).toBeNull();
+  });
+
+  it('should show a line above the grid for the diagnostic open returned, and leave the missing cells to type', async () => {
+    const lines: ReadonlyArray<[NonNullable<Ready['diagnostics']>[number], string]> = [
+      [{ kind: 'Unreachable' }, "Couldn't reach the pricing provider. Type the Marks."],
+      [{ kind: 'NotPublished', instrumentKey: 'DEF', tradingDate: MONDAY }, "Some Marks aren't published yet. Type them, or reopen later."],
+      [{ kind: 'RateLimited' }, "The pricing provider's daily limit is used up. Type the Marks."],
+      [{ kind: 'Unauthorized' }, 'The pricing provider refused the API key. Check it on Price data.'],
+    ];
+    for (const [diagnostic, words] of lines) {
+      renderReview(cardFacade(fetchedReview({ diagnostics: [diagnostic] })));
+      const step = await marksPanel();
+
+      const line = within(step).getByText(words);
+      expect(line.compareDocumentPosition(within(step).getByRole('table')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(inputOf(step, 'DEF', MONDAY_LABEL).value).toBe('');
+      cleanup();
+    }
+    // A provider that is not configured, or not writable, says nothing here.
+    renderReview(cardFacade(fetchedReview({ diagnostics: [{ kind: 'NotConfigured' }] })));
+    const step = await marksPanel();
+    expect(within(step).queryByText(/pricing provider/)).toBeNull();
+  });
+
+  it('should save a price typed over a fetched Review Date Mark as an override, saying so while editing and asking no reason', async () => {
+    const facade = cardFacade(fetchedReview());
+    vi.mocked(facade.DailyReview.save).mockResolvedValue(marksSavedResult([{ key: { instrumentKey: 'XYZ', tradingDate: MONDAY }, resolution: available('52.00', 2), resolutionRevision: 2, classification: 'ManualOverride' }]));
+    renderReview(facade);
+    const user = userEvent.setup();
+    const step = await marksPanel();
+    const cell = inputOf(step, 'XYZ', MONDAY_LABEL);
+
+    expect(within(step).queryByText("Your price replaces the pricing provider's for this day.")).toBeNull();
+    await user.clear(cell);
+    await user.type(cell, '52.00');
+
+    expect(within(step).getByText("Your price replaces the pricing provider's for this day.")).toBeTruthy();
+    expect(within(step).queryByText(/^Saved in this Review/)).toBeNull();
+    expect(within(step).queryByRole('textbox', { name: /reason/i })).toBeNull();
+    await user.click(within(step).getByRole('button', { name: 'Save Marks (1)' }));
+
+    expect(facade.DailyReview.save).toHaveBeenCalledTimes(1);
+    expect(facade.DailyReview.save).toHaveBeenCalledWith({
+      kind: 'SaveReviewMarks',
+      reviewDate: MONDAY,
+      binding,
+      entries: [{ key: { instrumentKey: 'XYZ', tradingDate: MONDAY }, expectedRevision: 1, intention: { kind: 'OverrideManualValuation', price: '52.00' } }],
+    });
+  });
+
+  it('should not ask the slip question of a fetched Mark, and still ask it of a typed one', async () => {
+    const defMarks = { ...xyzMarks({ [FRIDAY]: markAt('27.50') }), instrumentKey: 'DEF', instrument: { kind: 'Stock' as const, symbol: 'DEF' }, trades: [{ tradeId: 't-c', from: FRIDAY }] };
+    renderReview(cardFacade(gridReview({ today: [fetchedRow('XYZ', ['t-a', 't-f'], '60.00'), missingRow('DEF', ['t-c'])], earlierMarks: [xyzMarks({ [FRIDAY]: markAt('45.10') }), defMarks] })));
+    const user = userEvent.setup();
+    const step = await marksPanel();
+
+    // The fetched 60.00 is +33% from Friday, and is not questioned, however it is left or typed back as it stands.
+    await user.click(inputOf(step, 'XYZ', MONDAY_LABEL));
+    await user.tab();
+    await user.clear(inputOf(step, 'XYZ', MONDAY_LABEL));
+    await user.type(inputOf(step, 'XYZ', MONDAY_LABEL), '60.00');
+    await user.tab();
+    expect(within(step).queryByText(/Right\?/)).toBeNull();
+    expect(within(step).queryByText(/to check first/)).toBeNull();
+
+    await user.type(inputOf(step, 'DEF', MONDAY_LABEL), '40.00');
+    await user.tab();
+    expect(within(step).getByText('+45.5% from $27.50. Right?')).toBeTruthy();
+  });
+
+  it('should keep an earlier session fetched Mark corrected only with a reason, as today', async () => {
+    const fridayFetched = { resolution: fetchedResolution('51.00', '2026-10-09T20:16:00Z') as Extract<MarkResolution, { kind: 'Available' }>, resolutionRevision: 3 };
+    const facade = cardFacade(gridReview({ earlierMarks: [xyzMarks({ [FRIDAY]: fridayFetched })] }));
+    vi.mocked(facade.MarketData.save).mockResolvedValue({ kind: 'Saved', resolution: available('51.50', 4), resolutionRevision: 4, classification: 'Correction' } as never);
+    renderReview(facade);
+    const user = userEvent.setup();
+    const panel = await marksPanelWithEarlier();
+
+    // Its cell is a button with the source as its title, not a price to type over.
+    expect(cellOf(panel, 'XYZ', FRIDAY_LABEL).getAttribute('title')).toBe('Pricing provider · fetched Oct 9 4:16 PM');
+    const friday = await choose(user, panel, 'XYZ', FRIDAY_LABEL);
+    await user.click(within(friday).getByRole('button', { name: 'Correct' }));
+    await user.type(within(friday).getByLabelText('Price'), '51.5');
+    expect(within(friday).getByLabelText('Reason (required)')).toBeTruthy();
+    await user.type(within(friday).getByLabelText('Reason (required)'), 'typo');
+    await user.click(within(friday).getByRole('button', { name: 'Save correction' }));
+
+    expect(facade.MarketData.save).toHaveBeenCalledWith({ intention: 'CorrectMark', instrumentKey: 'XYZ', tradingDate: FRIDAY, price: '51.5', reason: 'typo', expectedResolutionRevision: 3 });
+    expect(facade.DailyReview.save).not.toHaveBeenCalled();
+  });
+
+  it('should keep the controls still while Save Marks is in progress, and send the override once', async () => {
+    const facade = cardFacade(fetchedReview());
+    let finish: (result: SaveResult) => void = () => undefined;
+    vi.mocked(facade.DailyReview.save).mockReturnValue(new Promise<SaveResult>((resolve) => (finish = resolve)));
+    renderReview(facade);
+    const user = userEvent.setup();
+    const step = await marksPanel();
+    await user.clear(inputOf(step, 'XYZ', MONDAY_LABEL));
+    await user.type(inputOf(step, 'XYZ', MONDAY_LABEL), '52.00');
+
+    await user.click(within(step).getByRole('button', { name: 'Save Marks (1)' }));
+
+    // Nothing moves while it is pending: the typed price and its words stay, Save Marks cannot be pressed again.
+    const save = within(step).getByRole<HTMLButtonElement>('button', { name: 'Save Marks (1)' });
+    expect(save.disabled).toBe(true);
+    await user.click(save);
+    expect(inputOf(step, 'XYZ', MONDAY_LABEL).value).toBe('52.00');
+    expect(within(step).getByText("Your price replaces the pricing provider's for this day.")).toBeTruthy();
+    expect(facade.DailyReview.save).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(facade.DailyReview.save).mock.calls[0]![0]).toMatchObject({ entries: [{ intention: { kind: 'OverrideManualValuation', price: '52.00' } }] });
+    await act(() => {
+      finish(marksSavedResult([{ key: { instrumentKey: 'XYZ', tradingDate: MONDAY }, resolution: available('52.00', 2), resolutionRevision: 2, classification: 'ManualOverride' }]));
+      return Promise.resolve();
+    });
+  });
+
+  it('should offer no edit of a fetched Mark in a read-only Workspace', async () => {
+    renderReview(cardFacade(gridReview({ today: [fetchedRow('XYZ', ['t-a', 't-f'], '51.20'), fetchedRow('DEF', ['t-c'], '27.40')] })), { writable: false });
+    const step = await marksPanel();
+
+    // The grid is shown to read, with each Mark's source in its title: no price to type over, nothing to save, no Edit.
+    const cell = cellOf(step, 'XYZ', MONDAY_LABEL);
+    expect(cell.getAttribute('title')).toBe('Pricing provider · fetched Oct 12 4:16 PM');
+    expect(cell.textContent).toBe('$51.20');
+    expect(within(step).queryByRole('textbox')).toBeNull();
+    expect(within(step).queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(within(step).queryByRole('button', { name: /^Save Marks/ })).toBeNull();
+  });
+
+  it('should keep the typed override and say what changed when the re-read after the save fails', async () => {
+    const facade = cardFacade(gridReview({ today: [fetchedRow('XYZ', ['t-a', 't-f'], '51.20'), fetchedRow('DEF', ['t-c'], '27.40')] }));
+    vi.mocked(facade.DailyReview.save).mockResolvedValue(marksSavedResult([{ key: { instrumentKey: 'XYZ', tradingDate: MONDAY }, resolution: available('52.00', 2), resolutionRevision: 2, classification: 'ManualOverride' }], { kind: 'ChangedDuringAssembly' }));
+    renderReview(facade);
+    const user = userEvent.setup();
+    const folded = await marksPanel();
+    await user.click(within(folded).getByRole('button', { name: 'Edit' }));
+    const step = await marksPanel();
+    await user.clear(inputOf(step, 'XYZ', MONDAY_LABEL));
+    await user.type(inputOf(step, 'XYZ', MONDAY_LABEL), '52.00');
+    await user.click(within(step).getByRole('button', { name: 'Save Marks (1)' }));
+
+    // The typed price stands as the day's Mark, no longer the provider's, and the figures under it are said to be out of date.
+    await waitFor(() => expect(within(step).getByText(/figures are out of date/)).toBeTruthy());
+    expect(inputOf(step, 'XYZ', MONDAY_LABEL).value).toBe('52.00');
+    expect(inputOf(step, 'XYZ', MONDAY_LABEL).getAttribute('title')).toBeNull();
+    expect(inputOf(step, 'DEF', MONDAY_LABEL).getAttribute('title')).toBe('Pricing provider · fetched Oct 12 4:16 PM');
+    expect(within(step).getByRole('button', { name: 'Refresh' })).toBeTruthy();
+    expect(within(step).queryByText('All Marks fetched.')).toBeNull();
+  });
+});

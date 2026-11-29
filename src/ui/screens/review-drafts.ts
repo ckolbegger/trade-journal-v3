@@ -57,18 +57,20 @@ export type SaveEntries =
 // One save entry per draft, in the order the drafts were first entered, each bound at the revision its key stands at (A172). A key
 // with no known standing binds at None: Market Data's per-key revision check owns the rest.
 // A price over a Mark saved in this Review is a fix: Daily Review gives its reason (A303).
-function intentionOf(value: DraftValue, saved: boolean): MarketDataPrepareEntry['intention'] {
+// A price over a Mark the pricing provider fetched is an override: a valuation of the day's own, with no reason (D11 P183).
+function intentionOf(value: DraftValue, saved: boolean, fetched: boolean): MarketDataPrepareEntry['intention'] {
   if (value.kind !== 'Price') return { kind: 'AssertUnavailable', reason: value.reason };
+  if (fetched) return { kind: 'OverrideManualValuation', price: value.price.trim() };
   return saved ? { kind: 'CorrectMark', price: value.price.trim(), reason: '' } : { kind: 'RecordInitialManualMark', price: value.price.trim() };
 }
 
-export function saveEntries(drafts: Drafts, revisionOf: (key: ObservationKey) => ExpectedResolutionRevision | undefined, isSaved: (key: ObservationKey) => boolean = () => false): SaveEntries {
+export function saveEntries(drafts: Drafts, revisionOf: (key: ObservationKey) => ExpectedResolutionRevision | undefined, isSaved: (key: ObservationKey) => boolean = () => false, isFetched: (key: ObservationKey) => boolean = () => false): SaveEntries {
   const all = Object.values(drafts);
   if (all.length > MAX_ENTRIES) return { kind: 'TooMany', entered: all.length, limit: MAX_ENTRIES, over: all.length - MAX_ENTRIES };
   const entries = all.map(({ key, value }): MarketDataPrepareEntry => ({
     key,
     expectedRevision: revisionOf(key) ?? 'None',
-    intention: intentionOf(value, isSaved(key)),
+    intention: intentionOf(value, isSaved(key), isFetched(key)),
   }));
   return { kind: 'Entries', entries };
 }
