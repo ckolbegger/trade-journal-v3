@@ -70,7 +70,7 @@ async function start(container: HTMLElement) {
     exportPort: faults ? faults.faultyExportPort(browserExportPort(), window.indexedDB) : browserExportPort(),
     download: browserDownload(),
     fileSelection: browserFileSelection(),
-    pricingAdapters: adapters,
+    pricingAdapters: faults ? faults.withProviderBase(adapters) : adapters,
   });
   const facade = {
     Workspace: app.Workspace,

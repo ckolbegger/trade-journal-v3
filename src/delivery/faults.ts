@@ -13,6 +13,8 @@ import type { ReadinessCheckName } from './runtime-not-writable.ts';
 
 export const FAULT_HOOK_MARKER = 'tj-fault-hooks-v1';
 export const CLOCK_PIN_MARKER = 'tj-clock-pin-v1';
+// D11 P188: the browser suite's name for the providerBase override read by `withProviderBase`.
+export const PROVIDER_BASE_HOOK = '__tjProviderBase';
 
 const CHECKS: readonly ReadinessCheckName[] = ['diagnostic', 'capacity', 'control', 'inventory'];
 
@@ -48,6 +50,8 @@ declare global {
   interface Window {
     // Set only while a launch is pinned by ?clock= (T4.26).
     __tjClockPin?: { readonly marker: string; readonly instant: string };
+    // Set by a browser spec before the page's scripts run (an init script): the base URL every pricing adapter calls instead of its own (D11 P188).
+    __tjProviderBase?: string;
     __tjFaults?: {
       readonly marker: string;
       // Replaces the active faults.
@@ -188,4 +192,11 @@ export function pinnedClock(search: string, real: Clock): Clock {
   } catch {
     return real;
   }
+}
+
+// D11 P188: the browser suite points the pricing adapters at its emulator. `window.__tjProviderBase`, when a spec has set it,
+// replaces each adapter descriptor's base URL (the adapter takes its base URL from the descriptor); absent, the adapters are as installed.
+export function withProviderBase<T extends { readonly descriptor: { readonly baseUrl: string } }>(adapters: readonly T[]): readonly T[] {
+  const base = typeof window === 'undefined' ? undefined : window.__tjProviderBase;
+  return base ? adapters.map((adapter) => ({ ...adapter, descriptor: { ...adapter.descriptor, baseUrl: base } })) : adapters;
 }
