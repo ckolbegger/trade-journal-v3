@@ -37,8 +37,8 @@ function endOfExchangeDate(at: number): string {
   return new Date(`${exchangeDateOf(at)}T23:59:00${offset}`).toISOString();
 }
 
-// The session of the exchange date, when it has one: its date and close (the session policy is Market Data's alone, so this asks it).
-type Today = { readonly tradingDate: string; readonly closeInstant: string } | 'None';
+// The session of the exchange date, when it has one: its date, open and close (the session policy is Market Data's alone, so this asks it).
+type Today = { readonly tradingDate: string; readonly openInstant: string; readonly closeInstant: string } | 'None';
 
 // What a recovery's answer says went wrong: the daily limit (W177), or the provider's own failures and a refusal of the request (W176). Its other diagnostics are no failure of the press.
 function failureOf(result: Awaited<ReturnType<UiFacade['MarketData']['recover']>>): Failure | undefined {
@@ -47,8 +47,8 @@ function failureOf(result: Awaited<ReturnType<UiFacade['MarketData']['recover']>
   return result.diagnostics.some((d) => d.kind === 'RateLimited') ? 'LimitUsed' : undefined;
 }
 
-// A regular session is an exchange day's session that has not closed (as Market Data fetches only then, A332).
-const inSession = (today: Today, now: number): boolean => today !== 'None' && today.tradingDate === exchangeDateOf(now) && now < Date.parse(today.closeInstant);
+// A regular session is an exchange day's session from its open until its close (as Market Data fetches only then, A332).
+const inSession = (today: Today, now: number): boolean => today !== 'None' && today.tradingDate === exchangeDateOf(now) && now >= Date.parse(today.openInstant) && now < Date.parse(today.closeInstant);
 
 function unavailableAt(connected: boolean | undefined, today: Today | undefined, now: number, online: boolean): Unavailable | undefined {
   if (connected === undefined || today === undefined) return 'Loading';
@@ -102,7 +102,7 @@ export function useLatestPrices(facade: UiFacade, keys: readonly string[], rerea
     void (async () => {
       try {
         const found = await facade.MarketData.query({ kind: 'ResolveSession', context: { kind: 'Current', asOf: endOfExchangeDate(Date.now()) } });
-        if (current) setToday(found.kind === 'Session' ? { tradingDate: found.tradingDate, closeInstant: found.closeInstant } : 'None');
+        if (current) setToday(found.kind === 'Session' ? { tradingDate: found.tradingDate, openInstant: found.openInstant, closeInstant: found.closeInstant } : 'None');
       } catch {
         if (current) setToday('None');
       }

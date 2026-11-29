@@ -32,7 +32,7 @@ const sessionAnswer = (request: { readonly context: { readonly asOf: string } })
   const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(request.context.asOf));
   // Tuesday's session is the latest completed one from 20:30Z; before that an earlier one's.
   const tuesdayDone = Date.parse(request.context.asOf) >= Date.parse('2026-10-13T20:30:00Z');
-  return Promise.resolve(date === '2026-10-13' && tuesdayDone ? { kind: 'Session', tradingDate: '2026-10-13', closeInstant: '2026-10-13T20:00:00Z' } : { kind: 'Session', tradingDate: '2026-10-09', closeInstant: '2026-10-09T20:00:00Z' });
+  return Promise.resolve(date === '2026-10-13' && tuesdayDone ? { kind: 'Session', tradingDate: '2026-10-13', openInstant: '2026-10-13T13:30:00Z', closeInstant: '2026-10-13T20:00:00Z' } : { kind: 'Session', tradingDate: '2026-10-09', openInstant: '2026-10-09T13:30:00Z', closeInstant: '2026-10-09T20:00:00Z' });
 };
 const enabled = { state: 'Enabled', revision: 1, providerId: 'p', keySaved: true } as const;
 const recovered = (diagnostics: readonly unknown[] = []) => ({ kind: 'Recovered', frames: [], resolutions: [], gaps: [], manualTasks: [], diagnostics, provisional: [] }) as never;
@@ -196,8 +196,36 @@ describe('a list left open overnight', () => {
     vi.setSystemTime(new Date('2026-10-13T21:00:00Z'));
     act(() => ticks.forEach((tick) => tick()));
     await waitFor(() => expect(button().getAttribute('aria-disabled')).toBe('true'));
-    vi.mocked(facade.MarketData.query).mockResolvedValue({ kind: 'Session', tradingDate: '2026-10-14', closeInstant: '2026-10-14T20:00:00Z' } as never);
+    vi.mocked(facade.MarketData.query).mockResolvedValue({ kind: 'Session', tradingDate: '2026-10-14', openInstant: '2026-10-14T13:30:00Z', closeInstant: '2026-10-14T20:00:00Z' } as never);
     vi.setSystemTime(new Date('2026-10-14T14:00:00Z'));
+    act(() => ticks.forEach((tick) => tick()));
+    await waitFor(() => expect(button().getAttribute('aria-disabled')).toBe('false'));
+    expect(screen.queryByText('Available while the market is open.')).toBeNull();
+    spy.mockRestore();
+  });
+});
+
+describe('a list left open before the open', () => {
+  it('should disable the button with W174 before the open', async () => {
+    // The screen's 10 s tick is the real timer here; capture it and fire it by hand after the clock moves.
+    const ticks: Array<() => void> = [];
+    const realSetInterval = globalThis.setInterval;
+    const spy = vi.spyOn(globalThis, 'setInterval').mockImplementation(((fn: () => void, ms?: number) => {
+      if (ms === 10_000) ticks.push(fn);
+      return realSetInterval(fn, ms);
+    }) as never);
+    // 8:00 New York on Tuesday: the session's own date, an hour and a half before the open.
+    vi.setSystemTime(new Date('2026-10-13T12:00:00Z'));
+    const facade = openList([stock]);
+    vi.mocked(facade.MarketData.query).mockResolvedValue({ kind: 'Session', tradingDate: '2026-10-13', openInstant: '2026-10-13T13:30:00Z', closeInstant: '2026-10-13T20:00:00Z' } as never);
+    await screen.findByRole('table', { name: 'Open Trades' });
+    await waitFor(() => expect(button().getAttribute('aria-disabled')).toBe('true'));
+    screen.getByText('Available while the market is open.');
+    fireEvent.click(button());
+    expect(facade.MarketData.recover).not.toHaveBeenCalled();
+
+    // At the open the same screen enables the button.
+    vi.setSystemTime(new Date('2026-10-13T13:30:00Z'));
     act(() => ticks.forEach((tick) => tick()));
     await waitFor(() => expect(button().getAttribute('aria-disabled')).toBe('false'));
     expect(screen.queryByText('Available while the market is open.')).toBeNull();

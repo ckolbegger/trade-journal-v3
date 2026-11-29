@@ -31,7 +31,8 @@ export interface SessionPolicyDefinition {
 export interface Session {
   readonly kind: 'Session';
   readonly date: ExchangeDate;
-  // The close is the Review Cutoff; the completion is the close plus the buffer.
+  // The regular session's open (9:30 New York, early close days too); the close is the Review Cutoff; the completion is the close plus the buffer.
+  readonly open: Instant;
   readonly close: Instant;
   readonly completion: Instant;
   readonly earlyClose: boolean;

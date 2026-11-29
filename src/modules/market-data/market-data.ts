@@ -230,8 +230,8 @@ interface BoundKey {
 export type EvidenceBinding = readonly BoundKey[];
 
 export type MarketDataQueryResult =
-  // The session's trading date and its close, which is the Review Cutoff (P9).
-  | { readonly kind: 'Session'; readonly tradingDate: string; readonly closeInstant: string }
+  // The session's trading date, its regular open and its close, which is the Review Cutoff (P9).
+  | { readonly kind: 'Session'; readonly tradingDate: string; readonly openInstant: string; readonly closeInstant: string }
   | { readonly kind: 'SnapshotUnchanged'; readonly snapshotId: string; readonly evidenceDigest: string }
   | { readonly kind: 'Series'; readonly instrumentKey: string; readonly points: readonly SeriesPoint[] }
   | {
@@ -1105,7 +1105,7 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
     async query(query) {
       const resolved = resolveDay(query.context);
       if (resolved.kind === 'Rejected') return resolved;
-      if (query.kind === 'ResolveSession') return { kind: 'Session', tradingDate: resolved.day.date, closeInstant: resolved.day.close };
+      if (query.kind === 'ResolveSession') return { kind: 'Session', tradingDate: resolved.day.date, openInstant: resolved.day.open, closeInstant: resolved.day.close };
       if (query.kind === 'ReadSeries') {
         const session = await marketData.openReadSession(query.context);
         return { kind: 'Series', instrumentKey: query.instrumentKey, points: await session.series(query.instrumentKey, query.from, query.to) };

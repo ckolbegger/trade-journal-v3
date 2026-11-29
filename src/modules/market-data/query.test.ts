@@ -390,17 +390,32 @@ describe('ResolveSession (T4.14: Daily Review resolves its date through Market D
     expect(await marketData.query({ kind: 'ResolveSession', context: { kind: 'Current', asOf: '2026-10-12T20:15:00Z' } })).toEqual({
       kind: 'Session',
       tradingDate: '2026-10-09',
+      openInstant: '2026-10-09T13:30:00Z',
       closeInstant: '2026-10-09T20:00:00Z',
     });
     expect(await marketData.query({ kind: 'ResolveSession', context: { kind: 'Current', asOf: '2026-10-12T20:30:00Z' } })).toEqual({
       kind: 'Session',
       tradingDate: '2026-10-12',
+      openInstant: '2026-10-12T13:30:00Z',
       closeInstant: '2026-10-12T20:00:00Z',
     });
     const outside = await marketData.query({ kind: 'ResolveSession', context: { kind: 'Current', asOf: '2020-01-02T21:00:00Z' } });
     expect(outside).toEqual({
       kind: 'Rejected',
       issues: [{ field: 'asOf', code: 'SessionPolicyCoverage', date: '2020-01-02', coverage: nyseSessionPolicy.identity.coverage }],
+    });
+  });
+
+  it('should name the regular session open in the session answer, and keep the normal open on an early close day', async () => {
+    const { marketData } = await setup();
+    // Tuesday in daylight time: 9:30 New York is 13:30Z.
+    expect(await marketData.query({ kind: 'ResolveSession', context: { kind: 'Current', asOf: '2026-10-13T20:30:00Z' } })).toMatchObject({ tradingDate: '2026-10-13', openInstant: '2026-10-13T13:30:00Z' });
+    // The day after Thanksgiving closes at 13:00 but opens at 9:30 (14:30Z in standard time).
+    expect(await marketData.query({ kind: 'ResolveSession', context: { kind: 'Current', asOf: '2026-11-27T18:30:00Z' } })).toEqual({
+      kind: 'Session',
+      tradingDate: '2026-11-27',
+      openInstant: '2026-11-27T14:30:00Z',
+      closeInstant: '2026-11-27T18:00:00Z',
     });
   });
 });

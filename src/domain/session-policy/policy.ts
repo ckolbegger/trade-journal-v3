@@ -7,8 +7,8 @@ import type { Covered, DayClass, ExchangeDate, Session, SessionPolicy, SessionPo
 const EXCHANGE_ZONE = 'America/New_York';
 
 // An exchange wall-clock hour on an exchange date, as an exact UTC instant.
-function exchangeInstant(day: Temporal.PlainDate, hour: number): Instant {
-  return day.toZonedDateTime({ timeZone: EXCHANGE_ZONE, plainTime: { hour } }).toInstant().toString();
+function exchangeInstant(day: Temporal.PlainDate, hour: number, minute = 0): Instant {
+  return day.toZonedDateTime({ timeZone: EXCHANGE_ZONE, plainTime: { hour, minute } }).toInstant().toString();
 }
 
 export function createSessionPolicy(definition: SessionPolicyDefinition): SessionPolicy {
@@ -27,9 +27,10 @@ export function createSessionPolicy(definition: SessionPolicyDefinition): Sessio
     const holiday = regularHolidays(day.year).find((h) => h.date.equals(day));
     if (holiday) return { kind: 'Holiday', date, name: holiday.name };
     const earlyClose = row?.kind === 'EarlyClose';
+    const open = exchangeInstant(day, 9, 30);
     const close = exchangeInstant(day, earlyClose ? 13 : 16);
     const completion = Temporal.Instant.from(close).add({ minutes: BUFFER_MINUTES }).toString();
-    return { kind: 'Session', date, close, completion, earlyClose };
+    return { kind: 'Session', date, open, close, completion, earlyClose };
   };
   // The nearest session strictly before (step -1) or after (step 1) a date.
   const neighbour = (date: ExchangeDate, step: 1 | -1): Covered<Session> => {
