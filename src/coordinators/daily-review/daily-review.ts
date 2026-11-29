@@ -86,8 +86,8 @@ const firstRelevantGapDate = (closes: Readonly<Record<string, string>>, exposure
 
 // A series point's Available Mark as a resolution, as the Review's rows carry it.
 function availableOf(key: string, point: Extract<SeriesPoint, { readonly kind: 'Available' }>): EarlierMark['resolution'] {
-  const { tradingDate, revisionNumber, price, source, savedAt, reason } = point;
-  return { kind: 'Available', mark: { revisionId: `${key}@${tradingDate}#${revisionNumber}`, revisionNumber, price, source, savedAt, ...(reason !== undefined && { correctionReason: reason }) } };
+  const { tradingDate, revisionNumber, price, source, observedAt, savedAt, reason } = point;
+  return { kind: 'Available', mark: { revisionId: `${key}@${tradingDate}#${revisionNumber}`, revisionNumber, price, source, ...(source !== 'Manual' && { providerId: source.provider }), observedAt, savedAt, ...(reason !== undefined && { correctionReason: reason }) } };
 }
 
 // Facts that cannot be replayed make the Trade a Blocker with no mark-based figures to compare.

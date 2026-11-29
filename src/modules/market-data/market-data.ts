@@ -9,8 +9,10 @@ import type { Clock, Instant } from '../../domain/time/index.ts';
 import { parseDecimal } from '../../domain/values/index.ts';
 import { beginSemanticTransaction, requireOpen, type BindingCheck, type IdGenerator, type Persistence, type ReadTransaction, type SemanticTransaction, type WriteGate } from '../../persistence/index.ts';
 import {
+  barOf,
   resolve,
   type AcknowledgmentVersion,
+  type FrameBar,
   type MarkResolution,
   type MarkRevision,
   type ObservationKey,
@@ -199,9 +201,9 @@ export type MarketDataQuery = ResolveFramesQuery | ResolveSessionQuery | ReadSer
 
 // One completed session of a series: the effective Mark, or an explicit gap. Nothing is carried forward (A210).
 export type SeriesPoint =
-  | { readonly kind: 'Available'; readonly tradingDate: string; readonly closeInstant: string; readonly price: string; readonly revisionNumber: number; readonly resolutionRevision: number; readonly source: ObservationSource; readonly savedAt: string; readonly reason?: string }
-  | { readonly kind: 'Missing'; readonly tradingDate: string; readonly closeInstant: string }
-  | { readonly kind: 'AcknowledgedUnavailable'; readonly tradingDate: string; readonly closeInstant: string; readonly acknowledgment: AcknowledgmentVersion };
+  | { readonly kind: 'Available'; readonly tradingDate: string; readonly closeInstant: string; readonly price: string; readonly revisionNumber: number; readonly resolutionRevision: number; readonly source: ObservationSource; readonly observedAt: string; readonly savedAt: string; readonly reason?: string; readonly bar?: FrameBar }
+  | { readonly kind: 'Missing'; readonly tradingDate: string; readonly closeInstant: string; readonly bar?: FrameBar }
+  | { readonly kind: 'AcknowledgedUnavailable'; readonly tradingDate: string; readonly closeInstant: string; readonly acknowledgment: AcknowledgmentVersion; readonly bar?: FrameBar };
 
 // One point frame: an Instrument at one session, with that session's close and the next session once completed.
 export interface MarkFrame {
@@ -212,6 +214,8 @@ export interface MarkFrame {
   readonly previousCloseInstant: string;
   readonly nextSession?: { readonly tradingDate: string; readonly closeInstant: string };
   readonly resolution: MarkResolution;
+  // The session's effective Daily Bar, beside the Mark; absent for a close-only session (T11.12).
+  readonly bar?: FrameBar;
 }
 
 // One bound key: an Instrument's record at a date, at the resolution revision the frames read ('None' for no record).
@@ -609,13 +613,15 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
 
   // A session's resolution as a series point: the effective Mark, or an explicit gap with no price (A210).
   // An Available point carries the stored record's resolutionRevision, the binding a Correct of it presents (A290).
-  function seriesPoint(tradingDate: string, closeInstant: string, resolution: MarkResolution, resolutionRevision: number): SeriesPoint {
+  // The session's effective Bar rides beside it, when the key has one (T11.12).
+  function seriesPoint(tradingDate: string, closeInstant: string, resolution: MarkResolution, resolutionRevision: number, record: ObservationRecord | undefined): SeriesPoint {
+    const bar = barOf(record);
     if (resolution.kind === 'Available') {
-      const { price, revisionNumber, source, savedAt, correctionReason } = resolution.mark;
-      return { kind: 'Available', tradingDate, closeInstant, price, revisionNumber, resolutionRevision, source, savedAt, ...(correctionReason !== undefined && { reason: correctionReason }) };
+      const { price, revisionNumber, source, observedAt, savedAt, correctionReason } = resolution.mark;
+      return { kind: 'Available', tradingDate, closeInstant, price, revisionNumber, resolutionRevision, source, observedAt, savedAt, ...(correctionReason !== undefined && { reason: correctionReason }), ...bar };
     }
-    if (resolution.kind === 'AcknowledgedUnavailable') return { kind: 'AcknowledgedUnavailable', tradingDate, closeInstant, acknowledgment: resolution.acknowledgment };
-    return { kind: 'Missing', tradingDate, closeInstant };
+    if (resolution.kind === 'AcknowledgedUnavailable') return { kind: 'AcknowledgedUnavailable', tradingDate, closeInstant, acknowledgment: resolution.acknowledgment, ...bar };
+    return { kind: 'Missing', tradingDate, closeInstant, ...bar };
   }
 
   // Per Instrument, the sessions before the Review Date without an effective Mark, from its relevance start (A56).
@@ -655,7 +661,7 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
               closes: Object.fromEntries(relevant.filter((s) => resolutionOf.get(s.date)?.kind !== 'Available').map((s) => [s.date, s.close])),
             };
             // The same read, as a series: every relevant session, an Available one with its effective Mark (A210).
-            const points = relevant.map((s) => seriesPoint(s.date, s.close, resolutionOf.get(s.date) ?? { kind: 'Missing' }, storedOn.get(s.date)?.['resolutionRevision'] as number));
+            const points = relevant.map((s) => seriesPoint(s.date, s.close, resolutionOf.get(s.date) ?? { kind: 'Missing' }, storedOn.get(s.date)?.['resolutionRevision'] as number, stripRevision(storedOn.get(s.date))));
             return { gaps, beforeCoverage, points };
           }),
     );
@@ -884,6 +890,7 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
       previousCloseInstant,
       ...(nextSession && { nextSession }),
       resolution: resolve(evidence[i]!.record, evidence[i]!.stale),
+      ...barOf(evidence[i]!.record),
     })),
     resolutionRevisions: Object.fromEntries(instruments.map((instrumentKey, i) => [instrumentKey, revisionOf(evidence[i]!.record)])),
     evidenceBinding: evidence.flatMap(({ bound }) => bound),
@@ -1201,7 +1208,7 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
           const [scan, evidence] = await Promise.all([scanning, reading]);
           const scanned = scan === undefined ? [] : scan.points.filter((p) => p.tradingDate >= from && p.tradingDate <= end);
           const [read] = evidence ?? [];
-          return read === undefined ? scanned : [...scanned, seriesPoint(day.date, day.close, resolve(read.record, read.stale), read.record?.resolutionRevision ?? 0)];
+          return read === undefined ? scanned : [...scanned, seriesPoint(day.date, day.close, resolve(read.record, read.stale), read.record?.resolutionRevision ?? 0, read.record)];
         },
         gaps(instruments) {
           const earliest = new Map<string, string>();

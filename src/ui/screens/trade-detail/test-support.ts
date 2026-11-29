@@ -74,7 +74,7 @@ export const rowsOf = (table: HTMLElement) =>
 export const TUE_CLOSE = '2026-10-13T20:00:00Z';
 
 export const available = (price: string, extra: { correctionReason?: string } = {}) =>
-  ({ kind: 'Available', mark: { revisionId: 'm-1', revisionNumber: extra.correctionReason ? 2 : 1, price, source: 'Manual', savedAt: '2026-10-13T21:30:00Z', ...extra } }) as const;
+  ({ kind: 'Available', mark: { revisionId: 'm-1', revisionNumber: extra.correctionReason ? 2 : 1, price, source: 'Manual', observedAt: '2026-10-13T21:30:00Z', savedAt: '2026-10-13T21:30:00Z', ...extra } }) as const;
 
 export const tuesday = (resolution: Parameters<typeof openDetailAt>[1]['resolution']): Parameters<typeof openDetailAt>[1] => ({
   instrumentKey: 'XYZ',

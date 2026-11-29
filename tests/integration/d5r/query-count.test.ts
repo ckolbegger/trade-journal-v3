@@ -116,6 +116,8 @@ async function setup() {
         resolutionRevision: 1,
         marks: [{ revisionId: `m-${instrumentKey}-${tradingDate}`, revisionNumber: 1, price: '51', source: 'Manual', intention: 'InitialManual', observedAt: AS_OF, savedAt: AS_OF }],
         effectiveMarkId: `m-${instrumentKey}-${tradingDate}`,
+        bars: [],
+        effectiveBarId: null,
         acknowledgments: [],
         effectiveAcknowledgmentId: null,
       })),

@@ -92,8 +92,20 @@ export interface StaleMarkContext {
   readonly closeInstant: string;
 }
 
-// The effective Mark revision as a frame describes it: its provenance comes from Market Data.
-export type FrameMark = Pick<MarkRevision, 'revisionId' | 'revisionNumber' | 'price' | 'source' | 'savedAt'> & { readonly correctionReason?: string };
+// The effective Mark revision as a frame describes it: its provenance comes from Market Data. `providerId` names the
+// provider of a provider Mark and is absent for a Manual one (T11.12).
+export type FrameMark = Pick<MarkRevision, 'revisionId' | 'revisionNumber' | 'price' | 'source' | 'observedAt' | 'savedAt'> & { readonly providerId?: ProviderId; readonly correctionReason?: string };
+
+// The effective Daily Bar as a frame or a series point describes it (T11.12): the session's range evidence, beside its Mark.
+export type FrameBar = Pick<BarRevision, 'revisionId' | 'revisionNumber' | 'open' | 'high' | 'low' | 'close' | 'source' | 'observedAt' | 'savedAt'>;
+
+// The session's effective Bar, as `{ bar }` when there is one and `{}` when the session is close-only (AC-MARK-004).
+export function barOf(record: ObservationRecord | undefined): { readonly bar?: FrameBar } {
+  const effective = record?.bars.find((b) => b.revisionId === record.effectiveBarId);
+  if (!effective) return {};
+  const { revisionId, revisionNumber, open, high, low, close, source, observedAt, savedAt } = effective;
+  return { bar: { revisionId, revisionNumber, open, high, low, close, source, observedAt, savedAt } };
+}
 
 export type MarkResolution =
   | { readonly kind: 'Available'; readonly mark: FrameMark }
@@ -109,9 +121,9 @@ export function resolve(record: ObservationRecord | undefined, stale?: StaleMark
     if (acknowledgment?.kind === 'Asserted') return { kind: 'AcknowledgedUnavailable', acknowledgment, ...(stale && { stale }) };
     return { kind: 'Missing', ...(stale && { stale }) };
   }
-  const { revisionId, revisionNumber, price, source, savedAt, intention, reason } = effective;
+  const { revisionId, revisionNumber, price, source, observedAt, savedAt, intention, reason } = effective;
   return {
     kind: 'Available',
-    mark: { revisionId, revisionNumber, price, source, savedAt, ...(intention === 'Correction' && reason !== undefined && { correctionReason: reason }) },
+    mark: { revisionId, revisionNumber, price, source, ...(source !== 'Manual' && { providerId: source.provider }), observedAt, savedAt, ...(intention === 'Correction' && reason !== undefined && { correctionReason: reason }) },
   };
 }

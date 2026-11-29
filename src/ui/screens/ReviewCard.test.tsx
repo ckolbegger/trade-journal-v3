@@ -1413,7 +1413,7 @@ describe('moving on', () => {
     const afterDebt: ReviewCompletion = { kind: 'Incomplete', reasons: [{ code: 'ActionMissing', tradeId: 't1' }, { code: 'ActionMissing', tradeId: 't2' }] };
     const atT2: ReviewCompletion = { kind: 'Incomplete', reasons: [{ code: 'ActionMissing', tradeId: 't2' }] };
     const keyOf = { instrumentKey: 'XYZ', tradingDate: '2026-10-12' };
-    const mark = { revisionId: 'r1', revisionNumber: 1, price: '52.00', source: 'Manual', savedAt: '2026-10-12T21:00:00Z' } as const;
+    const mark = { revisionId: 'r1', revisionNumber: 1, price: '52.00', source: 'Manual', observedAt: '2026-10-12T21:00:00Z', savedAt: '2026-10-12T21:00:00Z' } as const;
     vi.mocked(facade.DailyReview.save)
       .mockResolvedValueOnce({
         kind: 'MarksSaved',
@@ -1461,7 +1461,7 @@ describe('Save Marks from a card that is not first in the new order', () => {
     const first = tradeReview('t1', 'XYZ');
     const second = tradeReview('t2', 'DEF');
     const facade = walkFacade(review, first, first);
-    const mark = { revisionId: 'r1', revisionNumber: 1, price: '52.00', source: 'Manual', savedAt: '2026-10-12T21:00:00Z' } as const;
+    const mark = { revisionId: 'r1', revisionNumber: 1, price: '52.00', source: 'Manual', observedAt: '2026-10-12T21:00:00Z', savedAt: '2026-10-12T21:00:00Z' } as const;
     // The new order puts DEF first: the returned Review carries DEF's card.
     vi.mocked(facade.DailyReview.save).mockResolvedValueOnce({
       kind: 'MarksSaved',
@@ -1509,7 +1509,7 @@ describe('Save Marks from a card that is not first when reading it again fails',
     const second = tradeReview('t2', 'DEF');
     const facade = walkFacade(review, first);
     vi.mocked(facade.DailyReview.getTrade).mockRejectedValueOnce(new Error('read failed'));
-    const mark = { revisionId: 'r1', revisionNumber: 1, price: '52.00', source: 'Manual', savedAt: '2026-10-12T21:00:00Z' } as const;
+    const mark = { revisionId: 'r1', revisionNumber: 1, price: '52.00', source: 'Manual', observedAt: '2026-10-12T21:00:00Z', savedAt: '2026-10-12T21:00:00Z' } as const;
     vi.mocked(facade.DailyReview.save).mockResolvedValueOnce({
       kind: 'MarksSaved',
       marks: [{ key: { instrumentKey: 'XYZ', tradingDate: '2026-10-12' }, resolution: { kind: 'Available', mark }, resolutionRevision: 1, classification: 'InitialManual' }],
@@ -1764,7 +1764,7 @@ describe('Review card: the Replay button (decision 3)', () => {
     const before = tradeReview('t1', 'XYZ', { progress: walked.progress, replay: replayTo(replaySession('2026-10-08', '50.00', 0n)) });
     const after = tradeReview('t1', 'XYZ', { replay: THURSDAY_AND_MONDAY });
     const facade = walkFacade(review, before);
-    const mark = { revisionId: 'r1', revisionNumber: 1, price: '52.00', source: 'Manual', savedAt: '2026-10-12T21:00:00Z' } as const;
+    const mark = { revisionId: 'r1', revisionNumber: 1, price: '52.00', source: 'Manual', observedAt: '2026-10-12T21:00:00Z', savedAt: '2026-10-12T21:00:00Z' } as const;
     vi.mocked(facade.DailyReview.save).mockResolvedValueOnce({
       kind: 'MarksSaved',
       marks: [{ key: { instrumentKey: 'XYZ', tradingDate: '2026-10-12' }, resolution: { kind: 'Available', mark }, resolutionRevision: 1, classification: 'InitialManual' }],
@@ -1815,7 +1815,7 @@ describe('Review card: the Replay button (decision 3)', () => {
     const before = tradeReview('t1', 'XYZ', { progress: walked.progress, replay: replayTo(replaySession('2026-10-08', '50.00', 0n)) });
     const after = tradeReview('t1', 'XYZ', { replay: THURSDAY_AND_MONDAY });
     const facade = walkFacade(review, before);
-    const mark = { revisionId: 'r1', revisionNumber: 1, price: '52.00', source: 'Manual', savedAt: '2026-10-12T21:00:00Z' } as const;
+    const mark = { revisionId: 'r1', revisionNumber: 1, price: '52.00', source: 'Manual', observedAt: '2026-10-12T21:00:00Z', savedAt: '2026-10-12T21:00:00Z' } as const;
     vi.mocked(facade.DailyReview.save).mockResolvedValueOnce({
       kind: 'MarksSaved',
       marks: [{ key: { instrumentKey: 'XYZ', tradingDate: '2026-10-12' }, resolution: { kind: 'Available', mark }, resolutionRevision: 1, classification: 'InitialManual' }],

@@ -334,7 +334,7 @@ describe('Today drawer: Settlement Due and Closed (W25, W26, W30)', () => {
   const MNO_STOCK: Instrument = { kind: 'Stock', symbol: 'MNO' };
   const XYZ_STOCK: Instrument = { kind: 'Stock', symbol: 'XYZ' };
   const columns = { today: { date: '2026-11-23', next: false }, yesterday: '2026-11-20' };
-  const point = (tradingDate: string, price: string) => ({ kind: 'Available' as const, tradingDate, closeInstant: `${tradingDate}T21:00:00Z`, price, revisionNumber: 1, resolutionRevision: 1, source: 'Manual' as const, savedAt: `${tradingDate}T21:30:00Z` });
+  const point = (tradingDate: string, price: string) => ({ kind: 'Available' as const, tradingDate, closeInstant: `${tradingDate}T21:00:00Z`, price, revisionNumber: 1, resolutionRevision: 1, source: 'Manual' as const, observedAt: `${tradingDate}T21:30:00Z`, savedAt: `${tradingDate}T21:30:00Z` });
   const tableCells = () => {
     const table = screen.getByRole('table');
     return {
@@ -490,7 +490,7 @@ describe('Price track: open lots', () => {
 describe('Today drawer: one place for each figure', () => {
   // 40 shares bought Monday 17:00 New York, after Monday's Marks: the dated card and At entry both had content.
   const afterMarks = positionChange('pc-9', 3, [execution('ex-9', '2026-10-12T21:00:00Z', 4, '40', '50.30', '1.00')]);
-  const monday = { instrumentKey: 'XYZ', tradingDate: '2026-10-12', closeInstant: '2026-10-12T20:00:00Z', previousCloseInstant: '2026-10-09T20:00:00Z', resolution: { kind: 'Available', mark: { revisionId: 'm-1', revisionNumber: 1, price: '51.20', source: 'Manual', savedAt: '2026-10-12T21:30:00Z' } } } as const;
+  const monday = { instrumentKey: 'XYZ', tradingDate: '2026-10-12', closeInstant: '2026-10-12T20:00:00Z', previousCloseInstant: '2026-10-09T20:00:00Z', resolution: { kind: 'Available', mark: { revisionId: 'm-1', revisionNumber: 1, price: '51.20', source: 'Manual', observedAt: '2026-10-12T21:30:00Z', savedAt: '2026-10-12T21:30:00Z' } } } as const;
 
   it('should not show the At entry card (gone)', () => {
     drawer(openDetailAt([PC1, afterMarks], monday));

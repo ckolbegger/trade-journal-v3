@@ -22,15 +22,26 @@ export interface ReplayChange {
   readonly dollars: Rational;
 }
 
+// A session's effective Daily Bar, as the series gives it (T11.12): the range beside the Mark. `source` is the provider's identity.
+export interface ReplayBar {
+  readonly revisionNumber: number;
+  readonly open: string;
+  readonly high: string;
+  readonly low: string;
+  readonly close: string;
+  readonly source: string;
+  readonly savedAt: string;
+}
+
 // What a session's series point says of an Instrument: its effective Mark (price and revision, as `series` gives them),
-// or a gap (A210), with the effective revision's provenance (revision 93).
-export type ReplayMarkResolution =
+// or a gap (A210), with the effective revision's provenance (revision 93), and the session's Bar when it has one (T11.12).
+export type ReplayMarkResolution = (
   | {
       readonly kind: 'Available';
       readonly mark: {
         readonly price: string;
         readonly revisionNumber: number;
-        // 'Manual', or the Pricing Provider's identity (T11.12 shapes it further).
+        // 'Manual', or the Pricing Provider's identity.
         readonly source: string;
         readonly savedAt: string;
         // The reason given when this revision corrected an earlier one (revision 93).
@@ -38,7 +49,8 @@ export type ReplayMarkResolution =
       };
     }
   | { readonly kind: 'Missing' }
-  | { readonly kind: 'AcknowledgedUnavailable'; readonly acknowledgment: AcknowledgmentVersion };
+  | { readonly kind: 'AcknowledgedUnavailable'; readonly acknowledgment: AcknowledgmentVersion }
+) & { readonly bar?: ReplayBar };
 
 // One Instrument's Mark in one session, or the gap that stands in its place. A gap is never filled (A210).
 export interface ReplayMark {

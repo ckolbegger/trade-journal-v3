@@ -70,7 +70,7 @@ describe('record an initial Manual Mark', () => {
     expect(result).toEqual({
       kind: 'Saved',
       key: { instrumentKey: 'XYZ', tradingDate: '2026-10-12' },
-      resolution: { kind: 'Available', mark: { revisionId: 'rev-0001', revisionNumber: 1, price: '52', source: 'Manual', savedAt: TUESDAY_NOON } },
+      resolution: { kind: 'Available', mark: { revisionId: 'rev-0001', revisionNumber: 1, price: '52', source: 'Manual', observedAt: TUESDAY_NOON, savedAt: TUESDAY_NOON } },
       resolutionRevision: 1,
       classification: 'InitialManual',
       revision: {
@@ -128,7 +128,7 @@ describe('record an initial Manual Mark', () => {
     expect(result).toEqual({
       kind: 'Conflict',
       key: { instrumentKey: 'XYZ', tradingDate: '2026-10-12' },
-      resolution: { kind: 'Available', mark: { revisionId: 'rev-0001', revisionNumber: 1, price: '52', source: 'Manual', savedAt: TUESDAY_NOON } },
+      resolution: { kind: 'Available', mark: { revisionId: 'rev-0001', revisionNumber: 1, price: '52', source: 'Manual', observedAt: TUESDAY_NOON, savedAt: TUESDAY_NOON } },
       resolutionRevision: 1,
     });
     expect(await stored(persistence)).toEqual(before);
@@ -161,7 +161,7 @@ describe('correct a believed-wrong Mark', () => {
     expect(result).toEqual({
       kind: 'Saved',
       key: { instrumentKey: 'XYZ', tradingDate: '2026-10-12' },
-      resolution: { kind: 'Available', mark: { revisionId: 'rev-0002', revisionNumber: 2, price: '51.5', source: 'Manual', savedAt: TUESDAY_NOON, correctionReason: 'Typo: I read the wrong row' } },
+      resolution: { kind: 'Available', mark: { revisionId: 'rev-0002', revisionNumber: 2, price: '51.5', source: 'Manual', observedAt: TUESDAY_NOON, savedAt: TUESDAY_NOON, correctionReason: 'Typo: I read the wrong row' } },
       resolutionRevision: 2,
       classification: 'Correction',
       revision: revision2,
@@ -218,7 +218,7 @@ describe('correct a believed-wrong Mark', () => {
     expect(await marketData.save(correct({ price: '50', expectedResolutionRevision: 1 }))).toEqual({
       kind: 'Conflict',
       key: { instrumentKey: 'XYZ', tradingDate: '2026-10-12' },
-      resolution: { kind: 'Available', mark: { revisionId: 'rev-0002', revisionNumber: 2, price: '51.5', source: 'Manual', savedAt: TUESDAY_NOON, correctionReason: 'Typo: I read the wrong row' } },
+      resolution: { kind: 'Available', mark: { revisionId: 'rev-0002', revisionNumber: 2, price: '51.5', source: 'Manual', observedAt: TUESDAY_NOON, savedAt: TUESDAY_NOON, correctionReason: 'Typo: I read the wrong row' } },
       resolutionRevision: 2,
     });
     expect(await stored(persistence)).toEqual(before);
@@ -730,7 +730,7 @@ describe('ReadSeries (A210, AC-MARK-004)', () => {
       ['2026-10-09', 'AcknowledgedUnavailable'],
       ['2026-10-12', 'Available'],
     ]);
-    expect(points[0]).toEqual({ kind: 'Available', tradingDate: '2026-10-07', closeInstant: '2026-10-07T20:00:00Z', price: '10.5', revisionNumber: 1, resolutionRevision: 1, source: 'Manual', savedAt: TUESDAY_NOON });
+    expect(points[0]).toEqual({ kind: 'Available', tradingDate: '2026-10-07', closeInstant: '2026-10-07T20:00:00Z', price: '10.5', revisionNumber: 1, resolutionRevision: 1, source: 'Manual', observedAt: TUESDAY_NOON, savedAt: TUESDAY_NOON });
     expect(points[1]).toEqual({ kind: 'Missing', tradingDate: '2026-10-08', closeInstant: '2026-10-08T20:00:00Z' });
     expect(points[2]).toMatchObject({ kind: 'AcknowledgedUnavailable', acknowledgment: { kind: 'Asserted', reason: 'no quote' } });
     expect(points[3]).toMatchObject({ kind: 'Available', price: '11', closeInstant: '2026-10-12T20:00:00Z' });
@@ -806,7 +806,7 @@ describe('ReadSeries (A210, AC-MARK-004)', () => {
     const first = { kind: 'Historical' as const, tradingDate: '2024-01-02' };
     await marketData.save(initial({ instrumentKey: 'MNO', tradingDate: '2024-01-02', price: '9' }));
     const session = await marketData.openReadSession(first);
-    expect(await session.series('MNO', '2024-01-02', '2024-01-05')).toEqual([{ kind: 'Available', tradingDate: '2024-01-02', closeInstant: '2024-01-02T21:00:00Z', price: '9', revisionNumber: 1, resolutionRevision: 1, source: 'Manual', savedAt: TUESDAY_NOON }]);
+    expect(await session.series('MNO', '2024-01-02', '2024-01-05')).toEqual([{ kind: 'Available', tradingDate: '2024-01-02', closeInstant: '2024-01-02T21:00:00Z', price: '9', revisionNumber: 1, resolutionRevision: 1, source: 'Manual', observedAt: TUESDAY_NOON, savedAt: TUESDAY_NOON }]);
     const missing = await marketData.openReadSession(first);
     expect(await missing.series('NONE', '2024-01-02', '2024-01-02')).toEqual([{ kind: 'Missing', tradingDate: '2024-01-02', closeInstant: '2024-01-02T21:00:00Z' }]);
   });

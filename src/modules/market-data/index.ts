@@ -41,6 +41,8 @@ export type {
   AcknowledgmentVersion,
   CorrectionDomain,
   CorrectionFootprint,
+  FrameBar,
+  FrameMark,
   MarkResolution,
   MarkRevision,
   ObservationKey,

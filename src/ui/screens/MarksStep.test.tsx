@@ -33,7 +33,7 @@ const binding: ReviewBinding = {
 };
 const newBinding: ReviewBinding = { ...binding, marketDataSnapshotId: 'mds1:2:def' };
 const rational = (n: bigint, d = 1n) => Rational.of(n, d);
-const available = (price: string, revisionNumber = 1): MarkResolution => ({ kind: 'Available', mark: { revisionId: `r${revisionNumber}`, revisionNumber, price, source: 'Manual', savedAt: '2026-10-12T21:00:00Z' } });
+const available = (price: string, revisionNumber = 1): MarkResolution => ({ kind: 'Available', mark: { revisionId: `r${revisionNumber}`, revisionNumber, price, source: 'Manual', observedAt: '2026-10-12T21:00:00Z', savedAt: '2026-10-12T21:00:00Z' } });
 const missingRow = (instrumentKey: string, trades: readonly string[]): MarkRow => ({ instrumentKey, instrument: { kind: 'Stock', symbol: instrumentKey }, tradingDate: MONDAY, trades, resolution: { kind: 'Missing' }, resolutionRevision: 'None', task: 'Manual' });
 const walked = (tradeId: string, underlying: string, over: Partial<WalkedTrade> = {}): WalkedTrade => ({
   tradeId,

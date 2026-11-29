@@ -15,7 +15,7 @@ const key = { instrumentKey: 'XYZ', tradingDate: '2026-10-12' };
 const mark = (price: string, revisionNumber = 1, correctionReason?: string) =>
   ({
     kind: 'Available',
-    mark: { revisionId: `r${revisionNumber}`, revisionNumber, price, source: 'Manual', savedAt: '2026-10-12T21:00:00Z', ...(correctionReason && { correctionReason }) },
+    mark: { revisionId: `r${revisionNumber}`, revisionNumber, price, source: 'Manual', observedAt: '2026-10-12T21:00:00Z', savedAt: '2026-10-12T21:00:00Z', ...(correctionReason && { correctionReason }) },
   }) as const satisfies MarkResolution;
 type FacadeSaveResult = Awaited<ReturnType<UiFacade['MarketData']['save']>>;
 const rejected = (...issues: MarketDataIssue[]): Extract<FacadeSaveResult, { kind: 'Rejected' }> => ({ kind: 'Rejected', issues });

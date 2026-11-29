@@ -29,7 +29,7 @@ const binding: ReviewBinding = {
 };
 const rational = (n: bigint, d = 1n) => Rational.of(n, d);
 const value = (n: bigint, d = 1n) => ({ kind: 'Value' as const, value: rational(n, d) });
-const available = (price: string): MarkResolution => ({ kind: 'Available', mark: { revisionId: 'r1', revisionNumber: 1, price, source: 'Manual', savedAt: '2026-10-12T21:00:00Z' } });
+const available = (price: string): MarkResolution => ({ kind: 'Available', mark: { revisionId: 'r1', revisionNumber: 1, price, source: 'Manual', observedAt: '2026-10-12T21:00:00Z', savedAt: '2026-10-12T21:00:00Z' } });
 const missingRow = (instrumentKey: string, trades: readonly string[]): MarkRow => ({ instrumentKey, instrument: { kind: 'Stock', symbol: instrumentKey }, tradingDate: MONDAY, trades, resolution: { kind: 'Missing' }, resolutionRevision: 'None', task: 'Manual' });
 
 // The readings the Review gives: Stop -600, Target +1,600. With a Mark, P&L +990 is 62% of the way to the Target.

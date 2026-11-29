@@ -211,7 +211,7 @@ describe('Historical point context (A53)', () => {
         closeInstant: '2026-10-09T20:00:00Z',
         previousCloseInstant: '2026-10-08T20:00:00Z',
         nextSession: { tradingDate: '2026-10-12', closeInstant: '2026-10-12T20:00:00Z' },
-        resolution: { kind: 'Available', mark: { revisionId: 'rev-0001', revisionNumber: 1, price: '51.2', source: 'Manual', savedAt: TUESDAY_NOON } },
+        resolution: { kind: 'Available', mark: { revisionId: 'rev-0001', revisionNumber: 1, price: '51.2', source: 'Manual', observedAt: TUESDAY_NOON, savedAt: TUESDAY_NOON } },
       },
     ]);
   });

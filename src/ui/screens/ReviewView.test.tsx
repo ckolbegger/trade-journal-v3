@@ -27,7 +27,7 @@ const binding: ReviewBinding = {
 };
 const available = (price: string): MarkResolution => ({
   kind: 'Available',
-  mark: { revisionId: 'r1', revisionNumber: 1, price, source: 'Manual', savedAt: '2026-10-12T21:00:00Z' },
+  mark: { revisionId: 'r1', revisionNumber: 1, price, source: 'Manual', observedAt: '2026-10-12T21:00:00Z', savedAt: '2026-10-12T21:00:00Z' },
 });
 const markRow = (instrumentKey: string, trades: readonly string[], resolution: MarkResolution = { kind: 'Missing' }, resolutionRevision: MarkRow['resolutionRevision'] = 'None'): MarkRow => ({
   instrumentKey,
@@ -55,7 +55,7 @@ const progressFor = (rows: readonly MarkRow[], dueNow: number, owed: boolean) =>
 type EarlierMarksFamily = Extract<Ready['families'][number], { family: 'Marks' }>['earlierMarks'];
 // The previous session's saved Marks of the Instruments named: what a per-row Correct fixes, since a Review Date Mark is fixed in place (T95.14).
 const fridayMarks = (...symbols: string[]): EarlierMarksFamily =>
-  symbols.map((instrumentKey) => ({ instrumentKey, instrument: { kind: 'Stock', symbol: instrumentKey }, trades: [{ tradeId: 't1', from: '2026-10-09' }], marks: { '2026-10-09': { resolution: { kind: 'Available', mark: { revisionId: 'f1', revisionNumber: 1, price: '1', source: 'Manual', savedAt: '2026-10-09T21:00:00Z' } }, resolutionRevision: 1 } } }));
+  symbols.map((instrumentKey) => ({ instrumentKey, instrument: { kind: 'Stock', symbol: instrumentKey }, trades: [{ tradeId: 't1', from: '2026-10-09' }], marks: { '2026-10-09': { resolution: { kind: 'Available', mark: { revisionId: 'f1', revisionNumber: 1, price: '1', source: 'Manual', observedAt: '2026-10-09T21:00:00Z', savedAt: '2026-10-09T21:00:00Z' } }, resolutionRevision: 1 } } }));
 function ready(over: { today?: readonly MarkRow[]; earlier?: Earlier; earlierMarks?: EarlierMarksFamily; trades?: readonly ReviewTradeItem[]; completion?: ReviewCompletion; reviewDate?: string } = {}): Ready {
   const completion = over.completion ?? { kind: 'Complete' };
   const reasons = completion.kind === 'Incomplete' ? completion.reasons : [];
@@ -147,7 +147,7 @@ function reviewFacade(...results: OpenDailyReviewResult[]): UiFacade {
 // A Mark save result for the key, as MarkEntry renders it.
 const savedMark = (instrumentKey: string, tradingDate: string, price: string): MarketDataSaveResult => {
   const key = { instrumentKey, tradingDate };
-  const mark = { revisionId: 'r9', revisionNumber: 1, price, source: 'Manual', savedAt: '2026-10-12T21:00:00Z' } as const;
+  const mark = { revisionId: 'r9', revisionNumber: 1, price, source: 'Manual', observedAt: '2026-10-12T21:00:00Z', savedAt: '2026-10-12T21:00:00Z' } as const;
   return {
     kind: 'Saved',
     key,

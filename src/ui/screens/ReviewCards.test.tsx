@@ -31,7 +31,7 @@ const binding: ReviewBinding = {
 };
 const value = (n: bigint, d = 1n) => ({ kind: 'Value' as const, value: Rational.of(n, d) });
 const rational = (n: bigint, d = 1n) => Rational.of(n, d);
-const available = (price: string): MarkResolution => ({ kind: 'Available', mark: { revisionId: 'r1', revisionNumber: 1, price, source: 'Manual', savedAt: '2026-10-12T21:00:00Z' } });
+const available = (price: string): MarkResolution => ({ kind: 'Available', mark: { revisionId: 'r1', revisionNumber: 1, price, source: 'Manual', observedAt: '2026-10-12T21:00:00Z', savedAt: '2026-10-12T21:00:00Z' } });
 const markRow = (instrumentKey: string, trades: readonly string[], resolution: MarkResolution = { kind: 'Missing' }): MarkRow => ({
   instrumentKey,
   instrument: { kind: 'Stock', symbol: instrumentKey },
@@ -99,7 +99,7 @@ function review(over: Partial<Ready> = {}): Ready {
     cutoff: CUTOFF,
     families: [
       // ABC's Mark of the session before is the one a per-row correction fixes: a Mark of the Review Date is fixed in place (T95.14).
-      { family: 'Marks', earlierMarks: [{ instrumentKey: 'ABC', instrument: { kind: 'Stock', symbol: 'ABC' }, trades: [{ tradeId: 't-b', from: '2026-10-09' }], marks: { '2026-10-09': { resolution: { kind: 'Available', mark: { revisionId: 'f1', revisionNumber: 1, price: '27.00', source: 'Manual', savedAt: '2026-10-09T21:00:00Z' } }, resolutionRevision: 1 } } }], previousSession: '2026-10-09', today: [markRow('ABC', ['t-b'], available('27.50')), markRow('DEF', ['t-c']), markRow('XYZ', ['t-f', 't-a'], available('52.00')), markRow('JKL', ['t-e'], available('21.00'))], earlier: [] },
+      { family: 'Marks', earlierMarks: [{ instrumentKey: 'ABC', instrument: { kind: 'Stock', symbol: 'ABC' }, trades: [{ tradeId: 't-b', from: '2026-10-09' }], marks: { '2026-10-09': { resolution: { kind: 'Available', mark: { revisionId: 'f1', revisionNumber: 1, price: '27.00', source: 'Manual', observedAt: '2026-10-09T21:00:00Z', savedAt: '2026-10-09T21:00:00Z' } }, resolutionRevision: 1 } } }], previousSession: '2026-10-09', today: [markRow('ABC', ['t-b'], available('27.50')), markRow('DEF', ['t-c']), markRow('XYZ', ['t-f', 't-a'], available('52.00')), markRow('JKL', ['t-e'], available('21.00'))], earlier: [] },
       { family: 'Trades', trades: WALK },
     ],
     owed: [],

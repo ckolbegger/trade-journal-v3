@@ -220,6 +220,8 @@ describe('recover without a provider (A56)', () => {
             resolutionRevision: 1,
             marks: [{ revisionId: `m-${instrumentKey}-${s.date}`, revisionNumber: 1, price: '10', source: 'Manual', intention: 'InitialManual', observedAt: TUESDAY_NOON, savedAt: TUESDAY_NOON }],
             effectiveMarkId: `m-${instrumentKey}-${s.date}`,
+            bars: [],
+            effectiveBarId: null,
             acknowledgments: [],
             effectiveAcknowledgmentId: null,
           })),

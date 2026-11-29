@@ -600,7 +600,7 @@ describe('Save Marks from the Marks step while an owed card is open (T9R2.13-B2)
     const facade = reviewFacade(withRow);
     // The Review under the Marks reads only for a walked Trade; an owed Trade's read is not a Ready one (ChangedDuringAssembly).
     vi.mocked(facade.DailyReview.save).mockImplementation((request) => {
-      const marks = [{ key: { instrumentKey: 'XYZ', tradingDate: DATE }, resolution: { kind: 'Available', mark: { revisionId: 'r9', revisionNumber: 1, price: '12', source: 'Manual', savedAt: CUTOFF } }, resolutionRevision: 1, classification: 'InitialManual' }] as const;
+      const marks = [{ key: { instrumentKey: 'XYZ', tradingDate: DATE }, resolution: { kind: 'Available', mark: { revisionId: 'r9', revisionNumber: 1, price: '12', source: 'Manual', observedAt: CUTOFF, savedAt: CUTOFF } }, resolutionRevision: 1, classification: 'InitialManual' }] as const;
       if (request.kind !== 'SaveReviewMarks') throw new Error('unexpected save');
       const walked = withRow.families[1]!.family === 'Trades' ? withRow.families[1]!.trades : [];
       // The saved Review carries the card of the first walked Trade (A303).

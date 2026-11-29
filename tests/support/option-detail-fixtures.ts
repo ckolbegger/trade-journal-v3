@@ -157,7 +157,7 @@ export function optionOpenDetail(which: OptionTradeName, positionChanges: readon
       markResolution:
         frames.contractMark === undefined
           ? { kind: 'Missing' }
-          : { kind: 'Available', mark: { source: 'Manual', revisionId: `mark-${contract.symbol}`, revisionNumber: 1, price: frames.contractMark, savedAt: frames.closeInstant } },
+          : { kind: 'Available', mark: { source: 'Manual', revisionId: `mark-${contract.symbol}`, revisionNumber: 1, price: frames.contractMark, observedAt: frames.closeInstant, savedAt: frames.closeInstant } },
       ...(frames.contractMark !== undefined && {
         mark: { source: 'Manual' as const, revisionId: `mark-${contract.symbol}`, revisionNumber: 1, price: frames.contractMark, savedAt: frames.closeInstant },
       }),
