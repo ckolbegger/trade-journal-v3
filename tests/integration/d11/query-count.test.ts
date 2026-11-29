@@ -108,6 +108,14 @@ describe('I11.9 The request pins of recovery (section 1.6: R1, R2, R3)', () => {
     expect(on(one.requests, 'observations', 'put')).toHaveLength(1);
     // The transactions are the same for one entry and for two, and exactly one of them writes the observations.
     expect(transactions(two.requests)).toEqual(transactions(one.requests));
+    // Absolute: the save's own work is one snapshot of the observations and one commit; only the commit and the open's diagnostics write.
+    const all = transactions(two.requests);
+    const commit = all.findIndex((r) => r.method === 'readwrite' && r.store.split(',').includes('observations'));
+    expect(all.slice(0, commit + 1).filter((r) => r.store.split(',').includes('observations'))).toEqual([
+      { on: 'transaction', store: 'meta,observations', method: 'readonly' },
+      { on: 'transaction', store: 'meta,observations', method: 'readwrite' },
+    ]);
+    expect(all.filter((r) => r.method === 'readwrite').map((r) => r.store)).toEqual(['diagnostics', 'meta,observations']);
     expect(commits(two.requests)).toHaveLength(1);
   });
 });
