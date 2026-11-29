@@ -2,7 +2,7 @@
 
 Definition: `plan/implementation-plan.md`, "D11 — Automatic closing prices (Pricing Provider)" (decisions 13, 14, 15, 24, 38, 124 and 142). Sources: the provider check (`evidence/D11/provider-check.md`, 2026-11-26), the user's settled points in `plan/D11-drafting-handoff.md` (section 4), and the proposed spec changes (`plan/D11-spec-changes.md`). Drafted on `claude-opus-5.5` at `2a3fc568`, after D9.5 closed (tag `claude-opus-5.5-d9.5`) and plan revision 133.
 
-Status: **Draft, not agreed.** Q1, Q2, Q3, Q4, Q5 and Q6 were answered on 2026-11-28 (U5, U6, U7, U8, U9, U10). The rest of section 11 is open, the spec text in `plan/D11-spec-changes.md` is not agreed, and the words W157 through W179 are not approved. Numbering continues from D9.5: P180, A329, W157, and decisions from 144.
+Status: **Draft, not agreed.** Q1, Q2, Q3, Q4, Q5 and Q6 were answered on 2026-11-28 (U5, U6, U7, U8, U9, U10), and the words W157 through W179 were approved the same day. Every question in section 11 is answered; the spec text in `plan/D11-spec-changes.md` is not yet agreed. Numbering continues from D9.5: P180, A329, W157, and decisions from 144.
 
 **Checked against all of `specs/`, 2026-11-28.**
 - **Read in full by the drafting session:** Market Data, Daily Review, the overview, the delivery contract, the UI contract, Workspace, Trade Views and Reporting, the glossary, Trade Analysis, ADR 0007, and the acceptance scenarios D11 names.
@@ -176,7 +176,7 @@ Every file that calls `countRequests` (37 files, 138 hits) is listed in the appe
 
 ### 1.7 Words
 
-New screen words, numbered from W157. No word names a provider (the user, 2026-11-28): screens say "pricing provider", so a second adapter changes no screen. Only the Price data page's provider choice shows an adapter's name, from its descriptor's display name (data, not a screen word). None is approved yet (section 11, Q7). Each task may shorten a word it shows and records the before and after (D9's P137).
+New screen words, numbered from W157, approved 2026-11-28. No word names a provider (the user, 2026-11-28): screens say "pricing provider", so a second adapter changes no screen. Only the Price data page's provider choice shows an adapter's name, from its descriptor's display name (data, not a screen word). None is approved yet (section 11, Q7). Each task may shorten a word it shows and records the before and after (D9's P137).
 
 | # | Where | Words |
 |---|---|---|
@@ -679,7 +679,7 @@ Asked one at a time, in this order, each with a recommendation. The breakdown is
 4. **Q4. Is a fetched Mark slip-checked?** Agreed 2026-11-28 (U8): no; typed Marks keep the check.
 5. **Q5. Daily Bars and candles.** Agreed 2026-11-28 (U9): candles in the Replay; Price History's table unchanged, with a Bar session's high and low in the Mark's hover text; no candles in the Review.
 6. **Q6. Where the key is entered.** Agreed 2026-11-28 (U10): a "Price data" page, in the wide sidebar and from the About page on narrow screens, as Backup is placed.
-7. **Q7. The words W157 through W179** (section 1.7).
+7. **Q7. The words W157 through W179.** Approved 2026-11-28 as they stand in section 1.7.
 
 Also for the user, not a question: the emulator listens on an operating-system-assigned port (A338). It never uses 5175 and never a fixed port of its own, and the standing rule says never to invent one. The four provider points in A345 are inferences until T11.2.5 records them on a trading day.
 
