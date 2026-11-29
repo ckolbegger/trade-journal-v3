@@ -296,6 +296,9 @@ type TradePass =
 
 // One attempt at a read: retried (an expired cursor), returned as it is, or returned once the
 // Workspace is confirmed unchanged, completed with the binding then current.
+// What `open` keeps across its coherence retries: the diagnostics so far and the Instruments already asked of the provider.
+type OpenRecovery = { diagnostics?: readonly RecoverDiagnostic[]; readonly instruments: Set<string> };
+
 type Attempt<R> =
   | { readonly retry: true }
   | { readonly done: R }
@@ -456,15 +459,17 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
   // The second step: Market Data recovers the Marks the walked Trades require, each Instrument from its earliest relevance, in its own
   // commit (P182). With no provider Enabled it stops after one configuration read. A recovery that reports a failure leaves the
   // Review to open on what is saved, with Manual Mark tasks: the diagnostics are returned, never thrown.
-  async function recoverForOpen(walked: readonly EligibleTrade[], reviewDate: string): Promise<readonly RecoverDiagnostic[]> {
-    const { earliest } = observationNeeds(walked);
+  // `recovered` holds the Instruments already asked of the provider in this open: a coherence retry recovers only the newly walked ones.
+  async function recoverForOpen(walked: readonly EligibleTrade[], reviewDate: string, recovered: Set<string>): Promise<readonly RecoverDiagnostic[]> {
+    const earliest = new Map([...observationNeeds(walked).earliest].filter(([instrumentKey]) => !recovered.has(instrumentKey)));
     if (earliest.size === 0) return [];
+    for (const instrumentKey of earliest.keys()) recovered.add(instrumentKey);
     if ((await deps.marketData.getProviderConfiguration()).state === 'Disabled') return [{ kind: 'NotConfigured' }];
-    const recovered = await deps.marketData.recover({
+    const result = await deps.marketData.recover({
       context: { kind: 'Review', reviewDate },
       instruments: [...earliest].map(([instrumentKey, earliestExposure]) => ({ instrumentKey, earliestExposure })),
     });
-    return recovered.kind === 'Recovered' ? recovered.diagnostics : [];
+    return result.kind === 'Recovered' ? result.diagnostics : [];
   }
 
   // The module reads are separate transactions, so a read is accepted only if the Workspace is
@@ -579,8 +584,8 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
   // One pass over the module reads. Its Review carries what the pass itself learned of the binding.
   // `withGaps` false skips the historical Mark-gap scan: the frames and snapshot are the ones `recover` gives, the gaps are left empty.
   // `from` is the Trade a save just resolved: the next step is looked for from it.
-  // `recovery` is given by `open` alone: it recovers once and keeps its diagnostics, so an assembly read again recovers no more.
-  async function assemble(context: FrameContext, withGaps = true, from?: string, withFinished = false, recovery?: { diagnostics?: readonly RecoverDiagnostic[] }): Promise<Pass> {
+  // `recovery` is given by `open` alone: it keeps the diagnostics and the Instruments recovered, so an assembly read again recovers only a newly walked Instrument.
+  async function assemble(context: FrameContext, withGaps = true, from?: string, withFinished = false, recovery?: OpenRecovery): Promise<Pass> {
     const session = await deps.marketData.query({ kind: 'ResolveSession', context });
     if (session.kind === 'Rejected') return session;
     if (session.kind !== 'Session') throw new Error(`unexpected session result: ${session.kind}`);
@@ -588,7 +593,12 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
     // P182: derive the Trades' requirements, recover for them, then open the read session and value, so the session reads what recovery saved.
     const derived = await deriveEligible(cutoff, reviewDate);
     if (!derived) return { kind: 'Expired' };
-    if (recovery) recovery.diagnostics ??= await recoverForOpen(derived.filter(isOpenAtCutoff), reviewDate);
+    if (recovery) {
+      const kept = recovery.diagnostics ?? [];
+      const fresh = await recoverForOpen(derived.filter(isOpenAtCutoff), reviewDate, recovery.instruments);
+      // A retry that finds the provider still not configured repeats that diagnostic; it is kept once.
+      recovery.diagnostics = [...kept, ...fresh.filter((x) => x.kind !== 'NotConfigured' || !kept.some((k) => k.kind === 'NotConfigured'))];
+    }
     // One read session for the whole pass: each Trade is valued through the module, and each date and Instrument is read once.
     const read = await deps.marketData.openReadSession({ kind: 'Review', reviewDate });
     // The session before the Review Date, read as a session of its own so the Review's binding holds only the Review date's Marks.
@@ -1343,7 +1353,7 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
 
     // A Review is accepted only if the Workspace is unchanged across its assembly (A46).
     open: (request) => {
-      const recovery: { diagnostics?: readonly RecoverDiagnostic[] } = {};
+      const recovery: OpenRecovery = { instruments: new Set() };
       return coherently<OpenDailyReviewResult>(async () => {
         const pass = await assemble({ kind: 'Current', asOf: request.asOf }, true, undefined, true, recovery);
         if (pass.kind === 'Expired') return { retry: true };

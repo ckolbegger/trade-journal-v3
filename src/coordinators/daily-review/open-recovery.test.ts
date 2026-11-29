@@ -150,4 +150,29 @@ describe('open runs recovery first (T11.13)', () => {
     expect(recovered.requests.filter((r) => r.on === 'transaction' && r.method !== 'readonly')).toHaveLength(1);
     expect(fetched.calls).toHaveLength(1);
   }, 30_000);
+
+  it('should recover an Instrument first required on a coherence retry, and only that one', async () => {
+    let added: Promise<unknown> | undefined;
+    const holder: { stack?: ReviewStack } = {};
+    const { stack, dailyReview, calls } = await providerReview({
+      respond: (request) => {
+        const keys = request.instruments.map((i) => i.instrumentKey);
+        // The first fetch is for XYZ alone; a second Trade is added while it runs, so the open reads again and finds ABC.
+        if (keys.includes('XYZ') && !added) {
+          added = holder.stack!.confirm({ symbol: 'ABC', shares: '100', entry: '20.00', stop: '18.00', target: '25.00' }).then((t) => holder.stack!.fill(t, TEN_AM, '100', '20.00'));
+          return added.then(() => ({ observations: [dailyBar('XYZ', REVIEW_DATE, '52')], diagnostics: [{ kind: 'Partial' as const, instrumentKeys: ['XYZ'] }] }));
+        }
+        return { observations: [dailyBar('ABC', REVIEW_DATE, '21')], diagnostics: [{ kind: 'Partial' as const, instrumentKeys: ['ABC'] }] };
+      },
+    });
+    holder.stack = stack;
+    await xyzTrade(stack);
+
+    const result = await dailyReview.open({ date: { kind: 'LatestCompleted' }, asOf: MONDAY_1700 });
+
+    // The provider is asked for XYZ once, then once more for ABC alone.
+    expect(calls.map((c) => c.instruments.map((i) => i.instrumentKey))).toEqual([['XYZ'], ['ABC']]);
+    expect(marksOf(result).today.map((r) => [r.instrumentKey, r.task]).sort()).toEqual([['ABC', null], ['XYZ', null]]);
+    expect(ready(result).diagnostics).toEqual([{ kind: 'Partial', instrumentKeys: ['XYZ'] }, { kind: 'Partial', instrumentKeys: ['ABC'] }]);
+  }, 30_000);
 });
