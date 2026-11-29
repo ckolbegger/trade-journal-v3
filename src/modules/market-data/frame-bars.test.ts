@@ -84,11 +84,14 @@ describe('a frame Mark and Bar (T11.12)', () => {
     await marketData.save({ intention: 'OverrideManualValuation', instrumentKey: 'ABC', tradingDate: '2026-10-12', price: '7', expectedResolutionRevision: 1 });
     const expected = { revisionNumber: 1, open: '12.5', high: '14', low: '12', close: '13', source: { provider: 'testprov' }, observedAt: MONDAY_CLOSE };
 
+    const frame = await frameOf(marketData, 'MNO');
+    expect(frame.bar).toMatchObject(expected);
     const [point] = await seriesOf(marketData, 'MNO', '2026-10-12', '2026-10-12');
     expect(point).toMatchObject({ kind: 'Available', price: '13', bar: expected });
 
     // A Bar beside a Manual Mark leaves the Mark as the trader saved it.
     const manual = await frameOf(marketData, 'ABC');
+    expect(manual.bar).toMatchObject(expected);
     expect(manual.resolution).toMatchObject({ kind: 'Available', mark: { price: '7', source: 'Manual' } });
     const [manualPoint] = await seriesOf(marketData, 'ABC', '2026-10-12', '2026-10-12');
     expect(manualPoint).toMatchObject({ kind: 'Available', price: '7', source: 'Manual', bar: expected });
@@ -113,6 +116,7 @@ describe('a frame Mark and Bar (T11.12)', () => {
     const second = await marketData.query({ kind: 'ResolveFrames', context, instruments: ['MNO'], expectedSnapshot: first.snapshotId });
     if (second.kind !== 'SnapshotChanged') throw new Error(`expected SnapshotChanged, got ${second.kind}`);
     expect(second.snapshotId).not.toBe(first.snapshotId);
+    expect(second.frames[0]!.bar).toMatchObject({ revisionNumber: 2, open: '12.75', high: '14.5', low: '11.5', close: '13' });
   });
 
   it('should leave a close-only session point without a Bar and a gap a gap', async () => {
@@ -129,5 +133,6 @@ describe('a frame Mark and Bar (T11.12)', () => {
     // A Bar is never carried from a neighbour, and a gap gets no price: nothing is invented.
     for (const point of points) expect(point).not.toHaveProperty('bar');
     expect(points[1]).toEqual({ kind: 'Missing', tradingDate: '2026-10-08', closeInstant: '2026-10-08T20:00:00Z' });
+    expect(await frameOf(marketData, 'XYZ')).not.toHaveProperty('bar');
   });
 });

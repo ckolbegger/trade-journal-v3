@@ -52,6 +52,7 @@ describe('I11.4 The Review opens with recovery run first', () => {
     const card = await w.app.DailyReview.getTrade({ reviewDate: opened.reviewDate, tradeId: w.seeded, binding: opened.binding });
     if (card.kind !== 'Ready') throw new Error(`getTrade: ${card.kind}`);
     expect(card.trade.frame?.resolution).toMatchObject({ kind: 'Available', mark: { price: '52' } });
+    expect(card.trade.frame?.bar).toMatchObject({ open: '52', high: '53', low: '51', close: '52' });
     expect(await w.app.DailyReview.save({ kind: 'SaveTradeAction', binding: card.trade.saveBinding, action: 'Hold' })).toMatchObject({ kind: 'Saved' });
   });
 
@@ -98,15 +99,17 @@ describe('I11.4 The Review opens with recovery run first', () => {
     const opened = await open(w.app, TUESDAY_NOON);
     const card = await w.app.DailyReview.getTrade({ reviewDate: opened.reviewDate, tradeId: w.seeded, binding: opened.binding });
     if (card.kind !== 'Ready') throw new Error(`getTrade: ${card.kind}`);
+    expect(card.trade.frame?.bar).toBeUndefined();
 
     // The provider publishes the day's Mark and Bar, and a recovery stores them while the form is open.
     w.emulator.state.setCandles('XYZ', [candle(REVIEW_DATE, '52.00')]);
     const recovered = await w.app.MarketData.recover({ context: { kind: 'Review', reviewDate: REVIEW_DATE }, instruments: [{ instrumentKey: 'XYZ', earliestExposure: '2026-10-12T14:00:00Z' }] });
     if (recovered.kind !== 'Recovered') throw new Error('recover');
+    expect(recovered.frames[0]!.bar).toMatchObject({ close: '52' });
 
     const saved = await w.app.DailyReview.save({ kind: 'SaveTradeAction', binding: card.trade.saveBinding, action: 'Hold' });
 
-    expect(saved).toMatchObject({ kind: 'ReviewChanged', evidence: { frames: [{ instrumentKey: 'XYZ', resolution: { kind: 'Available', mark: { price: '52' } } }] } });
+    expect(saved).toMatchObject({ kind: 'ReviewChanged', evidence: { frames: [{ instrumentKey: 'XYZ', bar: { close: '52' }, resolution: { kind: 'Available', mark: { price: '52' } } }] } });
     // The Review reopened carries the new evidence and saves.
     const again = await open(w.app, TUESDAY_NOON);
     const fresh = await w.app.DailyReview.getTrade({ reviewDate: again.reviewDate, tradeId: w.seeded, binding: again.binding });

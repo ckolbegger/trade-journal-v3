@@ -214,6 +214,8 @@ export interface MarkFrame {
   readonly previousCloseInstant: string;
   readonly nextSession?: { readonly tradingDate: string; readonly closeInstant: string };
   readonly resolution: MarkResolution;
+  // The session's effective Daily Bar, beside the Mark; absent for a close-only session (T11.12).
+  readonly bar?: FrameBar;
 }
 
 // One bound key: an Instrument's record at a date, at the resolution revision the frames read ('None' for no record).
@@ -883,6 +885,7 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
       previousCloseInstant,
       ...(nextSession && { nextSession }),
       resolution: resolve(evidence[i]!.record, evidence[i]!.stale),
+      ...barOf(evidence[i]!.record),
     })),
     resolutionRevisions: Object.fromEntries(instruments.map((instrumentKey, i) => [instrumentKey, revisionOf(evidence[i]!.record)])),
     evidenceBinding: evidence.flatMap(({ bound }) => bound),
