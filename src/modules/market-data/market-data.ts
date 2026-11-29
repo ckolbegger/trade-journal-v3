@@ -7,7 +7,7 @@ import { expiredOn, instrumentOf, type OptionInstrument } from '../../domain/ins
 import type { CoverageRange, Covered, Session, SessionPolicy } from '../../domain/session-policy/index.ts';
 import type { Clock, Instant } from '../../domain/time/index.ts';
 import { parseDecimal } from '../../domain/values/index.ts';
-import { beginSemanticTransaction, requireOpen, type BindingCheck, type IdGenerator, type Persistence, type ReadTransaction, type SemanticTransaction } from '../../persistence/index.ts';
+import { beginSemanticTransaction, requireOpen, type BindingCheck, type IdGenerator, type Persistence, type ReadTransaction, type SemanticTransaction, type WriteGate } from '../../persistence/index.ts';
 import {
   resolve,
   type AcknowledgmentVersion,
@@ -20,7 +20,8 @@ import {
   type StaleMarkContext,
 } from './records.ts';
 import type { CredentialStore } from '../../persistence/credentials.ts';
-import type { ProviderDescriptor } from './provider/port.ts';
+import { applyProviderEvidence, type ProviderEvidenceDiagnostic } from './provider-evidence.ts';
+import type { ProviderAdapterModule, ProviderDescriptor, ProviderDiagnostic, ProviderFetchResult, ProviderObservation } from './provider/port.ts';
 import { classifyDate } from './section.ts';
 
 export interface MarketDataDeps {
@@ -29,7 +30,8 @@ export interface MarketDataDeps {
   readonly clock: Clock;
   readonly sessionPolicy: SessionPolicy;
   // The installed pricing providers and the device's credential store (D11 A334); absent, no provider is installed.
-  readonly pricing?: { readonly providers: readonly ProviderDescriptor[]; readonly credentials: CredentialStore };
+  // `adapters` are the modules `recover` fetches through; `writeGate` is the Workspace's, asked before a fetch (A337).
+  readonly pricing?: { readonly providers: readonly ProviderDescriptor[]; readonly adapters?: readonly ProviderAdapterModule[]; readonly credentials: CredentialStore; readonly writeGate?: WriteGate };
 }
 
 // The resolution revision a command was prepared against; a key with no record binds as `None`.
@@ -275,7 +277,10 @@ export interface HistoricalGaps {
 
 // Transient: it is never stored and creates no fact.
 export type RecoverDiagnostic =
-  | { readonly kind: 'NotConfigured' }
+  | { readonly kind: 'NotConfigured' | 'NeedsSetup' | 'NotWritable' }
+  // The provider's own failures and what its observations lacked (A339); none holds a key, a URL or a body.
+  | ProviderDiagnostic
+  | ProviderEvidenceDiagnostic
   // The Instrument's relevance starts before the session policy's coverage: only covered sessions are listed (P8).
   | { readonly kind: 'SessionPolicyCoverage'; readonly instrumentKey: string; readonly coverage: CoverageRange };
 
@@ -657,6 +662,110 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
       gaps: value.map((v) => v.gaps),
       diagnostics: value.filter((v) => v.beforeCoverage).map((v): RecoverDiagnostic => ({ kind: 'SessionPolicyCoverage', instrumentKey: v.gaps.instrumentKey, coverage })),
     };
+  }
+
+  // Frames and gaps are read in one transaction, so a Mark saved meanwhile cannot show in one and not the other (A47).
+  // The provider configuration is read in the same snapshot.
+  async function readRecovery(request: RecoverRequest, day: Session) {
+    const instruments = request.instruments.map((i) => i.instrumentKey);
+    const sorted = [...new Set(instruments)].sort();
+    const { value: read } = await deps.persistence.readSnapshot(['observations', 'providerConfig'], async (tx) => ({
+      evidence: await frameEvidence(tx, day.date, sorted),
+      historical: await historicalGaps(tx, request.instruments, day.date),
+      configuration: (await tx.getAll('providerConfig')) as unknown as ProviderConfigRevision[],
+    }));
+    const queried = frameResult({ kind: 'ResolveFrames', context: request.context, instruments }, day, sorted, read.evidence);
+    if (queried.kind !== 'Frames') return { kind: 'Rejected' as const, issues: queried.kind === 'Rejected' ? queried.issues : [] };
+    const head = [...read.configuration].sort((a, b) => a.revisionNumber - b.revisionNumber).at(-1);
+    return { kind: 'Read' as const, read, queried, head };
+  }
+
+  // The runs of consecutive sessions a provider is asked for, each of at most `maxSessions` sessions: a date that is no gap splits a run.
+  function spansOf(dates: readonly string[], maxSessions: number): { from: string; to: string }[] {
+    const sessions = deps.sessionPolicy.sessionsBetween(dates[0]!, dates.at(-1)!);
+    const index = new Map((sessions.ok ? sessions.value : []).map((s, i) => [s.date, i]));
+    const spans: { from: string; to: string; last: number; count: number }[] = [];
+    for (const date of dates) {
+      const i = index.get(date)!;
+      const span = spans.at(-1);
+      if (span && i === span.last + 1 && span.count < maxSessions) Object.assign(span, { to: date, last: i, count: span.count + 1 });
+      else spans.push({ from: date, to: date, last: i, count: 1 });
+    }
+    return spans.map(({ from, to }) => ({ from, to }));
+  }
+
+  // Asks the provider for the Instruments' gaps (A336): Missing and acknowledged keys and the Review date's own key, never
+  // a key with a Mark. A Review date is always a completed session (validateDate), so every date asked has completed.
+  async function fetchFromProvider(adapter: ProviderAdapterModule, gaps: readonly HistoricalGaps[], frames: readonly MarkFrame[], request: RecoverRequest, day: Session) {
+    const { descriptor } = adapter;
+    const requested = new Set<string>();
+    const entries = gaps.flatMap((gap) => {
+      const exposure = request.instruments.filter((i) => i.instrumentKey === gap.instrumentKey).map((i) => i.earliestExposure).sort((a, b) => Temporal.Instant.compare(a, b))[0]!;
+      const frame = frames.find((f) => f.instrumentKey === gap.instrumentKey);
+      const reviewKey = frame && frame.resolution.kind !== 'Available' && relevantSessions(exposure, day.date).relevant.some((s) => s.date === day.date);
+      const dates = [...gap.missing, ...gap.acknowledged, ...(reviewKey ? [day.date] : [])].sort();
+      for (const date of dates) requested.add(`${date}|${gap.instrumentKey}`);
+      return dates.length === 0 ? [] : spansOf(dates, descriptor.bounds.maxSessionsPerRequest).map((span) => ({ instrumentKey: gap.instrumentKey, span: { kind: 'Closing' as const, ...span } }));
+    });
+    // The latest sessions first, so a bound that leaves some unasked leaves the oldest.
+    entries.sort((a, b) => {
+      if (a.span.to !== b.span.to) return a.span.to < b.span.to ? 1 : -1;
+      return a.instrumentKey < b.instrumentKey ? -1 : 1;
+    });
+    const provider = adapter.create({ readCredential: deps.pricing!.credentials.readerFor(descriptor.providerId), baseUrl: descriptor.baseUrl });
+    const observations: ProviderObservation[] = [];
+    const diagnostics: ProviderDiagnostic[] = [];
+    // One recovery makes at most maxRequestsPerRecovery requests; what is left stays a gap (A336).
+    const { maxInstrumentsPerRequest: perRequest, maxRequestsPerRecovery } = descriptor.bounds;
+    const asked = Math.min(entries.length, perRequest * maxRequestsPerRecovery);
+    for (let at = 0; at < asked; at += perRequest) {
+      let answer: ProviderFetchResult;
+      try {
+        answer = await provider.fetchClosingObservations({ instruments: entries.slice(at, Math.min(at + perRequest, asked)) });
+      } catch {
+        // What an adapter threw is never shown: it could hold a URL or a key (A339).
+        diagnostics.push({ kind: 'Unreachable' });
+        break;
+      }
+      observations.push(...answer.observations.filter((o) => requested.has(`${o.tradingDate}|${o.instrumentKey}`)));
+      diagnostics.push(...answer.diagnostics);
+      // A rate limit or a refused key would refuse the next request too.
+      if (answer.diagnostics.some((d) => d.kind === 'RateLimited' || d.kind === 'Unauthorized')) break;
+    }
+    const left = [...new Set(entries.slice(asked).map((e) => e.instrumentKey))].sort();
+    if (left.length > 0) diagnostics.push({ kind: 'Partial', instrumentKeys: left });
+    return { observations, diagnostics };
+  }
+
+  // Saves each key's provider evidence in one commit, each key bound to the revision it was read at (A337).
+  async function saveProviderEvidence(providerId: string, observations: readonly ProviderObservation[]) {
+    const byKey = new Map<string, { key: ObservationKey; observations: ProviderObservation[] }>();
+    for (const o of observations) {
+      const entry = byKey.get(`${o.tradingDate}|${o.instrumentKey}`) ?? { key: { instrumentKey: o.instrumentKey, tradingDate: o.tradingDate }, observations: [] };
+      entry.observations.push(o);
+      byKey.set(`${o.tradingDate}|${o.instrumentKey}`, entry);
+    }
+    const entries = [...byKey.values()];
+    // A key that moved since it was read (a Manual Mark saved meanwhile) fails the commit whole: read and judge again, so
+    // that key's provider evidence is dropped and the rest saved. Only another write in the same instant can keep this going.
+    for (let attempt = 0; ; attempt++) {
+      const { value: stored } = await deps.persistence.readSnapshot(['observations'], (tx) => Promise.all(entries.map(({ key }) => tx.get('observations', [key.tradingDate, key.instrumentKey]))));
+      const now = deps.clock.now();
+      const applied = entries.map(({ key, observations: own }, i) => {
+        const record = stripRevision(stored[i]);
+        return { key, record, result: applyProviderEvidence({ key, record, observations: own, providerId, sessionPolicy: deps.sessionPolicy, now, newId: () => deps.ids.next() }) };
+      });
+      const diagnostics: RecoverDiagnostic[] = applied.flatMap(({ result }) => result.diagnostics);
+      const changed = applied.filter(({ result }) => result.changed);
+      if (changed.length === 0) return { committed: false, diagnostics };
+      const committed = await deps.persistence.commit({
+        checks: changed.map(({ key, record }) => keyUnchanged(key, revisionOf(record))),
+        writes: changed.map(({ result }) => ({ op: 'put' as const, store: 'observations' as const, value: { ...result.record! } })),
+      });
+      if (committed.kind === 'Conflict' && attempt < 2) continue;
+      if (committed.kind === 'RuntimeNotWritable') diagnostics.push({ kind: 'NotWritable' });
+      return { committed: committed.kind === 'Committed', diagnostics };
+    }
   }
 
   // The day a frame context names, or why it names none.
@@ -1196,28 +1305,46 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
       if (invalid.length > 0) {
         return { kind: 'Rejected', issues: invalid.map((i) => ({ field: 'earliestExposure', code: 'InvalidInstant', instrumentKey: i.instrumentKey })) };
       }
-      const instruments = request.instruments.map((i) => i.instrumentKey);
-      const sorted = [...new Set(instruments)].sort();
       const resolved = resolveDay(request.context);
       if (resolved.kind === 'Rejected') return resolved;
-      // Frames and gaps are read in one transaction, so a Mark saved meanwhile cannot show in one and not the other (A47).
-      const { value: read } = await deps.persistence.readSnapshot(['observations'], async (tx) => ({
-        evidence: await frameEvidence(tx, resolved.day.date, sorted),
-        historical: await historicalGaps(tx, request.instruments, resolved.day.date),
-      }));
-      const queried = frameResult({ kind: 'ResolveFrames', context: request.context, instruments }, resolved.day, sorted, read.evidence);
-      if (queried.kind !== 'Frames') return { kind: 'Rejected', issues: queried.kind === 'Rejected' ? queried.issues : [] };
-      const { gaps, diagnostics } = read.historical;
+      let current = await readRecovery(request, resolved.day);
+      if (current.kind === 'Rejected') return current;
+      const { head } = current;
+      const adapter = head?.enabled ? deps.pricing?.adapters?.find((a) => a.descriptor.providerId === head.providerId) : undefined;
+      // An enabled head whose adapter is not installed is as good as none.
+      const keySaved = adapter ? await deps.pricing!.credentials.isSaved(adapter.descriptor.providerId) : false;
+      const configDiagnostics: RecoverDiagnostic[] = [];
+      if (!adapter) configDiagnostics.push({ kind: 'NotConfigured' });
+      else if (!keySaved) configDiagnostics.push({ kind: 'NeedsSetup' });
+      const providerDiagnostics: RecoverDiagnostic[] = [];
+      // Only a Review's gaps are fetched: a Current context has the Provisional Price path (A331).
+      if (adapter && keySaved && request.context.kind === 'Review') {
+        // Outside Writable nothing is fetched: it could not be saved (A337).
+        if (await deps.pricing!.writeGate?.recheck()) providerDiagnostics.push({ kind: 'NotWritable' });
+        else {
+          const fetched = await fetchFromProvider(adapter, current.read.historical.gaps, current.queried.frames, request, resolved.day);
+          providerDiagnostics.push(...fetched.diagnostics);
+          const saved = await saveProviderEvidence(adapter.descriptor.providerId, fetched.observations);
+          providerDiagnostics.push(...saved.diagnostics);
+          // What was saved is read again, so the result shows the saved Marks, not the ones before the fetch.
+          if (saved.committed) {
+            const reread = await readRecovery(request, resolved.day);
+            if (reread.kind === 'Rejected') return reread;
+            current = reread;
+          }
+        }
+      }
+      const { read, queried } = current;
       return {
         kind: 'Recovered',
         frames: queried.frames,
         previousCloseInstant: queried.previousCloseInstant,
         resolutions: queried.frames.map(({ instrumentKey, tradingDate, resolution }, i) => ({ instrumentKey, tradingDate, resolution, resolutionRevision: revisionOf(read.evidence[i]!.record) })),
-        gaps,
+        gaps: read.historical.gaps,
         manualTasks: queried.frames.filter((f) => f.resolution.kind === 'Missing').map(({ instrumentKey, tradingDate }) => ({ instrumentKey, tradingDate })),
         snapshotId: queried.snapshotId,
         evidenceDigest: queried.evidenceDigest,
-        diagnostics: [{ kind: 'NotConfigured' }, ...diagnostics],
+        diagnostics: [...configDiagnostics, ...read.historical.diagnostics, ...providerDiagnostics],
       };
     },
   };

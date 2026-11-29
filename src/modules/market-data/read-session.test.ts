@@ -287,7 +287,8 @@ describe('the read session (P78, P79)', () => {
     const metaGets = (all: { store: string; method: string }[]) => all.filter((r) => r.store === 'meta' && r.method === 'get');
     expect(metaGets(baseline.requests)).toHaveLength(1);
     expect(metaGets(requests)).toEqual(metaGets(baseline.requests));
-    expect(requests).toEqual(baseline.requests);
+    // R2 (D11 T11.10): recover reads the provider configuration once more, which a read session never does.
+    expect(requests).toEqual(baseline.requests.filter((r) => r.store !== 'providerConfig'));
     if (baseline.result.kind !== 'Recovered') throw new Error('expected recovery');
     expect(frames).toEqual(baseline.result.frames);
     expect(gaps).toEqual(baseline.result.gaps);

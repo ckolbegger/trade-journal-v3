@@ -6,7 +6,10 @@ import { fixedClock } from '../../domain/time/index.ts';
 import { createPersistence } from '../../persistence/index.ts';
 import { countRequests } from '../../../tests/support/request-counter.ts';
 import { sequentialIds } from '../../../tests/support/workspace.ts';
+import { createCredentialStore } from '../../persistence/credentials.ts';
+import type { RuntimeNotWritable } from '../../delivery/runtime-not-writable.ts';
 import { createMarketData, type MarketDataSaveCommand } from './index.ts';
+import type { ProviderAdapterModule, ProviderDescriptor, ProviderFetchRequest, ProviderFetchResult, ProviderObservation } from './provider/port.ts';
 
 // T4.7: recover without a provider (D4 A56, A47; P10, P15; AC-MARK-004, AC-MARK-005).
 
@@ -305,5 +308,261 @@ describe("previous session's close (A75)", () => {
       ['MNO', '2026-10-12', '2026-10-09T20:00:00Z'],
       ['XYZ', '2026-10-12', '2026-10-09T20:00:00Z'],
     ]);
+  });
+});
+
+// T11.10: recover fetches from the provider (D11 A330 to A333, A336, A337, A339; AC-MARK-005).
+
+// A canary, never a real key.
+const CANARY = 'CANARY-api-key-value-0010';
+const REFUSAL: RuntimeNotWritable = {
+  kind: 'RuntimeNotWritable',
+  runtimeReadiness: 'RecoveryOnly',
+  failedChecks: [{ check: 'control', reason: 'SessionSuperseded' }],
+  workspaceStatus: 'RecoveryOnly',
+  safeActions: [{ action: 'Reload', explanation: 'Updated in another tab: reload when ready.' }],
+};
+
+type Bounds = ProviderDescriptor['bounds'];
+const BOUNDS: Bounds = { maxInstrumentsPerRequest: 10, maxSessionsPerRequest: 10, maxRequestsPerRecovery: 10 };
+
+async function providerWorld(
+  options: {
+    bounds?: Bounds;
+    configure?: boolean;
+    respond?: (request: ProviderFetchRequest) => ProviderFetchResult | Promise<ProviderFetchResult>;
+    // Runs right after the n-th read snapshot of the Workspace resolves (counted from the end of the setup), with a Market Data on the unwrapped persistence.
+    afterRead?: (n: number, plain: ReturnType<typeof createMarketData>) => Promise<void>;
+  } = {},
+) {
+  const indexedDB = new IDBFactory();
+  const gate = { refusal: null as RuntimeNotWritable | null };
+  const writeGate = { current: () => gate.refusal, recheck: () => Promise.resolve(gate.refusal) };
+  const persistence = createPersistence({ indexedDB, ids: sequentialIds('ws'), writeGate, sessionPolicy: { ...nyseSessionPolicy.identity } });
+  const created = await persistence.createWorkspace([]);
+  if (created.kind !== 'Created') throw new Error('workspace not created');
+  const store = createCredentialStore({ indexedDB, writeGate });
+  // Counts how often the adapter was handed the key.
+  const keyReads = { count: 0 };
+  const credentials = { ...store, readerFor: (providerId: string) => async () => { keyReads.count += 1; return store.readerFor(providerId)(); } };
+  const descriptor: ProviderDescriptor = {
+    providerId: 'testprov',
+    label: 'Test Provider',
+    credentialFields: ['apiKey'],
+    supports: ['Stock', 'Option'],
+    bounds: options.bounds ?? BOUNDS,
+    baseUrl: 'https://provider.invalid',
+  };
+  const calls: ProviderFetchRequest[] = [];
+  const adapter: ProviderAdapterModule = {
+    descriptor,
+    create: ({ readCredential }) => ({
+      descriptor,
+      fetchClosingObservations: async (request) => {
+        calls.push(request);
+        await readCredential();
+        return (await options.respond?.(request)) ?? { observations: [], diagnostics: [] };
+      },
+    }),
+  };
+  const plain = createMarketData({ persistence, ids: sequentialIds('plain'), clock: fixedClock(TUESDAY_NOON), sessionPolicy: nyseSessionPolicy });
+  let reads = Infinity;
+  const watched = {
+    ...persistence,
+    readSnapshot: async (...args: Parameters<typeof persistence.readSnapshot>) => {
+      const snapshot = await persistence.readSnapshot(...args);
+      reads += 1;
+      await options.afterRead?.(reads, plain);
+      return snapshot;
+    },
+  } as typeof persistence;
+  const marketData = createMarketData({
+    persistence: watched,
+    ids: sequentialIds('rev'),
+    clock: fixedClock(TUESDAY_NOON),
+    sessionPolicy: nyseSessionPolicy,
+    pricing: { providers: [descriptor], adapters: [adapter], credentials, writeGate },
+  });
+  if (options.configure !== false) await marketData.configureProvider({ expectedRevision: 'None', change: { kind: 'Enable', providerId: 'testprov', apiKey: CANARY } });
+  keyReads.count = 0;
+  reads = 0;
+  return { marketData, persistence, store, calls, keyReads, gate };
+}
+
+const dailyBar = (instrumentKey: string, tradingDate: string, close: string): ProviderObservation => ({ kind: 'DailyBar', instrumentKey, tradingDate, open: close, high: close, low: close, close });
+
+describe('recover from the provider (T11.10)', () => {
+  it('should fetch nothing and report NotConfigured with no provider, reading only the configuration (R2)', async () => {
+    const { marketData, calls, keyReads } = await providerWorld({ configure: false });
+    const { result, requests } = await countRequests(() => marketData.recover(review([MNO])));
+    if (result.kind !== 'Recovered') throw new Error('expected a recovery');
+    expect(result.diagnostics).toEqual([{ kind: 'NotConfigured' }]);
+    expect(calls).toEqual([]);
+    expect(keyReads.count).toBe(0);
+    expect(requests.filter((r) => r.store === 'providerConfig').map((r) => r.method)).toEqual(['getAll']);
+    expect(requests.filter((r) => r.store === 'credentials')).toEqual([]);
+  });
+
+  it('should report NeedsSetup and fetch nothing for an enabled provider with no key', async () => {
+    const { marketData, store, calls, keyReads } = await providerWorld();
+    await store.remove('testprov');
+    const result = await marketData.recover(review([MNO]));
+    if (result.kind !== 'Recovered') throw new Error('expected a recovery');
+    expect(result.diagnostics).toEqual([{ kind: 'NeedsSetup' }]);
+    expect(calls).toEqual([]);
+    expect(keyReads.count).toBe(0);
+  });
+
+  it('should ask the provider only for the gaps of completed sessions within each Instrument earliest relevance, and never for a Manual key', async () => {
+    const asked = (calls: readonly ProviderFetchRequest[]) =>
+      calls.flatMap((c) => c.instruments).map((i) => (i.span.kind === 'Closing' ? `${i.instrumentKey} ${i.span.from}..${i.span.to}` : `${i.instrumentKey} latest`)).sort();
+    const { marketData, calls } = await providerWorld();
+    await marketData.save(mark('MNO', '2026-10-07'));
+    await marketData.save(mark('MNO', '2026-10-08'));
+    await marketData.save(mark('AAA', '2026-10-08'));
+    await marketData.save(mark('XYZ', '2026-10-12'));
+    await marketData.save(acknowledge('BBB', '2026-10-12'));
+    const open = (key: string, earliestExposure: string) => ({ instrumentKey: key, earliestExposure });
+    await marketData.recover(review([MNO, open('AAA', MNO_OPENED), open('XYZ', XYZ_PC1), open('BBB', XYZ_PC1)]));
+    // A Manual date splits a run of gaps; an acknowledged key is still asked; a Manual key never is.
+    expect(asked(calls)).toEqual(['AAA 2026-10-07..2026-10-07', 'AAA 2026-10-09..2026-10-12', 'BBB 2026-10-12..2026-10-12', 'MNO 2026-10-09..2026-10-12']);
+
+    // The descriptor's bounds cut the spans and the calls.
+    const bounded = await providerWorld({ bounds: { maxInstrumentsPerRequest: 2, maxSessionsPerRequest: 2, maxRequestsPerRecovery: 10 } });
+    await bounded.marketData.recover(review([MNO, open('AAA', MNO_OPENED)]));
+    expect(bounded.calls.map((c) => c.instruments.length)).toEqual([2, 2]);
+    expect(asked(bounded.calls)).toEqual(['AAA 2026-10-07..2026-10-08', 'AAA 2026-10-09..2026-10-12', 'MNO 2026-10-07..2026-10-08', 'MNO 2026-10-09..2026-10-12']);
+  });
+
+  it('should save what the provider returns in one commit and return the re-resolved frames, resolutions and gaps', async () => {
+    const bars = [dailyBar('MNO', '2026-10-07', '10'), dailyBar('MNO', '2026-10-08', '11'), dailyBar('MNO', '2026-10-09', '12'), dailyBar('MNO', '2026-10-12', '13'), dailyBar('XYZ', '2026-10-12', '52')];
+    const { marketData, persistence } = await providerWorld({ respond: () => ({ observations: bars, diagnostics: [] }) });
+    const { result, requests } = await countRequests(() => marketData.recover(review([MNO, XYZ])), { transactions: true });
+    if (result.kind !== 'Recovered') throw new Error('expected a recovery');
+    expect(requests.filter((r) => r.on === 'transaction' && r.method === 'readwrite')).toHaveLength(1);
+    expect((await persistence.readSnapshot(['observations'], (tx) => tx.getAll('observations'))).value).toHaveLength(5);
+    expect(result.resolutions.map((r) => [r.instrumentKey, r.resolution.kind, r.resolution.kind === 'Available' ? r.resolution.mark.price : undefined, r.resolutionRevision])).toEqual([
+      ['MNO', 'Available', '13', 1],
+      ['XYZ', 'Available', '52', 1],
+    ]);
+    expect(result.gaps).toMatchObject([{ instrumentKey: 'MNO', missing: [], acknowledged: [] }, { instrumentKey: 'XYZ', missing: [], acknowledged: [] }]);
+    expect(result.manualTasks).toEqual([]);
+    expect(result.diagnostics).toEqual([]);
+    const queried = await marketData.query({ kind: 'ResolveFrames', context: { kind: 'Review', reviewDate: '2026-10-12' }, instruments: ['MNO', 'XYZ'] });
+    if (queried.kind !== 'Frames') throw new Error('expected frames');
+    expect(result.frames).toEqual(queried.frames);
+    expect(result.snapshotId).toBe(queried.snapshotId);
+    expect(result.evidenceDigest).toBe(queried.evidenceDigest);
+  });
+
+  it('should drop a key observation when a Manual Mark was saved meanwhile, and save the others', async () => {
+    const bars = [dailyBar('MNO', '2026-10-12', '13'), dailyBar('XYZ', '2026-10-12', '52')];
+    // The Manual Mark lands after recover has read the stored records it saves against, before its commit.
+    const { marketData, persistence } = await providerWorld({
+      respond: () => ({ observations: bars, diagnostics: [] }),
+      afterRead: async (n, plain) => {
+        if (n === 2) await plain.save(mark('MNO', '2026-10-12', '99'));
+      },
+    });
+    const result = await marketData.recover(review([MNO, XYZ]));
+    if (result.kind !== 'Recovered') throw new Error('expected a recovery');
+    const priceOf = (instrumentKey: string) => {
+      const found = result.resolutions.find((r) => r.instrumentKey === instrumentKey)?.resolution;
+      return found?.kind === 'Available' ? [found.mark.price, found.mark.source] : undefined;
+    };
+    expect(priceOf('MNO')).toEqual(['99', 'Manual']);
+    expect(priceOf('XYZ')).toEqual(['52', { provider: 'testprov' }]);
+    const stored = (await persistence.readSnapshot(['observations'], (tx) => tx.getAll('observations'))).value;
+    expect(stored.find((r) => r['instrumentKey'] === 'MNO')?.['marks']).toHaveLength(1);
+  });
+
+  it('should report each provider diagnostic and create no Mark, acknowledgment or Journal fact from it', async () => {
+    const diagnostics: ProviderFetchResult['diagnostics'] = [
+      { kind: 'Unreachable', instrumentKey: 'MNO' },
+      { kind: 'Unsupported', instrumentKey: 'AAA' },
+      { kind: 'NoQuote', instrumentKey: 'BBB' },
+      { kind: 'Partial', instrumentKeys: ['CCC'] },
+    ];
+    const everything = (persistence: Awaited<ReturnType<typeof providerWorld>>['persistence']) =>
+      persistence.readSnapshot(['meta', 'journalEntries', 'journalDeclines', 'journalObligations', 'journalDebts', 'trades', 'observations'], async (tx) =>
+        Promise.all((['meta', 'journalEntries', 'journalDeclines', 'journalObligations', 'journalDebts', 'trades', 'observations'] as const).map((store) => tx.getAll(store))),
+      );
+    const failing = await providerWorld({ respond: () => ({ observations: [], diagnostics }) });
+    const before = await everything(failing.persistence);
+    const result = await failing.marketData.recover(review([MNO]));
+    if (result.kind !== 'Recovered') throw new Error('expected a recovery');
+    expect(result.diagnostics).toEqual(diagnostics);
+    expect(result.resolutions.map((r) => r.resolution.kind)).toEqual(['Missing']);
+    expect(await everything(failing.persistence)).toEqual(before);
+
+    // An adapter that throws is Unreachable, and what it threw is shown nowhere.
+    const throwing = await providerWorld({ respond: () => { throw new Error(`request failed with ${CANARY}`); } });
+    const thrown = await throwing.marketData.recover(review([MNO]));
+    if (thrown.kind !== 'Recovered') throw new Error('expected a recovery');
+    expect(thrown.diagnostics).toEqual([{ kind: 'Unreachable' }]);
+    expect(JSON.stringify(thrown)).not.toContain(CANARY);
+
+    // A rate limit or a refused key ends the recovery: the next request would be refused too.
+    const limited = await providerWorld({ bounds: { ...BOUNDS, maxInstrumentsPerRequest: 1 }, respond: () => ({ observations: [], diagnostics: [{ kind: 'RateLimited' }] }) });
+    const stopped = await limited.marketData.recover(review([MNO, XYZ]));
+    if (stopped.kind !== 'Recovered') throw new Error('expected a recovery');
+    expect(limited.calls).toHaveLength(1);
+    expect(stopped.diagnostics).toEqual([{ kind: 'RateLimited' }]);
+  });
+
+  it('should fetch nothing and report NotWritable outside Writable', async () => {
+    const bars = [dailyBar('MNO', '2026-10-12', '13')];
+    const refused = await providerWorld({ respond: () => ({ observations: bars, diagnostics: [] }) });
+    refused.gate.refusal = REFUSAL;
+    const result = await refused.marketData.recover(review([MNO]));
+    if (result.kind !== 'Recovered') throw new Error('expected a recovery');
+    expect(result.diagnostics).toEqual([{ kind: 'NotWritable' }]);
+    expect(result.frames).toHaveLength(1);
+    expect(refused.calls).toEqual([]);
+    expect(refused.keyReads.count).toBe(0);
+
+    // Not Writable by the time the fetch is done: nothing is saved, and it is reported the same.
+    const lost: { gate?: { refusal: RuntimeNotWritable | null } } = {};
+    const late = await providerWorld({ respond: () => { lost.gate!.refusal = REFUSAL; return { observations: bars, diagnostics: [] }; } });
+    lost.gate = late.gate;
+    const after = await late.marketData.recover(review([MNO]));
+    if (after.kind !== 'Recovered') throw new Error('expected a recovery');
+    expect(after.diagnostics).toEqual([{ kind: 'NotWritable' }]);
+    expect(after.resolutions.map((r) => r.resolution.kind)).toEqual(['Missing']);
+    expect(late.calls).toHaveLength(1);
+    late.gate.refusal = null;
+    expect((await late.persistence.readSnapshot(['observations'], (tx) => tx.getAll('observations'))).value).toEqual([]);
+  });
+
+  it('should stay within maxRequestsPerRecovery across all Instruments, leaving the rest as gaps with a Partial diagnostic', async () => {
+    const { marketData, calls } = await providerWorld({
+      bounds: { maxInstrumentsPerRequest: 1, maxSessionsPerRequest: 10, maxRequestsPerRecovery: 2 },
+      respond: (request) => ({ observations: request.instruments.map((i) => dailyBar(i.instrumentKey, '2026-10-12', '13')), diagnostics: [] }),
+    });
+    const open = (instrumentKey: string) => ({ instrumentKey, earliestExposure: XYZ_PC1 });
+    const result = await marketData.recover(review([open('CCC'), open('AAA'), open('BBB')]));
+    if (result.kind !== 'Recovered') throw new Error('expected a recovery');
+    expect(calls).toHaveLength(2);
+    expect(calls.map((c) => c.instruments[0]!.instrumentKey)).toEqual(['AAA', 'BBB']);
+    expect(result.diagnostics).toEqual([{ kind: 'Partial', instrumentKeys: ['CCC'] }]);
+    // What was left unasked stays a Manual task.
+    expect(result.manualTasks).toEqual([{ instrumentKey: 'CCC', tradingDate: '2026-10-12' }]);
+  });
+
+  it('should keep the other keys observations when the response is partial, and list the rest as gaps and Manual tasks', async () => {
+    const partial: ProviderFetchResult = {
+      observations: [dailyBar('MNO', '2026-10-09', '12'), dailyBar('MNO', '2026-10-12', '13')],
+      diagnostics: [{ kind: 'Partial', instrumentKeys: ['AAA'] }],
+    };
+    const { marketData } = await providerWorld({ respond: () => partial });
+    const result = await marketData.recover(review([MNO, { instrumentKey: 'AAA', earliestExposure: MNO_OPENED }]));
+    if (result.kind !== 'Recovered') throw new Error('expected a recovery');
+    expect(result.resolutions.map((r) => [r.instrumentKey, r.resolution.kind])).toEqual([['AAA', 'Missing'], ['MNO', 'Available']]);
+    expect(result.gaps).toMatchObject([
+      { instrumentKey: 'AAA', missing: ['2026-10-07', '2026-10-08', '2026-10-09'], acknowledged: [] },
+      { instrumentKey: 'MNO', missing: ['2026-10-07', '2026-10-08'], acknowledged: [] },
+    ]);
+    expect(result.manualTasks).toEqual([{ instrumentKey: 'AAA', tradingDate: '2026-10-12' }]);
+    expect(result.diagnostics).toEqual([{ kind: 'Partial', instrumentKeys: ['AAA'] }]);
   });
 });
