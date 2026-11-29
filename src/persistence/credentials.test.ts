@@ -180,6 +180,26 @@ describe('credential store', () => {
     expect(await s.readerFor('marketdata')()).toBe(CANARY);
   });
 
+  it('should refuse a write when readiness rerun refuses even if the cached state is Writable', async () => {
+    const refusal: RuntimeNotWritable = {
+      kind: 'RuntimeNotWritable',
+      runtimeReadiness: 'RecoveryOnly',
+      failedChecks: [{ check: 'inventory', reason: 'InventoryInvalid' }],
+      workspaceStatus: 'RecoveryOnly',
+      safeActions: [{ action: 'ReadOnly', explanation: 'Read only.' }],
+    };
+    let rerun: RuntimeNotWritable | null = null;
+    // The cached state always says Writable; only the rerun can refuse.
+    const s = store({ current: () => null, recheck: () => Promise.resolve(rerun) });
+    await s.save('marketdata', CANARY);
+
+    rerun = refusal;
+    expect(await s.save('marketdata', 'CANARY-other')).toEqual(refusal);
+    expect(await s.remove('marketdata')).toEqual(refusal);
+    expect(await s.removeAll()).toEqual(refusal);
+    expect(await s.readerFor('marketdata')()).toBe(CANARY);
+  });
+
   it('should keep the credential through a Workspace schema migration pointer flip', async () => {
     await seedV7Workspace('tj-ws-v7', [{ store: 'catalog', value: { id: 'institution-1', label: 'Broker' } }]);
     const s = store();
