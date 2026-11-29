@@ -35,6 +35,7 @@
     "measure:capacity:reset-basis": "node tools/reset-capacity-basis.ts",
     "measure:capacity:reset-baseline": "node tools/reset-capacity-baseline.ts",
     "verify:capacity": "node tools/verify-capacity.ts",
+    "smoke:provider": "node --env-file-if-exists=.env.local tools/smoke-provider.ts",
     "bench:verify-capacity": "node tools/bench-verify-capacity.ts",
     "test:integration": "vitest run --project integration",
     "test:e2e": "npm run test:e2e:1 && npm run test:e2e:2 && npm run test:e2e:3 && npm run test:e2e:4",

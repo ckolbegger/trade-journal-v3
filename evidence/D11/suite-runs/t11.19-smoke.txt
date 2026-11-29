@@ -1,0 +1,9 @@
+
+> trade-journal-v3@0.0.0 smoke:provider
+> node --env-file-if-exists=.env.local tools/smoke-provider.ts
+
+latest completed session: 2026-11-27
+observations: 2, diagnostics: 0
+DailyBar AAPL 2026-11-27 open 358.21 high 359.5 low 355.64 close 358.54
+Quote AAPL261231C00355000 2026-11-27 price 12.27 observedAt 2026-11-27T18:00:00.000Z
+stock Daily Bar for 2026-11-27: yes; option closing quote for 2026-11-27: yes
