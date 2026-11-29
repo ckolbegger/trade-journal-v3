@@ -24,6 +24,9 @@ export interface CredentialStore {
   readerFor(providerId: string): CredentialReader;
   remove(providerId: string): Promise<{ readonly kind: 'Removed' } | RuntimeNotWritable>;
   removeAll(): Promise<{ readonly kind: 'Removed' } | RuntimeNotWritable>;
+  // Runs `work` alone, after every earlier exclusive call has finished. A change that spans the credential and another
+  // store (an Enable's revision and key, a Restore's clear and switch) holds it so the two cannot interleave.
+  exclusive<T>(work: () => Promise<T>): Promise<T>;
 }
 
 export function createCredentialStore(deps: CredentialStoreDeps): CredentialStore {
@@ -49,7 +52,21 @@ export function createCredentialStore(deps: CredentialStoreDeps): CredentialStor
     return (await deps.writeGate.recheck()) ?? write();
   }
 
+  // The tail of the queue exclusive calls wait in.
+  let turn: Promise<void> = Promise.resolve();
+
   return {
+    exclusive: async (work) => {
+      const earlier = turn;
+      let done!: () => void;
+      turn = new Promise<void>((resolve) => (done = resolve));
+      await earlier;
+      try {
+        return await work();
+      } finally {
+        done();
+      }
+    },
     save: (providerId, key) =>
       gated(async () => {
         await (await open()).put(STORE, { providerId, key });

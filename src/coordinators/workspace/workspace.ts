@@ -45,7 +45,7 @@ export interface WorkspaceDeps {
   // The host seams backup uses (D8 T8.23); composition supplies them in T8.11.
   readonly backup?: BackupPorts;
   // The credential store: Restore deletes every credential before it replaces the Workspace (D11 A334).
-  readonly credentials: Pick<CredentialStore, 'removeAll'>;
+  readonly credentials: Pick<CredentialStore, 'removeAll' | 'exclusive'>;
 }
 
 export interface InitializeWorkspace {

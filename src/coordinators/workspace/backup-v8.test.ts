@@ -332,6 +332,50 @@ describe('what a version 8 backup holds (T11.14)', () => {
     });
   });
 
+  it('should leave no key saved when an Enable is in flight during a Restore', async () => {
+    const source = await world();
+    await exportedLines(source);
+    const artifact = source.stack.testHost.downloads.offered.at(-1)!.bytes;
+    const target = await world();
+
+    // The Enable's key save is held until the Restore has cleared the credentials, or until the Restore waits for the Enable.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let saving!: () => void;
+    const saveReached = new Promise<void>((resolve) => (saving = resolve));
+    const save = target.credentials.save.bind(target.credentials);
+    vi.spyOn(target.credentials, 'save').mockImplementation(async (providerId, key) => {
+      saving();
+      await held;
+      return save(providerId, key);
+    });
+    const removeAll = target.credentials.removeAll.bind(target.credentials);
+    vi.spyOn(target.credentials, 'removeAll').mockImplementation(async () => {
+      const removed = await removeAll();
+      release();
+      return removed;
+    });
+
+    const enabling = target.marketData.configureProvider({
+      expectedRevision: 'None',
+      change: { kind: 'Enable', providerId: 'testprov', apiKey: CANARY },
+    });
+    await saveReached;
+    const prepared = await target.workspace.prepareRestore({ file: backupFile(artifact) });
+    if (prepared.kind !== 'Prepared') throw new Error(`expected Prepared, got ${prepared.kind}`);
+    const fallback = setTimeout(release, 200);
+    const restored = await target.workspace.applyPreparedRestore({
+      token: prepared.token,
+      confirmation: { kind: 'ReplaceEntireWorkspace' },
+      safety: { kind: 'DeclinedAfterWarning' },
+    });
+    clearTimeout(fallback);
+    await enabling;
+
+    expect(restored.kind).toBe('Restored');
+    expect(await target.credentials.isSaved('testprov')).toBe(false);
+  });
+
   it('should list Needs Setup for an enabled configuration in the preparation result', async () => {
     const prepareOver = async (change: (w: Awaited<ReturnType<typeof world>>) => Promise<void>) => {
       const source = await world();

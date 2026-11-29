@@ -124,7 +124,7 @@ describe('credential store', () => {
     // Nothing a caller can call or receive other than a reader carries the value.
     const results = [saved, await s.isSaved('marketdata'), Object.keys(s)];
     expect(JSON.stringify(results)).not.toContain(CANARY);
-    expect(Object.keys(s).sort()).toEqual(['isSaved', 'readerFor', 'remove', 'removeAll', 'save']);
+    expect(Object.keys(s).sort()).toEqual(['exclusive', 'isSaved', 'readerFor', 'remove', 'removeAll', 'save']);
     expect(typeof (await s.isSaved('marketdata'))).toBe('boolean');
   });
 

@@ -526,9 +526,6 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
     return issues;
   }
 
-  // The tail of the queue configureProvider calls wait in.
-  let configureTurn: Promise<void> = Promise.resolve();
-
   async function readConfigurationChain(): Promise<readonly ProviderConfigRevision[]> {
     return (await readConfigurationSnapshot()).chain;
   }
@@ -1280,12 +1277,8 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
     // Calls run one at a time in this module, so a newer Enable's revision and key cannot land between a Disable's
     // revision and its key removal (the credential store is a separate database, so no one transaction covers both).
     // Another tab is not covered; the head recheck before the removal narrows that window.
-    async configureProvider(command) {
-      const turn = configureTurn;
-      let done!: () => void;
-      configureTurn = new Promise<void>((resolve) => (done = resolve));
-      await turn;
-      try {
+    // The turn is the credential store's, so a Restore's credential clear and switch wait in the same queue.
+    configureProvider: (command) => deps.pricing!.credentials.exclusive(async () => {
         const chain = await readConfigurationChain();
         if (command.expectedRevision !== (chain.at(-1)?.revisionNumber ?? 'None')) return { kind: 'Conflict', view: await readProviderConfiguration() };
         if (command.change.kind === 'Disable') {
@@ -1322,10 +1315,7 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
         const saved = await deps.pricing!.credentials.save(providerId, apiKey);
         if (saved.kind === 'RuntimeNotWritable') return { kind: 'PartlySaved', view: await readProviderConfiguration(), notApplied: 'KeySave', refusal: saved };
         return { kind: 'Saved', view: await readProviderConfiguration() };
-      } finally {
-        done();
-      }
-    },
+    }),
     async recover(request) {
       const invalid = request.instruments.filter((i) => !isInstant(i.earliestExposure));
       if (invalid.length > 0) {
