@@ -76,7 +76,7 @@ const subscribeOnline = (notify: () => void) => {
   };
 };
 
-export function useLatestPrices(facade: UiFacade, keys: readonly string[], reread: () => Promise<unknown>): LatestPrices {
+export function useLatestPrices(facade: UiFacade, keys: readonly string[], reread: () => Promise<boolean>): LatestPrices {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | undefined>();
   const [connected, setConnected] = useState<boolean | undefined>();
@@ -117,7 +117,7 @@ export function useLatestPrices(facade: UiFacade, keys: readonly string[], rerea
   useEffect(() => {
     rereadNow.current = reread;
   });
-  // `date` is the session the screen saw before its completion, so its figures may be provisional; it stays until a re-read follows that session's completion, which may come on a later day (a laptop asleep through it).
+  // `date` is the session the screen saw before its completion, so its figures may be provisional; it stays until a re-read that was applied follows that session's completion, which may come on a later day (a laptop asleep through it).
   const watching = useRef<{ date?: string; probing: boolean }>({ probing: false });
   useEffect(() => {
     const watch = watching.current;
@@ -132,8 +132,10 @@ export function useLatestPrices(facade: UiFacade, keys: readonly string[], rerea
     facade.MarketData.query({ kind: 'ResolveSession', context: { kind: 'Current', asOf: new Date(now).toISOString() } })
       .then((found) => {
         if (found.kind !== 'Session' || found.tradingDate < date || watch.date !== date) return;
-        watch.date = undefined;
-        void rereadNow.current();
+        // The completion counts as read only once the list applied the re-read: one dropped while the list was loading is tried again on a later tick.
+        return rereadNow.current().then((applied) => {
+          if (applied && watch.date === date) watch.date = undefined;
+        });
       })
       .catch(() => undefined)
       .finally(() => {

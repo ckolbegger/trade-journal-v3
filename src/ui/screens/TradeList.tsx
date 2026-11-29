@@ -65,6 +65,11 @@ export function TradeList({ facade }: TradeListProps) {
     };
   }, [facade, lifecycle, key]);
 
+  // What the page shows now, for a re-read to tell whether the list is there to take its answer.
+  const shown = useRef(settled);
+  useEffect(() => {
+    shown.current = settled;
+  });
   const state: ListState = settled?.key === key ? settled.state : { kind: 'Loading' };
   // Closed only. A page is shown only for the request that asked for it: the key changes with a tab
   // switch or a full Retry, so a late page for an earlier key finds nothing to change.
@@ -92,11 +97,18 @@ export function TradeList({ facade }: TradeListProps) {
       .catch(failed);
   };
   // Reads the Open list again in place after a press of Get latest prices: the rows and the button stay, and the page changes only for the request that asked.
-  const reread = () =>
-    facade.TradeViewsAndReporting.browseTrades({ lifecycle: 'Open' }).then(
-      (result) => setSettled((now) => (now?.key === key && now.state.kind === 'Ready' ? { key, state: result.kind === 'Ready' ? { kind: 'Ready', items: result.view.items } : { ...now.state, rereadFailed: true } } : now)),
-      () => setSettled((now) => (now?.key === key && now.state.kind === 'Ready' ? { key, state: { ...now.state, rereadFailed: true } } : now)),
+  // It answers whether the list took the answer: a list still loading (or since changed) takes none.
+  const reread = () => {
+    const change = (to: (ready: ReadyState) => ReadyState) => {
+      const applied = shown.current?.key === key && shown.current.state.kind === 'Ready';
+      setSettled((now) => (now?.key === key && now.state.kind === 'Ready' ? { key, state: to(now.state) } : now));
+      return applied;
+    };
+    return facade.TradeViewsAndReporting.browseTrades({ lifecycle: 'Open' }).then(
+      (result) => change((ready) => (result.kind === 'Ready' ? { kind: 'Ready', items: result.view.items } : { ...ready, rereadFailed: true })),
+      () => change((ready) => ({ ...ready, rereadFailed: true })),
     );
+  };
   // Every switch asks again: a page shown earlier is never presented as current.
   const select = (next: Lifecycle) => setParams(next === 'Open' ? {} : { lifecycle: next }, { replace: true });
   // The tablist pattern: one tab stop, with the arrow, Home, and End keys moving between tabs.
@@ -206,7 +218,7 @@ function OpenList({
 }: ListProps & {
   readonly facade: UiFacade;
   readonly showPlanned: () => void;
-  readonly reread: () => Promise<unknown>;
+  readonly reread: () => Promise<boolean>;
 }) {
   const { writable, timeZone } = useRuntime();
   const latest = useLatestPrices(facade, state.kind === 'Ready' ? heldKeys(state.items as readonly (OpenTradeItem | IncoherentOpenTradeItem)[]) : [], reread);
