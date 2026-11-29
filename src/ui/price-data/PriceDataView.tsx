@@ -63,7 +63,7 @@ export function PriceDataView({ facade, providers }: PriceDataViewProps) {
     if (result.kind === 'Saved') {
       setView(result.view);
       setApiKey('');
-      setNote(change.kind === 'Disable' ? 'Disconnected. Key removed.' : undefined);
+      setNote(change.kind === 'Disable' && result.view.state === 'Disabled' && !result.view.keySaved ? 'Disconnected. Key removed.' : undefined);
     } else if (result.kind === 'Conflict' || result.kind === 'PartlySaved') {
       // The returned view is the truth, whatever part of the press did not happen.
       setView(result.view);

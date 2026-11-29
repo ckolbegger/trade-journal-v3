@@ -210,6 +210,16 @@ describe('The Price data page', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Disconnect' })).toBeNull());
   });
 
+  it('should show the disconnect note only when the returned view is Disabled with no key', async () => {
+    const facade = fake(ENABLED, [{ kind: 'Saved', view: { ...ENABLED, revision: 2 } }]);
+    show(facade);
+    await screen.findByText('Connected · key saved');
+    await userEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    await waitFor(() => expect(facade.configureProvider).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('Connected · key saved')).toBeTruthy();
+    expect(screen.queryByText('Disconnected. Key removed.')).toBeNull();
+  });
+
   it('should save the key with Save key, clear the field, and show W163 from the returned view without a read', async () => {
     const facade = fake(DISABLED, [{ kind: 'Saved', view: ENABLED }]);
     show(facade);
