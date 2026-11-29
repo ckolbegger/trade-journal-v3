@@ -183,7 +183,7 @@ Proposed:
 
 Proposed, after the revision 106 amendment:
 
-> Amended by plan revision 134 (2026-11-28). During a regular session that has not closed, at the trader's request, the application may fetch a Provisional Price from the configured provider. It is held only while the application runs and is never a Mark. The Open list and Open Trade Detail may be valued from it by the same rules as from Marks: valuation, risk and reward, and condition status, each labelled provisional with the prices' time. A Provisional Price never enters the Plan Call, a recorded Deviation, a report, a replay, a series, Daily Review progress or completion, or a stored fact. Only Marks for completed sessions are valuation evidence.
+> Amended by plan revision 134 (2026-11-28). During a regular session that has not closed, at the trader's request, the application may fetch a Provisional Price from the configured provider. It is held only while the application runs and is never a Mark. The Open list and Open Trade Detail may be valued from it by the same rules as from Marks, an Instrument without one keeping its latest Mark: valuation, risk and reward, and condition status, each labelled provisional with the prices' time. A Provisional Price never enters the Plan Call, a recorded Deviation, a report, a replay, a series, Daily Review progress or completion, or a stored fact. Only Marks for completed sessions are valuation evidence.
 
 ### 15. Traceability (`specs/evaluation/traceability.md`): one supersession line
 
@@ -201,7 +201,7 @@ Now:
 
 Proposed:
 
-> Current calculations use only remaining open exposure, effective Management Revisions, and eligible exact-date Marks. A stale observation is context, not valuation evidence. A caller may instead supply a frame of Provisional Prices for the session in progress; the result is a provisional evaluation by the same rules, with an Instrument that has no Provisional Price Missing, which the caller labels provisional and never records (plan decision 144).
+> Current calculations use only remaining open exposure, effective Management Revisions, and eligible exact-date Marks. A stale observation is context, not valuation evidence. A caller may instead supply a frame of Provisional Prices for the session in progress; the result is a provisional evaluation by the same rules. An Instrument with no Provisional Price takes its latest eligible Mark in that frame, and only an Instrument with neither is Missing. The caller labels the result provisional and never records it (plan decision 144).
 
 ### 17. Trade Views and Reporting (`specs/design/trade-views-and-reporting.md`), "`getTradeDetail`": the provisional valuation
 
@@ -211,7 +211,7 @@ Now, the paragraph after the sequence diagram:
 
 Proposed:
 
-> The coordinator derives once and reuses state. Closed/Abandoned detail does not require current Marks. Reads never record a Deviation, settle Debt, or repair disagreement. During a regular session in which the trader has asked for the latest prices, the Open list and Open Trade Detail are valued from Market Data's Provisional Prices instead of Marks, and every figure so valued is labelled provisional with the prices' time. The Open list keeps its attention order at the current Expected Mark Date. A provisional valuation is never bound as evidence and never used by the Daily Review, a replay or a report (plan decision 144).
+> The coordinator derives once and reuses state. Closed/Abandoned detail does not require current Marks. Reads never record a Deviation, settle Debt, or repair disagreement. During a regular session in which the trader has asked for the latest prices, the Open list and Open Trade Detail are valued from Market Data's Provisional Prices instead of Marks, with an Instrument that has none valued from its latest Mark and named as such. Every figure so valued is labelled provisional with the prices' time. The Open list keeps its attention order at the current Expected Mark Date. A provisional valuation is never bound as evidence and never used by the Daily Review, a replay or a report (plan decision 144).
 
 ## Not changed, and why
 
