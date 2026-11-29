@@ -82,7 +82,7 @@ Accepts one `DerivedTradeState`, an exact observation frame, and any required hi
 - the No-Edge Odds from here and the Plan's own, and whether the structural extremes are the Trade's main risk (plan decision 118);
 - Mark-dependent Deviation occurrences and the observation binding used.
 
-Current calculations use only remaining open exposure, effective Management Revisions, and eligible exact-date Marks. A stale observation is context, not valuation evidence. Underlying-price and structure-value conditions remain independently visible even when a headline nearest boundary is available.
+Current calculations use only remaining open exposure, effective Management Revisions, and eligible exact-date Marks. A stale observation is context, not valuation evidence. A caller may instead supply a frame of Provisional Prices for the session in progress; the result is a provisional evaluation by the same rules. An Instrument with no Provisional Price takes its latest eligible Mark in that frame, and only an Instrument with neither is Missing. The caller labels the result provisional and never records it (plan decision 144). Underlying-price and structure-value conditions remain independently visible even when a headline nearest boundary is available.
 
 Realized-to-date P&L, each remaining Instrument component, the remaining-open total, Current Marked Trade P&L, and incurred fees are independently returned. A total is Unavailable if any required component lacks exact evidence, while valid components and an explicitly labelled covered subtotal remain visible.
 

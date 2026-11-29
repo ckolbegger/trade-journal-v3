@@ -318,7 +318,7 @@ A workflow scenario needs evidence at its public boundary and durable after-stat
 
 - **Given:** bounded relevance requirements with Manual keys, acknowledgments, unsupported contracts, and partial provider response.
 - **When:** recovery runs.
-- **Then:** only valid eligible provider observations are appended; Manual keys are skipped; acknowledgments remain recoverable gaps; current Missing keys become Manual tasks; failures are transient diagnostics and create no Journal/provider-performance facts.
+- **Then:** only valid eligible provider observations that are closing observations (their session completed, and any time stamp at or after its close) are appended; Manual keys are skipped; acknowledgments remain recoverable gaps; current Missing keys become Manual tasks; failures are transient diagnostics and create no Journal/provider-performance facts.
 - **Evidence:** request bounds, response, revisions, diagnostics, and Journal invariance.
 
 ### AC-MARK-006 — Daily Bar range evidence is honest
@@ -327,6 +327,13 @@ A workflow scenario needs evidence at its public boundary and durable after-stat
 - **When:** trailing Stop/Target history is evaluated.
 - **Then:** the long uses each available same-date high, the short uses each available same-date low, and the multi-Instrument structure uses synchronized same-date exact Marks rather than combining independent extrema; exact Mark is the close-only fallback and a gap proves no breach, recovery, or new extreme.
 - **Evidence:** input frames, per-date evidence chosen, condition episodes, and coverage.
+
+### AC-MARK-007 — a Provisional Price is never recorded
+
+- **Given:** a configured provider, Open Trades, and a regular session in progress.
+- **When:** the screens are opened, the trader asks for the latest prices, one moves past a Stop, the application reloads, the session closes, and the next Review opens; once with the provider's closing observation published, and once with it stamped before the close.
+- **Then:** nothing is fetched until the trader asks. Afterwards the Open list and Open Trade Detail show figures valued from the Provisional Prices, labelled provisional with their time, including the crossed Stop; every Mark, revision, evidence binding, recorded Deviation, Review completion, backup artifact and Journal store is unchanged. After the reload the figures are Mark-based again. After the close, recovery saves the close-stamped observation as the session's Mark; an observation stamped before the close is not saved, and its key is a Manual Mark task.
+- **Evidence:** fetched prices and their times, store dumps before and after, the backup artifact, the frames' bindings, and the Review's Mark tasks.
 
 ## Risk, valuation, and payoff
 

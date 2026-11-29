@@ -63,7 +63,7 @@ sequenceDiagram
     V-->>UI: One coherent detail view
 ```
 
-The coordinator derives once and reuses state. Closed/Abandoned detail does not require current Marks. Reads never record a Deviation, settle Debt, or repair disagreement.
+The coordinator derives once and reuses state. Closed/Abandoned detail does not require current Marks. Reads never record a Deviation, settle Debt, or repair disagreement. During a regular session in which the trader has asked for the latest prices, the Open list and Open Trade Detail are valued from Market Data's Provisional Prices instead of Marks, with an Instrument that has none valued from its latest Mark and named as such. Every figure so valued is labelled provisional with the prices' time. The Open list keeps its attention order at the current Expected Mark Date. A provisional valuation is never bound as evidence and never used by the Daily Review, a replay or a report (plan decision 144).
 
 ## `replayTrade`
 

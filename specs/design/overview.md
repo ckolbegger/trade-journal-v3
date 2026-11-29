@@ -36,7 +36,7 @@ These rules implement [ADR 0001](../adr/0001-domain-facts-pure-analysis-and-coor
 | [Reference Catalog](reference-catalog.md) | Authoritative reference module | 7 | Institutions, Accounts, Strategies, Tag Types/Values, Close Reasons, Abandonment Reasons, stable identity/history, typed resolution, seeding, and owned backup section. |
 | [Trade Views and Reporting](trade-views-and-reporting.md) | Read coordinator | 5 | Trade browsing, complete Trade Detail, corrected replay, all deterministic report families, and shared Mark-change impact. |
 | [Workspace](workspace.md) | Lifecycle coordinator | 8 | Runtime Readiness, initialization, settings, durability, installed capabilities, full backup and backup verification, migration, validated atomic replace-only Restore, and integrity recovery. |
-| Pricing Provider | External port | 1 | Fetch bounded closing observations and optional Daily Bars for Market Data without leaking provider-specific concepts. |
+| Pricing Provider | External port | 1 | Fetch bounded closing observations, optional Daily Bars, and during a session the latest price held as a Provisional Price, for Market Data without leaking provider-specific concepts. |
 | Persistence/Transaction | Internal seam | Not UI-callable | Runtime write gating, durable fact binding, consistent read snapshots, optimistic revisions, transactions, migrations, lifecycle/search indexes, and rebuildable projections. |
 
 Future Insights is outside the MVP and has no interface or dependency in this partition.

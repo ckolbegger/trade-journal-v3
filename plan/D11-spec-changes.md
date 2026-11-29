@@ -1,6 +1,6 @@
 # D11: proposed spec text changes
 
-**Draft, not agreed.** Choices 1 to 4 were agreed as recommended on 2026-11-28, with two decisions of the user's that changed items 4, 8, 9, 10, 11, 14 and 15 and added items 16 and 17: Provisional Prices value the Open list and the Trade page, labelled provisional, and they are fetched only when the trader asks (breakdown U5, U6). Drafted 2026-11-28 on `claude-opus-5.5` at `2a3fc568`, with the D11 breakdown draft (`plan/D11-pricing-provider.md`). Each item gives the text as it stands ("Now") and the proposed text ("Proposed"). Nothing here is made in `specs/` until the user agrees the exact text; the agreed text is then made with plan revision 134 (decision 144).
+**Agreed 2026-11-28 and made in `specs/`** (decision 144, plan revision 134). Choices 1 to 4 were agreed as recommended on 2026-11-28, with two decisions of the user's that changed items 4, 8, 9, 10, 11, 14 and 15 and added items 16 and 17: Provisional Prices value the Open list and the Trade page, labelled provisional, and they are fetched only when the trader asks (breakdown U5, U6). Drafted 2026-11-28 on `claude-opus-5.5` at `2a3fc568`, with the D11 breakdown draft (`plan/D11-pricing-provider.md`). Each item gives the text as it stands ("Now") and the proposed text ("Proposed"). Nothing here is made in `specs/` until the user agrees the exact text; the agreed text is then made with plan revision 134 (decision 144).
 
 ## Why there are spec changes
 

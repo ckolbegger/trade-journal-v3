@@ -97,5 +97,6 @@ Precedence for interpretation is:
 - Prototype sheet/drawer containers are references; the narrow-bottom/wide-sidebar responsive navigation contract remains normative.
 - Persistent storage as a Runtime Readiness write gate is superseded by [ADR 0009](../adr/0009-advisory-storage-protection.md) (user decision, 2026-10-10): host storage protection is reported and warned about but does not gate writes. The gate first appeared during specification extraction and is not recorded in the consolidation handoff.
 - Positively confirmed external backup transfer is superseded by [ADR 0010](../adr/0010-backup-download-verified-by-read-back.md) (user decision, 2026-10-10): backup is an ordinary file download, and a `CompletedBackupReceipt` comes only from reading back and verifying the trader-selected saved file.
+- The after-close scope stands. Plan revision 134 adds Provisional Prices fetched during the session at the trader's request, which may value the Open list and Open Trade Detail labelled provisional, and are never a Mark, never saved and never recorded (ADR 0007 amendment). No settled product decision is otherwise reopened.
 
 No known product decision remains open after these supersessions.

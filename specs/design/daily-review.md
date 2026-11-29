@@ -63,7 +63,7 @@ sequenceDiagram
     DR-->>UI: Ready overview, stable order, progress, and next step
 ```
 
-Provider absence/failure yields a Ready view with Manual Mark tasks and safe diagnostics. Empty means no eligible Trades and no other required task; completed Reviews with eligible Trades remain Ready.
+Provider absence/failure, or a closing observation the provider has not yet published, yields a Ready view with Manual Mark tasks and safe diagnostics. The Review Date is a completed session, so every Mark the Review uses is a saved Mark for that session, never a Provisional Price. Empty means no eligible Trades and no other required task; completed Reviews with eligible Trades remain Ready (plan decision 144).
 
 ## `getTrade`
 

@@ -2,7 +2,7 @@
 
 Definition: `plan/implementation-plan.md`, "D11 — Automatic closing prices (Pricing Provider)" (decisions 13, 14, 15, 24, 38, 124 and 142). Sources: the provider check (`evidence/D11/provider-check.md`, 2026-11-26), the user's settled points in `plan/D11-drafting-handoff.md` (section 4), and the proposed spec changes (`plan/D11-spec-changes.md`). Drafted on `claude-opus-5.5` at `2a3fc568`, after D9.5 closed (tag `claude-opus-5.5-d9.5`) and plan revision 133.
 
-Status: **Draft, not agreed.** Q1, Q2, Q3, Q4, Q5 and Q6 were answered on 2026-11-28 (U5, U6, U7, U8, U9, U10), and the words W157 through W179 were approved the same day. Every question in section 11 is answered; the spec text in `plan/D11-spec-changes.md` is not yet agreed. Numbering continues from D9.5: P180, A329, W157, and decisions from 144.
+Status: **Agreed 2026-11-28** (decision 144, plan revision 134). Every question in section 11 is answered (U5 through U11), the words W157 through W180 are approved, and the spec text in `plan/D11-spec-changes.md` is made in `specs/`. Numbering continues from D9.5: P180, A329, W157, and decision 144; D11 used P180 through P188, A329 through A347 and W157 through W180.
 
 **Checked against all of `specs/`, 2026-11-28.**
 - **Read in full by the drafting session:** Market Data, Daily Review, the overview, the delivery contract, the UI contract, Workspace, Trade Views and Reporting, the glossary, Trade Analysis, ADR 0007, and the acceptance scenarios D11 names.
@@ -73,7 +73,7 @@ Made with the revision that agrees this breakdown.
 - **The D11 section:**
   - "Introduces" gains Provisional Prices through `recover` with a `Current` context, and the `OverrideManualValuation` save intention (the plan's raised item 6 for D11, "AC-MARK-002 needs the deliberate Manual valuation override").
   - "Durable representation" names schema 8, backup content version 8, and the separate credential database (A334).
-  - The acceptance list gains AC-MARK-007 (proposed, full in D11).
+  - The acceptance list gains AC-MARK-007 (full in D11).
   - "AC-BACK-001 — full" becomes "cumulative" (P186), and AC-REST-001 is added as cumulative.
 - **Decision 24** ("D11's provider fills Marks when the Review opens") stands. P182 is how it is done.
 - **Decision 124's table** (D9.5, "Later deliverables this touches"): the D11 row's "Whether a fetched Mark is slip-checked; candles" gets its answers (Q4, Q5).
@@ -177,7 +177,7 @@ Every file that calls `countRequests` (37 files, 138 hits) is listed in the appe
 
 ### 1.7 Words
 
-New screen words, numbered from W157, approved 2026-11-28. No word names a provider (the user, 2026-11-28): screens say "pricing provider", so a second adapter changes no screen. Only the Price data page's provider choice shows an adapter's name, from its descriptor's display name (data, not a screen word). None is approved yet (section 11, Q7). Each task may shorten a word it shows and records the before and after (D9's P137).
+New screen words, numbered from W157, approved 2026-11-28 (W180 with the candles switch). No word names a provider (the user, 2026-11-28): screens say "pricing provider", so a second adapter changes no screen. Only the Price data page's provider choice shows an adapter's name, from its descriptor's display name (data, not a screen word). None is approved yet (section 11, Q7). Each task may shorten a word it shows and records the before and after (D9's P137).
 
 | # | Where | Words |
 |---|---|---|
@@ -204,7 +204,7 @@ New screen words, numbered from W157, approved 2026-11-28. No word names a provi
 | W177 | After a press, the day's credits are used up | "Daily limit used up. Resets 9:30 AM." |
 | W178 | After a press, beside the price of an Instrument with no current price, in place of W157's price form | "mark as of Nov 27" |
 | W179 | Price History, a Bar session's Mark cell, hover text and screen-reader label after the source | "H 58.40 L 56.90" |
-| W180 | Replay, the switch for candles (not yet approved) | "Candles" |
+| W180 | Replay, the switch for candles | "Candles" |
 
 ---
 
@@ -228,7 +228,7 @@ Read the decisions, boundaries and structural tasks of each, not its behavioral 
 - **Entries that already carried D11** were confirmed against this breakdown: Market Data S121 through S128; Daily Review's contract, `open` and completion (S089, S091, S096); the walkthroughs S143 and S145; `replayTrade` (S190); Restore's `applyPreparedRestore` (S222); the glossary's market observations (S251); ADR 0007 (S085); AC-REV-002, AC-REV-005 and AC-MARK-001 through AC-MARK-006 (S039, S042, S044 through S049). The core entries need no tag: the UI contract, the delivery contract, Workspace's backup, the overview, AC-BACK-001, AC-REST-001 and AC-DEL-001.
 - **Untagged entries for the sections each task works in** were searched. Five gain D11: Daily Review's `save` (S094, for P184's override inside the Marks save); the UI contract's "Corrections and destructive actions" (S213, for T11.15's Restore preview); `browseTrades` and `getTradeDetail` (S188, S189, for Part B's provisional valuation); and Trade Analysis's `evaluate` (S167, spec item 16). Trade Analysis's `replay` (S169) stays untagged, because T11.28 does not touch it.
 
-No tag is removed. `plan/spec-reading/D11.md` is regenerated (143 entries, 186,163 characters), and no other reading list changed. AC-MARK-007 and the moved line ranges come with revision 134, when the agreed spec text is made.
+No tag is removed. `plan/spec-reading/D11.md` is regenerated (145 entries, 192,627 characters, after revision 134's spec changes), and no other reading list changed. AC-MARK-007 and the moved line ranges come with revision 134, when the agreed spec text is made.
 
 ## 4. Task graph
 
@@ -651,7 +651,7 @@ Every spec runs at 1280 and at 375 wide through one helper in `e2e/d11/support.t
 | C11.3 | A | Make the provider fail, then answer 429, and complete the Review by hand. |
 | C11.4 | A | Back up with a key, restore, and re-enter the key. |
 | C11.5 | B | Get latest prices on the Open list and a Trade page during the session, push a price past a Stop in the emulator, then follow the page across the close and into the Review. |
-| C11.6 | B | Read a stock's Replay with candles, close-only sessions and a gap, at 375 wide and with a screen reader. |
+| C11.6 | B | Read a stock's Replay with candles, close-only sessions and a gap, turn candles off and on, and hover a Bar session's Mark in Price History, at 375 wide and with a screen reader. |
 
 ## 9. Process
 
@@ -683,7 +683,7 @@ Asked one at a time, in this order, each with a recommendation. The breakdown is
 4. **Q4. Is a fetched Mark slip-checked?** Agreed 2026-11-28 (U8): no; typed Marks keep the check.
 5. **Q5. Daily Bars and candles.** Agreed 2026-11-28 (U9): candles in the Replay; Price History's table unchanged, with a Bar session's high and low in the Mark's hover text; no candles in the Review.
 6. **Q6. Where the key is entered.** Agreed 2026-11-28 (U10): a "Price data" page, in the wide sidebar and from the About page on narrow screens, as Backup is placed.
-7. **Q7. The words W157 through W179.** Approved 2026-11-28 as they stand in section 1.7.
+7. **Q7. The words W157 through W180.** Approved 2026-11-28 as they stand in section 1.7.
 
 Also for the user, not a question: the emulator listens on an operating-system-assigned port (A338). It never uses 5175 and never a fixed port of its own, and the standing rule says never to invent one. The four provider points in A345 are inferences until T11.2.5 records them on a trading day.
 
@@ -696,7 +696,7 @@ Status values: `planned`, `covered`, `intentionally not advertised`. All are `pl
 | AC-MARK-005 (full: recovery is partial and nonbehavioral) | D11 | T11.4, T11.9, T11.10 | I11.1; B11.3 | C11.3 | `npm run test:integration -- d11/recover`<br>`npx playwright test e2e/d11/review-diagnostics.spec.ts` | Only valid eligible observations saved; Manual keys skipped; failures are diagnostics | planned |
 | AC-MARK-003 (full: acknowledgment never becomes a price; provider error never creates one) | D11 | T11.9, T11.10 | I11.3; — | — | `npm run test:integration -- d11/acknowledge` | A provider error creates no acknowledgment; history kept | planned |
 | AC-MARK-004 (full: series preserve gaps, with candles) | D11 | T11.12, T11.28, T11.29 | I11.12; B11.8 | C11.6 | `npm run test:integration -- d11/series-bars`<br>`npx playwright test e2e/d11/candles.spec.ts` | A gap, a point and a candle; nothing invented | planned |
-| AC-MARK-007 (full, proposed: a Provisional Price is never recorded) | D11 | T11.24, T11.25, T11.26, T11.27 | I11.11; B11.7 | C11.5 | `npm run test:integration -- d11/provisional`<br>`npx playwright test e2e/d11/provisional.spec.ts` | Shown labelled; nothing stored, bound or counted; only close-stamped quotes saved | planned |
+| AC-MARK-007 (full: a Provisional Price is never recorded) | D11 | T11.24, T11.25, T11.26, T11.27 | I11.11; B11.7 | C11.5 | `npm run test:integration -- d11/provisional`<br>`npx playwright test e2e/d11/provisional.spec.ts` | Shown labelled; nothing stored, bound or counted; only close-stamped quotes saved | planned |
 | AC-MARK-002 (partial: Manual stickiness against provider closes and Bars; history inspection in D19) | D11 | T11.9, T11.11, T11.17 | I11.2; B11.4 | C11.2 | `npm run test:integration -- d11/manual-sticky`<br>`npx playwright test e2e/d11/override.spec.ts` | The override stays effective; the Bar refreshes | planned |
 | AC-REV-005 (partial: changed Daily Bars; correction in D15) | D11 | T11.13 | I11.4; — | — | `npm run test:integration -- d11/open-recovery` | A changed Bar prevents a stale save | planned |
 | AC-MARK-006 (partial: Daily Bar evidence available; completed in D12) | D11 | T11.9, T11.12 | I11.12; — | — | `npm run test:integration -- d11/series-bars` | Same-date Bars are in the frames | planned |

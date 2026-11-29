@@ -2,7 +2,7 @@
 
 ## Contract
 
-Market Data owns observed closing evidence by exact Instrument and completed U.S. trading date: Marks, optional Daily Bars, explicit unavailable acknowledgments, source/revision history, Manual precedence, Expected Mark Date/Status, automatic provider recovery, and provider configuration. It knows no Trades, Positions, Stops, Targets, P&L, or report metrics.
+Market Data owns observed closing evidence by exact Instrument and completed U.S. trading date: Marks, optional Daily Bars, explicit unavailable acknowledgments, source/revision history, Manual precedence, Expected Mark Date/Status, automatic provider recovery, and provider configuration. It also holds, in memory only, the Provisional Prices of a session that has not closed (plan decision 144). It knows no Trades, Positions, Stops, Targets, P&L, or report metrics.
 
 ```text
 interface MarketData
@@ -20,7 +20,7 @@ interface PricingProvider
   fetchClosingObservations(request: ProviderFetchRequest) -> ProviderFetchResult
 ```
 
-The Pricing Provider is an external request/response port. Streaming, webhooks, raw provider payloads, durable retrieval attempts, and provider-quality analytics are outside the contract.
+The Pricing Provider is an external request/response port. For a session that has not closed, the same operation may return the provider's latest price, stamped with its observation time; Market Data holds it only as a Provisional Price (see "Provisional prices"). Streaming, webhooks, raw provider payloads, durable retrieval attempts, and provider-quality analytics are outside the contract (plan decision 144).
 
 ## Observation model
 
@@ -47,7 +47,7 @@ Resolution precedence is exhaustive:
 3. Otherwise the Mark is Missing.
 4. In the last two cases, the closest earlier Mark may appear only as Stale context.
 
-Stale means older than the Expected Mark Date. It is disclosed context and never enters a calculation. Fill cost, a Bar close from another date, provider failure, zero, or a carried Mark never fills an exact-date slot.
+Stale means older than the Expected Mark Date. It is disclosed context and never enters a calculation. Fill cost, a Bar close from another date, provider failure, zero, a carried Mark, or a Provisional Price never fills an exact-date slot.
 
 During an active session, the latest completed regular session is the Expected Mark Date. Thus at noon Tuesday after a normal Monday session, Monday evidence is normal Available evidence, not Stale.
 
@@ -116,7 +116,7 @@ sequenceDiagram
 
 ## Automatic recovery
 
-`recover` receives a review date/as-of instant and per-Instrument earliest relevance bounds, not a trader-chosen range. Market Data enumerates completed sessions, finds actual gaps, compresses them into bounded provider requests, preserves Manual keys, and re-resolves effective status after a partial response. Its result contains the normalized snapshot-bound frames and `MarketDataSnapshotId`, current resolutions, gaps, and diagnostics whether or not evidence was added; the caller does not issue a second query to learn the recovery outcome.
+`recover` receives a review date/as-of instant and per-Instrument earliest relevance bounds, not a trader-chosen range. A provider observation is a closing observation for a session only once that session has completed and, when the provider stamps the observation with a time, that stamp is at or after the session's close. An observation that fails either test is never saved as a Mark or a Daily Bar, and its key stays a gap until a closing observation or a Manual Mark arrives (plan decision 144). Market Data enumerates completed sessions, finds actual gaps, compresses them into bounded provider requests, preserves Manual keys, and re-resolves effective status after a partial response. Its result contains the normalized snapshot-bound frames and `MarketDataSnapshotId`, current resolutions, gaps, and diagnostics whether or not evidence was added; the caller does not issue a second query to learn the recovery outcome.
 
 Current-date Missing keys become Manual-resolution tasks. Historical gaps remain visible and nonblocking. Acknowledged keys remain eligible for later factual recovery. Unsupported Instruments, failures, and partial responses are transient diagnostics only; they create no Mark, acknowledgment, provider-performance fact, or Journal evidence.
 
@@ -137,6 +137,10 @@ sequenceDiagram
 
 Provider integration is optional. With none installed/configured, recovery returns Missing tasks and safe `NotConfigured` context; it does not report the domain as unavailable merely because a capability was never delivered.
 
+## Provisional prices
+
+During a regular session that has not closed, when the trader asks, Market Data fetches the provider's latest price for the Instruments asked and holds each as a Provisional Price: the price, its observation time, and its `ProviderId`. Nothing is fetched on a timer. A Provisional Price is held only in memory while the application runs and is replaced by the next fetch. It is never saved, never becomes a Mark revision or a Daily Bar, and never enters a frame's evidence binding or digest, a series, history, a backup section, a session count, or Daily Review progress or completion. Its only use is the provisional valuation of the Open list and Open Trade Detail (Trade Views and Reporting). A Manual Mark can't be saved for a session that has not completed, so no Manual Mark competes with it. Once the session completes, its Provisional Prices are discarded, and only Marks saved under "Automatic recovery" and "Manual writes and precedence" count. With no provider configured, or with the provider failing, there is no Provisional Price; nothing else changes (plan decision 144).
+
 ## Daily Bar use
 
 Trade Analysis—not Market Data—applies these evidence rules:
@@ -150,7 +154,7 @@ Daily Bars never alter Mark-to-Market valuation and never become theoretical/fut
 
 ## Provider configuration
 
-The initial model has zero or one enabled provider. Configuration is revisioned. `configureProvider` returns the complete resulting Disabled, Enabled with redacted credential status, or Needs Setup view at its new configuration revision; `getProviderConfiguration` reads that view later when independently needed. Credential input is protected and write-only. It is never returned, exported, copied into diagnostics, or preserved in raw responses. Historical provider provenance survives provider disablement/replacement.
+The initial model has zero or one enabled provider. Configuration is revisioned. `configureProvider` returns the complete resulting Disabled, Enabled with redacted credential status, or Needs Setup view at its new configuration revision; `getProviderConfiguration` reads that view later when independently needed. Credential input is protected and write-only. It is held on the device outside every authoritative section, so it survives a migration and never reaches a backup; Restore leaves no credential for the restored configuration. It is never returned, exported, copied into diagnostics, or preserved in raw responses (plan decision 144). Historical provider provenance survives provider disablement/replacement.
 
 ## Backup and Restore
 
