@@ -10,7 +10,7 @@ afterEach(closeWorlds);
 const CALL = instrumentKey(XYZ_CALL);
 const CLOSE = '2026-10-12T20:00:00Z';
 const epoch = (instant: string) => Date.parse(instant) / 1000;
-const quote = (updated: string) => ({ bid: '2.00', ask: '2.20', last: '2.05', updated: epoch(updated) });
+const quote = (updated: string) => ({ bid: '2.00', ask: '2.20', mid: '2.13', last: '2.05', updated: epoch(updated) });
 const exposure = [{ instrumentKey: CALL, earliestExposure: '2026-10-12T14:00:00Z' }];
 
 
@@ -35,7 +35,7 @@ describe('I11.5 The closing stamp (spec item 3)', () => {
     if (stamped.kind !== 'Recovered') throw new Error('recover');
     expect(stamped.diagnostics).toEqual([]);
     expect(stamped.manualTasks).toEqual([]);
-    expect(stamped.resolutions).toMatchObject([{ instrumentKey: CALL, resolution: { kind: 'Available', mark: { price: '2.1', source: { provider: 'marketdata-app' }, observedAt: '2026-10-12T20:00:00.000Z' } } }]);
+    expect(stamped.resolutions).toMatchObject([{ instrumentKey: CALL, resolution: { kind: 'Available', mark: { price: '2.13', source: { provider: 'marketdata-app' }, observedAt: '2026-10-12T20:00:00.000Z' } } }]);
     expect((await observationsOf(w.d.factory)).filter((r) => r.instrumentKey === CALL)).toHaveLength(1);
   });
 
@@ -47,7 +47,7 @@ describe('I11.5 The closing stamp (spec item 3)', () => {
     const result = await w.app.MarketData.recover({ context: { kind: 'Review', reviewDate: REVIEW_DATE }, instruments: exposure });
 
     if (result.kind !== 'Recovered') throw new Error('recover');
-    expect(result.resolutions).toMatchObject([{ resolution: { kind: 'Available', mark: { price: '2.1', observedAt: '2026-10-12T20:00:01.000Z' } } }]);
+    expect(result.resolutions).toMatchObject([{ resolution: { kind: 'Available', mark: { price: '2.13', observedAt: '2026-10-12T20:00:01.000Z' } } }]);
   });
 
   it('should refuse a recovery before the session completes, then save the close-stamped quote once it has', async () => {
@@ -70,6 +70,6 @@ describe('I11.5 The closing stamp (spec item 3)', () => {
     const result = await later.MarketData.recover({ context: { kind: 'Review', reviewDate: REVIEW_DATE }, instruments: exposure });
 
     if (result.kind !== 'Recovered') throw new Error('recover');
-    expect(result.resolutions).toMatchObject([{ resolution: { kind: 'Available', mark: { price: '2.1' } } }]);
+    expect(result.resolutions).toMatchObject([{ resolution: { kind: 'Available', mark: { price: '2.13' } } }]);
   });
 });
