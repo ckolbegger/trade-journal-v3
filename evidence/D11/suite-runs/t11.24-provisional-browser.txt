@@ -1,0 +1,117 @@
+$ npm run build:faults && npm run build:releases && npx playwright test e2e/d1/ e2e/d2 e2e/d4 e2e/support e2e/d5 e2e/d5r e2e/d6 e2e/d7p e2e/d7 e2e/d8p e2e/d8 e2e/d9 e2e/d11 --grep @every-task
+
+> trade-journal-v3@0.0.0 build:faults
+> vite build --mode faults --outDir dist-faults
+
+vite v8.3.4 building client environment for faults...
+transforming...
+✓ 427 modules transformed.
+rendering chunks...
+computing gzip size...
+dist-faults/index.html                            0.50 kB │ gzip:   0.30 kB
+dist-faults/assets/backup-export-Bb9_-y_m.js    195.50 kB
+dist-faults/assets/index-BEpPyyvy.css            51.15 kB │ gzip:  10.33 kB
+dist-faults/assets/faults-BdIoDzv4.js             2.85 kB │ gzip:   1.28 kB
+dist-faults/assets/index-Cg_m6Yjr.js          1,154.69 kB │ gzip: 346.87 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 206ms
+
+> trade-journal-v3@0.0.0 build:releases
+> node tools/build-releases.ts
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+build:releases: d1 reused from /var/folders/ks/n63g0mm937v5rdb147g4txg40000gn/T/tj-release-d1-402b94835793 (claude-opus-5.5-d1 at 402b94835793587df2d10de1f3564e276843618b)
+build:releases: d2 reused from /var/folders/ks/n63g0mm937v5rdb147g4txg40000gn/T/tj-release-d2-de3fa276a263 (claude-opus-5.5-d2 at de3fa276a2632b568296040fd56efd2825708a39)
+build:releases: d4 reused from /var/folders/ks/n63g0mm937v5rdb147g4txg40000gn/T/tj-release-d4-4ab43d58931f (claude-opus-5.5-d4 at 4ab43d58931f2966d6a2d05f6b41be9bc239dd1c)
+build:releases: d5r2 reused from /var/folders/ks/n63g0mm937v5rdb147g4txg40000gn/T/tj-release-d5r2-765ac1ea59f3 (claude-opus-5.5-d5r2 at 765ac1ea59f36e7d9923362f655c94bbef90e404)
+build:releases: d9r2 reused from /var/folders/ks/n63g0mm937v5rdb147g4txg40000gn/T/tj-release-d9r2-73a4856731e4 (claude-opus-5.5-d9r2 at 73a4856731e4f8942ea4a92eff1976c3e3596c42)
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+build:releases OK: v1, v2, v2-corrupt, d1, d2, d4, d5r2, d9r2, current in /Users/ckolbegger/src/trade-journal-v3/worktrees/claude-opus-5.5/dist-releases; v2-corrupt alters /assets/index-BEpPyyvy.css
+
+Running 5 tests using 1 worker
+
+  ✓  1 [chromium] › e2e/d1/identity.spec.ts:6:5 › B1.1 identity and Writable tab › should serve a complete manifest and digest-valid inventory and reach Writable with all four checks passing @every-task (1.6s)
+  ✓  2 [chromium] › e2e/d1/identity.spec.ts:6:5 › B1.1 identity and Writable tab › should serve a complete manifest and digest-valid inventory and reach Writable with all four checks passing under an unknown user agent @every-task (950ms)
+  ✓  3 [chromium] › e2e/d1/offline.spec.ts:4:3 › B1.4 offline cold restart › should open Writable without a network, confirm a second Plan and add an Account, and keep both across another offline restart @every-task (2.9s)
+  ✓  4 [chromium] › e2e/d1/plan.spec.ts:39:3 › B1.3 kill after commit › should keep the complete Plan, with its Entry, after the browser process is killed once the confirmation renders @every-task (1.7s)
+  ✓  5 [chromium] › e2e/d1/recovery-only.spec.ts:4:3 › B1.6 Recovery Only matrix (existing Workspace, faults build) › should open Recovery Only with the failed checks for each fault set, keeping the Plan readable and the stores unchanged @every-task (6.2s)
+
+  5 passed (17.2s)
+EXIT 0
+$ npx playwright test e2e/d11 --grep-invert "@every-task|@release-history"
+
+Running 26 tests using 1 worker
+
+
+  ✓   1 [chromium] › e2e/d11/support.ts:58:5 › should reopen offline with a provider configured, say it cannot be reached, and save the Marks and an Action by hand across another offline restart at 1280 (3.9s)
+
+  ✓   2 [chromium] › e2e/d11/support.ts:58:5 › should reopen offline with a provider configured, say it cannot be reached, and save the Marks and an Action by hand across another offline restart at 375 (1.7s)
+
+  ✓   3 [chromium] › e2e/d11/support.ts:58:5 › should save a price typed over a fetched Mark as an override with no reason, keep it in a later Review and say so in Price History at 1280 (1.9s)
+
+  ✓   4 [chromium] › e2e/d11/support.ts:58:5 › should save a price typed over a fetched Mark as an override with no reason, keep it in a later Review and say so in Price History at 375 (1.6s)
+
+  ✓   5 [chromium] › e2e/d11/support.ts:58:5 › should walk Price data through Disabled, Enabled, Replace and Disconnect and never show the key again at 1280 (3.4s)
+
+  ✓   6 [chromium] › e2e/d11/support.ts:58:5 › should walk Price data through Disabled, Enabled, Replace and Disconnect and never show the key again at 375 (1.2s)
+
+  ✓   7 [chromium] › e2e/d11/support.ts:58:5 › should show the state and offer no field or button in a read-only Workspace at 1280 (1.3s)
+
+  ✓   8 [chromium] › e2e/d11/support.ts:58:5 › should show the state and offer no field or button in a read-only Workspace at 375 (1.4s)
+
+  ✓   9 [chromium] › e2e/d11/support.ts:58:5 › should keep the key out of the backup file, say in the Restore preview that it is needed again, and show Needs Setup after the Restore at 1280 (1.6s)
+
+  ✓  10 [chromium] › e2e/d11/support.ts:58:5 › should keep the key out of the backup file, say in the Restore preview that it is needed again, and show Needs Setup after the Restore at 375 (1.7s)
+
+  ✓  11 [chromium] › e2e/d11/support.ts:58:5 › should say the key was refused above the grid and leave the Marks to type at 1280 (857ms)
+
+  ✓  12 [chromium] › e2e/d11/support.ts:58:5 › should say the key was refused above the grid and leave the Marks to type at 375 (824ms)
+
+  ✓  13 [chromium] › e2e/d11/support.ts:58:5 › should say the daily limit is used up above the grid and leave the Marks to type at 1280 (872ms)
+
+  ✓  14 [chromium] › e2e/d11/support.ts:58:5 › should say the daily limit is used up above the grid and leave the Marks to type at 375 (883ms)
+
+  ✓  15 [chromium] › e2e/d11/support.ts:58:5 › should say the provider cannot be reached above the grid and leave the Marks to type at 1280 (859ms)
+
+  ✓  16 [chromium] › e2e/d11/support.ts:58:5 › should say the provider cannot be reached above the grid and leave the Marks to type at 375 (846ms)
+
+  ✓  17 [chromium] › e2e/d11/support.ts:58:5 › should say some Marks are not published yet for an option quote stamped before the close, and leave that cell to type at 1280 (2.6s)
+
+  ✓  18 [chromium] › e2e/d11/support.ts:58:5 › should say some Marks are not published yet for an option quote stamped before the close, and leave that cell to type at 375 (799ms)
+
+  ✓  19 [chromium] › e2e/d11/support.ts:58:5 › should open the Review after the close with the fetched Marks, the source on each cell and the Trades step current at 1280 (768ms)
+
+  ✓  20 [chromium] › e2e/d11/support.ts:58:5 › should open the Review after the close with the fetched Marks, the source on each cell and the Trades step current at 375 (731ms)
+
+  ✓  21 [chromium] › e2e/d11/support.ts:58:5 › should show the Mon Oct 12 Review with its fetched Marks at 15:30 at 1280 (746ms)
+
+  ✓  22 [chromium] › e2e/d11/support.ts:58:5 › should show the Mon Oct 12 Review with its fetched Marks at 15:30 at 375 (732ms)
+
+  ✓  23 [chromium] › e2e/d11/support.ts:58:5 › should show the Mon Oct 12 Review with its fetched Marks at 16:20 at 1280 (752ms)
+
+  ✓  24 [chromium] › e2e/d11/support.ts:58:5 › should show the Mon Oct 12 Review with its fetched Marks at 16:20 at 375 (732ms)
+
+  ✓  25 [chromium] › e2e/d11/support.ts:58:5 › should show the Tue Oct 13 Review with its fetched Marks at 16:40 at 1280 (1.4s)
+
+  ✓  26 [chromium] › e2e/d11/support.ts:58:5 › should show the Tue Oct 13 Review with its fetched Marks at 16:40 at 375 (1.5s)
+
+  26 passed (36.0s)
+EXIT 0

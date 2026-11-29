@@ -28,3 +28,6 @@ Style-only ocr findings, Doubtful ocr findings that can't happen in the app toda
   - **Test gap:** the browser case B11.5's `not.toContain(KEY)` over the downloaded backup can't fail, because the file is gzip-compressed; the critic's gunzip check showed the key absent. T11.32's canary grep and the T11.14 integration tests cover the export itself.
   - Price data at 320 px, Disabled: blank space above "Not connected…" (the empty confirmation area).
   - Not D11's: Price History's Trade P&L shows "$19.00" with no "+" beside "−$41.00".
+- **ocr T11.24 (`64185682`), Doubtful: `fetchProvisional` gates on the context's `asOf`, not the live clock.** A Current read session opened before the close and used after it would still fetch; a quote stamped after the close is never held (A332), so only a wasted request. The buttons (T11.26, T11.27) disable by the clock.
+- **ocr T11.24 (`64185682`), Doubtful: a negative `last` or `mid` would be held as a Provisional Price** (no price check on the provisional path; nothing is saved).
+- **ocr T11.24 (`64185682`), test style: `provisional.test.ts` case 4 reads frames before `recover`,** so recover's own expiry of completed prices isn't shown separately.

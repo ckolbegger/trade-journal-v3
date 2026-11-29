@@ -721,3 +721,22 @@ ocr of T11.23-B1 (session 290598e3): complete, 18 files, no findings. `evidence/
 **Gate run `t11.23-gate-b`** (browser-full, the one full run after the last fix; no separate quick run since ocr found nothing to fix), at `890e023c`: unit 284 / 3473 pass; integration 173 / 438 pass; browser-1 129 (5.9 min), browser-2 79 (4.5 min), browser-3 55 (3.1 min), browser-4 219 with 4 skipped (6.0 min); checks 14 of 14 exit 0. `run-complete.sh`: run complete.
 
 **Critic-2** (`evidence/D11/critic-2.md`), at `890e023c`: **PASS**, no defects. C11.1, C11.2, C11.3, C11.4 and the narrow layouts pass; W167 now reads "Pricing provider · close of Oct 13" everywhere it shows. Critic-1's low defects 2, 3 and 4 seen again (already tech debt). Its other minor observations go to tech debt for review. **The Part A gate closes** after two critics.
+
+## T11.24 — Market Data: Provisional Prices through recover with a Current context (Full)
+
+Commit `64185682`. Seven cases; red by assertion for cases 1, 3, 4; first-run passes for cases 2, 5, 6, 7, each with a mutation check failing by assertion (a put in `fetchProvisional`; the closed-session guard removed; the error text in the `Unreachable` diagnostic; the Current branch asking the write gate; the price taken for any context). Case 7's first red came from a wrong test (a Current session's frame for its own latest completed date rightly carries the price), corrected to an earlier date. `ProvisionalPrice {instrumentKey, tradingDate, price, observedAt, providerId}`; `MarkFrame.provisional?` on read-session frames only (not `recover`'s or `query`'s frames); `RecoverResult.provisional?` on a Current context. One adapter call with every Instrument as `Latest`, deduplicated (the adapter splits bulk and per-contract). A quote is held only for the as-of exchange date and stamped before the close (A332); replaced unless older; dropped by the injected clock once the session completes. **Deviation:** after the close nothing is fetched and no diagnostic is reported (none of A339's fits); the buttons (T11.26, T11.27) decide from the clock. No capability rows needed (`verify:capabilities` exit 0). Browser: not run (no screen).
+
+## T11.24
+
+ocr of T11.24 (session eff65969): complete, 3 files, 4 findings. `evidence/D11/ocr/T11.24-64185682.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | bug | `market-data.ts:757` | `fetchProvisional` gates on the context's `asOf`, not the live clock | Doubtful: no caller yet; a quote stamped after the close is never held (A332) and held prices drop by the clock | tech debt; note for T11.26, T11.27 |
+| medium | bug | `market-data.ts:773` | A negative `last` or `mid` could be held | Doubtful: never negative in practice; nothing is saved | tech debt |
+| medium | bug | `market-data.ts:1215` | `historicalFrames` can attach a price to a Historical frame | Wrong: only the session's own date takes the Current context | dismissed |
+| medium | test | `provisional.test.ts:128` | Completion assertions read frames before `recover`, so recover's own expiry isn't shown | Doubtful, style only: both expire through the same code | tech debt |
+
+**ocr** (`64185682`): one Wrong finding dismissed; three Doubtful findings that can't happen today, to tech debt. No bug tasks.
+
+**Suite run `t11.24-provisional`** (browser-auto 197f07ae chose the task tier), at `64185682`: unit 285 / 3480 pass; integration 173 / 438 pass; browser `@every-task` 5 and `e2e/d11` 26 pass; checks 14 of 14 exit 0. `run-complete.sh`: run complete.
