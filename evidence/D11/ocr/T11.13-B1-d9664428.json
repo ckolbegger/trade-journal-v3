@@ -1,0 +1,101 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 2 selected item(s).",
+  "summary": {
+    "files_reviewed": 2,
+    "comments": 0,
+    "total_tokens": 33625,
+    "input_tokens": 33448,
+    "output_tokens": 177,
+    "cache_read_tokens": 6656,
+    "elapsed": "9s"
+  },
+  "tool_calls": {
+    "total": 3,
+    "by_tool": {
+      "code_search": 1,
+      "file_read": 2
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "small change set",
+      "files": [
+        "src/coordinators/daily-review/daily-review.ts",
+        "src/coordinators/daily-review/open-recovery.test.ts"
+      ]
+    }
+  ],
+  "session_id": "072405f4-185d-4050-b64e-821a6382258e",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "072405f4-185d-4050-b64e-821a6382258e",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "d9664428",
+      "resolved_base": "4c606553e791b6cbe71be585de711f917e931e7b",
+      "resolved_head": "d966442879733b8d2ae4ccb9ff3fcf0d567b00d3",
+      "exact_range": "4c606553e791b6cbe71be585de711f917e931e7b..d966442879733b8d2ae4ccb9ff3fcf0d567b00d3",
+      "source_artifact_sha256": "3a075142f12815691a12a686b232e195c15f235aeac3bd78227b9762e2906747"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "0d960367fbe439fef5b1d5ea3efed32b940a9d748cbdecc2bac3e3e10f72e646",
+          "path": "src/coordinators/daily-review/daily-review.ts",
+          "fingerprint": "154d705f34503a2e2e858110367975bb626a4dc0d9992023a2f438b9e03e38b3"
+        },
+        {
+          "item_id": "4fcbe093f3164b7dc4cc1eaae904d8f5e0a295d4d9c40fca6bd690db4108a45a",
+          "path": "src/coordinators/daily-review/open-recovery.test.ts",
+          "fingerprint": "8ff899ac305d19655a55c0d98aaa985bc94bf25768218fef1b6c7f6bdf50a12d"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "0d960367fbe439fef5b1d5ea3efed32b940a9d748cbdecc2bac3e3e10f72e646",
+          "path": "src/coordinators/daily-review/daily-review.ts",
+          "fingerprint": "154d705f34503a2e2e858110367975bb626a4dc0d9992023a2f438b9e03e38b3"
+        },
+        {
+          "item_id": "4fcbe093f3164b7dc4cc1eaae904d8f5e0a295d4d9c40fca6bd690db4108a45a",
+          "path": "src/coordinators/daily-review/open-recovery.test.ts",
+          "fingerprint": "8ff899ac305d19655a55c0d98aaa985bc94bf25768218fef1b6c7f6bdf50a12d"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "d6f9eea6c7f4bec20a581e5aa599b73bf6eecece8d7f40c23816d13ddf5ab950",
+          "path": "evidence/D11/tdd-log/T11.13-B1.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 9349
+  }
+}

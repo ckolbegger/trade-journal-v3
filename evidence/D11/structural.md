@@ -396,3 +396,31 @@ ocr of T11.12 (session a4bf9eac): complete, 25 files, 1 finding. `evidence/D11/o
 ocr of T11.12-B1 (session c69bd631): complete, 2 files, no findings. `evidence/D11/ocr/T11.12-B1-93fea401.json`.
 
 **Suite run `t11.12-frames`** (browser-auto 4b643b76 chose the full tier: `src/ui/screens/trade-detail/test-support.ts`), at `93fea401`: unit 281 files / 3420 tests pass; integration 163 / 396 pass; browser-1 129 pass (5.7 m), browser-2 79 (4.6 m), browser-3 55 (3.2 m), browser-4 193, 4 skipped (5.8 m); checks 12 of 14 exit 0, `verify:capacity` (Q3) and `verify:capabilities` (the two configure operations, until T11.20) known. `run-complete.sh`: run complete.
+
+## T11.13 — Daily Review open runs recovery first (Full)
+
+Commit `4c606553`. `open` derives the eligible Trades' requirements (`deriveEligible`), runs `recover` once for the walked Instruments (`recoverForOpen`; skipped and `NotConfigured` synthesized when the configuration is Disabled; skipped with no Instruments), then values through a read session opened after it (`valueEligible`). Ready gains optional `diagnostics` (always set by `open`). A saving recovery moves the Workspace revision, so the coherence check reassembles once; diagnostics are held outside the retry so the provider is asked once. Marks and Action saves don't recover. First-run passes: case 3 (mutation: throw on Disabled or any diagnostic, failure by thrown error), case 4 (mutation: `readAfterSave` recovers, assertion failure), case 5's new test (mutation: Disabled skip removed, assertion failure). Pins: `d9`, `d9ar`, `d9r2`, `d95/pnl` open `meta.get` 14 → 15 plus `providerConfig.getAll: 1`; `d7/query-count` drops those two reads from its baseline. Deviation for review: R1 names the configuration read but not its snapshot's `meta.get` (`readSnapshot` always reads `meta`); a fetching open reads the configuration three times (open, recovery's snapshot, recovery's reread from T11.10-B2). Browser (decision 143): `e2e/d4/review`, `d4/gaps`, `d4/offline`, `d9/review`, `d95/marks-step`, `d7/marks-zero`: 9 pass; no e2e fixture configures a provider, so no spec reaches a network.
+
+## T11.13
+
+ocr of T11.13 (session b2cf8d0e): complete, 8 files, 2 findings. `evidence/D11/ocr/T11.13-4c606553.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | bug | `daily-review.ts:591` | Recovery runs once per open; a coherence retry that finds a newly required Instrument never recovers it | Valid, narrow (a Trade added in the same tab during the fetch) | bug task T11.13-B1 |
+| medium | test | `tests/integration/d7/query-count.test.ts:76` | The baselines filter every `providerConfig` read, so nothing pins one configuration read for a many-Trade open | Valid, test only | bug task T11.13-B2 |
+
+**T11.13-B1.** Finding: `recovery.diagnostics ??=` skips recovery on every coherence retry. Defect: an Instrument first required on a retry is never asked of the provider and gets a needless Manual task. Case: "it should recover an Instrument first required on a coherence retry, and only that one".
+**T11.13-B2.** Finding: the baseline comparisons filter every `providerConfig` read. Defect: a per-Trade configuration read would pass. Case: "it should read the provider configuration once for an open with several Trades".
+*T11.13-B1 done:* commit `d9664428`. `open` keeps an `OpenRecovery` holder (diagnostics so far, Instruments recovered); a retry recovers only newly walked Instruments and appends their diagnostics; `NotConfigured` appears once. No pin changed.
+
+### T11.13-B1
+
+ocr of T11.13-B1 (session 072405f4): complete, 2 files, no findings. `evidence/D11/ocr/T11.13-B1-d9664428.json`.
+*T11.13-B2 done:* commit `da7db2ad` (test only, in `tests/integration/d7/query-count.test.ts`). First-run pass, flagged: mutation (an extra configuration read per walked Instrument) fails by assertion; restored, note row in `tdd-log/T11.13-B2.md`.
+
+### T11.13-B2
+
+ocr of T11.13-B2 (session 84a6f68b): complete, 1 file, no findings. `evidence/D11/ocr/T11.13-B2-da7db2ad.json`.
+
+**Suite run `t11.13-open`** (browser-auto 1845f582 chose the task tier), at `da7db2ad`: unit 282 files / 3426 tests pass; integration 163 / 397 pass; browser `@every-task` 5 pass (12.7 s); checks 12 of 14 exit 0, `verify:capacity` (Q3) and `verify:capabilities` (the two configure operations, until T11.20) known. `run-complete.sh`: run complete.
