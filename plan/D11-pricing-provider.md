@@ -42,6 +42,7 @@ Settled by the user before drafting (`plan/D11-drafting-handoff.md`, section 4).
 | U8 | **A fetched Mark is not slip-checked** (agreed 2026-11-28, Q4). Typed Marks keep D9.5's check. |
 | U9 | **Candles** (agreed 2026-11-28, Q5). The Replay draws a candle for each stock session with a Bar. Price History's table shows only the Mark; a Bar session's high and low appear when the trader hovers over it. The Review shows no candles. |
 | U10 | **The Price data page** (agreed 2026-11-28, Q6). The key is entered on a "Price data" page, in the wide sidebar and from the About page on narrow screens, as Backup is placed (decision 113). |
+| U11 | **A candles switch on the Replay** (the user, 2026-11-28). The trader can turn candles off, which draws every session as a point on its Mark, and on again. It starts on each time the Replay opens and is not remembered (no preference store exists before D23's Settings). The data table is unchanged. |
 
 How the draft carries out U3. Each point is in the spec proposal and is put to the user there.
 - **The name.** The provisional price is named a Provisional Price, not a Mark (spec Choice 1), because the glossary's Mark is saved.
@@ -203,6 +204,7 @@ New screen words, numbered from W157, approved 2026-11-28. No word names a provi
 | W177 | After a press, the day's credits are used up | "Daily limit used up. Resets 9:30 AM." |
 | W178 | After a press, beside the price of an Instrument with no current price, in place of W157's price form | "mark as of Nov 27" |
 | W179 | Price History, a Bar session's Mark cell, hover text and screen-reader label after the source | "H 58.40 L 56.90" |
+| W180 | Replay, the switch for candles (not yet approved) | "Candles" |
 
 ---
 
@@ -514,8 +516,10 @@ Files: the Replay chart and its data table.
 1. it should draw a session with a Bar as a candle, a close-only session as a point, and a gap as a gap (AC-MARK-004)
 2. it should list each candle's open, high, low and close in the data table
 3. it should give each candle an accessible description
+4. it should draw every session as a point on its Mark when the trader turns the W180 switch off, and as candles again when it is turned on (U11)
+5. it should start with candles on each time the Replay opens, and leave the data table's open, high, low and close unchanged by the switch
 
-Screen states: save, read-only and re-read do not apply (read-only overlay); after a closing sale the last session ends the chart, as today; the hour before and after the close: the newest session is the latest completed one, with no candle for the session in progress. Figure sources: the replay view's `sessions[].marks[].bar` (`open`, `high`, `low`, `close`), from T11.28.
+Screen states: save, read-only and re-read do not apply (read-only overlay); after a closing sale the last session ends the chart, as today; the hour before and after the close: the newest session is the latest completed one, with no candle for the session in progress. The switch is a labelled toggle (`aria-pressed`), hidden on a Trade with no Bar session; focus stays on it after a press (`expectFocusOnNamed`). Figure sources: the replay view's `sessions[].marks[].bar` (`open`, `high`, `low`, `close`), from T11.28.
 
 ### T11.30 — Price History's hover text gains a Bar's high and low (Standard)
 
@@ -635,7 +639,7 @@ Every spec runs at 1280 and at 375 wide through one helper in `e2e/d11/support.t
 | B11.5 | `restore-key.spec.ts` | A | A backup made with a key, restored: the preview's line, then Price data in Needs Setup; the downloaded file holds no key. |
 | B11.6 | `offline.spec.ts` | A | The stopped application reopens offline with a provider configured; the Review opens with W158 and every Manual path works (AC-DEL-001). |
 | B11.7 | `provisional.spec.ts` | B | Nothing provisional until a press; after W173 the Open list and a Trade page show W157 and provisional figures, a crossed Stop labelled; the button's disabled states; gone after a reload and after completion. |
-| B11.8 | `candles.spec.ts` | B | Candles, points and gaps in the Replay and its table; Price History's hover text and cell label carry a Bar session's high and low (AC-MARK-004). |
+| B11.8 | `candles.spec.ts` | B | Candles, points and gaps in the Replay and its table; the W180 switch off and on; Price History's hover text and cell label carry a Bar session's high and low (AC-MARK-004). |
 | B11.9 | `resize.spec.ts` | B | Resizing between 1280 and 375 keeps a half-typed key and an open Replay (AC-UI-001). |
 
 ## 8. Critic flows

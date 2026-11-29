@@ -23,7 +23,7 @@ So every stored Mark is already for a completed session, and the Review never op
 
 Four items held a choice, marked **Choice 1**, **Choice 2**, **Choice 3** and **Choice 4**; each was agreed as recommended on 2026-11-28. The rejected options stay named under each.
 
-There are 17 items: Market Data (items 1, 2, 3, 4, 5 and 13), Daily Review (item 6), the overview (item 7), the README (item 8), the UI contract (item 9), the glossary (item 10), the acceptance contract (items 11 and 12), ADR 0007 (item 14), the traceability record (item 15), Trade Analysis (item 16) and Trade Views and Reporting (item 17). Items 13, 14 and 15 come from a subagent sweep of the rest of `specs/` (the README, the traceability record, ADR 0007 and the planning protocol). The sweep found that a scope change to frozen product semantics has to be recorded as a decision amendment and a traceability supersession, as revision 106 did for Estimates.
+There are 18 items: Market Data (items 1, 2, 3, 4, 5 and 13), Daily Review (item 6), the overview (item 7), the README (item 8), the UI contract (item 9), the glossary (item 10), the acceptance contract (items 11 and 12), ADR 0007 (item 14), the traceability record (item 15), Trade Analysis (item 16), Trade Views and Reporting (item 17), and the UI contract again (item 18). Items 13, 14 and 15 come from a subagent sweep of the rest of `specs/` (the README, the traceability record, ADR 0007 and the planning protocol). The sweep found that a scope change to frozen product semantics has to be recorded as a decision amendment and a traceability supersession, as revision 106 did for Estimates.
 
 ## Market Data (`specs/design/market-data.md`)
 
@@ -212,6 +212,16 @@ Now, the paragraph after the sequence diagram:
 Proposed:
 
 > The coordinator derives once and reuses state. Closed/Abandoned detail does not require current Marks. Reads never record a Deviation, settle Debt, or repair disagreement. During a regular session in which the trader has asked for the latest prices, the Open list and Open Trade Detail are valued from Market Data's Provisional Prices instead of Marks, with an Instrument that has none valued from its latest Mark and named as such. Every figure so valued is labelled provisional with the prices' time. The Open list keeps its attention order at the current Expected Mark Date. A provisional valuation is never bound as evidence and never used by the Daily Review, a replay or a report (plan decision 144).
+
+### 18. UI contract, "Numbers, availability, and graphs": the candles switch
+
+Now:
+
+> Replay renders an exact Daily Bar as a candle, a close-only Mark as a point, and absence as a gap.
+
+Proposed:
+
+> Replay renders an exact Daily Bar as a candle, a close-only Mark as a point, and absence as a gap. The trader may turn candles off, and the Replay then draws every session with a Mark as a point; its textual equivalent still lists each Bar (plan decision 144).
 
 ## Not changed, and why
 
