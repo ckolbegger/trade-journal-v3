@@ -1,0 +1,176 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 2 finding(s) across 6 selected item(s).",
+  "summary": {
+    "files_reviewed": 6,
+    "comments": 2,
+    "total_tokens": 190034,
+    "input_tokens": 186998,
+    "output_tokens": 3036,
+    "cache_read_tokens": 28288,
+    "elapsed": "1m2s"
+  },
+  "tool_calls": {
+    "total": 34,
+    "by_tool": {
+      "code_comment": 2,
+      "code_search": 11,
+      "file_read": 16,
+      "file_read_diff": 5
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "src/modules/market-data/market-data.ts",
+      "content": "`pricing` is optional and its absence explicitly means no providers are installed, but this now dereferences it before any validation. With `createMarketData` constructed without pricing, Enable previously returned `Rejected` with `UnknownProvider`, and Disable on an empty configuration returned `Saved`; both now throw a synchronous TypeError instead of returning their promised outcome. Preserve the no-pricing path before entering the credential-store queue (or provide an appropriate fallback queue).",
+      "existing_code": "    configureProvider: (command) =\u003e deps.pricing!.credentials.exclusive(async () =\u003e {",
+      "start_line": 1281,
+      "end_line": 1281,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "src/coordinators/workspace/backup-v8.test.ts",
+      "content": "The 200 ms fallback can make this regression test pass with the original race still present. If applyPreparedRestore's candidate rechecks take longer than 200 ms (for example on a loaded CI worker), the held Enable saves its key before removeAll is reached, so even the unqueued implementation leaves no key. Release deterministically when Restore attempts to enter `credentials.exclusive` (and retain the removeAll release for the unqueued path), rather than using elapsed time to choose the interleaving.",
+      "existing_code": "    const fallback = setTimeout(release, 200);",
+      "start_line": 366,
+      "end_line": 366,
+      "category": "test",
+      "severity": "medium"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Workspace backup and restore",
+      "files": [
+        "src/coordinators/workspace/backup-v8.test.ts",
+        "src/coordinators/workspace/restore.ts",
+        "src/coordinators/workspace/workspace.ts"
+      ]
+    },
+    {
+      "label": "Market data module",
+      "files": [
+        "src/modules/market-data/market-data.ts"
+      ]
+    },
+    {
+      "label": "Credential persistence and tests",
+      "files": [
+        "src/persistence/credentials.test.ts",
+        "src/persistence/credentials.ts"
+      ]
+    }
+  ],
+  "session_id": "cddb1ef1-ad21-4657-9823-d3a906926e44",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "cddb1ef1-ad21-4657-9823-d3a906926e44",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "bc7dc0c4",
+      "resolved_base": "a18ac55b4dc8e9750b2bf55af377e2c5f630f106",
+      "resolved_head": "bc7dc0c447e8ef2bc5c54452ff13f1e7bcc9c522",
+      "exact_range": "a18ac55b4dc8e9750b2bf55af377e2c5f630f106..bc7dc0c447e8ef2bc5c54452ff13f1e7bcc9c522",
+      "source_artifact_sha256": "d55ec7f771f14d12e459fafe6bdb1772b64b45f5d7652c4ae6a37687ff536c95"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "0a3a62aa304991db7d1b38da918657722368065c0e3d2aaf370fd2bc16a6ffdf",
+          "path": "src/coordinators/workspace/restore.ts",
+          "fingerprint": "c3e72bef22896a2630f641495306566afb96488c5329a275adde75942df74e27"
+        },
+        {
+          "item_id": "2c80180fdba81270a2598e86ba68138a5e8c941b4b7344a6db68cca255e24a46",
+          "path": "src/persistence/credentials.ts",
+          "fingerprint": "e80947386fd098bd67e786d9d596b3d303eb9abd3264cfe00809f7745c94fb16"
+        },
+        {
+          "item_id": "4e29e2766135160132bb8cd32dcee906035828eb9167649eca6f07e874ebacd5",
+          "path": "src/coordinators/workspace/backup-v8.test.ts",
+          "fingerprint": "a2b388a9086477fadf7be81044ee9fc5d48ec2bce736ad3e68900a333742c652"
+        },
+        {
+          "item_id": "70aaa49ff27f63371e0c2ffbe031bd1eb2493b7f454cc3840290c7771b9cdd25",
+          "path": "src/persistence/credentials.test.ts",
+          "fingerprint": "3f7337d5f965f34c5bc0ab56abd79c845a4ffb673749961dfce15e3c0a9aeb23"
+        },
+        {
+          "item_id": "70c9d5b6c3936c08c792eaf13450c0216fd2c8094414ca3361baf96d37547c3e",
+          "path": "src/modules/market-data/market-data.ts",
+          "fingerprint": "0aa6fe38fd065696535f1d82199560ae999fd0dfef7780ab34f2b9d69d4dcb8d"
+        },
+        {
+          "item_id": "f1030df827c5901440ba4c43d43635aef3e7698f2ea00255a635dc2b120e73e9",
+          "path": "src/coordinators/workspace/workspace.ts",
+          "fingerprint": "36ea1a8b62ec1678f7825c3575eba87fe9ffd8493288967b83caf9c527eb0217"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "0a3a62aa304991db7d1b38da918657722368065c0e3d2aaf370fd2bc16a6ffdf",
+          "path": "src/coordinators/workspace/restore.ts",
+          "fingerprint": "c3e72bef22896a2630f641495306566afb96488c5329a275adde75942df74e27"
+        },
+        {
+          "item_id": "2c80180fdba81270a2598e86ba68138a5e8c941b4b7344a6db68cca255e24a46",
+          "path": "src/persistence/credentials.ts",
+          "fingerprint": "e80947386fd098bd67e786d9d596b3d303eb9abd3264cfe00809f7745c94fb16"
+        },
+        {
+          "item_id": "4e29e2766135160132bb8cd32dcee906035828eb9167649eca6f07e874ebacd5",
+          "path": "src/coordinators/workspace/backup-v8.test.ts",
+          "fingerprint": "a2b388a9086477fadf7be81044ee9fc5d48ec2bce736ad3e68900a333742c652"
+        },
+        {
+          "item_id": "70aaa49ff27f63371e0c2ffbe031bd1eb2493b7f454cc3840290c7771b9cdd25",
+          "path": "src/persistence/credentials.test.ts",
+          "fingerprint": "3f7337d5f965f34c5bc0ab56abd79c845a4ffb673749961dfce15e3c0a9aeb23"
+        },
+        {
+          "item_id": "70c9d5b6c3936c08c792eaf13450c0216fd2c8094414ca3361baf96d37547c3e",
+          "path": "src/modules/market-data/market-data.ts",
+          "fingerprint": "0aa6fe38fd065696535f1d82199560ae999fd0dfef7780ab34f2b9d69d4dcb8d"
+        },
+        {
+          "item_id": "f1030df827c5901440ba4c43d43635aef3e7698f2ea00255a635dc2b120e73e9",
+          "path": "src/coordinators/workspace/workspace.ts",
+          "fingerprint": "36ea1a8b62ec1678f7825c3575eba87fe9ffd8493288967b83caf9c527eb0217"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "401ae63681998490d7cb53ce4ae6dfd773a175656a03b9b547a6bbf7fc6a506f",
+          "path": "evidence/D11/tdd-log/T11.14-B2.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 61689
+  }
+}

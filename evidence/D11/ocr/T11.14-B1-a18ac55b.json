@@ -1,0 +1,112 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 3 selected item(s).",
+  "summary": {
+    "files_reviewed": 3,
+    "comments": 0,
+    "total_tokens": 49509,
+    "input_tokens": 49193,
+    "output_tokens": 316,
+    "cache_read_tokens": 6656,
+    "elapsed": "13s"
+  },
+  "tool_calls": {
+    "total": 7,
+    "by_tool": {
+      "code_search": 2,
+      "file_read": 5
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "small change set",
+      "files": [
+        "src/coordinators/workspace/workspace.ts",
+        "src/modules/market-data/restore.test.ts",
+        "src/modules/market-data/section.ts"
+      ]
+    }
+  ],
+  "session_id": "b110814c-a58f-4194-97fe-ab4e721c33ef",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "b110814c-a58f-4194-97fe-ab4e721c33ef",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "a18ac55b",
+      "resolved_base": "5828073e1ff4722a0fba1e864c374a4c06e44823",
+      "resolved_head": "a18ac55b4dc8e9750b2bf55af377e2c5f630f106",
+      "exact_range": "5828073e1ff4722a0fba1e864c374a4c06e44823..a18ac55b4dc8e9750b2bf55af377e2c5f630f106",
+      "source_artifact_sha256": "d7fbec24862ec8e7434cc5081d78a982b4f650059c6345434c8976d88026563a"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "b9e68db2fc45bf23af8eda66f3fcb6558c676b61d556e918380a9b929f716337",
+          "path": "src/modules/market-data/section.ts",
+          "fingerprint": "1cd19852efe33f1d4ca2ab3fb33216136ea9d8b77feb6bfde88ecb70f1a1d559"
+        },
+        {
+          "item_id": "dbe9011ce1bde4a01e4922b6e5e280540e8e660e1a5f6975458b809ef74f01b8",
+          "path": "src/modules/market-data/restore.test.ts",
+          "fingerprint": "a1d4975b4fd5691f0a33edf923e40a88d374421dd13ab6e525bf11b4a314873c"
+        },
+        {
+          "item_id": "f1030df827c5901440ba4c43d43635aef3e7698f2ea00255a635dc2b120e73e9",
+          "path": "src/coordinators/workspace/workspace.ts",
+          "fingerprint": "529000816c7d6753de2ad86a2a2a8c74d907a48243c4bd27632f579421ddf339"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "b9e68db2fc45bf23af8eda66f3fcb6558c676b61d556e918380a9b929f716337",
+          "path": "src/modules/market-data/section.ts",
+          "fingerprint": "1cd19852efe33f1d4ca2ab3fb33216136ea9d8b77feb6bfde88ecb70f1a1d559"
+        },
+        {
+          "item_id": "dbe9011ce1bde4a01e4922b6e5e280540e8e660e1a5f6975458b809ef74f01b8",
+          "path": "src/modules/market-data/restore.test.ts",
+          "fingerprint": "a1d4975b4fd5691f0a33edf923e40a88d374421dd13ab6e525bf11b4a314873c"
+        },
+        {
+          "item_id": "f1030df827c5901440ba4c43d43635aef3e7698f2ea00255a635dc2b120e73e9",
+          "path": "src/coordinators/workspace/workspace.ts",
+          "fingerprint": "529000816c7d6753de2ad86a2a2a8c74d907a48243c4bd27632f579421ddf339"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "3e101b7954721ed9d29dca58b4d853ddf746161579ab9342c11d9a887f545fc4",
+          "path": "evidence/D11/tdd-log/T11.14-B1.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 12599
+  }
+}

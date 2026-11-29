@@ -1,0 +1,335 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 2 finding(s) across 20 selected item(s).",
+  "summary": {
+    "files_reviewed": 20,
+    "comments": 2,
+    "total_tokens": 451051,
+    "input_tokens": 446133,
+    "output_tokens": 4918,
+    "cache_read_tokens": 54656,
+    "elapsed": "1m0s"
+  },
+  "tool_calls": {
+    "total": 63,
+    "by_tool": {
+      "code_comment": 2,
+      "code_search": 12,
+      "file_read": 44,
+      "file_read_diff": 5
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "src/coordinators/workspace/restore.ts",
+      "content": "Credential deletion is not serialized with `configureProvider`, which uses only its own queue and saves the key after committing its configuration revision. An Enable already in flight can commit its revision before the target-binding check, then save its key after this clear (including while activation is awaiting its readiness check). Restore can consequently succeed with the old Workspace's credential attached to the restored provider, rather than Needs Setup. Coordinate configuration/key writes and Restore with a shared lock or equivalent fencing so an in-flight key save cannot cross the clear-and-replacement boundary.",
+      "existing_code": "        const removed = await deps.credentials.removeAll();",
+      "start_line": 762,
+      "end_line": 762,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "src/modules/market-data/restore.ts",
+      "content": "Validate the provider configuration revision chain before accepting a restore, not just each record's shape. This schema accepts, for example, a single enabled revision numbered 100, and `validateSection` only checks observations. After restoring it, `appendRevision` numbers the next configuration revision as `chain.length + 1` (2), while configuration reads select the greatest revision number. Disabling the provider therefore reports success but leaves revision 100 enabled and can skip credential removal. Reject non-contiguous/duplicate revision numbers (starting at 1) during preparation and add a malformed-history regression test.",
+      "existing_code": "const providerRevision = z.strictObject({ revisionId: z.string(), revisionNumber: z.number().int(), providerId: z.string(), enabled: z.boolean(), savedAt: instant });",
+      "start_line": 97,
+      "end_line": 97,
+      "category": "bug",
+      "severity": "medium"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Backup v8 format, export layout, and snapshot validation",
+      "files": [
+        "src/backup/format/sections.ts",
+        "src/coordinators/workspace/backup-export.ts",
+        "src/coordinators/workspace/backup-sections.test.ts",
+        "src/coordinators/workspace/backup-types.ts",
+        "src/coordinators/workspace/backup-v8.test.ts",
+        "src/persistence/export-layout.ts",
+        "src/persistence/export-snapshot.test.ts"
+      ]
+    },
+    {
+      "label": "Workspace restore orchestration and fault handling",
+      "files": [
+        "src/coordinators/workspace/restore-apply.test.ts",
+        "src/coordinators/workspace/restore-faults.test.ts",
+        "src/coordinators/workspace/restore.ts",
+        "src/coordinators/workspace/workspace.ts"
+      ]
+    },
+    {
+      "label": "Market-data export and restore",
+      "files": [
+        "src/modules/market-data/export.ts",
+        "src/modules/market-data/index.ts",
+        "src/modules/market-data/restore.test.ts",
+        "src/modules/market-data/restore.ts"
+      ]
+    },
+    {
+      "label": "Application wiring and integration test stack",
+      "files": [
+        "src/app/bench-generator.ts",
+        "src/app/compose.ts",
+        "tests/integration/d8/atomic.test.ts",
+        "tests/integration/d8/safety.test.ts",
+        "tests/support/stack.ts"
+      ]
+    }
+  ],
+  "session_id": "7ff835a3-8c09-4f97-800c-d67c17afb7e5",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "7ff835a3-8c09-4f97-800c-d67c17afb7e5",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "5828073e",
+      "resolved_base": "3d20b31d0402bb6c48456cc130a15559749b2531",
+      "resolved_head": "5828073e1ff4722a0fba1e864c374a4c06e44823",
+      "exact_range": "3d20b31d0402bb6c48456cc130a15559749b2531..5828073e1ff4722a0fba1e864c374a4c06e44823",
+      "source_artifact_sha256": "203f964d29a44ffcc0786fb49c867709721bb1247b8b7ae95b2eb6c67aca3589"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "0a3a62aa304991db7d1b38da918657722368065c0e3d2aaf370fd2bc16a6ffdf",
+          "path": "src/coordinators/workspace/restore.ts",
+          "fingerprint": "fd4a72ca0db0bf2c29575e127636832cfaf2aff5601d0b86da976e48fc93609c"
+        },
+        {
+          "item_id": "12626ba2e4a9ed20c4d156fd8a07e4e989c5e018142ca6db77671b5647a5f123",
+          "path": "tests/support/stack.ts",
+          "fingerprint": "575defb3bf60395c706d05dd2f39b0f49d770e264f7771debee334b1854c6b50"
+        },
+        {
+          "item_id": "37c723850287b2b8047108a4fb9bc20675acb9c14793b2570bbd5af882c5962c",
+          "path": "src/coordinators/workspace/restore-faults.test.ts",
+          "fingerprint": "6e1f55f7d96494c48f4581ad55e4ade2d478af8bdfe66c45d095d8ff6eb3a9a1"
+        },
+        {
+          "item_id": "4e29e2766135160132bb8cd32dcee906035828eb9167649eca6f07e874ebacd5",
+          "path": "src/coordinators/workspace/backup-v8.test.ts",
+          "fingerprint": "ad578a915e565d2e49187591b700407f611e64493d7b71b2d08309ca0525207a"
+        },
+        {
+          "item_id": "5b7e5143dd9c19d2ee819c57853ff0170a4fbc34a14589d3fe7fff2f5c6a2e47",
+          "path": "src/app/bench-generator.ts",
+          "fingerprint": "cb176e6c95df7e3545d4408e371c603a41881d2b8dc166a11af7458642b7b425"
+        },
+        {
+          "item_id": "639f58c70777de33260b12f6e971fa4e0b52ad4404067d0035fa89e6a92aae4c",
+          "path": "src/persistence/export-snapshot.test.ts",
+          "fingerprint": "c245f2edd86a642486a73bfaccc9044f04b2e8e66fdf742831d23e252005ead3"
+        },
+        {
+          "item_id": "6a796bb749bba4486fb1027d58be44b325b4cb15e444568e4e3b59293841b79b",
+          "path": "src/backup/format/sections.ts",
+          "fingerprint": "e4476d92391b0a8b3c92f2242a500070715ee51adcaae46b81893b865cc2078f"
+        },
+        {
+          "item_id": "6cccbb3f63f207ad23e39c4400bffe0e0c2e16fcfcc0ece9effa6c41a429fdc1",
+          "path": "src/modules/market-data/index.ts",
+          "fingerprint": "cb79a6367610d16d891a87183d052a4d1571f6b05b1b0ec86b0ac27740201e32"
+        },
+        {
+          "item_id": "820f9a2d14286e103f3148baf41d104dc10d44287e1e04b8522963e490e6b9ef",
+          "path": "src/persistence/export-layout.ts",
+          "fingerprint": "381c71b52ea3c59b5814c8833cd28266c95265a886d5352821e72762dc92fb18"
+        },
+        {
+          "item_id": "87035c536ea8f194b2ddcbe3bf73d53b75088d1ba5d06528e6daea59ec4f8665",
+          "path": "src/coordinators/workspace/backup-types.ts",
+          "fingerprint": "700cbd52bf5f9bdbab7b777f6361214f893d538e8ad62c1545da7fdc9ab4c972"
+        },
+        {
+          "item_id": "88fa32f89f0b245e917d5f5c89e3dadf659f4c077f987073d02c9ac509c80562",
+          "path": "tests/integration/d8/safety.test.ts",
+          "fingerprint": "2bd061b2c617007fc065d97219248de9d2cd11457524054f8865e8937af3b92e"
+        },
+        {
+          "item_id": "91539de63f9c084b4bd8166c155de6d64a0a809a3ab0f7e54d8e4ed68fc30c4f",
+          "path": "src/app/compose.ts",
+          "fingerprint": "981f15c17379b4ed799df94e0d5975e0359c9826ca657f9b09b2b51d092ff194"
+        },
+        {
+          "item_id": "9883490beb9136d17c2b8c0a3d5ddac24687f62394d2b641b746a1cff539abae",
+          "path": "tests/integration/d8/atomic.test.ts",
+          "fingerprint": "dd93381d309154f6a978baa56548c529e8cbbefaff7ee4bbd132cad71cfa0dea"
+        },
+        {
+          "item_id": "bfc4e11702f91b8c121c21a1d749db04055b7500234ec837513a3f90d6ebf7ea",
+          "path": "src/coordinators/workspace/backup-sections.test.ts",
+          "fingerprint": "55040cc92a84e0e6bf08bcb84dddb10675bef85f362a990928bd97a546efbc06"
+        },
+        {
+          "item_id": "c09b5145b2ce61e62cca92dfd9a40892774f28096c5eae876ac7e1c55f01bf92",
+          "path": "src/coordinators/workspace/backup-export.ts",
+          "fingerprint": "5273e87ca31055ad30b56f1f424c3a6968645e3327c7f9db3cb95272b2bfb2d5"
+        },
+        {
+          "item_id": "dbe9011ce1bde4a01e4922b6e5e280540e8e660e1a5f6975458b809ef74f01b8",
+          "path": "src/modules/market-data/restore.test.ts",
+          "fingerprint": "1339f52ee91af8a2d2dfaaadf6b73c87d9c1d8eb664dc8734365c99a358222da"
+        },
+        {
+          "item_id": "e1229547524f5870ded08e9bdf53628bf4d57196224810af8310be0310c5bbde",
+          "path": "src/coordinators/workspace/restore-apply.test.ts",
+          "fingerprint": "ed3f5902c6c8c0809201443dcc43ff1405123a2ed848f112c6b9e649ae654000"
+        },
+        {
+          "item_id": "f1030df827c5901440ba4c43d43635aef3e7698f2ea00255a635dc2b120e73e9",
+          "path": "src/coordinators/workspace/workspace.ts",
+          "fingerprint": "69eaa9c7ea8f85aca51304c3f0a1d3714d3e207498c8d1f0027de6763e6d6f79"
+        },
+        {
+          "item_id": "fa658dd7cfbbe15e5f21d96b0de997d6409c7191a1524092ee0dc898be3d6d99",
+          "path": "src/modules/market-data/export.ts",
+          "fingerprint": "dc9d7074283ac15bf5c282114a528fa506a76ea7f61eb911826bfacb4066cde0"
+        },
+        {
+          "item_id": "fd415eb875e492d0ce4ab0de93e558328dca12aab0b3a3c90275617ede4a3233",
+          "path": "src/modules/market-data/restore.ts",
+          "fingerprint": "39fe237ffe9e5828efbaf7c6485fa7cc52b22d0f4bf47c76e12787c45ab2bf8c"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "0a3a62aa304991db7d1b38da918657722368065c0e3d2aaf370fd2bc16a6ffdf",
+          "path": "src/coordinators/workspace/restore.ts",
+          "fingerprint": "fd4a72ca0db0bf2c29575e127636832cfaf2aff5601d0b86da976e48fc93609c"
+        },
+        {
+          "item_id": "12626ba2e4a9ed20c4d156fd8a07e4e989c5e018142ca6db77671b5647a5f123",
+          "path": "tests/support/stack.ts",
+          "fingerprint": "575defb3bf60395c706d05dd2f39b0f49d770e264f7771debee334b1854c6b50"
+        },
+        {
+          "item_id": "37c723850287b2b8047108a4fb9bc20675acb9c14793b2570bbd5af882c5962c",
+          "path": "src/coordinators/workspace/restore-faults.test.ts",
+          "fingerprint": "6e1f55f7d96494c48f4581ad55e4ade2d478af8bdfe66c45d095d8ff6eb3a9a1"
+        },
+        {
+          "item_id": "4e29e2766135160132bb8cd32dcee906035828eb9167649eca6f07e874ebacd5",
+          "path": "src/coordinators/workspace/backup-v8.test.ts",
+          "fingerprint": "ad578a915e565d2e49187591b700407f611e64493d7b71b2d08309ca0525207a"
+        },
+        {
+          "item_id": "5b7e5143dd9c19d2ee819c57853ff0170a4fbc34a14589d3fe7fff2f5c6a2e47",
+          "path": "src/app/bench-generator.ts",
+          "fingerprint": "cb176e6c95df7e3545d4408e371c603a41881d2b8dc166a11af7458642b7b425"
+        },
+        {
+          "item_id": "639f58c70777de33260b12f6e971fa4e0b52ad4404067d0035fa89e6a92aae4c",
+          "path": "src/persistence/export-snapshot.test.ts",
+          "fingerprint": "c245f2edd86a642486a73bfaccc9044f04b2e8e66fdf742831d23e252005ead3"
+        },
+        {
+          "item_id": "6a796bb749bba4486fb1027d58be44b325b4cb15e444568e4e3b59293841b79b",
+          "path": "src/backup/format/sections.ts",
+          "fingerprint": "e4476d92391b0a8b3c92f2242a500070715ee51adcaae46b81893b865cc2078f"
+        },
+        {
+          "item_id": "6cccbb3f63f207ad23e39c4400bffe0e0c2e16fcfcc0ece9effa6c41a429fdc1",
+          "path": "src/modules/market-data/index.ts",
+          "fingerprint": "cb79a6367610d16d891a87183d052a4d1571f6b05b1b0ec86b0ac27740201e32"
+        },
+        {
+          "item_id": "820f9a2d14286e103f3148baf41d104dc10d44287e1e04b8522963e490e6b9ef",
+          "path": "src/persistence/export-layout.ts",
+          "fingerprint": "381c71b52ea3c59b5814c8833cd28266c95265a886d5352821e72762dc92fb18"
+        },
+        {
+          "item_id": "87035c536ea8f194b2ddcbe3bf73d53b75088d1ba5d06528e6daea59ec4f8665",
+          "path": "src/coordinators/workspace/backup-types.ts",
+          "fingerprint": "700cbd52bf5f9bdbab7b777f6361214f893d538e8ad62c1545da7fdc9ab4c972"
+        },
+        {
+          "item_id": "88fa32f89f0b245e917d5f5c89e3dadf659f4c077f987073d02c9ac509c80562",
+          "path": "tests/integration/d8/safety.test.ts",
+          "fingerprint": "2bd061b2c617007fc065d97219248de9d2cd11457524054f8865e8937af3b92e"
+        },
+        {
+          "item_id": "91539de63f9c084b4bd8166c155de6d64a0a809a3ab0f7e54d8e4ed68fc30c4f",
+          "path": "src/app/compose.ts",
+          "fingerprint": "981f15c17379b4ed799df94e0d5975e0359c9826ca657f9b09b2b51d092ff194"
+        },
+        {
+          "item_id": "9883490beb9136d17c2b8c0a3d5ddac24687f62394d2b641b746a1cff539abae",
+          "path": "tests/integration/d8/atomic.test.ts",
+          "fingerprint": "dd93381d309154f6a978baa56548c529e8cbbefaff7ee4bbd132cad71cfa0dea"
+        },
+        {
+          "item_id": "bfc4e11702f91b8c121c21a1d749db04055b7500234ec837513a3f90d6ebf7ea",
+          "path": "src/coordinators/workspace/backup-sections.test.ts",
+          "fingerprint": "55040cc92a84e0e6bf08bcb84dddb10675bef85f362a990928bd97a546efbc06"
+        },
+        {
+          "item_id": "c09b5145b2ce61e62cca92dfd9a40892774f28096c5eae876ac7e1c55f01bf92",
+          "path": "src/coordinators/workspace/backup-export.ts",
+          "fingerprint": "5273e87ca31055ad30b56f1f424c3a6968645e3327c7f9db3cb95272b2bfb2d5"
+        },
+        {
+          "item_id": "dbe9011ce1bde4a01e4922b6e5e280540e8e660e1a5f6975458b809ef74f01b8",
+          "path": "src/modules/market-data/restore.test.ts",
+          "fingerprint": "1339f52ee91af8a2d2dfaaadf6b73c87d9c1d8eb664dc8734365c99a358222da"
+        },
+        {
+          "item_id": "e1229547524f5870ded08e9bdf53628bf4d57196224810af8310be0310c5bbde",
+          "path": "src/coordinators/workspace/restore-apply.test.ts",
+          "fingerprint": "ed3f5902c6c8c0809201443dcc43ff1405123a2ed848f112c6b9e649ae654000"
+        },
+        {
+          "item_id": "f1030df827c5901440ba4c43d43635aef3e7698f2ea00255a635dc2b120e73e9",
+          "path": "src/coordinators/workspace/workspace.ts",
+          "fingerprint": "69eaa9c7ea8f85aca51304c3f0a1d3714d3e207498c8d1f0027de6763e6d6f79"
+        },
+        {
+          "item_id": "fa658dd7cfbbe15e5f21d96b0de997d6409c7191a1524092ee0dc898be3d6d99",
+          "path": "src/modules/market-data/export.ts",
+          "fingerprint": "dc9d7074283ac15bf5c282114a528fa506a76ea7f61eb911826bfacb4066cde0"
+        },
+        {
+          "item_id": "fd415eb875e492d0ce4ab0de93e558328dca12aab0b3a3c90275617ede4a3233",
+          "path": "src/modules/market-data/restore.ts",
+          "fingerprint": "39fe237ffe9e5828efbaf7c6485fa7cc52b22d0f4bf47c76e12787c45ab2bf8c"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "543e9cac13c82cd350d7abb395da15b3cbf50fc3fcc37345cf2b5300f2ccb8ab",
+          "path": "evidence/D11/tdd-log/T11.14.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 59614
+  }
+}

@@ -1,0 +1,90 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 1 selected item(s).",
+  "summary": {
+    "files_reviewed": 1,
+    "comments": 0,
+    "total_tokens": 31420,
+    "input_tokens": 31124,
+    "output_tokens": 296,
+    "cache_read_tokens": 6656,
+    "elapsed": "15s"
+  },
+  "tool_calls": {
+    "total": 6,
+    "by_tool": {
+      "code_search": 2,
+      "file_read": 4
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "src/coordinators/workspace/backup-v8.test.ts",
+      "files": [
+        "src/coordinators/workspace/backup-v8.test.ts"
+      ]
+    }
+  ],
+  "session_id": "c7b2a88a-e834-4fb4-8316-25c0ce6d7afb",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "c7b2a88a-e834-4fb4-8316-25c0ce6d7afb",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "73069c91",
+      "resolved_base": "040f10ae1d8e037ab44528c47f82f12f024cd6f7",
+      "resolved_head": "73069c918a9a0c7b19e6b6e28db34c56020e4ea7",
+      "exact_range": "040f10ae1d8e037ab44528c47f82f12f024cd6f7..73069c918a9a0c7b19e6b6e28db34c56020e4ea7",
+      "source_artifact_sha256": "c185581a186c6c4f72aaf7b3db7acca931b591a7626a7ad377c32b5fb2e8b0f7"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "4e29e2766135160132bb8cd32dcee906035828eb9167649eca6f07e874ebacd5",
+          "path": "src/coordinators/workspace/backup-v8.test.ts",
+          "fingerprint": "e34f26b541a20db25e5ab4e9ee32d7264fbd34b5754dc27be81179275210b18c"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "4e29e2766135160132bb8cd32dcee906035828eb9167649eca6f07e874ebacd5",
+          "path": "src/coordinators/workspace/backup-v8.test.ts",
+          "fingerprint": "e34f26b541a20db25e5ab4e9ee32d7264fbd34b5754dc27be81179275210b18c"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "9800d85bef5135c5e516c51b82af183034c1ed2a0193b2b8fcf5de64764ab85e",
+          "path": "evidence/D11/tdd-log/T11.14-B4.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 14801
+  }
+}

@@ -424,3 +424,49 @@ ocr of T11.13-B1 (session 072405f4): complete, 2 files, no findings. `evidence/D
 ocr of T11.13-B2 (session 84a6f68b): complete, 1 file, no findings. `evidence/D11/ocr/T11.13-B2-da7db2ad.json`.
 
 **Suite run `t11.13-open`** (browser-auto 1845f582 chose the task tier), at `da7db2ad`: unit 282 files / 3426 tests pass; integration 163 / 397 pass; browser `@every-task` 5 pass (12.7 s); checks 12 of 14 exit 0, `verify:capacity` (Q3) and `verify:capabilities` (the two configure operations, until T11.20) known. `run-complete.sh`: run complete.
+
+## T11.14 — Backup and Restore: Bars, the configuration, no credential, version 8 (Full)
+
+Commit `5828073e`. `providerConfig` joins the export layout and the `marketData` section (export, parse, measure, recheck); Restore calls `credentials.removeAll()` after every precondition and recheck, immediately before activation (both branches; a `RuntimeNotWritable` refusal drops the candidate); `providersNeedingSetup` fills `preview.providerNeedsSetup` with provider ids (latest revision only). Already present from T11.6, T11.6.2: Bars in observations, the v7-to-v8 transform, Bar and intention validation. First-run passes: cases 1, 3, 4, 7, 9 (mutations: `bars` dropped; `apiKey` stored; v7-to-v8 adds no `bars`; `removeAll` stubbed; `BarOutOfOrder` never true and the intention check inverted; all fail by assertion), and case 5's zero-request assertion proven separately (`validate` calls `fetch`). Deviations: an empty `providerConfig` count is left out of the header, manifest and result so the frozen `backup-v8` stays equal (Restore reads a missing count as 0); `bench-generator.ts` omits `providerConfig`; files outside the Files line (`export-layout.ts`, `workspace.ts`, `compose.ts`, `tests/support/stack.ts`, `bench-generator.ts`) and seven pins updated for the new store and database; the key stays deleted after a failed Restore (A334); Restore opens `tj-credentials` on every apply; no configuration-chain validation beyond the record schema; `BYTES_PER_RECORD` for `providerConfig` not set (0 in the capacity estimate, a note for T11.6.1).
+
+## T11.14
+
+ocr of T11.14 (session 7ff835a3): complete, 20 files, 2 findings. `evidence/D11/ocr/T11.14-5828073e.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | bug | `src/modules/market-data/restore.ts:97` | Restore checks each configuration revision's shape, not the chain; a restored chain with gaps or a high number breaks the next save's numbering and Disable | Valid (needs a hand-edited or corrupt artifact) | bug task T11.14-B1 |
+| medium | bug | `src/coordinators/workspace/restore.ts:762` | `removeAll()` is not serialized with `configureProvider`; an Enable in flight can save its key after the clear | Valid, narrow | bug task T11.14-B2 |
+
+**T11.14-B1.** Finding: no chain validation for restored configuration revisions. Defect: a chain not numbered 1..n makes the next save's number collide or fall below the head, so a Disable can report success while an older Enabled revision stays head. Case: "it should reject a candidate whose configuration revisions are not numbered one to n".
+**T11.14-B2.** Finding: Restore's credential clear isn't serialized with `configureProvider`. Defect: an Enable in flight can save its key after the clear, so the restored configuration doesn't read Needs Setup. Case: "it should leave no key saved when an Enable is in flight during a Restore".
+*T11.14-B1 done:* commit `a18ac55b`. `validateSection` checks the configuration chain (numbered 1..n after sorting, unique ids) and reports `ConfigurationChainBroken`; the session-policy recheck's one-store source in `workspace.ts` now answers only `observations`.
+
+### T11.14-B1
+
+ocr of T11.14-B1 (session b110814c): complete, 3 files, no findings. `evidence/D11/ocr/T11.14-B1-a18ac55b.json`.
+*T11.14-B2 done:* commit `bc7dc0c4`. One queue for `configureProvider` and Restore's clear, kept in the credential store (`CredentialStore.exclusive`); Market Data's `configureTurn` replaced; Restore runs `removeAll` through the pointer switch inside it. The gate didn't refuse during apply (the session stays Writable until the final recheck), so the red was genuine.
+
+### T11.14-B2
+
+ocr of T11.14-B2 (session cddb1ef1): complete, 6 files, 2 findings. `evidence/D11/ocr/T11.14-B2-bc7dc0c4.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | bug | `market-data.ts:1281` | `configureProvider` dereferences `deps.pricing!` before validation, so without `pricing` Enable and an empty Disable throw instead of returning Rejected or Saved | Valid, narrow (`compose.ts` always passes `pricing`; a regression of T11.8's documented results) | bug task T11.14-B3 |
+| medium | test | `backup-v8.test.ts:366` | The 200 ms fallback can release the held key save before Restore reaches `removeAll`, so a slow run passes without the queue | Valid, test only | bug task T11.14-B4 |
+
+**T11.14-B3.** Finding: `deps.pricing!` is dereferenced before validation. Defect: without `pricing`, Enable throws instead of `Rejected` UnknownProvider and an empty Disable throws instead of `Saved`. Case: "it should reject Enable and save an empty Disable when Market Data has no pricing".
+**T11.14-B4.** Finding: the Restore race test's 200 ms fallback. Defect: on a slow run the key save is released before `removeAll`, so the test passes without the queue. Case: the T11.14-B2 case made deterministic (released when Restore enters `credentials.exclusive`).
+*T11.14-B3 done:* commit `040f10ae`. `configureProvider` enters `credentials.exclusive` only when `deps.pricing` exists.
+*T11.14-B4 done:* commit `73069c91` (test only). The held key save is released when Restore asks for its turn (a spy on `exclusive`), with no timer. First-run pass, flagged: mutation (Restore's clear-and-switch outside `exclusive`) fails by assertion; restored, note row in `tdd-log/T11.14-B4.md`.
+
+### T11.14-B3
+
+ocr of T11.14-B3 (session dbd04a26): complete, 2 files, no findings. `evidence/D11/ocr/T11.14-B3-040f10ae.json`.
+
+### T11.14-B4
+
+ocr of T11.14-B4 (session c7b2a88a): complete, 1 file, no findings. `evidence/D11/ocr/T11.14-B4-73069c91.json`.
+
+**Suite run `t11.14-backup`** (browser-auto 3d20b31d chose the full tier: `src/app/bench-generator.ts`), at `73069c91`: unit 283 files / 3438 tests pass; integration 163 / 397 pass; browser-1 129 pass (5.6 m), browser-2 79 (4.4 m), browser-3 55 (3.2 m), browser-4 193, 4 skipped (5.5 m); checks 12 of 14 exit 0, `verify:capacity` (Q3) and `verify:capabilities` (the two configure operations, until T11.20) known. `run-complete.sh`: run complete.
