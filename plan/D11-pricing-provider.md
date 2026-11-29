@@ -176,31 +176,31 @@ Every file that calls `countRequests` (37 files, 138 hits) is listed in the appe
 
 ### 1.7 Words
 
-New screen words, numbered from W157. None is approved yet (section 11, Q7). Each task may shorten a word it shows and records the before and after (D9's P137).
+New screen words, numbered from W157. No word names a provider (the user, 2026-11-28): screens say "pricing provider", so a second adapter changes no screen. Only the Price data page's provider choice shows an adapter's name, from its descriptor's display name (data, not a screen word). None is approved yet (section 11, Q7). Each task may shorten a word it shows and records the before and after (D9's P137).
 
 | # | Where | Words |
 |---|---|---|
 | W157 | Open list and Trade page, one line above figures valued from Provisional Prices, and as an Instrument's price | "Prices at 2:15 PM · provisional"; "$57.80 at 2:15 PM · provisional" |
-| W158 | Marks step, the provider could not be reached | "Couldn't reach Marketdata.app. Type the Marks, or open the Review again later." |
-| W159 | Marks step, a Mark not published yet | "Marketdata.app hasn't published every Mark for the close yet. Type the missing ones, or open the Review again later." |
-| W160 | Marks step, the day's requests are used up | "Marketdata.app's daily limit is used up. Type the Marks." |
+| W158 | Review, provider unreachable | "Couldn't reach the pricing provider. Type the Marks." |
+| W159 | Review, some Marks not published yet | "Some Marks aren't published yet. Type them, or reopen later." |
+| W160 | Review, daily limit used up | "The pricing provider's daily limit is used up. Type the Marks." |
 | W161 | Price data page, title and sidebar entry | "Price data" |
 | W162 | Price data, Disabled | "Not connected. Marks are typed by hand." |
-| W163 | Price data, Enabled | "Connected to Marketdata.app · key saved" |
+| W163 | Price data, Enabled | "Connected · key saved" |
 | W164 | Price data, Needs Setup | "Needs your API key again" |
 | W165 | Price data, the field and buttons | "API key", "Save key", "Replace key", "Disconnect" |
-| W166 | Price data, under the field | "Your key stays on this device. It is never shown again and never put in a backup." |
-| W167 | Source of a fetched Mark | "Marketdata.app · fetched Oct 14 4:16 PM" |
+| W166 | Price data, under the field | "Stays on this device. Never shown again or backed up." |
+| W167 | Source of a fetched Mark | "Pricing provider · fetched Oct 14 4:16 PM" |
 | W168 | Restore preview | "Price data needs your API key again after the Restore." |
-| W169 | Marks grid, editing a fetched Review Date Mark | "Your price replaces Marketdata.app's for this day." |
+| W169 | Marks grid, editing a fetched Review Date Mark | "Your price replaces the pricing provider's for this day." |
 | W170 | Marks step, the day's Marks all fetched | "All Marks fetched." |
-| W171 | Marks step, the key was refused | "Marketdata.app refused the API key. Check it on Price data." |
-| W172 | Price data, after Disconnect | "Disconnected. Your key was removed from this device." |
+| W171 | Marks step, the key was refused | "The pricing provider refused the API key. Check it on Price data." |
+| W172 | Price data, after Disconnect | "Disconnected. Key removed." |
 | W173 | Open list and Trade page, the button | "Get latest prices" |
-| W174 | The button disabled, outside a regular session or after the close | "Latest prices are available while the market is open." |
-| W175 | The button disabled, no provider or Needs Setup | "Connect Price data to get latest prices." (a link to Price data) |
-| W176 | After a press, the provider could not be reached | "Couldn't get prices from Marketdata.app. Try again later." |
-| W177 | After a press, the day's credits are used up | "Marketdata.app's daily limit is used up. It resets at 9:30 AM." |
+| W174 | The button disabled, outside a regular session or after the close | "Available while the market is open." |
+| W175 | The button disabled, no provider or Needs Setup | "Connect Price data first." (a link to Price data) |
+| W176 | After a press, the provider could not be reached | "Couldn't get prices. Try again later." |
+| W177 | After a press, the day's credits are used up | "Daily limit used up. Resets 9:30 AM." |
 | W178 | After a press, beside the price of an Instrument with no current price, in place of W157's price form | "mark as of Nov 27" |
 | W179 | Price History, a Bar session's Mark cell, hover text and screen-reader label after the source | "H 58.40 L 56.90" |
 
