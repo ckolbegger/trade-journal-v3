@@ -3,8 +3,29 @@ import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error The configuration is plain JavaScript with no declaration file.
 import mergedConfig from '../eslint.config.js';
+// @ts-expect-error The configuration is plain JavaScript with no declaration file.
+import depsConfig from '../eslint.deps.config.js';
+
+const hitsWith = (config: Linter.Config[], path: string, source: string) =>
+  new Linter({ configType: 'flat' })
+    .verify(source, config, { filename: path })
+    .filter((m) => m.ruleId === 'no-restricted-imports')
+    .map((m) => m.message);
+const adapterImport = "import { create } from '../../../adapters/pricing/marketdata-app';";
 
 describe('pricing adapter import rule in the merged lint configuration', () => {
+  it('should fail the dependency lint when a cockpit props file imports an adapter folder', () => {
+    const config = (mergedConfig as Linter.Config[]).filter((entry) => entry.rules?.['no-restricted-imports'] !== undefined);
+    const withParser: Linter.Config[] = [{ files: ['**/*.{ts,tsx}'], languageOptions: { parser: tseslint.parser } }, ...config];
+    expect(hitsWith(withParser, 'src/ui/cockpit/drawers/x.props.ts', adapterImport)).toHaveLength(1);
+  });
+
+  it('should fail lint deps using the dependency config alone when a cockpit file imports an adapter folder', () => {
+    const config = depsConfig as Linter.Config[];
+    expect(hitsWith(config, 'src/ui/cockpit/drawers/x.props.ts', adapterImport)).toHaveLength(1);
+    expect(hitsWith(config, 'src/ui/cockpit/drawers/X.tsx', adapterImport)).toHaveLength(1);
+  });
+
   it('should fail the dependency lint when a file outside src/adapters/pricing and the registry imports an adapter folder', () => {
     // The merged repository configuration, linting a planted source string, as tools/condition-rules.test.ts does.
     const linter = new Linter({ configType: 'flat' });
