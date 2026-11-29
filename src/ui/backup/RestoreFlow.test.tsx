@@ -388,6 +388,24 @@ describe('preview repairs (T8.13-F3)', () => {
   });
 });
 
+describe('price data after the Restore (T11.15)', () => {
+  const W168 = 'Price data needs your API key again after the Restore.';
+
+  it('should show W168 when the preparation lists Needs Setup', async () => {
+    const ctx = setup();
+    await toPreview(ctx, { kind: 'Prepared', token: TOKEN, preview: preview({ providerNeedsSetup: ['marketdata'] }) });
+    expect(screen.getByText(W168)).toBeTruthy();
+    expect(screen.queryByText(/marketdata/i)).toBeNull();
+  });
+
+  it('should show nothing about price data otherwise', async () => {
+    const ctx = setup();
+    await toPreview(ctx);
+    expect(screen.queryByText(W168)).toBeNull();
+    expect(screen.queryByText(/price data|API key/i)).toBeNull();
+  });
+});
+
 describe('unexpected preparation failure reported by the coordinator (T8.13-F3)', () => {
   afterEach(() => {
     vi.restoreAllMocks();

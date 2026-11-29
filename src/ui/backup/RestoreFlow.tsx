@@ -180,6 +180,7 @@ export function RestoreFlow({ facade, selectFile }: RestoreFlowProps) {
       {phase.kind === 'Preview' && (
         <>
           <PreviewContents preview={phase.preview} />
+          {(phase.preview.providerNeedsSetup?.length ?? 0) > 0 && <p>Price data needs your API key again after the Restore.</p>}
           <RestoreConfirm
             facade={facade}
             selectFile={selectFile}
