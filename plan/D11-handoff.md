@@ -223,7 +223,8 @@ The main session saves the reports itself (`implementing.md`, "Final report"). A
 
 ### Notes for later tasks
 
-- (none yet)
+- For T11.4, T11.5: an adapter folder's `index.ts` exports `ProviderAdapterModule` (`{descriptor, create(options)}`, `src/modules/market-data/provider/port.ts`); the registry's `createAdapter` returns only `descriptor` and `fetchClosingObservations`. The lint rule `pricing-adapter/no-dynamic-import` and `no-restricted-imports` keep other folders from importing an adapter folder (T11.2, T11.2-B1, T11.2-B2).
+- For T11.4, T11.9, T11.10, T11.24: `tdd.sh` filters on the test name from "should", and a colon in the name breaks `-t` filtering (T11.2-B1's note).
 
 ### Open questions
 

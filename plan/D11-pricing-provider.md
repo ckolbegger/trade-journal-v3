@@ -721,8 +721,8 @@ Status, not plan: editing this section is not a plan revision (decision 100, ame
 | Task | Level | Status | Commits |
 |---|---|---|---|
 | T11.1 | Light | Done | `a99e84ac` (evidence only; no script change needed) |
-| T11.2 | Full | Not started | |
-| T11.2.5 | Light | Not started | |
+| T11.2 | Full | Done | `4a15a3f8`; B1 `660b36cf`; B2 `b7e58c0b` |
+| T11.2.5 | Light | Waiting: a trading day (Mon 2026-11-30 after 16:30 ET) | |
 | T11.3 | Standard | Not started | |
 | T11.4 | Full | Not started | |
 | T11.5 | Full | Not started | |

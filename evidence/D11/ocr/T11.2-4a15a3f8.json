@@ -1,0 +1,183 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 2 finding(s) across 7 selected item(s).",
+  "summary": {
+    "files_reviewed": 7,
+    "comments": 2,
+    "total_tokens": 94614,
+    "input_tokens": 92927,
+    "output_tokens": 1687,
+    "cache_read_tokens": 16640,
+    "elapsed": "36s"
+  },
+  "tool_calls": {
+    "total": 15,
+    "by_tool": {
+      "code_comment": 2,
+      "code_search": 2,
+      "file_find": 1,
+      "file_read": 9,
+      "file_read_diff": 1
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "eslint.deps.config.js",
+      "content": "Excluding all cockpit files leaves a hole in P187. `lint:deps` loads only `eslint.deps.config.js`, so no cockpit import is checked by that command. Even in the merged config, `*.props.ts` and `*.props.test.{ts,tsx}` are excluded by `cockpitImportRules`, so they can import pricing adapters directly without an error. Apply the pricing restriction to cockpit files as well (retaining the combined pattern where the cockpit rule overrides it), and add coverage for both the standalone dependency config and cockpit props files.",
+      "existing_code": "  ignores: ['**/src/adapters/pricing/**', '**/src/ui/cockpit/**'],",
+      "start_line": 123,
+      "end_line": 123,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "eslint.deps.config.js",
+      "content": "`no-restricted-imports` does not inspect dynamic `import()` expressions, so an external source file can still load an adapter directly with `await import('../adapters/pricing/marketdata-app/index')` and pass both lint configurations. This leaves P187's registry-only boundary unenforced for lazy loading. Add a dynamic-import check for the same adapter paths (as `eslint.estimates.config.js` already does for its boundaries), and test a literal dynamic import outside the adapter directory.",
+      "existing_code": "  rules: { 'no-restricted-imports': ['error', { patterns: [pricingAdapterPattern] }] },",
+      "start_line": 124,
+      "end_line": 124,
+      "category": "bug",
+      "severity": "medium"
+    }
+  ],
+  "groups": [
+    {
+      "label": "ESLint dependency boundaries and adapter import rule tests",
+      "files": [
+        "eslint.cockpit.config.js",
+        "eslint.config.js",
+        "eslint.deps.config.js",
+        "tools/adapter-import-rule.test.ts"
+      ]
+    },
+    {
+      "label": "Pricing adapter registry and market-data provider contract",
+      "files": [
+        "src/adapters/pricing/registry.test.ts",
+        "src/adapters/pricing/registry.ts",
+        "src/modules/market-data/provider/port.ts"
+      ]
+    }
+  ],
+  "session_id": "701a5ee9-9bec-4270-9cde-d0f2c59c19c1",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "701a5ee9-9bec-4270-9cde-d0f2c59c19c1",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "4a15a3f8",
+      "resolved_base": "468b5f01c369ede4d00822c66a32fffac477b0dc",
+      "resolved_head": "4a15a3f836641d63ef7c352ffc3bff2b42bdfa54",
+      "exact_range": "468b5f01c369ede4d00822c66a32fffac477b0dc..4a15a3f836641d63ef7c352ffc3bff2b42bdfa54",
+      "source_artifact_sha256": "f0a5dec68c38d360a62459c1daf9f06b5f8c675b2e04cfcb2ea9994114847753"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "112d85e519d3ac72db6e07f68396be1e0f412c6d6e8fc17dff3b08767230382f",
+          "path": "tools/adapter-import-rule.test.ts",
+          "fingerprint": "39d5ef82125c83d5164b52f1544cd3d672f8851e3b1448e4cb3206a9a5694e54"
+        },
+        {
+          "item_id": "66cf74e4c592c312afea4e29930aa60b905c5313f0c578b09fd9036b59137995",
+          "path": "src/adapters/pricing/registry.ts",
+          "fingerprint": "16cfceec9d2b6c18cbc551a8e7f800ba96dc0ae16d772bf1fe7d7114687abb05"
+        },
+        {
+          "item_id": "6ca8e0c59b73ba38caef0fcf54a23941cb12ccd6e21b4ea59603e439a001e0aa",
+          "path": "eslint.deps.config.js",
+          "fingerprint": "ad6194276fd776b557ba1ce53ad4269184c4abee866d20872e38290ef7705c58"
+        },
+        {
+          "item_id": "74c0138701226058c218dc8bcbdd5f266ab1df3771fd649cf767b63271fe3087",
+          "path": "eslint.config.js",
+          "fingerprint": "2c2e8ac1471f720a5aabc75d958d119632894f0fdeb60a1003263f44c33ad272"
+        },
+        {
+          "item_id": "b897351219a9a7b205e8c1cb651b97f522410b3a54c4a265f7cbb219632fca8a",
+          "path": "src/adapters/pricing/registry.test.ts",
+          "fingerprint": "fa4cc93520fd5f31619487686c9118c21faeb5bd905b3013f3fb98150e2d429d"
+        },
+        {
+          "item_id": "d531ba62c4b10a775582164e7bbcf96d63678c3e7872412957a5da494102ab70",
+          "path": "src/modules/market-data/provider/port.ts",
+          "fingerprint": "4fea2ae8b736749beeca00dd51bfbd2622219ba1e978db5db5398d3024a527c6"
+        },
+        {
+          "item_id": "e0e2765bd0ebb7e0a6c1f21ec5596a2b23874dce660b1e1c02338c170e5aaf2f",
+          "path": "eslint.cockpit.config.js",
+          "fingerprint": "fb10a8c194e4e3d04f5330ac59f85d92ef054b4b8201ada6b768f6919189f29e"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "112d85e519d3ac72db6e07f68396be1e0f412c6d6e8fc17dff3b08767230382f",
+          "path": "tools/adapter-import-rule.test.ts",
+          "fingerprint": "39d5ef82125c83d5164b52f1544cd3d672f8851e3b1448e4cb3206a9a5694e54"
+        },
+        {
+          "item_id": "66cf74e4c592c312afea4e29930aa60b905c5313f0c578b09fd9036b59137995",
+          "path": "src/adapters/pricing/registry.ts",
+          "fingerprint": "16cfceec9d2b6c18cbc551a8e7f800ba96dc0ae16d772bf1fe7d7114687abb05"
+        },
+        {
+          "item_id": "6ca8e0c59b73ba38caef0fcf54a23941cb12ccd6e21b4ea59603e439a001e0aa",
+          "path": "eslint.deps.config.js",
+          "fingerprint": "ad6194276fd776b557ba1ce53ad4269184c4abee866d20872e38290ef7705c58"
+        },
+        {
+          "item_id": "74c0138701226058c218dc8bcbdd5f266ab1df3771fd649cf767b63271fe3087",
+          "path": "eslint.config.js",
+          "fingerprint": "2c2e8ac1471f720a5aabc75d958d119632894f0fdeb60a1003263f44c33ad272"
+        },
+        {
+          "item_id": "b897351219a9a7b205e8c1cb651b97f522410b3a54c4a265f7cbb219632fca8a",
+          "path": "src/adapters/pricing/registry.test.ts",
+          "fingerprint": "fa4cc93520fd5f31619487686c9118c21faeb5bd905b3013f3fb98150e2d429d"
+        },
+        {
+          "item_id": "d531ba62c4b10a775582164e7bbcf96d63678c3e7872412957a5da494102ab70",
+          "path": "src/modules/market-data/provider/port.ts",
+          "fingerprint": "4fea2ae8b736749beeca00dd51bfbd2622219ba1e978db5db5398d3024a527c6"
+        },
+        {
+          "item_id": "e0e2765bd0ebb7e0a6c1f21ec5596a2b23874dce660b1e1c02338c170e5aaf2f",
+          "path": "eslint.cockpit.config.js",
+          "fingerprint": "fb10a8c194e4e3d04f5330ac59f85d92ef054b4b8201ada6b768f6919189f29e"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "e404077c8780232b215a3381b9f1922214564b1ea5df4d014496411603c0df51",
+          "path": "evidence/D11/tdd-log/T11.2.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 36488
+  }
+}
