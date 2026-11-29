@@ -107,6 +107,31 @@ describe('provider evidence', () => {
     expect(await issuesOf(record)).toEqual([]);
   });
 
+  it('should refresh a changed Bar on a Manual key and leave its Mark untouched', async () => {
+    const manual: ObservationRecord = {
+      instrumentKey: 'XYZ',
+      tradingDate: DATE,
+      resolutionRevision: 2,
+      marks: [{ revisionId: 'm-1', revisionNumber: 1, price: '51', source: 'Manual', intention: 'InitialManual', observedAt: '2026-10-12T20:40:00Z', savedAt: '2026-10-12T20:40:00Z' }],
+      effectiveMarkId: 'm-1',
+      bars: [{ revisionId: 'b-1', revisionNumber: 1, open: '50', high: '53', low: '49', close: '52', source: { provider: PROVIDER }, observedAt: CLOSE, savedAt: AFTER_COMPLETION }],
+      effectiveBarId: 'b-1',
+      acknowledgments: [],
+      effectiveAcknowledgmentId: null,
+    };
+    const later = '2026-10-13T15:00:00Z';
+    const { record, changed } = apply('XYZ', manual, [bar('XYZ', '52.75', { high: '54' })], later);
+    expect(changed).toBe(true);
+    expect(record?.marks).toEqual(manual.marks);
+    expect(record?.effectiveMarkId).toBe('m-1');
+    expect(record?.bars).toHaveLength(2);
+    expect(record?.bars[0]).toEqual(manual.bars[0]);
+    expect(record?.bars[1]).toMatchObject({ revisionNumber: 2, high: '54', close: '52.75', supersedes: 'b-1', observedAt: CLOSE, savedAt: later });
+    expect(record?.effectiveBarId).toBe(record?.bars[1]?.revisionId);
+    expect(record?.resolutionRevision).toBe(3);
+    expect(await issuesOf(record)).toEqual([]);
+  });
+
   it('should store a Bar as its own chain, an unchanged Bar adding nothing and a changed one appending', async () => {
     const first = apply('XYZ', undefined, [bar('XYZ', '52')]).record;
     const same = apply('XYZ', first, [bar('XYZ', '52.0', { high: '53.00' })], '2026-10-13T14:00:00Z');
@@ -137,6 +162,18 @@ describe('provider evidence', () => {
     expect(partial.diagnostics).toEqual([{ kind: 'NotPublished', instrumentKey: 'XYZ', tradingDate: DATE }]);
     // A quote stamped exactly at the close counts.
     expect(apply(OPTION, undefined, [quote(OPTION, '1.25', CLOSE)]).changed).toBe(true);
+  });
+
+  it('should accept a Bar exactly at its session completion and refuse it one moment before', () => {
+    const before = apply('XYZ', undefined, [bar('XYZ', '52')], '2026-10-12T20:29:59Z');
+    expect(before.changed).toBe(false);
+    expect(before.record).toBeUndefined();
+    expect(before.diagnostics).toEqual([{ kind: 'NotPublished', instrumentKey: 'XYZ', tradingDate: DATE }]);
+    const exact = apply('XYZ', undefined, [bar('XYZ', '52')], '2026-10-12T20:30:00Z');
+    expect(exact.changed).toBe(true);
+    expect(exact.diagnostics).toEqual([]);
+    expect(exact.record?.bars).toHaveLength(1);
+    expect(exact.record?.marks[0]).toMatchObject({ price: '52', savedAt: '2026-10-12T20:30:00Z' });
   });
 
   it('should save a provider Mark on an acknowledged key, which then resolves Available with the acknowledgment kept in history', async () => {
