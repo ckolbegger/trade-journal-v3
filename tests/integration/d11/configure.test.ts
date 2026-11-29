@@ -14,7 +14,7 @@ describe('I11.6 The provider configuration (AC-DEL-006)', () => {
   it('should start Disabled, with no key, and recover as Not Configured without a request', async () => {
     const w = await newWorld(TUESDAY_NOON);
 
-    expect(await w.app.MarketData.getProviderConfiguration()).toEqual({ state: 'Disabled', revision: 'None', providerId: null, label: null, keySaved: false });
+    expect(await w.app.MarketData.getProviderConfiguration()).toEqual({ state: 'Disabled', revision: 'None', providerId: null, keySaved: false });
     const result = await w.app.MarketData.recover({ context: { kind: 'Review', reviewDate: REVIEW_DATE }, instruments: MNO });
 
     expect(result).toMatchObject({ kind: 'Recovered', diagnostics: [{ kind: 'NotConfigured' }] });
@@ -26,7 +26,7 @@ describe('I11.6 The provider configuration (AC-DEL-006)', () => {
 
     const saved = await w.app.MarketData.configureProvider(enable());
 
-    const view = { state: 'Enabled', revision: 1, providerId: PROVIDER_ID, label: 'Marketdata.app', keySaved: true };
+    const view = { state: 'Enabled', revision: 1, providerId: PROVIDER_ID, keySaved: true };
     expect(saved).toEqual({ kind: 'Saved', view });
     expect(await w.app.MarketData.getProviderConfiguration()).toEqual(view);
     expect(JSON.stringify([saved, await w.app.MarketData.getProviderConfiguration()])).not.toContain(CANARY);
@@ -57,7 +57,7 @@ describe('I11.6 The provider configuration (AC-DEL-006)', () => {
 
     const saved = await w.app.MarketData.configureProvider(DISABLE(1));
 
-    expect(saved).toEqual({ kind: 'Saved', view: { state: 'Disabled', revision: 2, providerId: PROVIDER_ID, label: 'Marketdata.app', keySaved: false } });
+    expect(saved).toEqual({ kind: 'Saved', view: { state: 'Disabled', revision: 2, providerId: PROVIDER_ID, keySaved: false } });
     expect(JSON.stringify(await dumpAll(w.d.factory))).not.toContain(CANARY);
     w.emulator.state.setCandles('MNO', [candle(REVIEW_DATE, '13.00')]);
     const result = await w.app.MarketData.recover({ context: { kind: 'Review', reviewDate: REVIEW_DATE }, instruments: MNO });
@@ -73,7 +73,7 @@ describe('I11.6 The provider configuration (AC-DEL-006)', () => {
     const stale = await w.app.MarketData.configureProvider(enable('CANARY-another-key', 'None'));
     const staleDisable = await w.app.MarketData.configureProvider(DISABLE(0));
 
-    const current = { state: 'Enabled', revision: 1, providerId: PROVIDER_ID, label: 'Marketdata.app', keySaved: true };
+    const current = { state: 'Enabled', revision: 1, providerId: PROVIDER_ID, keySaved: true };
     expect(stale).toEqual({ kind: 'Conflict', view: current });
     expect(staleDisable).toEqual({ kind: 'Conflict', view: current });
     expect(await dumpAll(w.d.factory)).toEqual(before);
@@ -89,7 +89,7 @@ describe('I11.6 The provider configuration (AC-DEL-006)', () => {
     const app = track(w.emulator, await launchWith(keyless, w.emulator));
     w.emulator.state.setCandles('MNO', [candle(REVIEW_DATE, '13.00')]);
 
-    expect(await app.MarketData.getProviderConfiguration()).toEqual({ state: 'NeedsSetup', revision: 1, providerId: PROVIDER_ID, label: 'Marketdata.app', keySaved: false });
+    expect(await app.MarketData.getProviderConfiguration()).toEqual({ state: 'NeedsSetup', revision: 1, providerId: PROVIDER_ID, keySaved: false });
     const result = await app.MarketData.recover({ context: { kind: 'Review', reviewDate: REVIEW_DATE }, instruments: MNO });
 
     expect(result).toMatchObject({ kind: 'Recovered', diagnostics: [{ kind: 'NeedsSetup' }] });
@@ -112,7 +112,7 @@ describe('I11.6 The provider configuration (AC-DEL-006)', () => {
 
     expect(await dumpAll(w.d.factory)).toEqual(before);
     // The configuration reads as it was, and the replacement key never arrived.
-    expect(await recovery.MarketData.getProviderConfiguration()).toEqual({ state: 'Enabled', revision: 1, providerId: PROVIDER_ID, label: 'Marketdata.app', keySaved: true });
+    expect(await recovery.MarketData.getProviderConfiguration()).toEqual({ state: 'Enabled', revision: 1, providerId: PROVIDER_ID, keySaved: true });
     expect(JSON.stringify(await dumpAll(w.d.factory))).not.toContain('CANARY-replacement-key');
   });
 });

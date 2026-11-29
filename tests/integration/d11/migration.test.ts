@@ -55,7 +55,7 @@ describe('I11.10 The schema 8 migration', () => {
     expect(migrated['providerConfig']).toEqual([]);
     // The views of the fixture are unchanged.
     expect(compareSnapshot(withWalkedReflections(await viewsOf(again, 7, dump.asOf)), expectedViews)).toEqual([]);
-    expect(await again.MarketData.getProviderConfiguration()).toEqual({ state: 'Disabled', revision: 'None', providerId: null, label: null, keySaved: false });
+    expect(await again.MarketData.getProviderConfiguration()).toEqual({ state: 'Disabled', revision: 'None', providerId: null, keySaved: false });
     again.persistence.close();
   });
 

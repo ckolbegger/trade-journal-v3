@@ -10,7 +10,6 @@ type View = Awaited<ReturnType<PriceDataFacade['getProviderConfiguration']>>;
 // What the page needs of an installed adapter's descriptor (D11 A333); the entry point supplies it.
 export interface PriceDataProvider {
   readonly providerId: string;
-  readonly label: string;
   readonly credentialFields: readonly 'apiKey'[];
 }
 

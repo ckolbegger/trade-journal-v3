@@ -32,7 +32,7 @@ describe('I11.7 Backup and Restore with the provider (AC-BACK-001, AC-REST-001)'
     const requestsBefore = emulator.calls.length;
     expect(requestsBefore).toBeGreaterThan(0);
     const sourceView = await app.MarketData.getProviderConfiguration();
-    expect(sourceView).toEqual({ state: 'Enabled', revision: 3, providerId: PROVIDER_ID, label: 'Marketdata.app', keySaved: true });
+    expect(sourceView).toEqual({ state: 'Enabled', revision: 3, providerId: PROVIDER_ID, keySaved: true });
 
     const exported = await exportBackup(app, source);
     const confirmed = await verify(app, exported);
@@ -71,7 +71,7 @@ describe('I11.7 Backup and Restore with the provider (AC-BACK-001, AC-REST-001)'
     const restored = track(emulator, await launchWith(target, emulator));
 
     // After apply the configuration is Needs Setup, at the exported revision, and the target's own key is gone too.
-    expect(await restored.MarketData.getProviderConfiguration()).toEqual({ state: 'NeedsSetup', revision: 3, providerId: PROVIDER_ID, label: 'Marketdata.app', keySaved: false });
+    expect(await restored.MarketData.getProviderConfiguration()).toEqual({ state: 'NeedsSetup', revision: 3, providerId: PROVIDER_ID, keySaved: false });
     expect(JSON.stringify(await dumpAll(target.factory))).not.toContain(OTHER_CANARY);
     expect(JSON.stringify(await dumpAll(target.factory))).not.toContain(CANARY);
     expect(emulator.calls.length).toBe(requestsBefore);

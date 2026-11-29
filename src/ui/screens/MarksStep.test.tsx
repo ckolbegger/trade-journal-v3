@@ -2502,7 +2502,7 @@ describe('the Marks step with fetched Marks (T11.17)', () => {
   const FETCHED_AT = '2026-10-12T20:16:00Z';
   const fetchedResolution = (price: string, observedAt = FETCHED_AT): MarkResolution => ({
     kind: 'Available',
-    mark: { revisionId: 'p1', revisionNumber: 1, price, source: { provider: 'marketdata' }, providerId: 'marketdata', observedAt, savedAt: observedAt },
+    mark: { revisionId: 'p1', revisionNumber: 1, price, source: { provider: 'marketdata' }, observedAt, savedAt: observedAt },
   });
   const fetchedRow = (instrumentKey: string, trades: readonly string[], price: string): MarkRow => ({ ...missingRow(instrumentKey, trades), resolution: fetchedResolution(price), resolutionRevision: 1 });
   const fetchedReview = (over: Partial<Ready> = {}) => ({ ...gridReview({ today: [fetchedRow('XYZ', ['t-a', 't-f'], '51.20'), missingRow('DEF', ['t-c'])] }), ...over });

@@ -29,7 +29,6 @@ const kindOf = (instrumentKey: string): ProviderInstrumentKind => (instrumentKey
 export function variantModule(options: VariantOptions = {}): { module: ProviderAdapterModule; harness: ConformanceHarness } {
   const descriptor: ProviderDescriptor = {
     providerId: 'variant-fixture',
-    label: 'Variant',
     credentialFields: ['apiKey'],
     supports: options.supports ?? ['Stock', 'Option'],
     bounds: { maxInstrumentsPerRequest: 1, maxSessionsPerRequest: options.maxSessionsPerRequest ?? 5, maxRequestsPerRecovery: 30 },

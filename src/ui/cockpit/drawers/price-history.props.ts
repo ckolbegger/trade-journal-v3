@@ -15,7 +15,7 @@ export interface ReplaySource {
     readonly positions: readonly { readonly quantity: Rational }[];
     readonly marks: readonly {
       readonly instrument: Instrument;
-      readonly resolution: { readonly kind: 'Available'; readonly mark: { readonly price: string; readonly source: string; readonly savedAt: string; readonly providerId?: string; readonly observedAt?: string; readonly overridden?: true; readonly correctionReason?: string } } | { readonly kind: 'Missing' | 'AcknowledgedUnavailable' };
+      readonly resolution: { readonly kind: 'Available'; readonly mark: { readonly price: string; readonly source: string; readonly savedAt: string; readonly observedAt?: string; readonly overridden?: true; readonly correctionReason?: string } } | { readonly kind: 'Missing' | 'AcknowledgedUnavailable' };
     }[];
     readonly tradePnl: { readonly kind: 'Value'; readonly value: Rational } | { readonly kind: 'Unbounded' | 'NotApplicable' | 'Unavailable' };
   }[];

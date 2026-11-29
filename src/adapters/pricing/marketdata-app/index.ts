@@ -19,7 +19,6 @@ import { providerSymbolOf } from './symbols.ts';
 // a response small, and still holds a routine press of a typical portfolio in one request, A341); 200 requests a recovery, about 2 percent of Starter's 10,000 credits a day (A336).
 export const descriptor: ProviderDescriptor = {
   providerId: 'marketdata-app',
-  label: 'Marketdata.app',
   credentialFields: ['apiKey'],
   supports: ['Stock', 'Option'],
   bounds: { maxInstrumentsPerRequest: 1, maxInstrumentsPerLatestRequest: 100, maxSessionsPerRequest: 60, maxRequestsPerRecovery: 200 },

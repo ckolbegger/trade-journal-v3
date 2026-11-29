@@ -18,7 +18,6 @@ const CANARY = 'CANARY-api-key-value-0014';
 
 const descriptor: ProviderDescriptor = {
   providerId: 'testprov',
-  label: 'Test Provider',
   credentialFields: ['apiKey'],
   supports: ['Stock', 'Option'],
   bounds: {

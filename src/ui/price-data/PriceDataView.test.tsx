@@ -10,10 +10,10 @@ afterEach(cleanup);
 type View = Awaited<ReturnType<PriceDataFacade['getProviderConfiguration']>>;
 type Result = Awaited<ReturnType<PriceDataFacade['configureProvider']>>;
 
-const PROVIDERS: readonly PriceDataProvider[] = [{ providerId: 'fake-provider', label: 'Fake Prices', credentialFields: ['apiKey'] }];
-const DISABLED: View = { state: 'Disabled', revision: 'None', providerId: null, label: null, keySaved: false };
-const ENABLED: View = { state: 'Enabled', revision: 1, providerId: 'fake-provider', label: 'Fake Prices', keySaved: true };
-const NEEDS_SETUP: View = { state: 'NeedsSetup', revision: 1, providerId: 'fake-provider', label: 'Fake Prices', keySaved: false };
+const PROVIDERS: readonly PriceDataProvider[] = [{ providerId: 'fake-provider', credentialFields: ['apiKey'] }];
+const DISABLED: View = { state: 'Disabled', revision: 'None', providerId: null, keySaved: false };
+const ENABLED: View = { state: 'Enabled', revision: 1, providerId: 'fake-provider', keySaved: true };
+const NEEDS_SETUP: View = { state: 'NeedsSetup', revision: 1, providerId: 'fake-provider', keySaved: false };
 
 function fake(initial: View, results: Result[] = []) {
   const getProviderConfiguration = vi.fn(() => Promise.resolve(initial));
@@ -64,7 +64,7 @@ describe('The Price data page', () => {
 
   it('should replace the key with Replace key and disconnect with Disconnect, showing W172', async () => {
     const replaced: View = { ...ENABLED, revision: 2 };
-    const disconnected: View = { ...DISABLED, revision: 3, providerId: 'fake-provider', label: 'Fake Prices' };
+    const disconnected: View = { ...DISABLED, revision: 3, providerId: 'fake-provider' };
     const facade = fake(ENABLED, [
       { kind: 'Saved', view: replaced },
       { kind: 'Saved', view: disconnected },
@@ -200,7 +200,7 @@ describe('The Price data page', () => {
   });
 
   it('should offer Disconnect while a key is still saved, whatever the state', async () => {
-    const kept: View = { ...DISABLED, revision: 2, providerId: 'fake-provider', label: 'Fake Prices', keySaved: true };
+    const kept: View = { ...DISABLED, revision: 2, providerId: 'fake-provider', keySaved: true };
     const facade = fake(kept, [{ kind: 'Saved', view: { ...kept, keySaved: false, revision: 3 } }]);
     show(facade);
     await screen.findByText('Not connected. Marks are typed by hand.');

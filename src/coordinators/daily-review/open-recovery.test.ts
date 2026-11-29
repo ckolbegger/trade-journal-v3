@@ -20,7 +20,7 @@ async function providerReview(options: { configure?: boolean; respond?: (request
   const stack = await reviewStack(MONDAY_1700);
   const writeGate = { current: () => null, recheck: () => Promise.resolve(null) };
   const credentials = createCredentialStore({ indexedDB: stack.factory, writeGate });
-  const descriptor: ProviderDescriptor = { providerId: 'testprov', label: 'Test Provider', credentialFields: ['apiKey'], supports: ['Stock', 'Option'], bounds: BOUNDS, baseUrl: 'https://provider.invalid' };
+  const descriptor: ProviderDescriptor = { providerId: 'testprov', credentialFields: ['apiKey'], supports: ['Stock', 'Option'], bounds: BOUNDS, baseUrl: 'https://provider.invalid' };
   const calls: ProviderFetchRequest[] = [];
   const adapter: ProviderAdapterModule = {
     descriptor,

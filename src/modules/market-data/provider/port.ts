@@ -10,7 +10,6 @@ export type ProviderInstrumentKind = 'Stock' | 'Option';
 // The descriptor the configuration page is drawn from (A333).
 export interface ProviderDescriptor {
   readonly providerId: ProviderId;
-  readonly label: string;
   readonly credentialFields: readonly 'apiKey'[];
   readonly supports: readonly ProviderInstrumentKind[];
   readonly bounds: {

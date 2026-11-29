@@ -349,7 +349,6 @@ async function providerWorld(
   const credentials = { ...store, readerFor: (providerId: string) => async () => { keyReads.count += 1; return store.readerFor(providerId)(); } };
   const descriptor: ProviderDescriptor = {
     providerId: 'testprov',
-    label: 'Test Provider',
     credentialFields: ['apiKey'],
     supports: ['Stock', 'Option'],
     bounds: options.bounds ?? BOUNDS,

@@ -214,8 +214,6 @@ export interface MarkFrame {
   readonly previousCloseInstant: string;
   readonly nextSession?: { readonly tradingDate: string; readonly closeInstant: string };
   readonly resolution: MarkResolution;
-  // The session's effective Daily Bar, beside the Mark; absent for a close-only session (T11.12).
-  readonly bar?: FrameBar;
 }
 
 // One bound key: an Instrument's record at a date, at the resolution revision the frames read ('None' for no record).
@@ -362,7 +360,6 @@ export interface ProviderConfigurationView {
   readonly state: 'Disabled' | 'Enabled' | 'NeedsSetup';
   readonly revision: ExpectedResolutionRevision;
   readonly providerId: string | null;
-  readonly label: string | null;
   readonly keySaved: boolean;
 }
 
@@ -564,12 +561,11 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
 
   async function readProviderConfiguration(): Promise<ProviderConfigurationView> {
     const head = (await readConfigurationChain()).at(-1);
-    if (!head) return { state: 'Disabled', revision: 'None', providerId: null, label: null, keySaved: false };
-    const label = deps.pricing?.providers.find((p) => p.providerId === head.providerId)?.label ?? null;
+    if (!head) return { state: 'Disabled', revision: 'None', providerId: null, keySaved: false };
     const keySaved = await deps.pricing!.credentials.isSaved(head.providerId);
     let state: ProviderConfigurationView['state'] = 'Disabled';
     if (head.enabled) state = keySaved ? 'Enabled' : 'NeedsSetup';
-    return { state, revision: head.revisionNumber, providerId: head.providerId, label, keySaved };
+    return { state, revision: head.revisionNumber, providerId: head.providerId, keySaved };
   }
 
   async function latestRecord(key: ObservationKey): Promise<ObservationRecord | undefined> {
@@ -887,7 +883,6 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
       previousCloseInstant,
       ...(nextSession && { nextSession }),
       resolution: resolve(evidence[i]!.record, evidence[i]!.stale),
-      ...barOf(evidence[i]!.record),
     })),
     resolutionRevisions: Object.fromEntries(instruments.map((instrumentKey, i) => [instrumentKey, revisionOf(evidence[i]!.record)])),
     evidenceBinding: evidence.flatMap(({ bound }) => bound),

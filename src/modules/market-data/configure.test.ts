@@ -15,7 +15,6 @@ import type { ProviderDescriptor } from './provider/port.ts';
 const CANARY = 'CANARY-api-key-value-0008';
 const PROVIDER: ProviderDescriptor = {
   providerId: 'testprov',
-  label: 'Test Provider',
   credentialFields: ['apiKey'],
   supports: ['Stock', 'Option'],
   bounds: { maxInstrumentsPerRequest: 10, maxSessionsPerRequest: 10, maxRequestsPerRecovery: 10 },
@@ -67,13 +66,13 @@ const enable = (apiKey = CANARY, expectedRevision: 'None' | number = 'None') => 
 describe('configureProvider and getProviderConfiguration', () => {
   it('should return Disabled at revision None for a new Workspace', async () => {
     const { marketData } = await setup();
-    expect(await marketData.getProviderConfiguration()).toEqual({ state: 'Disabled', revision: 'None', providerId: null, label: null, keySaved: false });
+    expect(await marketData.getProviderConfiguration()).toEqual({ state: 'Disabled', revision: 'None', providerId: null, keySaved: false });
   });
 
   it('should enable the one installed provider with a key, saving the key in the credential store and a nonsecret revision in providerConfig, and return Enabled with key saved at the new revision', async () => {
     const { marketData, persistence, credentials } = await setup();
     const result = await marketData.configureProvider(enable());
-    const view = { state: 'Enabled', revision: 1, providerId: 'testprov', label: 'Test Provider', keySaved: true };
+    const view = { state: 'Enabled', revision: 1, providerId: 'testprov', keySaved: true };
     expect(result).toEqual({ kind: 'Saved', view });
     expect(await credentials.isSaved('testprov')).toBe(true);
     expect(await credentials.readerFor('testprov')()).toBe(CANARY);
@@ -85,14 +84,14 @@ describe('configureProvider and getProviderConfiguration', () => {
     const { marketData, credentials } = await setup();
     await marketData.configureProvider(enable());
     await credentials.remove('testprov');
-    expect(await marketData.getProviderConfiguration()).toEqual({ state: 'NeedsSetup', revision: 1, providerId: 'testprov', label: 'Test Provider', keySaved: false });
+    expect(await marketData.getProviderConfiguration()).toEqual({ state: 'NeedsSetup', revision: 1, providerId: 'testprov', keySaved: false });
   });
 
   it('should replace the key, keeping the configuration revision chain', async () => {
     const { marketData, persistence, credentials } = await setup();
     await marketData.configureProvider(enable());
     const replaced = await marketData.configureProvider(enable('CANARY-second-key-0008', 1));
-    expect(replaced).toEqual({ kind: 'Saved', view: { state: 'Enabled', revision: 2, providerId: 'testprov', label: 'Test Provider', keySaved: true } });
+    expect(replaced).toEqual({ kind: 'Saved', view: { state: 'Enabled', revision: 2, providerId: 'testprov', keySaved: true } });
     expect(await credentials.readerFor('testprov')()).toBe('CANARY-second-key-0008');
     const stored = await storedRevisions(persistence);
     expect(stored.map((r) => r['revisionNumber']).sort()).toEqual([1, 2]);
@@ -103,11 +102,11 @@ describe('configureProvider and getProviderConfiguration', () => {
     const { marketData, persistence, credentials } = await setup();
     await marketData.configureProvider(enable());
     const disabled = await marketData.configureProvider({ expectedRevision: 1, change: { kind: 'Disable' } });
-    expect(disabled).toEqual({ kind: 'Saved', view: { state: 'Disabled', revision: 2, providerId: 'testprov', label: 'Test Provider', keySaved: false } });
+    expect(disabled).toEqual({ kind: 'Saved', view: { state: 'Disabled', revision: 2, providerId: 'testprov', keySaved: false } });
     expect(await credentials.isSaved('testprov')).toBe(false);
     const stored = (await storedRevisions(persistence)).sort((a, b) => (a['revisionNumber'] as number) - (b['revisionNumber'] as number));
     expect(stored.map((r) => [r['revisionNumber'], r['enabled']])).toEqual([[1, true], [2, false]]);
-    expect(await marketData.getProviderConfiguration()).toEqual({ state: 'Disabled', revision: 2, providerId: 'testprov', label: 'Test Provider', keySaved: false });
+    expect(await marketData.getProviderConfiguration()).toEqual({ state: 'Disabled', revision: 2, providerId: 'testprov', keySaved: false });
   });
 
   it('should refuse an unknown providerId and an empty key', async () => {
@@ -125,7 +124,7 @@ describe('configureProvider and getProviderConfiguration', () => {
   it('should return Conflict with the current view for a stale expected revision, and write nothing', async () => {
     const { marketData, persistence, credentials } = await setup();
     await marketData.configureProvider(enable());
-    const current = { state: 'Enabled', revision: 1, providerId: 'testprov', label: 'Test Provider', keySaved: true };
+    const current = { state: 'Enabled', revision: 1, providerId: 'testprov', keySaved: true };
     expect(await marketData.configureProvider(enable('CANARY-stale-key-0008', 'None'))).toEqual({ kind: 'Conflict', view: current });
     expect(await marketData.configureProvider({ expectedRevision: 0, change: { kind: 'Disable' } })).toEqual({ kind: 'Conflict', view: current });
     expect(await credentials.readerFor('testprov')()).toBe(CANARY);
@@ -142,7 +141,7 @@ describe('configureProvider and getProviderConfiguration', () => {
     const conflicts = results.filter((r) => r.kind === 'Conflict');
     expect(saved).toHaveLength(1);
     expect(conflicts).toHaveLength(1);
-    expect(conflicts[0]).toEqual({ kind: 'Conflict', view: { state: 'Enabled', revision: 2, providerId: 'testprov', label: 'Test Provider', keySaved: true } });
+    expect(conflicts[0]).toEqual({ kind: 'Conflict', view: { state: 'Enabled', revision: 2, providerId: 'testprov', keySaved: true } });
     const numbers = (await storedRevisions(persistence)).map((r) => r['revisionNumber']);
     expect(numbers.sort()).toEqual([1, 2]);
     // The losing call left the key alone: the stored key is the winner's.
@@ -174,7 +173,7 @@ describe('configureProvider and getProviderConfiguration', () => {
     const enabled = await first.marketData.configureProvider(enable());
     expect(enabled).toEqual({
       kind: 'PartlySaved',
-      view: { state: 'NeedsSetup', revision: 1, providerId: 'testprov', label: 'Test Provider', keySaved: false },
+      view: { state: 'NeedsSetup', revision: 1, providerId: 'testprov', keySaved: false },
       notApplied: 'KeySave',
       refusal: REFUSAL,
     });
@@ -187,7 +186,7 @@ describe('configureProvider and getProviderConfiguration', () => {
     const replaced = await second.marketData.configureProvider(enable('CANARY-second-key-0008', 1));
     expect(replaced).toEqual({
       kind: 'PartlySaved',
-      view: { state: 'Enabled', revision: 2, providerId: 'testprov', label: 'Test Provider', keySaved: true },
+      view: { state: 'Enabled', revision: 2, providerId: 'testprov', keySaved: true },
       notApplied: 'KeySave',
       refusal: REFUSAL,
     });
@@ -200,7 +199,7 @@ describe('configureProvider and getProviderConfiguration', () => {
     const disabled = await third.marketData.configureProvider({ expectedRevision: 1, change: { kind: 'Disable' } });
     expect(disabled).toEqual({
       kind: 'PartlySaved',
-      view: { state: 'Disabled', revision: 2, providerId: 'testprov', label: 'Test Provider', keySaved: true },
+      view: { state: 'Disabled', revision: 2, providerId: 'testprov', keySaved: true },
       notApplied: 'KeyRemoval',
       refusal: REFUSAL,
     });
@@ -215,7 +214,7 @@ describe('configureProvider and getProviderConfiguration', () => {
     expect(await credentials.isSaved('testprov')).toBe(true);
     state.passes = Infinity;
     const again = await marketData.configureProvider({ expectedRevision: 2, change: { kind: 'Disable' } });
-    expect(again).toEqual({ kind: 'Saved', view: { state: 'Disabled', revision: 2, providerId: 'testprov', label: 'Test Provider', keySaved: false } });
+    expect(again).toEqual({ kind: 'Saved', view: { state: 'Disabled', revision: 2, providerId: 'testprov', keySaved: false } });
     expect(await credentials.isSaved('testprov')).toBe(false);
     expect(await storedRevisions(persistence)).toHaveLength(2);
   });
@@ -244,7 +243,7 @@ describe('configureProvider and getProviderConfiguration', () => {
     await Promise.race([enableKeySaved, turns(500)]);
     release();
     await disabling;
-    expect(await enabling).toEqual({ kind: 'Saved', view: { state: 'Enabled', revision: 3, providerId: 'testprov', label: 'Test Provider', keySaved: true } });
+    expect(await enabling).toEqual({ kind: 'Saved', view: { state: 'Enabled', revision: 3, providerId: 'testprov', keySaved: true } });
     expect(await credentials.readerFor('testprov')()).toBe('CANARY-newer-key-0008');
     expect(await marketData.getProviderConfiguration()).toMatchObject({ state: 'Enabled', revision: 3, keySaved: true });
   });
@@ -255,7 +254,7 @@ describe('configureProvider and getProviderConfiguration', () => {
     expect(await marketData.configureProvider(enable())).toEqual({ kind: 'Rejected', issues: [{ field: 'providerId', code: 'UnknownProvider' }] });
     expect(await marketData.configureProvider({ expectedRevision: 'None', change: { kind: 'Disable' } })).toEqual({
       kind: 'Saved',
-      view: { state: 'Disabled', revision: 'None', providerId: null, label: null, keySaved: false },
+      view: { state: 'Disabled', revision: 'None', providerId: null, keySaved: false },
     });
   });
 
