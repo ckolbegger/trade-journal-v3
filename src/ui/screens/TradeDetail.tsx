@@ -2,12 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { BackIcon } from '../icons.tsx';
 import type { UiFacade } from '../../app/compose.ts';
+import { instrumentKey } from '../../domain/instrument/index.ts';
 import type { TradeDetailView, ViewBinding } from '../../app/types.ts';
 import { PageTitle } from '../PageTitle.tsx';
 import { clearHandedOver, handedOverConfirmed } from './confirmed-handoff.ts';
 import { Cockpit, type ReplayRead } from './trade-detail/Cockpit.tsx';
 import { drawerNamed } from './trade-detail/drawer-request.ts';
 import { BackToTrades } from './trade-detail/Identity.tsx';
+import { LatestPricesButton } from '../LatestPricesButton.tsx';
+import { pricesAtLine, useLatestPrices } from '../useLatestPrices.ts';
 
 export interface TradeDetailProps {
   readonly facade: UiFacade;
@@ -129,6 +132,51 @@ function TradeDetailOf({ facade, timeZone, onDirtyChange }: TradeDetailProps) {
     read().catch(() => show({ kind: 'Error' }));
   }, [facade, tradeId]);
 
+  // "Get latest prices" re-reads the page in place: no Loading and no pending replay between (a pending replay would take an unsaved reflection's form away).
+  // It resolves true only when the page took the answer, so the hook's completion re-read is tried again after one that was dropped; a Detail that cannot be read leaves the earlier figures and says so.
+  const shown = useRef<DetailState>(state);
+  useEffect(() => {
+    shown.current = state;
+  });
+  const [rereadFailed, setRereadFailed] = useState(false);
+  const reread = useCallback(async (): Promise<boolean> => {
+    const before = shown.current;
+    // A page still loading, or one that is not a Trade, has no figures to refresh.
+    if (before.kind !== 'Ready') return false;
+    latest.current += 1;
+    const ticket = latest.current;
+    const apply = (view: TradeDetailView, replay: ReplayRead): boolean => {
+      if (latest.current !== ticket) return false;
+      setState({ kind: 'Ready', view, replay });
+      return true;
+    };
+    let applied = false;
+    try {
+      for (let attempt = 0; attempt < READS; attempt += 1) {
+        const result = await facade.TradeViewsAndReporting.getTradeDetail({ tradeId });
+        if (result.kind !== 'Ready') break;
+        const { view, binding } = result;
+        if (!replayable(view)) {
+          applied = apply(view, { kind: 'None' });
+          break;
+        }
+        const replay = await readReplay(facade, tradeId, binding);
+        if (replay === 'Moved') continue;
+        // A replay that could not be read this time leaves the earlier page, whose Journal and Price History came from one.
+        if (replay.kind !== 'Ready' && before.replay.kind === 'Ready') break;
+        applied = apply(view, replay);
+        break;
+      }
+    } catch {
+      applied = false;
+    }
+    setRereadFailed(!applied && latest.current === ticket);
+    return applied;
+  }, [facade, tradeId]);
+  // The Instruments the page holds, for a press of Get latest prices: each held Instrument and an option's Underlying.
+  const keys = state.kind === 'Ready' ? heldKeys(state.view) : [];
+  const prices = useLatestPrices(facade, keys, reread);
+
   const retry = () => {
     setState({ kind: 'Loading' });
     request();
@@ -180,6 +228,9 @@ function TradeDetailOf({ facade, timeZone, onDirtyChange }: TradeDetailProps) {
           Back to the Review
         </Link>
       )}
+      {holdsInstruments(state.view) && <LatestPricesButton latest={prices} />}
+      {rereadFailed && <p role="status">Couldn't refresh the page. These are the earlier figures.</p>}
+      {provisionalOf(state.view) && <p className="provisional-line">{pricesAtLine(provisionalOf(state.view)!.pricesAt, timeZone)}</p>}
       <Cockpit
         facade={facade}
         view={state.view}
@@ -196,3 +247,20 @@ function TradeDetailOf({ facade, timeZone, onDirtyChange }: TradeDetailProps) {
     </article>
   );
 }
+
+// The Instruments a Detail holds, and the Underlying of a held option: the Position's own Instruments from the view, each as its key.
+function heldKeys(view: TradeDetailView): readonly string[] {
+  if (!('positions' in view)) return [];
+  const keys = new Set<string>();
+  for (const { instrument } of view.positions) {
+    keys.add(instrumentKey(instrument));
+    if (instrument.kind === 'Option') keys.add(view.plan.underlying);
+  }
+  return [...keys];
+}
+
+// What labels a Detail valued from Provisional Prices; only an Open Detail has it (a Closed one has no current figures).
+const provisionalOf = (view: TradeDetailView) => ('current' in view && 'provisional' in view.current ? view.current.provisional : undefined);
+
+// Only an Open Detail holds an Instrument to price: a Planned, Closed or incoherent one has none, and a Settlement Due one holds only expired contracts.
+const holdsInstruments = (view: TradeDetailView): boolean => 'positionChanges' in view && 'current' in view && !('terminalDisposition' in view) && view.settlement.length === 0;

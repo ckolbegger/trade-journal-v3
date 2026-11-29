@@ -17,12 +17,15 @@ export interface LatestPrices {
   readonly press: () => void;
 }
 
-// W157's line: the time of the oldest price, in the Workspace time zone as "2:15 PM".
-export function pricesAtLine(pricesAt: string, timeZone: string | undefined): string {
-  const parts = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: timeZone ?? 'UTC' }).formatToParts(new Date(pricesAt));
+// W157's words after a price or "Prices": the time of the price, in the Workspace time zone as "at 2:15 PM · provisional".
+export function provisionalAt(observedAt: string, timeZone: string | undefined): string {
+  const parts = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: timeZone ?? 'UTC' }).formatToParts(new Date(observedAt));
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
-  return `Prices at ${part('hour')}:${part('minute')} ${part('dayPeriod')} · provisional`;
+  return `at ${part('hour')}:${part('minute')} ${part('dayPeriod')} · provisional`;
 }
+
+// W157's line: the time of the oldest price.
+export const pricesAtLine = (pricesAt: string, timeZone: string | undefined): string => `Prices ${provisionalAt(pricesAt, timeZone)}`;
 
 // W178: the Mark an Instrument without a current price is valued from, by its date as "mark as of Nov 27".
 export function markAsOf(date: string): string {

@@ -6,6 +6,7 @@ import { decimalMoney, decimalUnderlyingPrice, money, shortDate, underlyingPrice
 import { toWorkspaceLocal } from '../../../domain/time/index.ts';
 import { signed } from '../../figures.ts';
 import { conditionDirection } from '../../screens/option-words.ts';
+import { markAsOf, provisionalAt } from '../../useLatestPrices.ts';
 import type { PriceTrackProps } from '../track.types.ts';
 import type { TodayDrawerProps } from './today.types.ts';
 
@@ -63,12 +64,16 @@ const priceTextOf = (optionTrade: boolean) => (instrument: Instrument, text: str
 // The table's cells are selected, never computed (A233): a Mark comes from the replay session dated the column's date, and a session that has
 // not ended (so is not in the replay) or had no Mark reads "—". Change is the replay's, for Today's session, and only against Yesterday's column.
 // Outside session-policy coverage the view names no dates (A232): the headings carry none and no cell is selected.
-function marksOf({ replay }: TodayInput, { marksColumns: columns }: OpenTradeDetail, optionTrade: boolean): TodayDrawerProps['marks'] {
+function marksOf({ replay, timeZone }: TodayInput, view: OpenTradeDetail, optionTrade: boolean): TodayDrawerProps['marks'] {
+  const columns = view.marksColumns;
   if (!replay) return undefined;
   const sessionOn = (date: string | undefined): Session | undefined => replay.sessions.find((s) => s.date === date);
   const today = sessionOn(columns?.today.date);
   const yesterday = sessionOn(columns?.yesterday);
   const cell = markCellOf(optionTrade);
+  // W157's price form, or beside an Instrument valued from its Mark (no current price) that Mark and its date (W178); otherwise the session's Mark.
+  const { provisional } = view.current;
+  const todayCell = (instrument: Instrument): string => (provisional && provisionalCellOf(view, provisional, instrument, optionTrade, timeZone)) || cell(instrument, today);
   const change = (instrument: Instrument): string => {
     const against = markOf(today, instrument)?.change;
     if (!against || against.since !== columns?.yesterday) return '—';
@@ -76,8 +81,20 @@ function marksOf({ replay }: TodayInput, { marksColumns: columns }: OpenTradeDet
   };
   return {
     columns: [todayHeadingOf(columns), columns ? `Yesterday, ${shortDate(columns.yesterday)}` : 'Yesterday', 'Change'],
-    rows: replay.instruments.map((instrument) => ({ label: rowLabel(instrument), today: cell(instrument, today), yesterday: cell(instrument, yesterday), change: change(instrument) })),
+    rows: replay.instruments.map((instrument) => ({ label: rowLabel(instrument), today: todayCell(instrument), yesterday: cell(instrument, yesterday), change: change(instrument) })),
   };
+}
+
+// The Today cell of an Instrument a provisional valuation covers: its Provisional Price with the price's time (W157), or the Mark it was valued from with its date (W178).
+function provisionalCellOf(view: OpenTradeDetail, provisional: NonNullable<OpenTradeDetail['current']['provisional']>, instrument: Instrument, optionTrade: boolean, timeZone: string): string | undefined {
+  const key = instrumentKey(instrument);
+  const format = priceTextOf(optionTrade);
+  const price = provisional.prices.find((p) => p.instrumentKey === key);
+  if (price) return `${format(instrument, price.price)} ${provisionalAt(price.observedAt, timeZone)}`;
+  // The contract's Mark, or on an option Trade the Underlying's own.
+  const mark = instrument.kind === 'Option' || !optionTrade ? view.current.mark : view.current.underlyingMark;
+  const { expectedMarkDate } = view.current;
+  return provisional.markValued.includes(key) && mark && expectedMarkDate ? `${format(instrument, mark.price)} · ${markAsOf(expectedMarkDate)}` : undefined;
 }
 
 // "Today, Thu Oct 15", or "Next session, Mon Oct 19" once the day's session has ended; no date outside session-policy coverage (A232).
@@ -207,8 +224,11 @@ function tracksOf({ replay, timeZone }: TodayInput, view: OpenTradeDetail, optio
       return { label: `${money(lot.price)} · ${openedDate(opened, timeZone)}`, price: asNumber(lot.price) };
     }),
   );
-  const { mark, underlyingMark, evaluation } = view.current;
+  const { mark, underlyingMark, evaluation, provisional } = view.current;
   const symbol = view.plan.underlying;
+  // The marker is the Provisional Price when the valuation has one for the Instrument, otherwise its Mark.
+  const nowOf = (instrument: Instrument, marked: { readonly price: string } | undefined): string | undefined =>
+    provisional?.prices.find((p) => p.instrumentKey === instrumentKey(instrument))?.price ?? marked?.price;
   const below = (condition: (typeof evaluation.conditions)[number]) =>
     leg.instrument.kind === 'Option'
       ? conditionDirection(condition.role, condition.kind, { right: leg.instrument.right, side: leg.side }) === 'below'
@@ -221,12 +241,15 @@ function tracksOf({ replay, timeZone }: TodayInput, view: OpenTradeDetail, optio
   };
   if (!optionTrade) {
     const stock: Instrument = { kind: 'Stock', symbol };
-    return drawn([trackOf(symbol, conditionsOf('UnderlyingPrice'), { ...(entryPrice !== undefined && { entry: entryPrice }), ...earlierMarker(stock), ...(mark && { now: Number(mark.price) }) }, decimalMoney, mark?.price, false, ticks)]);
+    const now = nowOf(stock, mark);
+    return drawn([trackOf(symbol, conditionsOf('UnderlyingPrice'), { ...(entryPrice !== undefined && { entry: entryPrice }), ...earlierMarker(stock), ...(now !== undefined && { now: Number(now) }) }, decimalMoney, now, false, ticks)]);
   }
   const underlying: Instrument = { kind: 'Stock', symbol };
-  const underlyingTrack = trackOf(symbol, conditionsOf('UnderlyingPrice'), { ...earlierMarker(underlying), ...(underlyingMark && { now: Number(underlyingMark.price) }) }, decimalUnderlyingPrice, underlyingMark?.price, false);
+  const underlyingNow = nowOf(underlying, underlyingMark);
+  const underlyingTrack = trackOf(symbol, conditionsOf('UnderlyingPrice'), { ...earlierMarker(underlying), ...(underlyingNow !== undefined && { now: Number(underlyingNow) }) }, decimalUnderlyingPrice, underlyingNow, false);
+  const optionNow = nowOf(leg.instrument, mark);
   return drawn([
-    trackOf('Option price', conditionsOf('StructureValue'), { ...(entryPrice !== undefined && { entry: entryPrice }), ...earlierMarker(leg.instrument), ...(mark && { now: Number(mark.price) }) }, decimalMoney, mark?.price, true, ticks),
+    trackOf('Option price', conditionsOf('StructureValue'), { ...(entryPrice !== undefined && { entry: entryPrice }), ...earlierMarker(leg.instrument), ...(optionNow !== undefined && { now: Number(optionNow) }) }, decimalMoney, optionNow, true, ticks),
     underlyingTrack,
   ]);
 }
