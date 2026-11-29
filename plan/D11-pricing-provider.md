@@ -751,7 +751,7 @@ Status, not plan: editing this section is not a plan revision (decision 100, ame
 | T11.20 | Standard | Done | `0c37e05a` |
 | T11.21 | Standard | Done | `ccd9507a`; B1 `eafce991`; B2 `80d39ceb`; B3 `af5f7bdb` |
 | T11.22 | Standard | Done | `bd87d943`; B1 `9705d692`; B2 `f4905ad7`; B3 `240b49c7` |
-| T11.23 | Gate | In progress (Q5 answered: T11.23-B1 next) | F1 `12cc3d32`; F2 `5e612ddd`; F3 `545e727c` |
+| T11.23 | Gate | Done | F1 `12cc3d32`; F2 `5e612ddd`; F3 `545e727c`; B1 `890e023c` |
 | T11.24 | Full | Not started | |
 | T11.25 | Full | Not started | |
 | T11.26 | Standard | Not started | |

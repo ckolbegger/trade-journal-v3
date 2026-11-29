@@ -1,0 +1,292 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 18 selected item(s).",
+  "summary": {
+    "files_reviewed": 18,
+    "comments": 0,
+    "total_tokens": 94826,
+    "input_tokens": 93776,
+    "output_tokens": 1050,
+    "cache_read_tokens": 14976,
+    "elapsed": "17s"
+  },
+  "tool_calls": {
+    "total": 17,
+    "by_tool": {
+      "code_search": 4,
+      "file_read": 13
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "Replay coordination, cockpit views, and fetched-review coverage",
+      "files": [
+        "e2e/d11/review-fetched.spec.ts",
+        "src/coordinators/trade-views/replay-view.ts",
+        "src/ui/cockpit/drawers/replay.tsx",
+        "src/ui/cockpit/replay/cards.props.test.ts",
+        "src/ui/cockpit/replay/close-review-walk.tsx",
+        "src/ui/cockpit/replay/readout.props.ts",
+        "src/ui/cockpit/replay/replay.props.ts",
+        "src/ui/screens/CardReplay.tsx",
+        "src/ui/screens/trade-detail/Cockpit.tsx"
+      ]
+    },
+    {
+      "label": "Price-history drawer properties and tests",
+      "files": [
+        "src/ui/cockpit/drawers/price-history.props.test.tsx",
+        "src/ui/cockpit/drawers/price-history.props.ts"
+      ]
+    },
+    {
+      "label": "Shared UI formatting and tests",
+      "files": [
+        "src/ui/format.test.ts",
+        "src/ui/format.ts"
+      ]
+    },
+    {
+      "label": "Mark entry, grid, step tests, and override coverage",
+      "files": [
+        "e2e/d11/override.spec.ts",
+        "src/ui/screens/MarkEntry.test.tsx",
+        "src/ui/screens/MarkEntry.tsx",
+        "src/ui/screens/MarksGrid.tsx",
+        "src/ui/screens/MarksStep.test.tsx"
+      ]
+    }
+  ],
+  "session_id": "290598e3-cfab-46e4-b156-1b7cc524210b",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "290598e3-cfab-46e4-b156-1b7cc524210b",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "890e023c",
+      "resolved_base": "f2c07f5d8f3136ef3f5635f3d452df47d97adf41",
+      "resolved_head": "890e023c1b24481990fbeb4f567ce58f6924c117",
+      "exact_range": "f2c07f5d8f3136ef3f5635f3d452df47d97adf41..890e023c1b24481990fbeb4f567ce58f6924c117",
+      "source_artifact_sha256": "23b7be193d3d84b42cfb1d767bcb671516a81abba520cb38ea04d28ea32949f4"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "0c354e084fbb8319ef6fe9cd7bf63353b7300b38a2554e2291b86aba45e7409d",
+          "path": "src/ui/cockpit/replay/cards.props.test.ts",
+          "fingerprint": "f40402f27f310e832069ba05b88d2f89ebf405373c5c6a447fa222b3212f57a0"
+        },
+        {
+          "item_id": "0db0c382b1e88a4f0d77204dd6e715a250ade6135af2584704ed7ae1561e6156",
+          "path": "src/ui/cockpit/drawers/replay.tsx",
+          "fingerprint": "54540a2cd515130ad5d8eb4bfe176f4c530864b2609ce5eac0624c79b20cb414"
+        },
+        {
+          "item_id": "1408b9ec5a414d262bd9dca6cacbb1ddcce76440bff0774009eca7c8694a94c2",
+          "path": "src/ui/format.test.ts",
+          "fingerprint": "e57b6ed54d369557ee5acce81a4578fc95e38d518fbef775a65affd2291ebdb3"
+        },
+        {
+          "item_id": "1a8b204813f2ba42444221ccf71dd5d66d82adae9a0ef7d191f74dc7f17e40e2",
+          "path": "src/ui/screens/MarksStep.test.tsx",
+          "fingerprint": "341b3dc87a15738efbf5ba42269275e0649651bc3b0cf73c83a6923bd37863da"
+        },
+        {
+          "item_id": "23b0d911b83585eec0e30105e7f56d8961ac3389c3033b81658164e2dbcdf19a",
+          "path": "e2e/d11/override.spec.ts",
+          "fingerprint": "777bff70c4e3140aeb123e70b4e90386a531a5ccb0430e2d3b7730595f723489"
+        },
+        {
+          "item_id": "6b3ea2ff8de74765e3af18e89799b9b10bb04a902bac37f58df69f7eda81b1bd",
+          "path": "src/ui/screens/MarksGrid.tsx",
+          "fingerprint": "9fb24f64d89275e5144e9691f7d6a8e3fc71ccf8b4ad24aafe25e8735eaf69f9"
+        },
+        {
+          "item_id": "6b92ae03127ea1ddc8532533fdfc76fdf696232c1bae7ac3a7aad01397addece",
+          "path": "src/ui/cockpit/replay/close-review-walk.tsx",
+          "fingerprint": "8e6dc749e5387993c70c9a3598c5357ee2e749f1943e239dd9426e373633f60f"
+        },
+        {
+          "item_id": "7df28e8b7a8f7ba611293bb747a42ea5d60a92ea0152a50cfac6dbb0226c808c",
+          "path": "e2e/d11/review-fetched.spec.ts",
+          "fingerprint": "71ab8366a902685bc20e6752b41666fb5cd2580557c5ec0bb0f1154bc61d8ce3"
+        },
+        {
+          "item_id": "93d04e7e222932950b3c4a67d3e43488fa370fb9d3fb3f1786e0dabaaf197e6a",
+          "path": "src/coordinators/trade-views/replay-view.ts",
+          "fingerprint": "b7a8738075f82684bc0ceeb28d503231318f2efacf83cee5be8440f062972bcd"
+        },
+        {
+          "item_id": "97f9f0e3c683f597aee7b0503f4803e42d85c73c0fcec512065b995b7820da16",
+          "path": "src/ui/cockpit/replay/readout.props.ts",
+          "fingerprint": "a0a93ae380b9e35655589882763c3ed820156b791348d8ff9dd398d640323985"
+        },
+        {
+          "item_id": "afb481bb4cba2dde003d8612c9d1b632dfbaebcf86b1d803500513f648266a88",
+          "path": "src/ui/screens/CardReplay.tsx",
+          "fingerprint": "b7883fb68b9817afe9064927345985499fe9cbc6961f4df682d59c638a2fb679"
+        },
+        {
+          "item_id": "b5295d1bedac853210cc93f4f89a20f33a40d0fdbb93147dc3299904ba8e8065",
+          "path": "src/ui/screens/MarkEntry.test.tsx",
+          "fingerprint": "a1813fcf3c3c92af1fc400687e42807b636323c03de4e14c582c188836ef1d02"
+        },
+        {
+          "item_id": "ba5fbb04fca03ff1953f3df04141a6756ee49b97455790da564dbc547ad53e17",
+          "path": "src/ui/format.ts",
+          "fingerprint": "e3f69f53d142b2d5f611f2d470eccca2936dbdc9460c8e59615278e522622edf"
+        },
+        {
+          "item_id": "bad5c69b3d1e03bf54bd2b1b2b13ff5e5a0dabd158881300fc1e86a4a591bb75",
+          "path": "src/ui/screens/trade-detail/Cockpit.tsx",
+          "fingerprint": "25d091ec118eb92aa823ef1b9b137ad0e7e5fa2d72532b42689c3a7f86a01b72"
+        },
+        {
+          "item_id": "c986f208cd94f9f07b0ebb3c169ef0911febddecd602ee0263ec1950274b1035",
+          "path": "src/ui/screens/MarkEntry.tsx",
+          "fingerprint": "c28999ff88d87672aa4f36b86fab9376d9e1c1738027faa319234e50395f3cb5"
+        },
+        {
+          "item_id": "ea03ecbf36e42899eb18f897fb8983e3c8efff8a23ee606ee3aa718ee2111f66",
+          "path": "src/ui/cockpit/replay/replay.props.ts",
+          "fingerprint": "7c826877536efb3495ab6a8e5ed7f8b6783353c9e30f5791aabcd63e3760a83c"
+        },
+        {
+          "item_id": "ef97ec8adcb3f7b11445abde758d6f413b0e72418b1d1e70110aaeb9d0da2558",
+          "path": "src/ui/cockpit/drawers/price-history.props.ts",
+          "fingerprint": "62f30cc37c75ccafc6d90e628049e40fd0f61048eaea5c63a4da7d6447c89208"
+        },
+        {
+          "item_id": "f17148ce925f689ef36048ab528a1c1fc622264812e6a2b3ad4bf29f654514db",
+          "path": "src/ui/cockpit/drawers/price-history.props.test.tsx",
+          "fingerprint": "63daaa0503afe91ade80256f8c5e0cb28adef00102e9ff8ca2a2befaf061fd43"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "0c354e084fbb8319ef6fe9cd7bf63353b7300b38a2554e2291b86aba45e7409d",
+          "path": "src/ui/cockpit/replay/cards.props.test.ts",
+          "fingerprint": "f40402f27f310e832069ba05b88d2f89ebf405373c5c6a447fa222b3212f57a0"
+        },
+        {
+          "item_id": "0db0c382b1e88a4f0d77204dd6e715a250ade6135af2584704ed7ae1561e6156",
+          "path": "src/ui/cockpit/drawers/replay.tsx",
+          "fingerprint": "54540a2cd515130ad5d8eb4bfe176f4c530864b2609ce5eac0624c79b20cb414"
+        },
+        {
+          "item_id": "1408b9ec5a414d262bd9dca6cacbb1ddcce76440bff0774009eca7c8694a94c2",
+          "path": "src/ui/format.test.ts",
+          "fingerprint": "e57b6ed54d369557ee5acce81a4578fc95e38d518fbef775a65affd2291ebdb3"
+        },
+        {
+          "item_id": "1a8b204813f2ba42444221ccf71dd5d66d82adae9a0ef7d191f74dc7f17e40e2",
+          "path": "src/ui/screens/MarksStep.test.tsx",
+          "fingerprint": "341b3dc87a15738efbf5ba42269275e0649651bc3b0cf73c83a6923bd37863da"
+        },
+        {
+          "item_id": "23b0d911b83585eec0e30105e7f56d8961ac3389c3033b81658164e2dbcdf19a",
+          "path": "e2e/d11/override.spec.ts",
+          "fingerprint": "777bff70c4e3140aeb123e70b4e90386a531a5ccb0430e2d3b7730595f723489"
+        },
+        {
+          "item_id": "6b3ea2ff8de74765e3af18e89799b9b10bb04a902bac37f58df69f7eda81b1bd",
+          "path": "src/ui/screens/MarksGrid.tsx",
+          "fingerprint": "9fb24f64d89275e5144e9691f7d6a8e3fc71ccf8b4ad24aafe25e8735eaf69f9"
+        },
+        {
+          "item_id": "6b92ae03127ea1ddc8532533fdfc76fdf696232c1bae7ac3a7aad01397addece",
+          "path": "src/ui/cockpit/replay/close-review-walk.tsx",
+          "fingerprint": "8e6dc749e5387993c70c9a3598c5357ee2e749f1943e239dd9426e373633f60f"
+        },
+        {
+          "item_id": "7df28e8b7a8f7ba611293bb747a42ea5d60a92ea0152a50cfac6dbb0226c808c",
+          "path": "e2e/d11/review-fetched.spec.ts",
+          "fingerprint": "71ab8366a902685bc20e6752b41666fb5cd2580557c5ec0bb0f1154bc61d8ce3"
+        },
+        {
+          "item_id": "93d04e7e222932950b3c4a67d3e43488fa370fb9d3fb3f1786e0dabaaf197e6a",
+          "path": "src/coordinators/trade-views/replay-view.ts",
+          "fingerprint": "b7a8738075f82684bc0ceeb28d503231318f2efacf83cee5be8440f062972bcd"
+        },
+        {
+          "item_id": "97f9f0e3c683f597aee7b0503f4803e42d85c73c0fcec512065b995b7820da16",
+          "path": "src/ui/cockpit/replay/readout.props.ts",
+          "fingerprint": "a0a93ae380b9e35655589882763c3ed820156b791348d8ff9dd398d640323985"
+        },
+        {
+          "item_id": "afb481bb4cba2dde003d8612c9d1b632dfbaebcf86b1d803500513f648266a88",
+          "path": "src/ui/screens/CardReplay.tsx",
+          "fingerprint": "b7883fb68b9817afe9064927345985499fe9cbc6961f4df682d59c638a2fb679"
+        },
+        {
+          "item_id": "b5295d1bedac853210cc93f4f89a20f33a40d0fdbb93147dc3299904ba8e8065",
+          "path": "src/ui/screens/MarkEntry.test.tsx",
+          "fingerprint": "a1813fcf3c3c92af1fc400687e42807b636323c03de4e14c582c188836ef1d02"
+        },
+        {
+          "item_id": "ba5fbb04fca03ff1953f3df04141a6756ee49b97455790da564dbc547ad53e17",
+          "path": "src/ui/format.ts",
+          "fingerprint": "e3f69f53d142b2d5f611f2d470eccca2936dbdc9460c8e59615278e522622edf"
+        },
+        {
+          "item_id": "bad5c69b3d1e03bf54bd2b1b2b13ff5e5a0dabd158881300fc1e86a4a591bb75",
+          "path": "src/ui/screens/trade-detail/Cockpit.tsx",
+          "fingerprint": "25d091ec118eb92aa823ef1b9b137ad0e7e5fa2d72532b42689c3a7f86a01b72"
+        },
+        {
+          "item_id": "c986f208cd94f9f07b0ebb3c169ef0911febddecd602ee0263ec1950274b1035",
+          "path": "src/ui/screens/MarkEntry.tsx",
+          "fingerprint": "c28999ff88d87672aa4f36b86fab9376d9e1c1738027faa319234e50395f3cb5"
+        },
+        {
+          "item_id": "ea03ecbf36e42899eb18f897fb8983e3c8efff8a23ee606ee3aa718ee2111f66",
+          "path": "src/ui/cockpit/replay/replay.props.ts",
+          "fingerprint": "7c826877536efb3495ab6a8e5ed7f8b6783353c9e30f5791aabcd63e3760a83c"
+        },
+        {
+          "item_id": "ef97ec8adcb3f7b11445abde758d6f413b0e72418b1d1e70110aaeb9d0da2558",
+          "path": "src/ui/cockpit/drawers/price-history.props.ts",
+          "fingerprint": "62f30cc37c75ccafc6d90e628049e40fd0f61048eaea5c63a4da7d6447c89208"
+        },
+        {
+          "item_id": "f17148ce925f689ef36048ab528a1c1fc622264812e6a2b3ad4bf29f654514db",
+          "path": "src/ui/cockpit/drawers/price-history.props.test.tsx",
+          "fingerprint": "63daaa0503afe91ade80256f8c5e0cb28adef00102e9ff8ca2a2befaf061fd43"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "a4b83c27f0641ab6a1b65e3dec0310a3925eec7af3926b71b89a5d929862b553",
+          "path": "evidence/D11/tdd-log/T11.23-B1.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 17167
+  }
+}

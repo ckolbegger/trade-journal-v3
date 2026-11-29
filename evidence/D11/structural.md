@@ -692,6 +692,7 @@ ocr of T11.23-F2 (session 66ebecca): complete, 2 files, no findings. `evidence/D
 | Critic | Gate | Tokens | Tool calls | Duration | Brief version | Defects |
 |---|---|---|---|---|---|---|
 | critic-1 | T11.23 | 177,712 | 155 | 12 min 36 s | critic-brief.md (2026-10-24 helpers rule), D11 Part A | 1 moderate, 3 low |
+| critic-2 | T11.23 | 161,173 | 199 | 10 min 33 s | critic-brief.md (2026-10-24 helpers rule), D11 Part A | none |
 
 **T11.23-F3** (main-session decision, after the advisor's check): T11.23-F1 removed `MarkFrame.bar`, but T11.12 case 2 asks for "a `ResolveFrames` frame … the session's effective Bar", and AC-MARK-006's evidence is "input frames" (completed in D12, which reads same-date Bars from frames; the acceptance row "Same-date Bars are in the frames"). The audit's Part B exemption missed this later-deliverable use. F3 restores `MarkFrame.bar` and its tests, exactly as before F1.
 *T11.23-F3 done:* `545e727c`. Red by assertion (`expected undefined to match object { revisionNumber: 1, … }` from the restored `frame.bar` assertion), then green; restored `MarkFrame.bar`, its fill, and the assertions F1 removed (including `ReviewChanged`'s `bar: { close: '52' }`). Typecheck, tsc6, lint, lint:deps exit 0; unit 284 / 3471, integration 173 / 438 pass.
@@ -710,3 +711,13 @@ ocr of T11.6.1 (session 23095d54): complete, 9 files, 2 findings. `evidence/D11/
 |---|---|---|---|---|---|
 | medium | bug | `tools/capacity/profile.ts:176` | A basis reset keeps unrequested engines' measurements; `project` would accept an old-recipe measurement, mixing recipes | Doubtful: the committed basis holds only chromium, re-measured here; only a later one-engine refresh of a multi-engine basis could reach it | tech debt |
 | low | maintainability | `tools/capacity/measure-page.ts:670-671` | Nested ternaries for `outcome` and `bucket` | Valid, style only | tech debt |
+
+### T11.23-B1
+
+ocr of T11.23-B1 (session 290598e3): complete, 18 files, no findings. `evidence/D11/ocr/T11.23-B1-890e023c.json`.
+
+**T11.23-B1** (critic-1 defect 1, moderate; the user's answer to Q5, option (b)): commit `890e023c`. W167 now says "Pricing provider · close of <Mon> <D>", the session's date in America/New_York, in the Marks grid's cell title, Price History, the Replay's session card and the Mark editor; `fetchedWords(observedAt, timeZone?)` became `closeOfWords(observedAt)` and the `timeZone` plumbing only it used was removed (Price History keeps `timeZone` for "Manual · saved"). Three cases red then green (case 3 in four places); no first-run passes. Browser (decision 143): `e2e/d11` and `e2e/d8p`, `e2e/d8r` history, 29 pass. ocr: no findings.
+
+**Gate run `t11.23-gate-b`** (browser-full, the one full run after the last fix; no separate quick run since ocr found nothing to fix), at `890e023c`: unit 284 / 3473 pass; integration 173 / 438 pass; browser-1 129 (5.9 min), browser-2 79 (4.5 min), browser-3 55 (3.1 min), browser-4 219 with 4 skipped (6.0 min); checks 14 of 14 exit 0. `run-complete.sh`: run complete.
+
+**Critic-2** (`evidence/D11/critic-2.md`), at `890e023c`: **PASS**, no defects. C11.1, C11.2, C11.3, C11.4 and the narrow layouts pass; W167 now reads "Pricing provider · close of Oct 13" everywhere it shows. Critic-1's low defects 2, 3 and 4 seen again (already tech debt). Its other minor observations go to tech debt for review. **The Part A gate closes** after two critics.

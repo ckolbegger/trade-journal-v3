@@ -19,3 +19,12 @@ Style-only ocr findings, Doubtful ocr findings that can't happen in the app toda
 - **Critic-1 defect 4 (low): the Replay card's source is a `title` on a non-focusable `div`.** Not announced by screen readers, unreachable on touch; Price History carries the same source in its accessible name.
 - **ocr T11.6.1 (`ed17aa1b`), Doubtful: a capacity basis reset keeps the engines it didn't re-measure** (`tools/capacity/measure-basis.ts`), and `project` accepts any measurement with finite figures, so a later one-engine refresh of a multi-engine basis could mix the old and new Close Review recipes. The basis holds only chromium today.
 - **ocr T11.6.1 (`ed17aa1b`), style: nested ternaries for `outcome` and `bucket`** in `tools/capacity/measure-page.ts:670-671` (suppressed repo-wide). Low.
+- **Critic-2 minor observations** (not defects; for review after the final gate):
+  - Price data still says "Connected · key saved" after the provider refused the key; only the Review says so (W171). No spec requires a status change.
+  - W171's "Check it on Price data" is plain text, not a link.
+  - An option with no bid (`NoQuote`), or a symbol the provider has no data for, leaves an empty cell with no line above the grid; no word was planned for it.
+  - A day with one override and one fetched Mark reopens with the grid expanded; an all-fetched day opens folded.
+  - The Restore preview counts Marks but not Daily Bars (Bars travel inside the observation records).
+  - **Test gap:** the browser case B11.5's `not.toContain(KEY)` over the downloaded backup can't fail, because the file is gzip-compressed; the critic's gunzip check showed the key absent. T11.32's canary grep and the T11.14 integration tests cover the export itself.
+  - Price data at 320 px, Disabled: blank space above "Not connected…" (the empty confirmation area).
+  - Not D11's: Price History's Trade P&L shows "$19.00" with no "+" beside "−$41.00".
