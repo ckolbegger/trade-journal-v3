@@ -551,3 +551,7 @@ Commit `3a93d42d` (19 files). Supporting cases (Market Data's `overridden`; the 
 ocr of T11.18 (session 18caf85b): complete, 18 files, no findings. `evidence/D11/ocr/T11.18-3a93d42d.json`.
 
 **Suite run `t11.18-mark-source`** (browser-auto 22bf2645 chose the full tier: `price-history.props.ts`), at `3a93d42d`: unit 284 / 3471 pass; integration 163 / 397 pass; browser all pass (129, 79, 55, 193 with 4 skipped); checks 13 of 14, `verify:capacity` known (Q3). `run-complete.sh`: run complete.
+
+## T11.19 — The live smoke test (Light)
+
+Commit `553f5905`. `tools/smoke-provider.ts`, `npm run smoke:provider` (`node --env-file-if-exists=.env.local`; the script reads `MARKETDATA_TOKEN` from the environment only). Without the token: "skipped", exit 0. One live run: session 2026-11-27, 2 observations, 0 diagnostics; AAPL Daily Bar and `AAPL261231C00355000` mid 12.27 at 18:00Z (the 13:00 ET early close), matching the T11.2.5 recording. Token count over the output: 0 (an uncommitted checker run the same way); output in `suite-runs/t11.19-smoke.txt`. Named in no suite. Note: the contract expires 2026-12-31; after that the script exits 1 until the constant changes. Light: no ocr, no suite run.
