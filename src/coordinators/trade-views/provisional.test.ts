@@ -264,6 +264,27 @@ describe('the provisional valuation of the Open list and Trade Detail (T11.25)',
     expect(other.current).not.toHaveProperty('provisional');
   });
 
+  it('should give Trade Detail of a Trade opened today the provisional figures, with no first Marks due while Provisional Prices value it', async () => {
+    const book = await world();
+    const trade = await book.stack.confirm({ symbol: 'XYZ', shares: '100', entry: '50.00', stop: '47.50', target: '56.00' });
+    const other = await book.stack.confirm({ symbol: 'ABC', shares: '100', entry: '50.00', stop: '47.50', target: '56.00' });
+    // Both bought this morning, after Monday's close: the Mark-based figures wait on today's close.
+    await book.stack.fill(trade, TUESDAY_10, '100', '50.00');
+    await book.stack.fill(other, TUESDAY_10, '100', '50.00');
+    const before = await book.detailOf(trade.tradeId);
+    expect(before.current.firstMarksDue).toBeDefined();
+
+    await book.press([['XYZ', '49.00', '2026-10-13T15:40:00Z']]);
+    const detail = await book.detailOf(trade.tradeId);
+    expect(detail.current.evaluation.currentMarkedPnl).toEqual(value(Rational.of(-101n)));
+    expect(detail.current.provisional).toBeDefined();
+    expect(detail.current).not.toHaveProperty('firstMarksDue');
+    // A Trade with no Provisional Price keeps its first Marks due, unlabelled.
+    const unpriced = await book.detailOf(other.tradeId);
+    expect(unpriced.current.firstMarksDue).toBe(before.current.firstMarksDue);
+    expect(unpriced.current).not.toHaveProperty('provisional');
+  });
+
   it('should leave the evidence binding unchanged and add no stored read', async () => {
     const book = await world();
     const trade = await book.stack.confirm({ symbol: 'XYZ', shares: '100', entry: '50.00', stop: '47.50', target: '56.00' });

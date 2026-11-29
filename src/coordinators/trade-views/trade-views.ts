@@ -918,7 +918,8 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
           evaluation: valuation.provisional?.evaluation ?? evaluation,
           ...optional('provisional', valuation.provisional && provisionalFiguresOf(valuation.provisional)),
           ...optional('datedLine', datedLine),
-          ...optional('firstMarksDue', firstMarksDueOf(session, evaluation, datedLine, settlement)),
+          // Provisional Prices value the Trade now, so no first Marks are awaited.
+          ...optional('firstMarksDue', valuation.provisional ? undefined : firstMarksDueOf(session, evaluation, datedLine, settlement)),
           ...optional('noLotsAfterMarks', noLotsAfterMarksOf(evaluation, datedLine)),
         };
         // The closes behind a Debt's due status come from the frame read; with none (after expiration, or no Position), from Market Data's frame for the Underlying.
