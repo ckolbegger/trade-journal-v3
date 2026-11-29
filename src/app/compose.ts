@@ -15,7 +15,7 @@ import { createTradeRecord } from '../modules/trade-record/index.ts';
 import { nyseSessionPolicy, type SessionPolicy } from '../domain/session-policy/index.ts';
 import { createPersistence, type IdGenerator, type LifecycleLock } from '../persistence/index.ts';
 import { createCredentialStore } from '../persistence/credentials.ts';
-import { adapters } from '../adapters/pricing/registry.ts';
+import type { ProviderAdapterModule } from '../modules/market-data/provider/port.ts';
 
 export interface ApplicationDeps {
   readonly indexedDB: IDBFactory;
@@ -42,6 +42,9 @@ export interface ApplicationDeps {
   readonly exportPort?: ExportPort;
   readonly download?: DownloadPort;
   readonly fileSelection?: FileSelectionPort;
+  // The installed pricing adapters (D11 P187), passed in by the browser entry point, which alone loads the
+  // Vite registry; plain-Node importers of this file build without any.
+  readonly pricingAdapters?: readonly ProviderAdapterModule[];
 }
 
 // The single application facade used by the UI and by the Node integration suite. It exposes
@@ -81,7 +84,7 @@ export async function createApplication(deps: ApplicationDeps) {
   const journal = createJournal({ persistence, ids: deps.ids, clock: deps.clock });
   const tradeRecord = createTradeRecord({ persistence, ids: deps.ids });
   const workspace = createWorkspace({ persistence, session, catalog, journal, host: deps.host, ids: deps.ids, clock: deps.clock, releaseId: deps.releaseId, sessionPolicy, locks: deps.locks, migrationHooks: deps.migrationHooks, restoreHooks: deps.restoreHooks, backup: { ...(deps.exportPort && { export: deps.exportPort }), ...(deps.download && { download: deps.download }) } });
-  const marketData = createMarketData({ persistence, ids: deps.ids, clock: deps.clock, sessionPolicy, pricing: { providers: adapters.map((a) => a.descriptor), credentials } });
+  const marketData = createMarketData({ persistence, ids: deps.ids, clock: deps.clock, sessionPolicy, pricing: { providers: (deps.pricingAdapters ?? []).map((a) => a.descriptor), credentials } });
   const tradeWorkflows = createTradeWorkflows({ persistence, catalog, journal, marketData, tradeRecord, clock: deps.clock, guard });
   // Daily Review shares this one Market Data (D4 A39): it never builds its own or sees the policy.
   const dailyReview = createDailyReview({ persistence, tradeRecord, catalog, journal, marketData, guard });

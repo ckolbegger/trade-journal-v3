@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, useLocation } from 'react-router';
 import { createApplication } from './app/compose.ts';
+import { adapters } from './adapters/pricing/registry.ts';
 import { createPostRestore } from './app/post-restore.ts';
 import { createWebLocksLifecycleLock } from './persistence/index.ts';
 import { randomIds, systemClock } from './app/system.ts';
@@ -68,6 +69,7 @@ async function start(container: HTMLElement) {
     exportPort: faults ? faults.faultyExportPort(browserExportPort(), window.indexedDB) : browserExportPort(),
     download: browserDownload(),
     fileSelection: browserFileSelection(),
+    pricingAdapters: adapters,
   });
   const facade = {
     Workspace: app.Workspace,
