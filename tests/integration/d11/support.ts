@@ -56,6 +56,12 @@ export async function closeWorlds(): Promise<void> {
   }
 }
 
+// Registers an emulator to be closed as soon as it starts, so a throw before any application is tracked leaks nothing.
+function watch(emulator: Emulator): Emulator {
+  if (!open.some((o) => o.emulator === emulator)) open.push({ emulator, apps: [] });
+  return emulator;
+}
+
 // Registers an application to be closed with its emulator.
 export function track(emulator: Emulator, app: Application): Application {
   const entry = open.find((o) => o.emulator === emulator);
@@ -66,7 +72,7 @@ export function track(emulator: Emulator, app: Application): Application {
 
 // A new Workspace on a device whose clock reads `now`, with the emulator (which requires the canary as its token) and no Trade.
 export async function newWorld(now: string): Promise<World> {
-  const emulator = await startEmulator({ token: CANARY });
+  const emulator = watch(await startEmulator({ token: CANARY }));
   const d = await device(undefined, now);
   const app = track(emulator, await launchWith(d, emulator));
   const opened = await app.Workspace.initialize({ timeZone: 'America/New_York' });
@@ -76,8 +82,9 @@ export async function newWorld(now: string): Promise<World> {
 
 // An onboarded Workspace seeded by `seed` with no provider installed (the older suites' helpers), then reopened with the emulator installed.
 export async function seededWorld<T>(now: string, seed: (app: Application, d: Device) => Promise<T>): Promise<World & { seeded: T }> {
-  const emulator = await startEmulator({ token: CANARY });
+  const emulator = watch(await startEmulator({ token: CANARY }));
   const { d, app: first } = await onboardedAt(now);
+  track(emulator, first);
   const seeded = await seed(first, d);
   first.persistence.close();
   const app = track(emulator, await launchWith(d, emulator));
