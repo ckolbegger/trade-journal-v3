@@ -6,6 +6,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { sequentialIds } from '../../../tests/support/workspace.ts';
 import { createMarketData, type MarketDataPrepareEntry, type PreparedMarketDataEffect } from './index.ts';
 import { resolve, type ObservationRecord } from './records.ts';
+import { applyProviderEvidence } from './provider-evidence.ts';
 
 // T5R.1: Market Data prepareEffects and applyPreparedEffects (D5R P37, A154, A163).
 
@@ -221,6 +222,36 @@ describe('applyPreparedEffects', () => {
     expect(committed).toEqual({ kind: 'Conflict', binding: `observation@${MONDAY}/ABC` });
     expect(await stored(persistence)).toEqual(before);
     expect(before.observations.map((o) => o.instrumentKey)).toEqual(['ABC']);
+  });
+});
+
+describe('prepared Manual override (T11.11, R3)', () => {
+  it('should accept the override as a prepared entry, committed once with the other entries (R3)', async () => {
+    const { marketData, persistence } = await setup();
+    // A fetched Mark for XYZ, stored through the evidence path recover uses.
+    const key = { instrumentKey: 'XYZ', tradingDate: MONDAY };
+    const ids = sequentialIds('prov');
+    const bar = { kind: 'DailyBar' as const, ...key, open: '50', high: '50', low: '50', close: '50' };
+    const { record: fetched } = applyProviderEvidence({ key, record: undefined, observations: [bar], providerId: 'testprov', sessionPolicy: nyseSessionPolicy, now: TUESDAY_NOON, newId: () => ids.next() });
+    expect((await persistence.commit({ checks: [], writes: [{ op: 'put', store: 'observations', value: { ...fetched! } }] })).kind).toBe('Committed');
+    const before = await stored(persistence);
+    const effect = await prepared(marketData, [
+      { key, expectedRevision: 1, intention: { kind: 'OverrideManualValuation', price: '55.00' } },
+      mark('ABC', '27.5'),
+    ]);
+    expect(await stored(persistence)).toEqual(before);
+    const [overridden] = effect.entries;
+    expect(overridden).toMatchObject({ classification: 'ManualOverride', resolutionRevision: 2, resolution: { kind: 'Available', mark: { price: '55', source: 'Manual' } } });
+    const tx = beginSemanticTransaction();
+    marketData.applyPreparedEffects(tx, effect);
+    const { checks, writes } = tx.close();
+    expect(writes.map((w) => [w.op, w.store])).toEqual(Array(2).fill(['put', 'observations']));
+    expect((await persistence.commit({ checks, writes })).kind).toBe('Committed');
+    const after = await stored(persistence);
+    expect(after.content).toBe((before.content as number) + 1);
+    const xyz = after.observations.find((o) => o.instrumentKey === 'XYZ')!;
+    expect(xyz.marks.map((m) => [m.intention, m.source])).toEqual([['ProviderInitial', { provider: 'testprov' }], ['ManualOverride', 'Manual']]);
+    expect(after.observations.find((o) => o.instrumentKey === 'ABC')!.marks).toHaveLength(1);
   });
 });
 

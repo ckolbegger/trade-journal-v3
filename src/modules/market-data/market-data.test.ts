@@ -8,6 +8,7 @@ import { countRequests } from '../../../tests/support/request-counter.ts';
 import { sequentialIds } from '../../../tests/support/workspace.ts';
 import { createMarketData, type MarketDataSaveCommand } from './index.ts';
 import type { ObservationRecord } from './records.ts';
+import { applyProviderEvidence } from './provider-evidence.ts';
 
 // T4.4: Manual Mark save (D4 P8, P9, P10, A35 to A38).
 
@@ -334,12 +335,98 @@ describe('key and price validation (P8, P9, P10)', () => {
     expect(await marketData.save(initial({ instrumentKey: 'DEAD', price: '0.00' }))).toMatchObject({ kind: 'Saved', resolution: { mark: { price: '0' } } });
   });
 
-  it('should reject OverrideManualValuation with VariantNotInstalled', async () => {
+});
+
+// T11.11: the deliberate Manual override of a provider Mark (D11 P183, A335; AC-MARK-002).
+const PROVIDER = 'testprov';
+const DATE = '2026-10-12';
+
+// A provider-sourced key, stored through the evidence path recover uses: a Daily Bar of XYZ with close 50.
+async function seedProviderKey(persistence: Awaited<ReturnType<typeof setup>>['persistence'], close = '50', instrumentKey = 'XYZ') {
+  const ids = sequentialIds('prov');
+  const key = { instrumentKey, tradingDate: DATE };
+  const bar = { kind: 'DailyBar' as const, ...key, open: close, high: close, low: close, close };
+  const { record } = applyProviderEvidence({ key, record: undefined, observations: [bar], providerId: PROVIDER, sessionPolicy: nyseSessionPolicy, now: TUESDAY_NOON, newId: () => ids.next() });
+  const committed = await persistence.commit({ checks: [], writes: [{ op: 'put', store: 'observations', value: { ...record! } }] });
+  if (committed.kind !== 'Committed') throw new Error('provider key not stored');
+}
+
+const override = (overrides: Partial<Extract<MarketDataSaveCommand, { intention: 'OverrideManualValuation' }>> = {}): MarketDataSaveCommand => ({
+  intention: 'OverrideManualValuation',
+  instrumentKey: 'XYZ',
+  tradingDate: DATE,
+  price: '55.00',
+  expectedResolutionRevision: 1,
+  ...overrides,
+});
+
+describe('Manual override of a provider Mark', () => {
+  it('should save an override on a provider-sourced key as a Manual revision with intention ManualOverride and no correction footprint', async () => {
     const { marketData, persistence } = await setup();
-    const before = await stored(persistence);
-    const result = await marketData.save({ intention: 'OverrideManualValuation', instrumentKey: 'XYZ', tradingDate: '2026-10-12', price: '52', expectedResolutionRevision: 'None' });
-    expect(result).toEqual({ kind: 'VariantNotInstalled', intention: 'OverrideManualValuation' });
-    expect(await stored(persistence)).toEqual(before);
+    await seedProviderKey(persistence);
+    const [before] = (await stored(persistence)).observations;
+    const result = await marketData.save(override());
+    if (result.kind !== 'Saved' || !('revision' in result)) throw new Error('expected a saved Mark');
+    expect(result.classification).toBe('ManualOverride');
+    expect(result.resolutionRevision).toBe(2);
+    expect(result.revision).toEqual({
+      revisionId: 'rev-0001',
+      revisionNumber: 2,
+      price: '55',
+      source: 'Manual',
+      intention: 'ManualOverride',
+      supersedes: before!.marks[0]!.revisionId,
+      observedAt: TUESDAY_NOON,
+      savedAt: TUESDAY_NOON,
+    });
+    expect(result.resolution).toMatchObject({ kind: 'Available', mark: { price: '55', source: 'Manual' } });
+    const [after] = (await stored(persistence)).observations;
+    expect(after!.marks).toHaveLength(2);
+    expect(after!.marks[0]).toEqual(before!.marks[0]);
+    expect(after!.effectiveMarkId).toBe('rev-0001');
+    expect(after!.bars).toEqual(before!.bars);
+  });
+});
+
+describe('Manual override against a later provider price', () => {
+  // recover asks only for gaps, so it never asks for an overridden key: the faithful seam for AC-MARK-002 is the
+  // evidence path recover saves through (applyProviderEvidence), applied to the stored record, then read back.
+  it('should keep the override effective when a later recovery returns a different provider price (AC-MARK-002)', async () => {
+    const { marketData, persistence } = await setup();
+    await seedProviderKey(persistence);
+    await marketData.save(override());
+    const [overridden] = (await stored(persistence)).observations;
+    const key = { instrumentKey: 'XYZ', tradingDate: DATE };
+    const laterBar = { kind: 'DailyBar' as const, ...key, open: '60', high: '60', low: '60', close: '60' };
+    const ids = sequentialIds('later');
+    const { record, changed } = applyProviderEvidence({ key, record: overridden, observations: [laterBar], providerId: PROVIDER, sessionPolicy: nyseSessionPolicy, now: TUESDAY_NOON, newId: () => ids.next() });
+    // The Bar refreshes; the Mark does not.
+    expect(changed).toBe(true);
+    expect(record!.marks).toEqual(overridden!.marks);
+    expect(record!.effectiveMarkId).toBe('rev-0001');
+    const committed = await persistence.commit({ checks: [], writes: [{ op: 'put', store: 'observations', value: { ...record! } }] });
+    expect(committed.kind).toBe('Committed');
+    const queried = await marketData.query({ kind: 'ResolveFrames', context: { kind: 'Review', reviewDate: DATE }, instruments: ['XYZ'] });
+    if (queried.kind !== 'Frames') throw new Error('expected frames');
+    expect(queried.frames[0]!.resolution).toMatchObject({ kind: 'Available', mark: { price: '55', source: 'Manual' } });
+  });
+});
+
+describe('refused Manual override', () => {
+  it('should refuse an override on a key with no Mark, or a Manual one', async () => {
+    const { marketData, persistence } = await setup();
+    // No record at all, then an acknowledged key with no Mark.
+    expect(await marketData.save(override({ expectedResolutionRevision: 'None' }))).toEqual({ kind: 'Rejected', issues: [{ field: 'key', code: 'NothingToOverride' }] });
+    await marketData.save({ intention: 'AssertUnavailable', instrumentKey: 'ACK', tradingDate: DATE, reason: 'no quote', expectedResolutionRevision: 'None' });
+    expect(await marketData.save(override({ instrumentKey: 'ACK' }))).toEqual({ kind: 'Rejected', issues: [{ field: 'key', code: 'NothingToOverride' }] });
+    // A Manual key: initial, then an override of an override.
+    await marketData.save(initial());
+    const manual = await stored(persistence);
+    expect(await marketData.save(override())).toEqual({ kind: 'Rejected', issues: [{ field: 'key', code: 'NothingToOverride' }] });
+    expect(await stored(persistence)).toEqual(manual);
+    await seedProviderKey(persistence, '50', 'PRV');
+    expect(await marketData.save(override({ instrumentKey: 'PRV' }))).toMatchObject({ kind: 'Saved', classification: 'ManualOverride' });
+    expect(await marketData.save(override({ instrumentKey: 'PRV', expectedResolutionRevision: 2, price: '56' }))).toEqual({ kind: 'Rejected', issues: [{ field: 'key', code: 'NothingToOverride' }] });
   });
 });
 

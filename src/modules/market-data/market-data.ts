@@ -44,7 +44,7 @@ interface SaveBase extends ObservationKey {
 export type MarketDataSaveCommand =
   | (SaveBase & { readonly intention: 'RecordInitialManualMark'; readonly price: string })
   | (SaveBase & { readonly intention: 'CorrectMark'; readonly price: string; readonly reason: string })
-  // Installed with the provider Marks it overrides (D11); until then it is refused.
+  // A deliberate valuation over a provider Mark: it asks no reason and leaves no Correction Footprint (D11 P183).
   | (SaveBase & { readonly intention: 'OverrideManualValuation'; readonly price: string })
   | (SaveBase & { readonly intention: 'AssertUnavailable'; readonly reason: string })
   | (SaveBase & { readonly intention: 'WithdrawAcknowledgment'; readonly reason?: string });
@@ -63,6 +63,7 @@ export type MarketDataIssueCode =
   | 'ReasonTooLong'
   | 'CorrectionUnchanged'
   | 'NothingToCorrect'
+  | 'NothingToOverride'
   | 'MarkExists'
   | 'NothingToWithdraw';
 
@@ -94,13 +95,12 @@ export type MarketDataSaveResult =
       readonly resolution: MarkResolution;
       readonly resolutionRevision: number;
       // The saved-intention classification of the revision just appended.
-      readonly classification: 'InitialManual' | 'Correction';
+      readonly classification: 'InitialManual' | 'Correction' | 'ManualOverride';
       readonly revision: MarkRevision;
       // The exact command binding that was accepted.
       readonly binding: ObservationKey & { readonly expectedResolutionRevision: ExpectedResolutionRevision };
     }
   | { readonly kind: 'Rejected'; readonly issues: readonly MarketDataIssue[] }
-  | { readonly kind: 'VariantNotInstalled'; readonly intention: 'OverrideManualValuation' }
   // The key changed since the command was prepared; nothing was written.
   | { readonly kind: 'Conflict'; readonly key: ObservationKey; readonly resolution: MarkResolution; readonly resolutionRevision: ExpectedResolutionRevision }
   | RuntimeNotWritable;
@@ -109,6 +109,7 @@ export type MarketDataSaveResult =
 export type MarketDataPrepareIntention =
   | { readonly kind: 'RecordInitialManualMark'; readonly price: string }
   | { readonly kind: 'CorrectMark'; readonly price: string; readonly reason: string }
+  | { readonly kind: 'OverrideManualValuation'; readonly price: string }
   | { readonly kind: 'AssertUnavailable'; readonly reason: string }
   | { readonly kind: 'WithdrawAcknowledgment'; readonly reason?: string };
 
@@ -141,7 +142,7 @@ export type PreparedMarketDataEntry = {
   readonly resolution: MarkResolution;
   readonly resolutionRevision: number;
 } & (
-  | { readonly classification: 'InitialManual' | 'Correction'; readonly revision: MarkRevision }
+  | { readonly classification: 'InitialManual' | 'Correction' | 'ManualOverride'; readonly revision: MarkRevision }
   | { readonly classification: 'Asserted' | 'Withdrawn'; readonly acknowledgment: AcknowledgmentVersion }
 );
 
@@ -509,12 +510,12 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
   // The key, price, and reason checks of one prepare entry (A35, A37), all reported together.
   function validateEntry({ key, intention }: MarketDataPrepareEntry): MarketDataIssue[] {
     const issues = validateKey(key);
-    if (intention.kind === 'RecordInitialManualMark' || intention.kind === 'CorrectMark') {
+    if (intention.kind === 'RecordInitialManualMark' || intention.kind === 'CorrectMark' || intention.kind === 'OverrideManualValuation') {
       const price = parseDecimal(intention.price);
       if (!price.ok) issues.push({ field: 'price', code: 'InvalidPrice' });
       else if (price.normalized.startsWith('-')) issues.push({ field: 'price', code: 'PriceNegative' });
     }
-    if (intention.kind === 'RecordInitialManualMark') return issues;
+    if (intention.kind === 'RecordInitialManualMark' || intention.kind === 'OverrideManualValuation') return issues;
     const reason = (intention.reason ?? '').trim();
     if (intention.kind !== 'WithdrawAcknowledgment' && reason === '') issues.push({ field: 'reason', code: 'ReasonRequired' });
     else if (reason.length > MAX_REASON) issues.push({ field: 'reason', code: 'ReasonTooLong' });
@@ -578,9 +579,10 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
   }
 
   // The prepare entry intention a single-key save command asks for.
-  function intentionOf(command: Exclude<MarketDataSaveCommand, { intention: 'OverrideManualValuation' }>): MarketDataPrepareIntention {
+  function intentionOf(command: MarketDataSaveCommand): MarketDataPrepareIntention {
     switch (command.intention) {
       case 'RecordInitialManualMark':
+      case 'OverrideManualValuation':
         return { kind: command.intention, price: command.price };
       case 'CorrectMark':
         return { kind: command.intention, price: command.price, reason: command.reason };
@@ -925,6 +927,11 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
           if (effective.price === normalizedPrice(intention.price)) return { field: 'price', code: 'CorrectionUnchanged' };
           return undefined;
         }
+        if (intention.kind === 'OverrideManualValuation') {
+          const effective = record?.marks.find((m) => m.revisionId === record.effectiveMarkId);
+          // Only a provider Mark is overridden: a Manual one is corrected, and a key with no Mark has nothing to override.
+          return !effective || effective.source === 'Manual' ? { field: 'key', code: 'NothingToOverride' } : undefined;
+        }
         if (intention.kind === 'WithdrawAcknowledgment' && resolve(record).kind !== 'AcknowledgedUnavailable') return { field: 'key', code: 'NothingToWithdraw' };
         return undefined;
       };
@@ -956,23 +963,24 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
         }
         const effective = current?.marks.find((m) => m.revisionId === current.effectiveMarkId);
         const base = { revisionId: deps.ids.next(), price: normalizedPrice(intention.price), source: 'Manual', observedAt: savedAt, savedAt } as const;
-        const revision: MarkRevision & { readonly intention: 'InitialManual' | 'Correction' } =
-          intention.kind === 'RecordInitialManualMark'
-            ? { ...base, revisionNumber: 1, intention: 'InitialManual' }
-            : {
-                ...base,
-                revisionNumber: effective!.revisionNumber + 1,
-                intention: 'Correction',
-                reason: intention.reason.trim(),
-                supersedes: effective!.revisionId,
-                correctionFootprint: {
-                  key,
-                  effectDate: key.tradingDate,
-                  savedAt,
-                  domains: ['Valuation', 'ConditionStatus', 'Replay'],
-                  replayInterval: { from: key.tradingDate, to: key.tradingDate },
-                },
-              };
+        const revision: MarkRevision & { readonly intention: 'InitialManual' | 'Correction' | 'ManualOverride' } = (() => {
+          if (intention.kind === 'RecordInitialManualMark') return { ...base, revisionNumber: 1, intention: 'InitialManual' };
+          const next = { ...base, revisionNumber: effective!.revisionNumber + 1, supersedes: effective!.revisionId };
+          // A deliberate override asks no reason and leaves no Correction Footprint (D11 P183).
+          if (intention.kind === 'OverrideManualValuation') return { ...next, intention: 'ManualOverride' };
+          return {
+            ...next,
+            intention: 'Correction',
+            reason: intention.reason.trim(),
+            correctionFootprint: {
+              key,
+              effectDate: key.tradingDate,
+              savedAt,
+              domains: ['Valuation', 'ConditionStatus', 'Replay'],
+              replayInterval: { from: key.tradingDate, to: key.tradingDate },
+            },
+          };
+        })();
         const resolutionRevision = (current?.resolutionRevision ?? 0) + 1;
         const record: ObservationRecord = {
           ...key,
@@ -1240,7 +1248,6 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
       });
     },
     async save(command) {
-      if (command.intention === 'OverrideManualValuation') return { kind: 'VariantNotInstalled', intention: command.intention };
       const key: ObservationKey = { instrumentKey: command.instrumentKey, tradingDate: command.tradingDate };
       const binding = { ...key, expectedResolutionRevision: command.expectedResolutionRevision };
       const prepared = await marketData.prepareEffects({ entries: [{ key, expectedRevision: command.expectedResolutionRevision, intention: intentionOf(command) }] });
