@@ -726,7 +726,7 @@ Status, not plan: editing this section is not a plan revision (decision 100, ame
 | T11.2.5 | Light | Done (main session; decision 145) | evidence only |
 | T11.3 | Standard | Done | `1f4dee2b`; B1 `3722983a` |
 | T11.4 | Full | Done | `ad9f7e6e`; B1 `57ca196f`; B2 `77c2c645`; B3 `61def585`; B4 `0f0ad23f`; B5 `4e002374` |
-| T11.5 | Full | Not started | |
+| T11.5 | Full | Done | `ef853cb1`; B1 `c6d1bf8c`; B2 `2dc617e2`; B3 `9f6b9477` |
 | T11.6 | Full | Done | `e30ec6f2`, `9dfc58ac`; B1 `fce0861c`; B2 `9bd17043` |
 | T11.6.1 | Standard | Paused: decision pending (Q3) | |
 | T11.6.2 | Full | Done (ahead of T11.6.1, paused on Q3) | `1a5f3d2c` |

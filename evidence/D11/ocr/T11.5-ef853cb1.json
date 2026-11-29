@@ -1,0 +1,184 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 6 finding(s) across 5 selected item(s).",
+  "summary": {
+    "files_reviewed": 5,
+    "comments": 6,
+    "total_tokens": 143007,
+    "input_tokens": 140488,
+    "output_tokens": 2519,
+    "cache_read_tokens": 20736,
+    "elapsed": "1m11s"
+  },
+  "tool_calls": {
+    "total": 15,
+    "by_tool": {
+      "code_comment": 2,
+      "code_search": 1,
+      "file_read": 12
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "tests/conformance/pricing-provider.ts",
+      "content": "None of the scripted prices exercises exponent expansion: even `0.0001` remains ordinary decimal notation with `String(Number(value))`. Replacing the adapter's decimal formatter with that naive conversion would still pass this check. Include a candle value such as `0.0000001`, which the emulator can transmit but JavaScript stringifies as `1e-7`, to verify the port's non-exponent decimal representation.",
+      "existing_code": "        { date: '2026-11-23', open: '345.4422', high: '350.1', low: '0.0001', close: '349.07' },",
+      "start_line": 212,
+      "end_line": 212,
+      "category": "test",
+      "severity": "medium"
+    },
+    {
+      "path": "tests/conformance/pricing-provider.ts",
+      "content": "This compares calendar days with a trading-session limit. A valid adapter requesting 60 sessions over roughly 84 calendar days would fail this provider-independent suite, even though it honors its descriptor. Have the harness report session counts (using the scripted session dates/calendar), or explicitly introduce a separate calendar-day bound rather than treating these units as interchangeable.",
+      "existing_code": "        expect(r.days).toBeLessThanOrEqual(bounds.maxSessionsPerRequest);",
+      "start_line": 187,
+      "end_line": 187,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "tests/conformance/pricing-provider.ts",
+      "content": "An adapter that discards all previously fetched observations on HTTP 429 passes this assertion because the loop is empty. The current Marketdata.app adapter fetches the stock successfully before encountering the option failure, so this scenario should verify retention of those stock bars. For a provider-independent check, make the harness ensure a successful response arrives before the injected failure, then assert that its observations remain in the result.",
+      "existing_code": "      const right = new Set(keyed(expectedOf(WORLD, [STOCK, OPTION], 'closing')));\n      for (const line of keyed(result.observations)) expect(right.has(line)).toBe(true);",
+      "start_line": 157,
+      "end_line": 158,
+      "category": "test",
+      "severity": "medium"
+    },
+    {
+      "path": "tests/conformance/pricing-provider.ts",
+      "content": "The instrument-bound stress test only exercises Closing requests, leaving bulk Latest requests unchecked. This already misses a violation in Marketdata.app: `jobsOf` puts all latest stocks into one bulk request although its descriptor declares `maxInstrumentsPerRequest: 1`. Add a many-instrument Latest scenario with scripted latest quotes and apply the same per-request and recovery-budget assertions.",
+      "existing_code": "      const manyAsk = asked(...many.map((s) =\u003e closing(s.key, '2026-11-25', '2026-11-25')));",
+      "start_line": 170,
+      "end_line": 170,
+      "category": "test",
+      "severity": "medium"
+    },
+    {
+      "path": "tests/conformance/pricing-provider.ts",
+      "content": "The suite unconditionally requests and requires both Stock and Option observations, without considering `module.descriptor.supports`. The port permits an adapter to support only one instrument kind; a valid stock-only adapter returning `Unsupported` for options (or an option-only adapter) will fail these checks. Build the scenarios and expected observations from the declared supported kinds, and test unsupported kinds separately.",
+      "existing_code": "const result = await fetchFrom(asked(closing(STOCK, '2026-11-23', '2026-11-25'), closing(OPTION, '2026-11-24', '2026-11-25'), latest(STOCK)));\n      expect(keyed(result.observations)).toEqual(keyed(expectedOf(WORLD, [STOCK, OPTION], 'both')));",
+      "start_line": 90,
+      "end_line": 91,
+      "category": "test",
+      "severity": "medium"
+    },
+    {
+      "path": "tests/conformance/pricing-provider.ts",
+      "content": "`failNext` fails only the next provider request, not every request for this instrument. A conforming adapter that fetches option quotes one session per request can lose November 24, then successfully return November 25; this assertion rejects that valid partial answer. Assert that successful stock data is retained without requiring all option observations to disappear, and validate any returned option observations against the scripted data.",
+      "existing_code": "expect(result.observations.some((o) =\u003e o.instrumentKey === OPTION)).toBe(false);",
+      "start_line": 147,
+      "end_line": 147,
+      "category": "test",
+      "severity": "medium"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Pricing-provider conformance framework, adapter fixtures, tests, and Vite configuration",
+      "files": [
+        "src/adapters/pricing/marketdata-app/conformance.fixture.ts",
+        "tests/conformance/broken-adapter.ts",
+        "tests/conformance/pricing-provider.test.ts",
+        "tests/conformance/pricing-provider.ts",
+        "vite.config.ts"
+      ]
+    }
+  ],
+  "session_id": "29a9e6f3-d936-4896-a5f0-50f99c11eb90",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "29a9e6f3-d936-4896-a5f0-50f99c11eb90",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "ef853cb1",
+      "resolved_base": "a17f4b99b157f7d529b0634f615421fe78e47663",
+      "resolved_head": "ef853cb1253bd60ceccee30d8bb102c6a8d94d4f",
+      "exact_range": "a17f4b99b157f7d529b0634f615421fe78e47663..ef853cb1253bd60ceccee30d8bb102c6a8d94d4f",
+      "source_artifact_sha256": "fe965dbb1b0b029583c66a02e2b731fd9cd1be066127bef38e34bac47f25df5e"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "0d3417f44257d396d0654fe7e97ccf9678a26d246138895b9d42c039596af99e",
+          "path": "tests/conformance/pricing-provider.ts",
+          "fingerprint": "e63ea575b5f56f2a0da8272f2f9d428bdeda248cea2e9b90e017c4e00bd151c1"
+        },
+        {
+          "item_id": "1957004d29e25b40fcd98223c2fac9fb395c41e70bad3566e17ee6a401220636",
+          "path": "vite.config.ts",
+          "fingerprint": "e1eb833212a5b735250c1c1c1f691bd7c5dc9ec9a09f391fe36054a7f0ff6584"
+        },
+        {
+          "item_id": "2d5220d842267c3ffb8bc30f37d4ba53fefcdd8611501d6e39857964569f4951",
+          "path": "tests/conformance/pricing-provider.test.ts",
+          "fingerprint": "fb684d6a1872aeba198969bf942de47c8d68e9e264e9c6dd8a13530331ec3ba3"
+        },
+        {
+          "item_id": "9976548eeff5fd7a32f11822c92c0cdd7f4832ace81207d2fb92684166bf3341",
+          "path": "tests/conformance/broken-adapter.ts",
+          "fingerprint": "2f0cb89f318020d915256a1a2e4c9654854698f4171e2e28c6772325426ba7ad"
+        },
+        {
+          "item_id": "c5e500d1f4389dc829654c920004a410ac55a5172f38066eef6065167b2799df",
+          "path": "src/adapters/pricing/marketdata-app/conformance.fixture.ts",
+          "fingerprint": "f99a42b3c8d70f05c8c7f16fd19ab23b9448e68911d7dab83542a0f6dbf8b318"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "0d3417f44257d396d0654fe7e97ccf9678a26d246138895b9d42c039596af99e",
+          "path": "tests/conformance/pricing-provider.ts",
+          "fingerprint": "e63ea575b5f56f2a0da8272f2f9d428bdeda248cea2e9b90e017c4e00bd151c1"
+        },
+        {
+          "item_id": "1957004d29e25b40fcd98223c2fac9fb395c41e70bad3566e17ee6a401220636",
+          "path": "vite.config.ts",
+          "fingerprint": "e1eb833212a5b735250c1c1c1f691bd7c5dc9ec9a09f391fe36054a7f0ff6584"
+        },
+        {
+          "item_id": "2d5220d842267c3ffb8bc30f37d4ba53fefcdd8611501d6e39857964569f4951",
+          "path": "tests/conformance/pricing-provider.test.ts",
+          "fingerprint": "fb684d6a1872aeba198969bf942de47c8d68e9e264e9c6dd8a13530331ec3ba3"
+        },
+        {
+          "item_id": "9976548eeff5fd7a32f11822c92c0cdd7f4832ace81207d2fb92684166bf3341",
+          "path": "tests/conformance/broken-adapter.ts",
+          "fingerprint": "2f0cb89f318020d915256a1a2e4c9654854698f4171e2e28c6772325426ba7ad"
+        },
+        {
+          "item_id": "c5e500d1f4389dc829654c920004a410ac55a5172f38066eef6065167b2799df",
+          "path": "src/adapters/pricing/marketdata-app/conformance.fixture.ts",
+          "fingerprint": "f99a42b3c8d70f05c8c7f16fd19ab23b9448e68911d7dab83542a0f6dbf8b318"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": []
+    },
+    "elapsed_ms": 70948
+  }
+}

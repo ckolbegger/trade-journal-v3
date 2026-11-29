@@ -1,0 +1,144 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 6 selected item(s).",
+  "summary": {
+    "files_reviewed": 6,
+    "comments": 0,
+    "total_tokens": 47064,
+    "input_tokens": 46780,
+    "output_tokens": 284,
+    "cache_read_tokens": 3328,
+    "elapsed": "12s"
+  },
+  "tool_calls": {
+    "total": 6,
+    "by_tool": {
+      "file_read": 6
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "Pricing provider conformance variants and supporting fixtures/emulator",
+      "files": [
+        "src/adapters/pricing/marketdata-app/conformance.fixture.ts",
+        "tests/conformance/broken-adapter.ts",
+        "tests/conformance/pricing-provider-variants.test.ts",
+        "tests/conformance/pricing-provider.ts",
+        "tests/conformance/variant-adapter.ts",
+        "tests/support/marketdata-emulator/server.ts"
+      ]
+    }
+  ],
+  "session_id": "737b5b96-7a03-40cc-bc04-0ac21ba58a5b",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "737b5b96-7a03-40cc-bc04-0ac21ba58a5b",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "9f6b9477",
+      "resolved_base": "2dc617e220acb080a4395b11717da303d8b64035",
+      "resolved_head": "9f6b947712860b566e10c1cd6a142f32fc49faf9",
+      "exact_range": "2dc617e220acb080a4395b11717da303d8b64035..9f6b947712860b566e10c1cd6a142f32fc49faf9",
+      "source_artifact_sha256": "ff09847c6c2c3580e991760ccd6b92ec3efa214e4f043ae7825368ecaa86aa52"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "0d3417f44257d396d0654fe7e97ccf9678a26d246138895b9d42c039596af99e",
+          "path": "tests/conformance/pricing-provider.ts",
+          "fingerprint": "d6b09cd55caf8d9c2ea5dd2ae42b02c020b4761cee1d501f83d1a3f6c9937588"
+        },
+        {
+          "item_id": "1591c434aff94a487107948d1a49d0caa11b3f85736ad48dda7c5ec804158e36",
+          "path": "tests/conformance/variant-adapter.ts",
+          "fingerprint": "4dba69f2d1858a63c5fe3f8b3d2b3a0f223786283ad4747e611c76cd66ece881"
+        },
+        {
+          "item_id": "7a98b2eb495781c3cc4c7441c48bf0c13da0b4281bde9f7b9f2772f8da937c3f",
+          "path": "tests/support/marketdata-emulator/server.ts",
+          "fingerprint": "12f458dc267a8ae02b3825a2b9376381e8862dbbed4a111080cb078e086dd3c7"
+        },
+        {
+          "item_id": "9976548eeff5fd7a32f11822c92c0cdd7f4832ace81207d2fb92684166bf3341",
+          "path": "tests/conformance/broken-adapter.ts",
+          "fingerprint": "b3d527a3b3bdbd607e1dbc7cb4302ed5aecfc04c8d6a047bc5ee634292de1095"
+        },
+        {
+          "item_id": "c5e500d1f4389dc829654c920004a410ac55a5172f38066eef6065167b2799df",
+          "path": "src/adapters/pricing/marketdata-app/conformance.fixture.ts",
+          "fingerprint": "62ae08bea6cca03383861dddfa6718d9a16073ffcd953632d0b8c630a8a7cbcc"
+        },
+        {
+          "item_id": "cf094df3b79908e08965bec6a83b5ad730283036dee8220b779232947aee494c",
+          "path": "tests/conformance/pricing-provider-variants.test.ts",
+          "fingerprint": "1a04f4df21606257d2df2fce529fac16f95646fec8efb77c2ef06314f717a0f3"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "0d3417f44257d396d0654fe7e97ccf9678a26d246138895b9d42c039596af99e",
+          "path": "tests/conformance/pricing-provider.ts",
+          "fingerprint": "d6b09cd55caf8d9c2ea5dd2ae42b02c020b4761cee1d501f83d1a3f6c9937588"
+        },
+        {
+          "item_id": "1591c434aff94a487107948d1a49d0caa11b3f85736ad48dda7c5ec804158e36",
+          "path": "tests/conformance/variant-adapter.ts",
+          "fingerprint": "4dba69f2d1858a63c5fe3f8b3d2b3a0f223786283ad4747e611c76cd66ece881"
+        },
+        {
+          "item_id": "7a98b2eb495781c3cc4c7441c48bf0c13da0b4281bde9f7b9f2772f8da937c3f",
+          "path": "tests/support/marketdata-emulator/server.ts",
+          "fingerprint": "12f458dc267a8ae02b3825a2b9376381e8862dbbed4a111080cb078e086dd3c7"
+        },
+        {
+          "item_id": "9976548eeff5fd7a32f11822c92c0cdd7f4832ace81207d2fb92684166bf3341",
+          "path": "tests/conformance/broken-adapter.ts",
+          "fingerprint": "b3d527a3b3bdbd607e1dbc7cb4302ed5aecfc04c8d6a047bc5ee634292de1095"
+        },
+        {
+          "item_id": "c5e500d1f4389dc829654c920004a410ac55a5172f38066eef6065167b2799df",
+          "path": "src/adapters/pricing/marketdata-app/conformance.fixture.ts",
+          "fingerprint": "62ae08bea6cca03383861dddfa6718d9a16073ffcd953632d0b8c630a8a7cbcc"
+        },
+        {
+          "item_id": "cf094df3b79908e08965bec6a83b5ad730283036dee8220b779232947aee494c",
+          "path": "tests/conformance/pricing-provider-variants.test.ts",
+          "fingerprint": "1a04f4df21606257d2df2fce529fac16f95646fec8efb77c2ef06314f717a0f3"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "8a2704b6d7423f7eff6bca2c977b038f96b55436ca51601ee44333b435c1f545",
+          "path": "evidence/D11/tdd-log/T11.5-B3.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 12025
+  }
+}

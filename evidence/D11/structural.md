@@ -165,3 +165,50 @@ ocr of T11.4-B4 (session a6246361): complete, 2 files, no findings. `evidence/D1
 ocr of T11.4-B5 (session 5f0036bf): complete, 2 files, no findings. `evidence/D11/ocr/T11.4-B5-4e002374.json`.
 
 **Suite run `t11.4-adapter`** (browser-auto 16b48cae chose the task tier), at `4e002374`: unit 273 files / 3339 tests pass; integration 163 / 396 pass; browser `@every-task` 5 pass (13.2 s); checks 13 of 14 exit 0, `verify:capacity` the known failure (Q3). `run-complete.sh`: run complete.
+
+## T11.5 — The adapter conformance suite (Full)
+
+Commit `ef853cb1`. `tests/conformance/pricing-provider.ts` (`conformanceChecks(module, harness)`, seven checks), `pricing-provider.test.ts` (runs every registry adapter; 10 pass), `broken-adapter.ts` (quotes with no stamp: the suite's stamp and decimal checks fail against it, proving it can fail); per-adapter harness `src/adapters/pricing/marketdata-app/conformance.fixture.ts` found by glob and paired by `providerId` (a registered adapter without one fails a case); `vite.config.ts` includes `tests/conformance/**/*.test.ts` in the unit project.
+- Subagent notes: (1) the Marketdata.app adapter's Latest request for stocks is one bulk request while its descriptor says `maxInstrumentsPerRequest: 1`, so the suite checks the per-request bound only on Closing asks (for T11.24: either the descriptor allows bulk for Latest or the adapter splits); (2) the rate-limit check requires only that returned observations are right, not that earlier ones survive; (3) the bounds check counts calendar days.
+
+## T11.5
+
+ocr of T11.5 (session 29a9e6f3): complete, 5 files, 6 findings. `evidence/D11/ocr/T11.5-ef853cb1.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | test | `pricing-provider.ts:212` | No scripted price needs exponent expansion (`0.0001` prints plainly), so a naive formatter passes the exact-decimals check | Valid | bug task T11.5-B1 |
+| medium | bug | `pricing-provider.ts:187` | The bound check compares calendar days to `maxSessionsPerRequest`, which counts sessions, so a valid adapter cutting by sessions fails | Valid | bug task T11.5-B1 |
+| medium | test | `pricing-provider.ts:157-158` | The rate-limit check passes an adapter that drops everything fetched before the 429 | Valid | bug task T11.5-B1 |
+| medium | test | `pricing-provider.ts:170` | The instrument-bound check covers only Closing asks, hiding the bulk Latest request over `maxInstrumentsPerRequest` | Valid; needs an adapter or descriptor change too | bug task T11.5-B2 |
+| medium | test | `pricing-provider.ts:90-91` | The scenarios ignore `descriptor.supports`, so a valid single-kind adapter fails | Valid | bug task T11.5-B1 |
+| medium | test | `pricing-provider.ts:147` | The partial-answer check rejects an adapter that splits an option's span into several requests | Valid | bug task T11.5-B1 |
+
+**T11.5-B1** (the round's test-only findings, one bug task). Defects: the exact-decimals check can't catch a naive float formatter; the sessions bound is checked in calendar days; the rate-limit check passes an adapter that drops earlier observations; the scenarios ignore `descriptor.supports`; the partial-answer check rejects an adapter that splits an option span. Cases: "it should fail an adapter that prints a small price in exponent form"; "it should count sessions, not calendar days, against maxSessionsPerRequest"; "it should fail an adapter that drops the observations fetched before a rate limit"; "it should run only the scenarios for the Instrument kinds the descriptor supports"; "it should accept an adapter that splits one Instrument's span into several requests when one of them fails".
+**T11.5-B2.** Finding: the per-request Instrument bound is checked only on Closing asks. Defect: Marketdata.app's Latest stock request is one bulk request over its descriptor's `maxInstrumentsPerRequest: 1`, a bound the descriptor states and the adapter breaks. Main-session decision (implementation level, recorded for review): the descriptor's `bounds` gains a Latest bound (`maxInstrumentsPerLatestRequest`, defaulting to `maxInstrumentsPerRequest`); Marketdata.app sets it to a bulk size it supports and splits beyond it, so a routine press stays one request (A341). Cases: "it should check every request's Instruments against the descriptor's bound for its kind of ask, Latest included"; "it should split a Latest stock request larger than its bound".
+*T11.5-B1 done:* commit `c6d1bf8c`. `SeenRequest` is `{instruments, span | null}`; sessions counted with the NYSE policy; variant adapters in `tests/conformance/variant-adapter.ts`.
+*T11.5-B2 done:* commit `2dc617e2`. `ProviderDescriptor.bounds.maxInstrumentsPerLatestRequest?` (absent: `maxInstrumentsPerRequest`); Marketdata.app sets 100 (an assumption: the docs state no bulk limit) and splits beyond it.
+
+### T11.5-B1
+
+ocr of T11.5-B1 (session 48692650): complete, 5 files, 4 findings. `evidence/D11/ocr/T11.5-B1-c6d1bf8c.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | test | `pricing-provider-variants.test.ts:28` | The exponent-price check needs a Stock: no option price prints in exponent form, so an option-only adapter with a naive formatter passes | Valid | bug task T11.5-B3 |
+| medium | test | `pricing-provider.ts:323` | `spanOf`'s `slice(all.length - sessions)` wraps when the asked span exceeds the window's ~730 sessions, so a large `maxSessionsPerRequest` is never split-tested | Valid, latent (Marketdata.app asks 187) | bug task T11.5-B3 |
+| medium | test | `pricing-provider.ts:180` | The rate-limit check assumes input-order fetching; the port doesn't require it | Valid | bug task T11.5-B3 |
+| medium | test | `pricing-provider.ts:166-167` | The partial-answer check passes a split adapter that discards its successful chunks | Valid | bug task T11.5-B3 |
+
+**T11.5-B3** (T11.5-B1's ocr round, test-only findings, one bug task). Defects: the exponent-price check is Stock-only; `spanOf` wraps silently past the window's sessions; the rate-limit check assumes input-order fetching; the partial-answer check passes a split adapter that drops its successful chunks. Cases: "it should fail an option-only adapter that prints a small price in exponent form"; "it should refuse loudly a bound larger than the scripted window can exercise"; "it should accept an adapter that fetches the rate-limited Instrument first, and fail one that drops what succeeded before the limit"; "it should fail a split adapter that drops the chunks that succeeded".
+
+### T11.5-B2
+
+ocr of T11.5-B2 (session 55ebff6a): complete, 6 files, no findings. `evidence/D11/ocr/T11.5-B2-2dc617e2.json`.
+*T11.5-B3 done:* commit `9f6b9477`. Option-only exponent price (10^24: option mids come to cents, and exponent form starts at 1e21); `spanOf` throws past the window; the double records `succeeded()` Closing requests and the checks require those observations; the emulator gains `answered` (calls past scripted failures and the token check). Case 4's first run passed because its assertion was added during case 3; removed for a genuine red, restored (note row in `tdd-log/T11.5-B3.md`).
+
+### T11.5-B3
+
+ocr of T11.5-B3 (session 737b5b96): complete, 6 files, no findings. `evidence/D11/ocr/T11.5-B3-9f6b9477.json`.
+
+**Suite run `t11.5-conformance`** (browser-auto a17f4b99 chose the full tier: `vite.config.ts` changed), at `9f6b9477`: unit 275 files / 3360 tests pass; integration 163 / 396 pass; browser-1 129 pass (5.9 m), browser-2 79 (4.6 m), browser-3 55 (3.2 m), browser-4 193, 4 skipped (5.6 m); checks 13 of 14 exit 0, `verify:capacity` the known failure (Q3). `run-complete.sh`: run complete.

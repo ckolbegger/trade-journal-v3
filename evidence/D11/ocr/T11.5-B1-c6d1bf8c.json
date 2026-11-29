@@ -1,0 +1,173 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 4 finding(s) across 5 selected item(s).",
+  "summary": {
+    "files_reviewed": 5,
+    "comments": 4,
+    "total_tokens": 199888,
+    "input_tokens": 197245,
+    "output_tokens": 2643,
+    "cache_read_tokens": 14976,
+    "elapsed": "1m13s"
+  },
+  "tool_calls": {
+    "total": 16,
+    "by_tool": {
+      "code_comment": 2,
+      "code_search": 1,
+      "file_find": 1,
+      "file_read": 12
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "tests/conformance/pricing-provider.ts",
+      "content": "Input order does not establish that `lineup.before` was fetched before the rate limit. The port does not require sequential, input-ordered requests: a conforming adapter can schedule the failing Instrument first, or batch both Instruments in one failed request when it supports a single kind. This assertion then rejects it despite no successful observations having been discarded. Have the double trigger the rate limit after an observed successful response, and assert preservation of the observations actually delivered.",
+      "existing_code": "      expect(keyed(result.observations.filter((o) =\u003e o.instrumentKey === lineup.before))).toEqual(keyed(expectedOf(WORLD, [lineup.before], 'closing')));",
+      "start_line": 180,
+      "end_line": 180,
+      "category": "test",
+      "severity": "medium"
+    },
+    {
+      "path": "tests/conformance/pricing-provider.ts",
+      "content": "When `sessions` exceeds the fixed calendar window, the negative slice index is interpreted relative to the end again, rather than returning the requested number of sessions. For example, a valid maxSessionsPerRequest of 250 requests 757 sessions from a window containing roughly 730, producing only the last roughly 27 sessions. The bounds check then never exercises splitting and can accept an adapter that ignores its span limit. Generate a sufficiently large covered window (or explicitly handle insufficient coverage) and verify the generated span exceeds the per-request bound.",
+      "existing_code": "  const dates = all.slice(all.length - sessions).map((s) =\u003e s.date);",
+      "start_line": 323,
+      "end_line": 323,
+      "category": "test",
+      "severity": "medium"
+    },
+    {
+      "path": "tests/conformance/pricing-provider-variants.test.ts",
+      "content": "The exponent regression is only exercised with Stock support. The only exponent-triggering price in WORLD is a stock bar; all option prices survive String(Number(price)) unchanged. Consequently, `failedBy({ supports: ['Option'], exponentPrices: true })` passes every check, leaving B1's decimal regression undetected for option-only adapters now admitted by this suite. Add a small option quote such as '0.0000001' and run this rejection assertion for option-only support as well.",
+      "existing_code": "    expect(await failedBy({ exponentPrices: true })).toContain('gives each price as the exact decimal string the provider holds');",
+      "start_line": 28,
+      "end_line": 28,
+      "category": "test",
+      "severity": "medium"
+    },
+    {
+      "path": "tests/conformance/pricing-provider.ts",
+      "content": "This subset assertion also accepts an adapter that discards all successful chunks of the failing Instrument. For example, when each session is a separate request, one session fails and another returns a quote; dropping that quote still passes because the loop is empty. That violates the partial-answer contract this check is meant to enforce. Extend the double's request observations to identify successful spans, and require their observations to be retained while excluding only the failed chunk, rather than allowing an arbitrary subset.",
+      "existing_code": "      const right = new Set(keyed(expectedOf(WORLD, [lineup.failing], 'closing')));\n      for (const line of keyed(result.observations.filter((o) =\u003e o.instrumentKey === lineup.failing))) expect(right.has(line)).toBe(true);",
+      "start_line": 166,
+      "end_line": 167,
+      "category": "test",
+      "severity": "medium"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Pricing provider conformance and adapter variant coverage",
+      "files": [
+        "src/adapters/pricing/marketdata-app/conformance.fixture.ts",
+        "tests/conformance/broken-adapter.ts",
+        "tests/conformance/pricing-provider-variants.test.ts",
+        "tests/conformance/pricing-provider.ts",
+        "tests/conformance/variant-adapter.ts"
+      ]
+    }
+  ],
+  "session_id": "48692650-5d74-4065-93a9-f3824b672014",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "48692650-5d74-4065-93a9-f3824b672014",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "c6d1bf8c",
+      "resolved_base": "ef853cb1253bd60ceccee30d8bb102c6a8d94d4f",
+      "resolved_head": "c6d1bf8c63c94d09563f8d661923696ed857a1e6",
+      "exact_range": "ef853cb1253bd60ceccee30d8bb102c6a8d94d4f..c6d1bf8c63c94d09563f8d661923696ed857a1e6",
+      "source_artifact_sha256": "f1af41a1d4c7836ecfddcfab2b716153a587fc3886457b833e9e1adcd3d4e29c"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "0d3417f44257d396d0654fe7e97ccf9678a26d246138895b9d42c039596af99e",
+          "path": "tests/conformance/pricing-provider.ts",
+          "fingerprint": "b5eb29211cc3bb862fa72288063634ee13fee325258d7a02adb9e82fa100980c"
+        },
+        {
+          "item_id": "1591c434aff94a487107948d1a49d0caa11b3f85736ad48dda7c5ec804158e36",
+          "path": "tests/conformance/variant-adapter.ts",
+          "fingerprint": "0e25d83d52dd87e5cbea58beed7f1812f202211715ed0f20b3218e4f8fb02cbd"
+        },
+        {
+          "item_id": "9976548eeff5fd7a32f11822c92c0cdd7f4832ace81207d2fb92684166bf3341",
+          "path": "tests/conformance/broken-adapter.ts",
+          "fingerprint": "c8c46fc11dabefa337656735bbf60e420035775bccfee79d49c9a3fe8dcab8ea"
+        },
+        {
+          "item_id": "c5e500d1f4389dc829654c920004a410ac55a5172f38066eef6065167b2799df",
+          "path": "src/adapters/pricing/marketdata-app/conformance.fixture.ts",
+          "fingerprint": "57861bef7dc7587321a40f0f74bb6ca173e74590be28063b3d3b89cdb49fcca6"
+        },
+        {
+          "item_id": "cf094df3b79908e08965bec6a83b5ad730283036dee8220b779232947aee494c",
+          "path": "tests/conformance/pricing-provider-variants.test.ts",
+          "fingerprint": "05e006f7d883a50f1a625abd536c2b4aa8806bbe6e464a7ec5deaa9659d429c7"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "0d3417f44257d396d0654fe7e97ccf9678a26d246138895b9d42c039596af99e",
+          "path": "tests/conformance/pricing-provider.ts",
+          "fingerprint": "b5eb29211cc3bb862fa72288063634ee13fee325258d7a02adb9e82fa100980c"
+        },
+        {
+          "item_id": "1591c434aff94a487107948d1a49d0caa11b3f85736ad48dda7c5ec804158e36",
+          "path": "tests/conformance/variant-adapter.ts",
+          "fingerprint": "0e25d83d52dd87e5cbea58beed7f1812f202211715ed0f20b3218e4f8fb02cbd"
+        },
+        {
+          "item_id": "9976548eeff5fd7a32f11822c92c0cdd7f4832ace81207d2fb92684166bf3341",
+          "path": "tests/conformance/broken-adapter.ts",
+          "fingerprint": "c8c46fc11dabefa337656735bbf60e420035775bccfee79d49c9a3fe8dcab8ea"
+        },
+        {
+          "item_id": "c5e500d1f4389dc829654c920004a410ac55a5172f38066eef6065167b2799df",
+          "path": "src/adapters/pricing/marketdata-app/conformance.fixture.ts",
+          "fingerprint": "57861bef7dc7587321a40f0f74bb6ca173e74590be28063b3d3b89cdb49fcca6"
+        },
+        {
+          "item_id": "cf094df3b79908e08965bec6a83b5ad730283036dee8220b779232947aee494c",
+          "path": "tests/conformance/pricing-provider-variants.test.ts",
+          "fingerprint": "05e006f7d883a50f1a625abd536c2b4aa8806bbe6e464a7ec5deaa9659d429c7"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "9d2140a9ef89cdf23b0bacfb274e41ee5debfb48fc8d0bb9456ed19d2f824486",
+          "path": "evidence/D11/tdd-log/T11.5-B1.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 73238
+  }
+}
