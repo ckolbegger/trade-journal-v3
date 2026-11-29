@@ -2,7 +2,7 @@
 
 Definition: `plan/implementation-plan.md`, "D11 — Automatic closing prices (Pricing Provider)" (decisions 13, 14, 15, 24, 38, 124 and 142). Sources: the provider check (`evidence/D11/provider-check.md`, 2026-11-26), the user's settled points in `plan/D11-drafting-handoff.md` (section 4), and the proposed spec changes (`plan/D11-spec-changes.md`). Drafted on `claude-opus-5.5` at `2a3fc568`, after D9.5 closed (tag `claude-opus-5.5-d9.5`) and plan revision 133.
 
-Status: **Draft, not agreed.** Q1, Q2, Q3, Q4 and Q5 were answered on 2026-11-28 (U5, U6, U7, U8, U9). The rest of section 11 is open, the spec text in `plan/D11-spec-changes.md` is not agreed, and the words W157 through W179 are not approved. Numbering continues from D9.5: P180, A329, W157, and decisions from 144.
+Status: **Draft, not agreed.** Q1, Q2, Q3, Q4, Q5 and Q6 were answered on 2026-11-28 (U5, U6, U7, U8, U9, U10). The rest of section 11 is open, the spec text in `plan/D11-spec-changes.md` is not agreed, and the words W157 through W179 are not approved. Numbering continues from D9.5: P180, A329, W157, and decisions from 144.
 
 **Checked against all of `specs/`, 2026-11-28.**
 - **Read in full by the drafting session:** Market Data, Daily Review, the overview, the delivery contract, the UI contract, Workspace, Trade Views and Reporting, the glossary, Trade Analysis, ADR 0007, and the acceptance scenarios D11 names.
@@ -41,6 +41,7 @@ Settled by the user before drafting (`plan/D11-drafting-handoff.md`, section 4).
 | U7 | **An option's Mark is the mid** (agreed 2026-11-28, Q3): the provider's `mid` at the close. With no bid or no ask, no Mark is saved and the trader types it. |
 | U8 | **A fetched Mark is not slip-checked** (agreed 2026-11-28, Q4). Typed Marks keep D9.5's check. |
 | U9 | **Candles** (agreed 2026-11-28, Q5). The Replay draws a candle for each stock session with a Bar. Price History's table shows only the Mark; a Bar session's high and low appear when the trader hovers over it. The Review shows no candles. |
+| U10 | **The Price data page** (agreed 2026-11-28, Q6). The key is entered on a "Price data" page, in the wide sidebar and from the About page on narrow screens, as Backup is placed (decision 113). |
 
 How the draft carries out U3. Each point is in the spec proposal and is put to the user there.
 - **The name.** The provisional price is named a Provisional Price, not a Mark (spec Choice 1), because the glossary's Mark is saved.
@@ -677,9 +678,7 @@ Asked one at a time, in this order, each with a recommendation. The breakdown is
 3. **Q3. An option's Mark: mid or last.** Agreed 2026-11-28 (U7): mid at the close; with no bid or no ask, no Mark is saved and the trader types it.
 4. **Q4. Is a fetched Mark slip-checked?** Agreed 2026-11-28 (U8): no; typed Marks keep the check.
 5. **Q5. Daily Bars and candles.** Agreed 2026-11-28 (U9): candles in the Replay; Price History's table unchanged, with a Bar session's high and low in the Mark's hover text; no candles in the Review.
-6. **Q6. Where the key is entered.**
-   - **Recommended:** a "Price data" page, in the wide sidebar and from the About page on narrow screens, as Backup is placed (decision 113). The Settings page stays D23's.
-   - **Rejected:** a panel inside the Review, hidden on other days. Waiting for D23, which leaves no way to enter the key.
+6. **Q6. Where the key is entered.** Agreed 2026-11-28 (U10): a "Price data" page, in the wide sidebar and from the About page on narrow screens, as Backup is placed.
 7. **Q7. The words W157 through W179** (section 1.7).
 
 Also for the user, not a question: the emulator listens on an operating-system-assigned port (A338). It never uses 5175 and never a fixed port of its own, and the standing rule says never to invent one. The four provider points in A345 are inferences until T11.2.5 records them on a trading day.
