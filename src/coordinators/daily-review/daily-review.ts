@@ -6,7 +6,7 @@ import { Rational } from '../../domain/values/index.ts';
 import { derive, planCall, type PlanCall, type DerivedTradeState, type IncoherentFacts, type LifecycleState, type TradeAnalysisRecord, type TradeEvaluation } from '../../domain/trade-analysis/index.ts';
 import { classifyDue, compareDueAnchors, compareOwed, owedStandingOf, type SessionCloses } from '../../domain/journal-debt/index.ts';
 import type { DebtProjection, HistoryAction, Journal, ObligationOutcome } from '../../modules/journal/index.ts';
-import type { EvidenceBinding, FrameContext, HistoricalGaps, MarketData, MarketDataPrepareEntry, MarketDataIssue, MarketDataReadSession, SeriesPoint } from '../../modules/market-data/index.ts';
+import type { EvidenceBinding, FrameContext, HistoricalGaps, MarketData, MarketDataPrepareEntry, MarketDataIssue, MarketDataReadSession, RecoverDiagnostic, SeriesPoint } from '../../modules/market-data/index.ts';
 import type { ReferenceCatalog } from '../../modules/reference-catalog/index.ts';
 import type { BrowseRecord, TradeRecord } from '../../modules/trade-record/index.ts';
 import { beginSemanticTransaction, type Persistence, type WorkspaceSnapshotBinding } from '../../persistence/index.ts';
@@ -416,18 +416,30 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
   // Integrity (A59) is whether the stored Trade agrees with all its facts, so it comes from a
   // second derivation with no cutoff; the cutoff derivation decides eligibility, state, and evaluation.
   // Undefined when a Trade commit expired the eligibility cursor.
-  // With a read session, each Trade whose facts replay is valued through the module at the session's close, which derives it
-  // once (the cutoff derivation is the valuation's state); the integrity derivation stays here (A192). Without one, the cutoff
-  // derivation is made here, for a read that only needs the Trades' requirements.
-  // The open takes no dated line (decision 104) and, with `withGaps`, the gaps of each Trade's Instruments; every Trade is
-  // valued in one synchronous run, so their frames and gap scans share the Review date's read snapshot.
-  async function eligibleTrades(cutoff: string, reviewDate: string, read?: { readonly session: MarketDataReadSession; readonly beforeSession?: MarketDataReadSession; readonly withGaps: boolean }): Promise<EligibleTrade[] | undefined> {
+  // This is the first of the open's three steps (P182): it reads through Trade Record and Trade Analysis alone, and the
+  // Trades it returns have not been valued. A read that only needs the Trades' requirements stops here.
+  async function deriveEligible(cutoff: string, reviewDate: string): Promise<EligibleTrade[] | undefined> {
     const records = await eligibleRecords(cutoff);
     if (!records) return undefined;
-    const entries = await Promise.all(
-      records.map(async ({ summary, analysis }): Promise<EligibleTrade> => {
-        const integrity = derive({ record: analysis });
-        if (!read || integrity.kind !== 'Derived') return { summary, analysis, integrity, derivation: derive({ record: analysis, cutoff, valuationDate: reviewDate }) };
+    return records.map(({ summary, analysis }) => ({ summary, analysis, integrity: derive({ record: analysis }), derivation: derive({ record: analysis, cutoff, valuationDate: reviewDate }) }));
+  }
+
+  const isOpenAtCutoff = ({ derivation }: EligibleTrade) => derivation.kind !== 'Derived' || derivation.expectedLifecycle === 'Open';
+
+  async function eligibleTrades(cutoff: string, reviewDate: string): Promise<EligibleTrade[] | undefined> {
+    const derived = await deriveEligible(cutoff, reviewDate);
+    return derived?.filter(isOpenAtCutoff);
+  }
+
+  // The third step: each Trade whose facts replay is valued through the module at the session's close, which derives it
+  // once (the cutoff derivation is the valuation's state); the integrity derivation stays with the first step (A192).
+  // The open takes no dated line (decision 104) and, with `withGaps`, the gaps of each Trade's Instruments; every Trade is
+  // valued in one synchronous run, so their frames and gap scans share the Review date's read snapshot.
+  async function valueEligible(entries: readonly EligibleTrade[], read: { readonly session: MarketDataReadSession; readonly beforeSession?: MarketDataReadSession; readonly withGaps: boolean }): Promise<EligibleTrade[]> {
+    const valued = await Promise.all(
+      entries.map(async (entry): Promise<EligibleTrade> => {
+        const { summary, analysis, integrity } = entry;
+        if (integrity.kind !== 'Derived') return entry;
         // Both valuations are asked in this one run, so the session before's Marks are read once for every Trade (P133).
         const [valuation, earlier] = await Promise.all([
           valueTrade(read.session, analysis, { factsAtClose: true, skipDatedLine: true, withGaps: read.withGaps }),
@@ -438,7 +450,21 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
         return { summary, analysis, integrity, derivation: valuation.state, valuation, ...(before && { before }) };
       }),
     );
-    return entries.filter(({ derivation }) => derivation.kind !== 'Derived' || derivation.expectedLifecycle === 'Open');
+    return valued.filter(isOpenAtCutoff);
+  }
+
+  // The second step: Market Data recovers the Marks the walked Trades require, each Instrument from its earliest relevance, in its own
+  // commit (P182). With no provider Enabled it stops after one configuration read. A recovery that reports a failure leaves the
+  // Review to open on what is saved, with Manual Mark tasks: the diagnostics are returned, never thrown.
+  async function recoverForOpen(walked: readonly EligibleTrade[], reviewDate: string): Promise<readonly RecoverDiagnostic[]> {
+    const { earliest } = observationNeeds(walked);
+    if (earliest.size === 0) return [];
+    if ((await deps.marketData.getProviderConfiguration()).state === 'Disabled') return [{ kind: 'NotConfigured' }];
+    const recovered = await deps.marketData.recover({
+      context: { kind: 'Review', reviewDate },
+      instruments: [...earliest].map(([instrumentKey, earliestExposure]) => ({ instrumentKey, earliestExposure })),
+    });
+    return recovered.kind === 'Recovered' ? recovered.diagnostics : [];
   }
 
   // The module reads are separate transactions, so a read is accepted only if the Workspace is
@@ -553,17 +579,21 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
   // One pass over the module reads. Its Review carries what the pass itself learned of the binding.
   // `withGaps` false skips the historical Mark-gap scan: the frames and snapshot are the ones `recover` gives, the gaps are left empty.
   // `from` is the Trade a save just resolved: the next step is looked for from it.
-  async function assemble(context: FrameContext, withGaps = true, from?: string, withFinished = false): Promise<Pass> {
+  // `recovery` is given by `open` alone: it recovers once and keeps its diagnostics, so an assembly read again recovers no more.
+  async function assemble(context: FrameContext, withGaps = true, from?: string, withFinished = false, recovery?: { diagnostics?: readonly RecoverDiagnostic[] }): Promise<Pass> {
     const session = await deps.marketData.query({ kind: 'ResolveSession', context });
     if (session.kind === 'Rejected') return session;
     if (session.kind !== 'Session') throw new Error(`unexpected session result: ${session.kind}`);
     const { tradingDate: reviewDate, closeInstant: cutoff } = session;
+    // P182: derive the Trades' requirements, recover for them, then open the read session and value, so the session reads what recovery saved.
+    const derived = await deriveEligible(cutoff, reviewDate);
+    if (!derived) return { kind: 'Expired' };
+    if (recovery) recovery.diagnostics ??= await recoverForOpen(derived.filter(isOpenAtCutoff), reviewDate);
     // One read session for the whole pass: each Trade is valued through the module, and each date and Instrument is read once.
     const read = await deps.marketData.openReadSession({ kind: 'Review', reviewDate });
     // The session before the Review Date, read as a session of its own so the Review's binding holds only the Review date's Marks.
     const beforeSession = read.previousSessionDate ? await deps.marketData.openReadSession({ kind: 'Review', reviewDate: read.previousSessionDate }, { withoutStale: true }) : undefined;
-    const derivations = await eligibleTrades(cutoff, reviewDate, { session: read, ...(beforeSession && { beforeSession }), withGaps });
-    if (!derivations) return { kind: 'Expired' };
+    const derivations = await valueEligible(derived, { session: read, ...(beforeSession && { beforeSession }), withGaps });
     const { requirements, earliest } = observationNeeds(derivations);
     // The frames the valuations read, in one answer; with no walked Trade there is no Instrument to scan for gaps, and the
     // answer still gives the previous close the owed group needs.
@@ -1312,17 +1342,19 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
     save,
 
     // A Review is accepted only if the Workspace is unchanged across its assembly (A46).
-    open: (request) =>
-      coherently<OpenDailyReviewResult>(async () => {
-        const pass = await assemble({ kind: 'Current', asOf: request.asOf }, true, undefined, true);
+    open: (request) => {
+      const recovery: { diagnostics?: readonly RecoverDiagnostic[] } = {};
+      return coherently<OpenDailyReviewResult>(async () => {
+        const pass = await assemble({ kind: 'Current', asOf: request.asOf }, true, undefined, true, recovery);
         if (pass.kind === 'Expired') return { retry: true };
         if (pass.kind === 'Empty') {
           const { reviewDate, cutoff, owed, evidence } = pass;
           return { settle: (binding) => ({ kind: 'Empty', reviewDate, cutoff, owed, binding: { ...binding, ...evidence } }) };
         }
         if (pass.kind !== 'Ready') return { done: pass };
-        return { settle: (binding) => ({ kind: 'Ready', ...pass.review, binding: { ...binding, ...pass.evidence } }) };
-      }),
+        return { settle: (binding) => ({ kind: 'Ready', ...pass.review, diagnostics: recovery.diagnostics ?? [], binding: { ...binding, ...pass.evidence } }) };
+      });
+    },
 
     getTrade,
   };

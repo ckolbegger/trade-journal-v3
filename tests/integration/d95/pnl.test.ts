@@ -14,7 +14,8 @@ const tallyOf = (requests: readonly CountedRequest[]): Tally => {
 };
 
 // open's counts as I9AR.4 pins them, unchanged by the P&L.
-const OPEN = { 'journalDebts.getAll': 1, 'journalDefinitions.getAll': 1, 'journalEntries.getAll': 1, 'journalObligations.getAll': 1, 'journalTypes.getAll': 1, 'meta.get': 14, 'observations.getAll': 4, 'trades.getAll': 2 };
+// D11 T11.13 (R1): the open reads the provider configuration once, in a snapshot of its own (providerConfig.getAll and that snapshot's meta.get), before it recovers or skips recovery.
+const OPEN = { 'journalDebts.getAll': 1, 'journalDefinitions.getAll': 1, 'journalEntries.getAll': 1, 'journalObligations.getAll': 1, 'journalTypes.getAll': 1, 'meta.get': 15, 'observations.getAll': 4, 'providerConfig.getAll': 1, 'trades.getAll': 2 };
 
 describe('I95.16-D2 The walked Trade carries its P&L', () => {
   it('should keep open at its request counts with the P&L', { timeout: 120_000 }, async () => {

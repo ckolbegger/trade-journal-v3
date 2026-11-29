@@ -70,7 +70,13 @@ describe('T7.29 query count: the Review open and Trade Detail with Settlement Du
     // The one allowed difference: the baseline's contracts are still live, so D6 reads their marks through the `byInstrumentDate`
     // index of `observations`; an expired contract has no mark to read, so the due runs make no such read (also checked below).
     const isMarkRead = (r: CountedRequest) => r.store === 'observations' && r.on === 'index';
-    const withoutMarkReads = (requests: readonly CountedRequest[]) => requests.filter((r) => !isMarkRead(r));
+    // D11 T11.13 (R1): a baseline Review holds live contracts, so its open reads the provider configuration (providerConfig.getAll and that
+    // snapshot's meta.get); a due run holds no Instrument to value, so its open skips recovery and reads neither. The baseline drops them here.
+    const withoutMarkReads = (requests: readonly CountedRequest[]) => {
+      const kept = requests.filter((r) => !isMarkRead(r) && r.store !== 'providerConfig');
+      kept.splice(kept.findIndex((r) => r.store === 'meta'), 1);
+      return kept;
+    };
     // Exactly these requests are removed from each baseline: 2 cursor opens and 2 getAll on `byInstrumentDate`, in this order, for
     // 2 Trades, 4 Trades and 2 Trades on 2 dates alike (a constant, not per Trade). Any other index read on `observations` fails here.
     // A read on another store is not caught here; the tally below catches it.

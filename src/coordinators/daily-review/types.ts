@@ -10,7 +10,7 @@ import type { StorageFailure } from '../mutation-guard.ts';
 import type { AttentionBand, AttentionReason, CalculationFamily, Pressure, MeterReading, PressureResult, PlanExitFacts, SettlementItem } from '../valuation/index.ts';
 import type { TradeReplayView } from '../trade-views/index.ts';
 import type { AnswerInput, DailyAction, DebtProjection, HistoryAction, DeclineProjection, EntryDefinitionRecord, EntryProjection, JournalIssue, JournalObligationKey, ObligationOutcome, PromptRole } from '../../modules/journal/index.ts';
-import type { AcknowledgmentVersion, ExpectedResolutionRevision, MarkFrame, MarketDataConflictedKey, MarketDataIssue, MarketDataPrepareEntry, MarketDataPrepareIssue, MarkResolution, ObservationKey, PreparedMarketDataEntry } from '../../modules/market-data/index.ts';
+import type { AcknowledgmentVersion, ExpectedResolutionRevision, MarkFrame, MarketDataConflictedKey, MarketDataIssue, MarketDataPrepareEntry, MarketDataPrepareIssue, MarkResolution, ObservationKey, PreparedMarketDataEntry, RecoverDiagnostic } from '../../modules/market-data/index.ts';
 
 // The request names the date and the as-of instant (Daily Review, "Date, eligibility, and ordering").
 // D4 opens LatestCompleted only (P15); an exact date arrives in D15.
@@ -281,7 +281,8 @@ export type OpenDailyReviewResult =
   // binding their cards are opened against (A90).
   | { readonly kind: 'Empty'; readonly reviewDate: string; readonly cutoff: Instant; readonly owed: readonly OwedReflectionsTrade[]; readonly binding: ReviewBinding }
   // `owed` is the group after the walk: due-reflection Trades first, then oldest owed anchor, then Trade identity (A89).
-  | { readonly kind: 'Ready'; readonly reviewDate: string; readonly cutoff: Instant; readonly families: readonly ReviewFamily[]; readonly owed: readonly OwedReflectionsTrade[]; readonly completion: ReviewCompletion; readonly day?: DaySummary; readonly binding: ReviewBinding }
+  // `diagnostics` is what recovery reported on the way in (A339), transient and never stored; `open` always sets it, and a screen that builds a Ready view may leave it off.
+  | { readonly kind: 'Ready'; readonly reviewDate: string; readonly cutoff: Instant; readonly families: readonly ReviewFamily[]; readonly owed: readonly OwedReflectionsTrade[]; readonly completion: ReviewCompletion; readonly day?: DaySummary; readonly binding: ReviewBinding; readonly diagnostics?: readonly RecoverDiagnostic[] }
   // Writes kept landing between the read phases; nothing incoherent is returned (A46).
   | { readonly kind: 'ChangedDuringAssembly' }
   | { readonly kind: 'Rejected'; readonly issues: readonly MarketDataIssue[] };
