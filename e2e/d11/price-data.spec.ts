@@ -1,5 +1,6 @@
 // B11.1 The Price data page through Disabled, Enabled, Replace and Disconnect; the key never shown again; read-only; focus after each press (AC-UI-001, AC-UI-002).
 import { ABC_DEF_D11, expect, firstPage, forBothWidths, KEY, launchD11, MONDAY_1700, openApp, openPriceData, expectNoSidewaysScroll } from './support.ts';
+import { probe } from '../d1/support.ts';
 import type { Page } from '@playwright/test';
 
 const SECOND_KEY = 'CANARY-key-d11-browser-replacement-81d4';
@@ -63,6 +64,9 @@ forBothWidths('should walk Price data through Disabled, Enabled, Replace and Dis
   await expect(status(page)).toHaveText('Connected · key saved');
   await expectFocusOnResult(page, 'Connected · key saved', 'after Replace key');
   await expectNothingOfTheKey(page, [KEY, SECOND_KEY], 'after Replace key');
+  // The second key is the one stored: a read-only probe of the credentials database; only booleans are compared, so no key is printed.
+  const stored = ((await probe(page))['tj-credentials']?.stores['credentials'] ?? []) as { key: string }[];
+  expect(stored.map((record) => record.key === SECOND_KEY), 'the stored key is not the second key').toEqual([true]);
 
   // Disconnect: the key is removed, the words say so, Save key returns, focus on the confirmation.
   await button(page, 'Disconnect').click();
