@@ -121,6 +121,24 @@ describe('configureProvider and getProviderConfiguration', () => {
     expect(await storedRevisions(persistence)).toHaveLength(1);
   });
 
+  it('should save only one of two configure calls made against the same revision', async () => {
+    const { marketData, persistence, credentials } = await setup();
+    await marketData.configureProvider(enable());
+    const keyA = 'CANARY-race-key-a-0008';
+    const keyB = 'CANARY-race-key-b-0008';
+    const results = await Promise.all([marketData.configureProvider(enable(keyA, 1)), marketData.configureProvider(enable(keyB, 1))]);
+    const saved = results.filter((r) => r.kind === 'Saved');
+    const conflicts = results.filter((r) => r.kind === 'Conflict');
+    expect(saved).toHaveLength(1);
+    expect(conflicts).toHaveLength(1);
+    expect(conflicts[0]).toEqual({ kind: 'Conflict', view: { state: 'Enabled', revision: 2, providerId: 'testprov', label: 'Test Provider', keySaved: true } });
+    const numbers = (await storedRevisions(persistence)).map((r) => r['revisionNumber']);
+    expect(numbers.sort()).toEqual([1, 2]);
+    // The losing call left the key alone: the stored key is the winner's.
+    const winnerKey = results[0].kind === 'Saved' ? keyA : keyB;
+    expect(await credentials.readerFor('testprov')()).toBe(winnerKey);
+  });
+
   it('should return RuntimeNotWritable and write nothing outside Writable', async () => {
     const { marketData, persistence, credentials, state } = await setup();
     state.refusal = REFUSAL;

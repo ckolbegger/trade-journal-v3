@@ -514,14 +514,32 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
   }
 
   async function readConfigurationChain(): Promise<readonly ProviderConfigRevision[]> {
-    const { value } = await deps.persistence.readSnapshot(['providerConfig'], (tx) => tx.getAll('providerConfig'));
-    return (value as unknown as ProviderConfigRevision[]).sort((a, b) => a.revisionNumber - b.revisionNumber);
+    return (await readConfigurationSnapshot()).chain;
   }
 
-  // The next revision of the chain, which only ever grows.
-  function appendRevision(chain: readonly ProviderConfigRevision[], providerId: string, enabled: boolean) {
-    const revision: ProviderConfigRevision = { revisionId: deps.ids.next(), revisionNumber: chain.length + 1, providerId, enabled, savedAt: deps.clock.now() };
-    return deps.persistence.commit({ checks: [], writes: [{ op: 'add', store: 'providerConfig', value: { ...revision } }] });
+  // The chain with the content revision it was read at, which appending rechecks inside the commit.
+  async function readConfigurationSnapshot() {
+    const { value, binding } = await deps.persistence.readSnapshot(['providerConfig'], (tx) => tx.getAll('providerConfig'));
+    const chain = (value as unknown as ProviderConfigRevision[]).sort((a, b) => a.revisionNumber - b.revisionNumber);
+    return { chain, contentRevision: binding.contentRevision };
+  }
+
+  // The next revision of the chain, which only ever grows. The chain is keyed by revision id, so no record's
+  // revision can bind its head; the commit instead refuses when the Workspace's content moved since the read.
+  // A move that left the head alone (any other write) is retried, a moved head is the caller's Conflict.
+  async function appendRevision(expectedRevision: 'None' | number, providerId: string, enabled: boolean) {
+    for (let attempt = 0; ; attempt++) {
+      const { chain, contentRevision } = await readConfigurationSnapshot();
+      if (expectedRevision !== (chain.at(-1)?.revisionNumber ?? 'None')) return { kind: 'Conflict' as const };
+      const revision: ProviderConfigRevision = { revisionId: deps.ids.next(), revisionNumber: chain.length + 1, providerId, enabled, savedAt: deps.clock.now() };
+      const committed = await deps.persistence.commit({
+        checks: [{ name: `providerConfig@${contentRevision}`, store: 'meta', key: 'content', verify: (current) => current?.['contentRevision'] === contentRevision }],
+        writes: [{ op: 'add', store: 'providerConfig', value: { ...revision } }],
+      });
+      if (committed.kind === 'ConstraintViolation' || committed.kind === 'EarlyAutoCommitGuard') throw new Error(`provider configuration commit refused: ${committed.kind}`);
+      if (committed.kind !== 'Conflict') return committed;
+      if (attempt === 2) return { kind: 'Conflict' as const };
+    }
   }
 
   async function readProviderConfiguration(): Promise<ProviderConfigurationView> {
@@ -1117,11 +1135,12 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
       if (command.change.kind === 'Disable') {
         const head = chain.at(-1);
         if (!head) return { kind: 'Saved', view: await readProviderConfiguration() };
-        // The key first, then the revision: a failure between them leaves an enabled provider with no key, which reads Needs Setup.
+        // The revision first, since its commit can be refused by the head check and a refused Disable must not delete the key.
+        const committed = await appendRevision(command.expectedRevision, head.providerId, false);
+        if (committed.kind === 'Conflict') return { kind: 'Conflict', view: await readProviderConfiguration() };
+        if (committed.kind !== 'Committed') return committed;
         const removed = await deps.pricing!.credentials.remove(head.providerId);
         if (removed.kind === 'RuntimeNotWritable') return removed;
-        const committed = await appendRevision(chain, head.providerId, false);
-        if (committed.kind === 'RuntimeNotWritable') return committed;
         return { kind: 'Saved', view: await readProviderConfiguration() };
       }
       const { providerId } = command.change;
@@ -1131,8 +1150,9 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
       if (apiKey === '') issues.push({ field: 'apiKey', code: 'KeyRequired' });
       if (issues.length > 0) return { kind: 'Rejected', issues };
       // The revision first, then the key: a failure between them leaves an enabled provider with no key, which reads Needs Setup.
-      const committed = await appendRevision(chain, providerId, true);
-      if (committed.kind === 'RuntimeNotWritable') return committed;
+      const committed = await appendRevision(command.expectedRevision, providerId, true);
+      if (committed.kind === 'Conflict') return { kind: 'Conflict', view: await readProviderConfiguration() };
+      if (committed.kind !== 'Committed') return committed;
       const saved = await deps.pricing!.credentials.save(providerId, apiKey);
       if (saved.kind === 'RuntimeNotWritable') return saved;
       return { kind: 'Saved', view: await readProviderConfiguration() };
