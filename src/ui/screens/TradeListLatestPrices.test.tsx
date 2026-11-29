@@ -178,6 +178,31 @@ describe('the button\'s states', () => {
   });
 });
 
+describe('a list left open overnight', () => {
+  it('should enable the button again on the next trading day when the list stays open overnight', async () => {
+    // The screen's 10 s tick is the real timer here; capture it and fire it by hand after the clock moves.
+    const ticks: Array<() => void> = [];
+    const realSetInterval = globalThis.setInterval;
+    const spy = vi.spyOn(globalThis, 'setInterval').mockImplementation(((fn: () => void, ms?: number) => {
+      if (ms === 10_000) ticks.push(fn);
+      return realSetInterval(fn, ms);
+    }) as never);
+    const facade = openList([stock]);
+    await ready();
+
+    // Past Tuesday's close the button is off; the next morning's session is Wednesday's.
+    vi.setSystemTime(new Date('2026-10-13T21:00:00Z'));
+    act(() => ticks.forEach((tick) => tick()));
+    await waitFor(() => expect(button().getAttribute('aria-disabled')).toBe('true'));
+    vi.mocked(facade.MarketData.query).mockResolvedValue({ kind: 'Session', tradingDate: '2026-10-14', closeInstant: '2026-10-14T20:00:00Z' } as never);
+    vi.setSystemTime(new Date('2026-10-14T14:00:00Z'));
+    act(() => ticks.forEach((tick) => tick()));
+    await waitFor(() => expect(button().getAttribute('aria-disabled')).toBe('false'));
+    expect(screen.queryByText('Available while the market is open.')).toBeNull();
+    spy.mockRestore();
+  });
+});
+
 describe('after a press', () => {
   const W176 = "Couldn't get prices. Try again later.";
   const W177 = 'Daily limit used up. Resets 9:30 AM.';

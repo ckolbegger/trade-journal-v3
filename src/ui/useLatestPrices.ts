@@ -94,17 +94,23 @@ export function useLatestPrices(facade: UiFacade, keys: readonly string[], rerea
       }
     })();
   }, [facade]);
+  // The session is read again when the exchange date changes, so a screen left open overnight judges the next day by its own session.
+  const exchangeDate = exchangeDateOf(now);
   useEffect(() => {
+    let current = true;
     // A session that cannot be read leaves the button off, as outside a session.
     void (async () => {
       try {
         const found = await facade.MarketData.query({ kind: 'ResolveSession', context: { kind: 'Current', asOf: endOfExchangeDate(Date.now()) } });
-        setToday(found.kind === 'Session' ? { tradingDate: found.tradingDate, closeInstant: found.closeInstant } : 'None');
+        if (current) setToday(found.kind === 'Session' ? { tradingDate: found.tradingDate, closeInstant: found.closeInstant } : 'None');
       } catch {
-        setToday('None');
+        if (current) setToday('None');
       }
     })();
-  }, [facade]);
+    return () => {
+      current = false;
+    };
+  }, [facade, exchangeDate]);
   const unavailable = unavailableAt(connected, today, now, online);
   const press = () => {
     if (running.current || unavailable !== undefined) return;
