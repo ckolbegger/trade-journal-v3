@@ -740,3 +740,31 @@ ocr of T11.24 (session eff65969): complete, 3 files, 4 findings. `evidence/D11/o
 **ocr** (`64185682`): one Wrong finding dismissed; three Doubtful findings that can't happen today, to tech debt. No bug tasks.
 
 **Suite run `t11.24-provisional`** (browser-auto 197f07ae chose the task tier), at `64185682`: unit 285 / 3480 pass; integration 173 / 438 pass; browser `@every-task` 5 and `e2e/d11` 26 pass; checks 14 of 14 exit 0. `run-complete.sh`: run complete.
+
+## T11.25 — Trade Views: the provisional valuation of the Open list and Trade Detail (Full)
+
+Commit `e4e320b7`. Eight cases; red by assertion for cases 1, 2, 3, 6; first-run passes for cases 4, 5, 7, 8, each with a mutation check failing by assertion (every frame valued at a fixed 52; `attentionOf` taking the provisional evaluation; an extra `historicalFrames` read; Market Data never dropping prices, a temporary edit restored with no diff). `ValuationOptions.provisional?: {asOf}`; `TradeValuation.provisional?: {state, evaluation, markValued, prices, pricesAt}` beside the Mark-based `state` and `evaluation`; `ProvisionalFigures {markValued, prices, pricesAt}` optional on `OpenCurrentFigures` and `OpenCurrentEvaluation`. Only `browseTrades` and `getTradeDetail` pass the option. A second `derive` runs at the exchange date; every provisional frame takes the as-of instant as its close, so a fill made today is valued, and a fallback Mark is re-dated to today (a Lot bought after Monday's close is valued against Monday's Mark). The synthetic revision (`revisionId 'provisional'`) shows only inside the provisional evaluation, never in `current.mark`.
+
+*Main-session decisions:*
+- **Names for T11.26 and T11.27:** the breakdown's `rows[].pricesAt` and `today.provisional[]` are `current.provisional.pricesAt` and `current.provisional.prices[]` (there is no `today` object). W178's date is the row's `expectedMarkDate`. Kept.
+- **The meter reads the Provisional Price** on a provisional row, the Mark-based result as its earlier reading (no planned case; the subagent added assertions after a genuine red). Kept: U5 and A346 value the Trade page's risk and reward provisionally, and the meter is one of its figures; T11.27 labels it.
+
+## T11.25
+
+ocr of T11.25 (session 11dd0f47): complete, 4 files, 1 finding. `evidence/D11/ocr/T11.25-e4e320b7.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | bug | `trade-views.ts:918` | Trade Detail's `firstMarksDue` comes from the Mark-based evaluation, so a Trade opened today shows no provisional figures on its page while its Open row does | Valid | bug task T11.25-B1 |
+
+**T11.25-B1.** Finding (ocr, Valid): Trade Detail swaps in the provisional evaluation but computes firstMarksDue (firstMarksDueOf, trade-views.ts about lines 531 and 918-921) from the Mark-based evaluation. For a Trade opened today the Mark-based P&L is AwaitingClose, so firstMarksDue stays set and the drawers that read it (pnl.props.ts line 52, conditions.props.ts, needs-you.props.ts, today.props.ts, plan-risk.props.ts) hide the provisional figures, while the same Trade's Open row shows them. provisional.test.ts checks a same-day opening only on the Open list. Case: "it should give Trade Detail of a Trade opened today the provisional figures, with no first Marks due while Provisional Prices value it".
+
+*T11.25-B1 done:* `635bb193`. One case, red by assertion (`firstMarksDue` still present), then green; `firstMarksDue` is absent when `valuation.provisional` is present, otherwise unchanged. `src/coordinators` and `src/ui/cockpit`: 99 files / 1150 tests pass.
+
+### T11.25-B1
+
+ocr of T11.25-B1 (session 7e44631d): complete, 2 files, no findings. `evidence/D11/ocr/T11.25-B1-635bb193.json`.
+
+**ocr:** T11.25 one Valid finding, bug task T11.25-B1; T11.25-B1 no findings.
+
+**Suite run `t11.25-provisional-valuation`** (browser-auto 0f181ef5 chose the task tier), at `635bb193`: unit 286 / 3489 pass; integration 173 / 438 pass; browser `@every-task` 5 and `e2e/d11` 26 pass; checks 14 of 14 exit 0. `run-complete.sh`: run complete.

@@ -1,0 +1,100 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 2 selected item(s).",
+  "summary": {
+    "files_reviewed": 2,
+    "comments": 0,
+    "total_tokens": 32295,
+    "input_tokens": 32103,
+    "output_tokens": 192,
+    "cache_read_tokens": 4992,
+    "elapsed": "9s"
+  },
+  "tool_calls": {
+    "total": 2,
+    "by_tool": {
+      "file_read": 2
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "small change set",
+      "files": [
+        "src/coordinators/trade-views/provisional.test.ts",
+        "src/coordinators/trade-views/trade-views.ts"
+      ]
+    }
+  ],
+  "session_id": "7e44631d-28e4-4487-9e6f-a74e16642224",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "7e44631d-28e4-4487-9e6f-a74e16642224",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "635bb193",
+      "resolved_base": "e4e320b7c6e166559000f1e22291cf4e3df85c8b",
+      "resolved_head": "635bb193d861c452f8f6c5921a1db293f73545ff",
+      "exact_range": "e4e320b7c6e166559000f1e22291cf4e3df85c8b..635bb193d861c452f8f6c5921a1db293f73545ff",
+      "source_artifact_sha256": "857cf5fb8beb67fbfab898f47c4647ef64f67a4f609f1096cd6b27d638406e88"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "19309ba10137695e3a49df35b4ba439b71135abb6397a4478ef2bb1062c7fd35",
+          "path": "src/coordinators/trade-views/provisional.test.ts",
+          "fingerprint": "b64be35d15a79185aa1cf82718f994f84def65bfc49be04c5fea9abe00b15782"
+        },
+        {
+          "item_id": "3184381af3a4dc1ed41cfa385235a1bc1bba75e524cdb33d268576fdaa6d2652",
+          "path": "src/coordinators/trade-views/trade-views.ts",
+          "fingerprint": "60dc96131fcf8353f0576eebbe540d25ae38ae3ae10fe36a67c1d6d3f2bce728"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "19309ba10137695e3a49df35b4ba439b71135abb6397a4478ef2bb1062c7fd35",
+          "path": "src/coordinators/trade-views/provisional.test.ts",
+          "fingerprint": "b64be35d15a79185aa1cf82718f994f84def65bfc49be04c5fea9abe00b15782"
+        },
+        {
+          "item_id": "3184381af3a4dc1ed41cfa385235a1bc1bba75e524cdb33d268576fdaa6d2652",
+          "path": "src/coordinators/trade-views/trade-views.ts",
+          "fingerprint": "60dc96131fcf8353f0576eebbe540d25ae38ae3ae10fe36a67c1d6d3f2bce728"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "aa14f262a90b75f9dcae99e33d0e66c8f55e350cd3291426a7c0be881efb80cf",
+          "path": "evidence/D11/tdd-log/T11.25-B1.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 9097
+  }
+}
