@@ -470,3 +470,13 @@ ocr of T11.14-B3 (session dbd04a26): complete, 2 files, no findings. `evidence/D
 ocr of T11.14-B4 (session c7b2a88a): complete, 1 file, no findings. `evidence/D11/ocr/T11.14-B4-73069c91.json`.
 
 **Suite run `t11.14-backup`** (browser-auto 3d20b31d chose the full tier: `src/app/bench-generator.ts`), at `73069c91`: unit 283 files / 3438 tests pass; integration 163 / 397 pass; browser-1 129 pass (5.6 m), browser-2 79 (4.4 m), browser-3 55 (3.2 m), browser-4 193, 4 skipped (5.5 m); checks 12 of 14 exit 0, `verify:capacity` (Q3) and `verify:capabilities` (the two configure operations, until T11.20) known. `run-complete.sh`: run complete.
+
+## T11.15 — The Restore preview says the key is needed again (Standard)
+
+Commit `6566ae59`. `RestoreFlow.tsx` shows W168 ("Price data needs your API key again after the Restore.") after `PreviewContents` when `providerNeedsSetup` is non-empty; no provider name. First-run pass: case 2 (mutation: condition `true`, assertion failure). Browser (decision 143): `e2e/d8/restore`, `d8/responsive-a11y`, `d8/recovery-only`, `d8/shell`: 15 pass.
+
+## T11.15
+
+ocr of T11.15 (session 8f83afe0): complete, 2 files, no findings. `evidence/D11/ocr/T11.15-6566ae59.json`.
+
+**Suite run `t11.15-restore-words`** (browser-task), at `6566ae59`: unit 283 files / 3440 tests pass; integration 163 / 397 pass; browser `@every-task` 5 pass (12.4 s); checks 12 of 14 exit 0, `verify:capacity` (Q3) and `verify:capabilities` (the two configure operations, until T11.20) known. `run-complete.sh`: run complete.

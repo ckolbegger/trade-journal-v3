@@ -1,0 +1,100 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 2 selected item(s).",
+  "summary": {
+    "files_reviewed": 2,
+    "comments": 0,
+    "total_tokens": 17591,
+    "input_tokens": 17475,
+    "output_tokens": 116,
+    "cache_read_tokens": 3328,
+    "elapsed": "6s"
+  },
+  "tool_calls": {
+    "total": 2,
+    "by_tool": {
+      "file_read": 2
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "small change set",
+      "files": [
+        "src/ui/backup/RestoreFlow.test.tsx",
+        "src/ui/backup/RestoreFlow.tsx"
+      ]
+    }
+  ],
+  "session_id": "8f83afe0-3f0e-444d-9f71-e1fd5c888222",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "8f83afe0-3f0e-444d-9f71-e1fd5c888222",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "6566ae59",
+      "resolved_base": "170e83042ccccf8a612fea5762a5b05d27a78c57",
+      "resolved_head": "6566ae59f103b2a4ae797d587e931ddeb9032fe1",
+      "exact_range": "170e83042ccccf8a612fea5762a5b05d27a78c57..6566ae59f103b2a4ae797d587e931ddeb9032fe1",
+      "source_artifact_sha256": "38a5bfcb5b2cc326e5297434eab0890d83ca580dfa8858275375c786a84d150d"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "30a9e5297eb67825068f239510f0fab6046ee3420b312e3c5c7114961efd1614",
+          "path": "src/ui/backup/RestoreFlow.tsx",
+          "fingerprint": "721a5a7b7093a95d7278cd06bf05fa0e3338c67a407fc80357e01546965508fc"
+        },
+        {
+          "item_id": "ccbf364b614ad1774940febde45c50bebbc647487686ffed77a2725861db1c46",
+          "path": "src/ui/backup/RestoreFlow.test.tsx",
+          "fingerprint": "2d0c301fd87830e00443740c82471430b98f66af4766a7464791f4fe9ee1c6fa"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "30a9e5297eb67825068f239510f0fab6046ee3420b312e3c5c7114961efd1614",
+          "path": "src/ui/backup/RestoreFlow.tsx",
+          "fingerprint": "721a5a7b7093a95d7278cd06bf05fa0e3338c67a407fc80357e01546965508fc"
+        },
+        {
+          "item_id": "ccbf364b614ad1774940febde45c50bebbc647487686ffed77a2725861db1c46",
+          "path": "src/ui/backup/RestoreFlow.test.tsx",
+          "fingerprint": "2d0c301fd87830e00443740c82471430b98f66af4766a7464791f4fe9ee1c6fa"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "a304be33eb0bda04fe2da9ffae26d983a44382fc485d57d30a24a42ebeba0262",
+          "path": "evidence/D11/tdd-log/T11.15.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 5953
+  }
+}
