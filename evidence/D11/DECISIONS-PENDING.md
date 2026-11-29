@@ -44,3 +44,16 @@ And in Needs Setup with no key on this device the page offers only "Save key" (c
 - **(c) Give different words.**
 
 **Recommendation:** (a).
+
+## Q5 — "Pricing provider · fetched <time>" shows the close, not the fetch (critic-1 defect 1, asked 2026-11-29)
+
+**Task:** T11.23, the Part A gate (paused); every Part B task waits on it. **Status:** asked.
+
+**Plainly:** a fetched Mark's source reads "Pricing provider · fetched Oct 12 4:00 PM", where 4:00 PM is the session's close, not when the app fetched it (the Review fetched it on Oct 13 at 4:40 PM). The approved wording W167 is "Pricing provider · fetched Oct 14 4:16 PM", an example time after the close, so it reads as the fetch time; but the plan's figure source is `observedAt`, which A332 sets to the close instant for a daily candle (an option quote's stamp is the close too). The words show in four places: the Marks grid's cell title, Price History, the Replay's session card and the Mark editor. The specs separate the two times ("Observation time states when evidence was observed; save time … record durable provenance", `specs/design/market-data.md`).
+
+**Options:**
+- **(a) Keep the words, show the fetch time (`savedAt`) (recommended).** "Pricing provider · fetched Oct 13 4:40 PM". Matches W167's example and "fetched". One bug task (T11.23-B1), a full run, then critic-2.
+- **(b) Keep the close time, change the words** to say it, e.g. "Pricing provider · close of Oct 12". New words; a word-only decision; same bug task, run and critic-2.
+- **(c) Keep it as is.** The critic's moderate defect stays open; per the gate rule it would need your approval to close the gate with it.
+
+**Recommendation:** (a).

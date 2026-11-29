@@ -645,3 +645,15 @@ ocr of T11.23-F1 (session de2bd9ef): complete, 22 files, no findings. `evidence/
 ocr of T11.23-F2 (session 66ebecca): complete, 2 files, no findings. `evidence/D11/ocr/T11.23-F2-5e612ddd.json`.
 
 **Gate run `t11.23-gate-a`** (browser-full), at `5e612ddd`: unit 284 / 3471 pass; integration 173 / 438 pass; browser-1 129 (5.5 min), browser-2 79 (4.4 min), browser-3 55 (3.1 min), browser-4 219 with 4 skipped (6.0 min, `e2e/d11` included; no stage above 8 minutes, so no browser-5); checks 13 of 14, `verify:capacity` known (Q3). `run-complete.sh`: run complete.
+
+**Critic-1** (`evidence/D11/critic-1.md`, at `cb5e0530`: app code as at `5e612ddd`): all four flows PASS; 1 moderate, 3 low. The critic applied "moderate to tech debt", which is not this deliverable's rule (the handoff and `critic-brief.md`: high and moderate are fixed, then a full run and a fresh critic); its severities stand.
+- Defect 1 (moderate): W167's "fetched <time>" shows the session's close instant (`observedAt`, A332), e.g. "fetched Oct 12 4:00 PM" for a Mark fetched Oct 13 at 4:40 PM. The code follows the plan (W167 approved; T11.17 and T11.18 name `observedAt`); a fix changes the words or the figure source, so it is a user decision: queued as Q5 in `DECISIONS-PENDING.md`. T11.23 is paused on it, and every Part B task waits on T11.23.
+- Defects 2, 3, 4 (low): to `tech-debt.md`.
+
+### Critic cost
+
+| Critic | Gate | Tokens | Tool calls | Duration | Brief version | Defects |
+|---|---|---|---|---|---|---|
+| critic-1 | T11.23 | 177,712 | 155 | 12 min 36 s | critic-brief.md (2026-10-24 helpers rule), D11 Part A | 1 moderate, 3 low |
+
+**T11.23-F3** (main-session decision, after the advisor's check): T11.23-F1 removed `MarkFrame.bar`, but T11.12 case 2 asks for "a `ResolveFrames` frame … the session's effective Bar", and AC-MARK-006's evidence is "input frames" (completed in D12, which reads same-date Bars from frames; the acceptance row "Same-date Bars are in the frames"). The audit's Part B exemption missed this later-deliverable use. F3 restores `MarkFrame.bar` and its tests, exactly as before F1.
