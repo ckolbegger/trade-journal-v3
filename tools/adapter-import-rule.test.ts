@@ -9,11 +9,31 @@ import depsConfig from '../eslint.deps.config.js';
 const hitsWith = (config: Linter.Config[], path: string, source: string) =>
   new Linter({ configType: 'flat' })
     .verify(source, config, { filename: path })
-    .filter((m) => m.ruleId === 'no-restricted-imports')
+    .filter((m) => m.ruleId === 'no-restricted-imports' || m.ruleId === 'pricing-adapter/no-dynamic-import')
     .map((m) => m.message);
+const importRuleEntries = (config: Linter.Config[]) =>
+  config.filter((entry) => Object.keys(entry.rules ?? {}).some((id) => id === 'no-restricted-imports' || id === 'pricing-adapter/no-dynamic-import'));
 const adapterImport = "import { create } from '../../../adapters/pricing/marketdata-app';";
 
 describe('pricing adapter import rule in the merged lint configuration', () => {
+  it('should fail the dependency lint when a file outside the adapters folder imports an adapter folder with a dynamic import()', () => {
+    const dynamic = "const load = () => import('../../../adapters/pricing/marketdata-app');";
+    const merged: Linter.Config[] = [
+      { files: ['**/*.{ts,tsx}'], languageOptions: { parser: tseslint.parser } },
+      ...importRuleEntries(mergedConfig as Linter.Config[]),
+    ];
+    const depsOnly = depsConfig as Linter.Config[];
+    for (const config of [merged, depsOnly]) {
+      expect(hitsWith(config, 'src/app/X.ts', dynamic)).toHaveLength(1);
+      expect(hitsWith(config, 'src/ui/cockpit/drawers/X.tsx', dynamic)).toHaveLength(1);
+      expect(hitsWith(config, 'src/ui/cockpit/drawers/x.props.ts', dynamic)).toHaveLength(1);
+      expect(hitsWith(config, 'src/app/X.ts', 'const load = () => import(`../adapters/pricing/marketdata-app/index`);')).toHaveLength(1);
+      expect(hitsWith(config, 'src/app/X.ts', "const load = () => import('../adapters/pricing/registry');")).toEqual([]);
+      expect(hitsWith(config, 'src/adapters/pricing/registry.ts', "const load = () => import('./marketdata-app');")).toEqual([]);
+      expect(hitsWith(config, 'src/adapters/pricing/marketdata-app/a.test.ts', "const load = () => import('./index');")).toEqual([]);
+    }
+  });
+
   it('should fail the dependency lint when a cockpit props file imports an adapter folder', () => {
     const config = (mergedConfig as Linter.Config[]).filter((entry) => entry.rules?.['no-restricted-imports'] !== undefined);
     const withParser: Linter.Config[] = [{ files: ['**/*.{ts,tsx}'], languageOptions: { parser: tseslint.parser } }, ...config];

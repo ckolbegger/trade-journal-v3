@@ -119,10 +119,35 @@ export const pricingAdapterPattern = {
   message: 'adapter-import: a pricing adapter is found through src/adapters/pricing/registry.ts (P187), never imported by its folder.',
 };
 
+// no-restricted-imports ignores dynamic import(), so a small rule of our own reads the string literal of an import().
+// It has its own rule name, so the cockpit's no-restricted-imports entry never replaces it. A computed specifier is out
+// of scope.
+const adapterFolder = /adapters\/pricing\/(?!registry(\.ts)?$)[^/]+/;
+const noDynamicAdapterImport = {
+  meta: { type: 'problem', schema: [], messages: { restricted: '{{ text }}' } },
+  create(context) {
+    return {
+      ImportExpression(node) {
+        const s = node.source;
+        let value;
+        if (s.type === 'Literal') value = s.value;
+        else if (s.type === 'TemplateLiteral' && s.expressions.length === 0) value = s.quasis[0].value.cooked;
+        if (typeof value === 'string' && adapterFolder.test(value)) {
+          context.report({ node, messageId: 'restricted', data: { text: pricingAdapterPattern.message } });
+        }
+      },
+    };
+  },
+};
+
 export const pricingAdapterImportRules = {
   files: ['**/src/**/*.{ts,tsx}'],
   ignores: ['**/src/adapters/pricing/**'],
-  rules: { 'no-restricted-imports': ['error', { patterns: [pricingAdapterPattern] }] },
+  plugins: { 'pricing-adapter': { rules: { 'no-dynamic-import': noDynamicAdapterImport } } },
+  rules: {
+    'no-restricted-imports': ['error', { patterns: [pricingAdapterPattern] }],
+    'pricing-adapter/no-dynamic-import': 'error',
+  },
 };
 
 export default [
