@@ -106,6 +106,16 @@ describe('T7.29 query count: the Review open and Trade Detail with Settlement Du
     expect(on(twoDates.requests, 'observations')).toEqual([GET_ALL, GET_ALL]);
   });
 
+  // D11 T11.13-B2 (R1): the baselines above drop every providerConfig read, so this pins it: a live open with several Trades reads the
+  // provider configuration once, however many Trades or Instruments it holds.
+  it('should read the provider configuration once for an open with several Trades', { timeout: 120_000 }, async () => {
+    const { app } = await onboardedAt(MONDAY_NEXT_1700);
+    for (const expiration of ['2026-12-18', '2026-12-24', '2027-01-15']) await earlyCall(app, expiration);
+    const review = await countRequests(() => app.DailyReview.open({ date: { kind: 'LatestCompleted' }, asOf: MONDAY_NEXT_1700 }));
+    if (review.result.kind !== 'Ready') throw new Error(`open: ${review.result.kind}`);
+    expect(on(review.requests, 'providerConfig').map((r) => r.method)).toEqual(['getAll']);
+  });
+
   it('should issue the same Trade Detail requests, bar the frame reads and the Underlying series read, for an expired and a live contract at one clock', { timeout: 120_000 }, async () => {
     const { d, app: first } = await onboardedAt(MONDAY_NEXT_1700);
     let app = first;
