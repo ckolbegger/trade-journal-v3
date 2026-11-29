@@ -539,3 +539,15 @@ ocr of T11.17 (session d68802eb): complete, 8 files, 1 finding. `evidence/D11/oc
 ocr of T11.17-B1 (session 25f0e6e9): complete, 2 files, no findings. `evidence/D11/ocr/T11.17-B1-edbb8bd0.json`.
 
 **Suite run `t11.17-marks-fetched`** (browser-auto db3c1852 chose the full tier: `src/ui/screens/MarksGrid.tsx`), at `edbb8bd0`: unit 284 / 3466 pass; integration 163 / 397 pass; browser all pass (129, 79, 55, 193 with 4 skipped); checks 13 of 14, `verify:capacity` known (Q3). `run-complete.sh`: run complete.
+
+## T11.18 — A Mark's source in Price History, the Replay and the grid (Standard)
+
+First dispatch stopped before code: the replay view's Mark (`ReplayMarkResolution.mark`, built by `resolutionOf` in `assemble-replay.ts`) drops `observedAt` and `providerId`, and nothing in `SeriesPoint` or `FrameMark` marks a `ManualOverride`. Also: the Replay is given no time zone, and Price History would print "<provider id> · saved …" for a fetched Mark today.
+Main-session decision (the plan's figure sources name `observedAt` and `providerId`, and case 3 needs the override visible; a plumbing widening, not a user decision): T11.18 may (1) add optional `observedAt` and `providerId` to `ReplayMarkResolution.mark` and fill them in `resolutionOf`; (2) add `overridden?: true` to Market Data's `FrameMark` and `SeriesPoint`, set in `resolve()` when the effective revision's intention is `ManualOverride`, carried to `ReplayMarkResolution.mark`, and kept out of the evidence digest (the revision number already binds it); (3) pass the Workspace time zone to the Replay through `ReplayDrawer`; (4) move `fetchedWords` to `src/ui/format.ts`. The Replay card's source goes in as a hover title, as in the Marks grid, so pinned row text stays.
+Commit `3a93d42d` (19 files). Supporting cases (Market Data's `overridden`; the replay view's `providerId`, `observedAt`, `overridden`) and cases 1, 3, 2 (in that order: case 3 shares case 1's code), all red then green by assertion; no first-run passes. `overridden` stays out of the digest (it hashes revision ids only). The Replay card's source is the row's hover title (Manual rows get none, so the pinned text and snapshot stay). The Close Review walk's Replay also gets the time zone. "Overridden" is in Price History's title and accessible name, not a visible badge; the Replay card shows nothing for it. Left for later: `MarkEntry.tsx`'s `sourceWords` (outside the Files line). Browser (decision 143): 10 specs, 40 pass.
+
+## T11.18
+
+ocr of T11.18 (session 18caf85b): complete, 18 files, no findings. `evidence/D11/ocr/T11.18-3a93d42d.json`.
+
+**Suite run `t11.18-mark-source`** (browser-auto 22bf2645 chose the full tier: `price-history.props.ts`), at `3a93d42d`: unit 284 / 3471 pass; integration 163 / 397 pass; browser all pass (129, 79, 55, 193 with 4 skipped); checks 13 of 14, `verify:capacity` known (Q3). `run-complete.sh`: run complete.
