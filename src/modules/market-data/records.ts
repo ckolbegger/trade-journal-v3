@@ -94,7 +94,7 @@ export interface StaleMarkContext {
 
 // The effective Mark revision as a frame describes it: its provenance comes from Market Data. `providerId` names the
 // provider of a provider Mark and is absent for a Manual one (T11.12).
-export type FrameMark = Pick<MarkRevision, 'revisionId' | 'revisionNumber' | 'price' | 'source' | 'observedAt' | 'savedAt'> & { readonly providerId?: ProviderId; readonly correctionReason?: string };
+export type FrameMark = Pick<MarkRevision, 'revisionId' | 'revisionNumber' | 'price' | 'source' | 'observedAt' | 'savedAt'> & { readonly providerId?: ProviderId; readonly correctionReason?: string; readonly overridden?: true };
 
 // The effective Daily Bar as a frame or a series point describes it (T11.12): the session's range evidence, beside its Mark.
 export type FrameBar = Pick<BarRevision, 'revisionId' | 'revisionNumber' | 'open' | 'high' | 'low' | 'close' | 'source' | 'observedAt' | 'savedAt'>;
@@ -124,6 +124,6 @@ export function resolve(record: ObservationRecord | undefined, stale?: StaleMark
   const { revisionId, revisionNumber, price, source, observedAt, savedAt, intention, reason } = effective;
   return {
     kind: 'Available',
-    mark: { revisionId, revisionNumber, price, source, ...(source !== 'Manual' && { providerId: source.provider }), observedAt, savedAt, ...(intention === 'Correction' && reason !== undefined && { correctionReason: reason }) },
+    mark: { revisionId, revisionNumber, price, source, ...(source !== 'Manual' && { providerId: source.provider }), observedAt, savedAt, ...(intention === 'Correction' && reason !== undefined && { correctionReason: reason }), ...(intention === 'ManualOverride' && { overridden: true as const }) },
   };
 }

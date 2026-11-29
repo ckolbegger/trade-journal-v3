@@ -192,7 +192,7 @@ export function Cockpit({ facade, view, replay: read, timeZone, onDirtyChange, i
     overlayBody = <Loading />;
   } else if (replay) {
     overlayBody = (
-      <ReplayDrawer replay={replay} links={(at) => <ReplayLinks at={at} request={requestFromOverlay} />} {...(initialSession !== undefined && { initialSession })} {...(onSessionChange && { onSessionChange })} />
+      <ReplayDrawer replay={replay} timeZone={timeZone} links={(at) => <ReplayLinks at={at} request={requestFromOverlay} />} {...(initialSession !== undefined && { initialSession })} {...(onSessionChange && { onSessionChange })} />
     );
   } else {
     overlayBody = <p>No replay.</p>;

@@ -388,6 +388,22 @@ describe('Manual override of a provider Mark', () => {
   });
 });
 
+describe('an overridden Mark says so (T11.18)', () => {
+  it('should flag the resolution and the series point of a Manual override as overridden, and leave a provider Mark unflagged', async () => {
+    const { marketData, persistence } = await setup();
+    await seedProviderKey(persistence);
+    const series = async () => {
+      const result = await marketData.query({ kind: 'ReadSeries', context: { kind: 'Current', asOf: TUESDAY_NOON }, instrumentKey: 'XYZ', from: DATE, to: DATE });
+      if (result.kind !== 'Series') throw new Error(`expected a series, got ${result.kind}`);
+      return result.points[0];
+    };
+    expect(await series()).not.toHaveProperty('overridden');
+    const saved = await marketData.save(override());
+    expect(saved).toMatchObject({ kind: 'Saved', resolution: { mark: { source: 'Manual', overridden: true } } });
+    expect(await series()).toMatchObject({ kind: 'Available', source: 'Manual', price: '55', overridden: true });
+  });
+});
+
 describe('Manual override against a later provider price', () => {
   // recover asks only for gaps, so it never asks for an overridden key: the faithful seam for AC-MARK-002 is the
   // evidence path recover saves through (applyProviderEvidence), applied to the stored record, then read back.

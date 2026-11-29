@@ -201,7 +201,7 @@ export type MarketDataQuery = ResolveFramesQuery | ResolveSessionQuery | ReadSer
 
 // One completed session of a series: the effective Mark, or an explicit gap. Nothing is carried forward (A210).
 export type SeriesPoint =
-  | { readonly kind: 'Available'; readonly tradingDate: string; readonly closeInstant: string; readonly price: string; readonly revisionNumber: number; readonly resolutionRevision: number; readonly source: ObservationSource; readonly observedAt: string; readonly savedAt: string; readonly reason?: string; readonly bar?: FrameBar }
+  | { readonly kind: 'Available'; readonly tradingDate: string; readonly closeInstant: string; readonly price: string; readonly revisionNumber: number; readonly resolutionRevision: number; readonly source: ObservationSource; readonly observedAt: string; readonly savedAt: string; readonly reason?: string; readonly overridden?: true; readonly bar?: FrameBar }
   | { readonly kind: 'Missing'; readonly tradingDate: string; readonly closeInstant: string; readonly bar?: FrameBar }
   | { readonly kind: 'AcknowledgedUnavailable'; readonly tradingDate: string; readonly closeInstant: string; readonly acknowledgment: AcknowledgmentVersion; readonly bar?: FrameBar };
 
@@ -614,8 +614,8 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
   function seriesPoint(tradingDate: string, closeInstant: string, resolution: MarkResolution, resolutionRevision: number, record: ObservationRecord | undefined): SeriesPoint {
     const bar = barOf(record);
     if (resolution.kind === 'Available') {
-      const { price, revisionNumber, source, observedAt, savedAt, correctionReason } = resolution.mark;
-      return { kind: 'Available', tradingDate, closeInstant, price, revisionNumber, resolutionRevision, source, observedAt, savedAt, ...(correctionReason !== undefined && { reason: correctionReason }), ...bar };
+      const { price, revisionNumber, source, observedAt, savedAt, correctionReason, overridden } = resolution.mark;
+      return { kind: 'Available', tradingDate, closeInstant, price, revisionNumber, resolutionRevision, source, observedAt, savedAt, ...(correctionReason !== undefined && { reason: correctionReason }), ...(overridden && { overridden }), ...bar };
     }
     if (resolution.kind === 'AcknowledgedUnavailable') return { kind: 'AcknowledgedUnavailable', tradingDate, closeInstant, acknowledgment: resolution.acknowledgment, ...bar };
     return { kind: 'Missing', tradingDate, closeInstant, ...bar };

@@ -44,12 +44,23 @@ describe('the replay view Mark resolutions (T11.12)', () => {
   it('should carry the source and the Bar into the replay view Mark resolutions', () => {
     expect(resolutionFor(point({ bar: BAR }))).toEqual({
       kind: 'Available',
-      mark: { price: '13', revisionNumber: 1, source: 'testprov', savedAt: '2026-10-13T16:00:00Z' },
+      mark: { price: '13', revisionNumber: 1, source: 'testprov', savedAt: '2026-10-13T16:00:00Z', providerId: 'testprov', observedAt: CLOSE },
       bar: { revisionNumber: 1, open: '12.5', high: '14', low: '12', close: '13', source: 'testprov', savedAt: '2026-10-13T16:00:00Z' },
     });
     // A Manual Mark keeps its source, and a close-only session has no Bar.
     const manual = resolutionFor(point({ source: 'Manual' }));
     expect(manual).toEqual({ kind: 'Available', mark: { price: '13', revisionNumber: 1, source: 'Manual', savedAt: '2026-10-13T16:00:00Z' } });
     expect(manual).not.toHaveProperty('bar');
+  });
+
+  it('should carry when a provider Mark was observed and which provider, and that a Manual override overrode it (T11.18)', () => {
+    expect(resolutionFor(point({}))).toMatchObject({ kind: 'Available', mark: { source: 'testprov', providerId: 'testprov', observedAt: CLOSE } });
+    const overridden = resolutionFor(point({ source: 'Manual', overridden: true }));
+    expect(overridden).toMatchObject({ kind: 'Available', mark: { source: 'Manual', overridden: true } });
+    // A Manual Mark names no provider and no observed time: its saved time says when it came.
+    const manual = resolutionFor(point({ source: 'Manual' }));
+    expect(manual.kind === 'Available' && manual.mark).not.toHaveProperty('providerId');
+    expect(manual.kind === 'Available' && manual.mark).not.toHaveProperty('observedAt');
+    expect(manual.kind === 'Available' && manual.mark).not.toHaveProperty('overridden');
   });
 });

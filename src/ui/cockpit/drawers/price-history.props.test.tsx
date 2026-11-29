@@ -206,6 +206,33 @@ describe('Price History (W9, P99)', () => {
       expect(xyz?.hasAttribute('tabindex')).toBe(false);
     });
 
+    // T11.18, X1: a fetched Mark says W167; a typed one keeps W33.
+    it('should say W167 for a fetched Mark and Manual saved for a typed one, in Price History', () => {
+      const fetched = (instrument: Instrument, price: string): ReplaySession['marks'][number] => ({
+        instrument,
+        resolution: { kind: 'Available', mark: { price, source: 'testprov', providerId: 'testprov', observedAt: '2026-10-14T20:16:00.000Z', savedAt: '2026-10-14T21:00:00.000Z' } },
+      });
+      const mixed: ReplaySession = { ...WED, marks: [fetched(STOCK, '57.40'), available(CALL, '2.90')] };
+      const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([mixed]), () => undefined, ZONE)} />);
+      const [xyz, call] = cells(container);
+      expect(xyz?.getAttribute('title')).toBe('Pricing provider · fetched Oct 14 4:16 PM');
+      expect(xyz?.getAttribute('aria-label')).toBe('57.40. Pricing provider · fetched Oct 14 4:16 PM');
+      expect(call?.getAttribute('title')).toBe('Manual · saved 2026-10-14 17:00');
+    });
+
+    it('should say Overridden beside a Manual override source and Corrected with its reason for a correction, as today', () => {
+      const overridden: ReplaySession['marks'][number] = {
+        instrument: STOCK,
+        resolution: { kind: 'Available', mark: { price: '57.40', source: 'Manual', savedAt: '2026-10-14T21:00:00.000Z', overridden: true } },
+      };
+      const corrected = available(CALL, '2.90', 'Typo in the first entry');
+      const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([{ ...WED, marks: [overridden, corrected] }]), () => undefined, ZONE)} />);
+      const [xyz, call] = cells(container);
+      expect(xyz?.getAttribute('title')).toBe('Manual · saved 2026-10-14 17:00. Overridden');
+      expect(xyz?.getAttribute('aria-label')).toBe('57.40. Manual · saved 2026-10-14 17:00. Overridden');
+      expect(call?.getAttribute('title')).toBe('Manual · saved 2026-10-14 17:00. Corrected: Typo in the first entry');
+    });
+
     it('should add Corrected and its reason after the saved time on a corrected Mark', () => {
       const corrected: ReplaySession = { ...WED, marks: [available(STOCK, '57.40', 'Typo in the first entry'), available(CALL, '2.90')] };
       const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([corrected]), () => undefined, ZONE)} />);

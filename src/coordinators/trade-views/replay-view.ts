@@ -44,6 +44,11 @@ export type ReplayMarkResolution = (
         // 'Manual', or the Pricing Provider's identity.
         readonly source: string;
         readonly savedAt: string;
+        // A provider Mark's provider and the time it was observed, for "Pricing provider · fetched Oct 14 4:16 PM" (T11.18); absent on a Manual Mark.
+        readonly providerId?: string;
+        readonly observedAt?: string;
+        // A Manual Mark that overrode a fetched one (T11.18).
+        readonly overridden?: true;
         // The reason given when this revision corrected an earlier one (revision 93).
         readonly correctionReason?: string;
       };

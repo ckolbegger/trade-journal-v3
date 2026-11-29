@@ -4,7 +4,7 @@ import { instrumentKey, type Instrument } from '../../../domain/instrument/index
 import { Rational } from '../../../domain/values/index.ts';
 import { isMarkLacking } from '../../calculation-words.ts';
 import { calculation, signed } from '../../figures.ts';
-import { decimalMoney, money, quantity, rMultiple, shortDate, summaryStrike } from '../../format.ts';
+import { decimalMoney, fetchedWords, money, quantity, rMultiple, shortDate, summaryStrike } from '../../format.ts';
 import { conditionDirection } from '../../screens/option-words.ts';
 import type { PlanBlock, ReadoutGroup, ReadoutValue, StakeGrid, StakePastLineRow, StakeRow } from './replay.types.ts';
 import { REASONS, shareWords, TAG, volatilityWords, type Estimate } from './chips.props.ts';
@@ -125,13 +125,16 @@ function stakeGroup(view: TradeReplayView, session: ViewSession): ReadoutGroup |
 const markLabel = (instrument: Instrument): string => `${instrument.kind === 'Option' ? instrument.right : instrument.symbol} Mark`;
 
 // Marks (W43): each Instrument's Mark in the session, "No Mark" where it has none. Every price carries its "$" in the replay (W58).
-export function marksGroup(view: TradeReplayView, session: ViewSession): ReadoutGroup {
+// A fetched Mark says where it came from in the row's hover title (W167, T11.18).
+export function marksGroup(view: TradeReplayView, session: ViewSession, timeZone?: string): ReadoutGroup {
   return {
     title: 'Marks',
     rows: view.instruments.map((instrument) => {
       const found = session.marks.find((m) => instrumentKey(m.instrument) === instrumentKey(instrument));
       if (found?.resolution.kind !== 'Available') return row(markLabel(instrument), NO_MARK);
-      return row(markLabel(instrument), figure(decimalMoney(found.resolution.mark.price)), changeWords(found.change));
+      const { price, providerId, observedAt } = found.resolution.mark;
+      const fetched = providerId !== undefined && observedAt !== undefined;
+      return { ...row(markLabel(instrument), figure(decimalMoney(price)), changeWords(found.change)), ...(fetched && { term: fetchedWords(observedAt, timeZone) }) };
     }),
   };
 }
@@ -223,12 +226,12 @@ function withEstimates(groups: ReadoutGroup[], session: ViewSession): ReadoutGro
   });
 }
 
-export function readoutOf(view: TradeReplayView, session: ViewSession): ReadoutGroup[] {
+export function readoutOf(view: TradeReplayView, session: ViewSession, timeZone?: string): ReadoutGroup[] {
   // A final session has nothing at stake; a session without a Mark keeps only the figures that need none.
   let staked: ReadoutGroup | undefined;
   if (session.final) staked = undefined;
   else if (session.tradePnl.kind === 'Value') staked = stakeGroup(view, session);
   else staked = gapStakeGroup(session);
-  const groups = withEstimates([goingGroup(session), staked, marksGroup(view, session), positionGroup(session)].filter((group): group is ReadoutGroup => group !== undefined), session);
+  const groups = withEstimates([goingGroup(session), staked, marksGroup(view, session, timeZone), positionGroup(session)].filter((group): group is ReadoutGroup => group !== undefined), session);
   return groups.filter((group) => group.rows.length > 0 || group.grid !== undefined);
 }

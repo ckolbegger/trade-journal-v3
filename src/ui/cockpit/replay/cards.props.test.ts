@@ -37,6 +37,19 @@ describe('Replay: session cards, figures as unbreakable parts (T9AR.24-B1)', () 
   });
 });
 
+describe('Replay: session cards, where each Mark came from (T11.18)', () => {
+  it('should say the same words on a session card as Price History for each Instrument Mark, W167 for a fetched one and nothing added for a typed one', () => {
+    const fetched = {
+      kind: 'Available' as const,
+      mark: { price: '101.80', revisionNumber: 1, source: 'testprov', providerId: 'testprov', observedAt: '2026-11-11T21:16:00.000Z', savedAt: '2026-11-12T14:00:00Z' },
+    };
+    const session = withMarks(wed1111, [{ ...markOf(BREN_STOCK, '101.80'), resolution: fetched }, markOf(BREN, '3.20')]);
+    const rows = replayProps(fullView([session], PLAN), { Plot, timeZone: 'America/New_York' }).sessions[0]!.card.rows;
+    expect(rows.find((r) => r.label === 'BREN Mark')?.term).toBe('Pricing provider · fetched Nov 11 4:16 PM');
+    expect(rows.find((r) => r.label === 'Call Mark')?.term).toBeUndefined();
+  });
+});
+
 describe('Replay: session cards, edge odds as unbreakable parts (T9AR.24-B1-B1)', () => {
   it('should keep each edge odds pair, under 1% : over 99% and over 99% : under 1%, as one figure part', () => {
     expect(figureParts('11.69 to 1 · under 1% : over 99%')).toEqual([{ text: '11.69 to 1', figure: true }, { text: ' · ' }, { text: 'under 1% : over 99%', figure: true }]);

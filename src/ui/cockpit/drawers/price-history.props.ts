@@ -1,7 +1,7 @@
 import { instrumentKey, type Instrument } from '../../../domain/instrument/index.ts';
 import type { Rational } from '../../../domain/values/index.ts';
 import { acknowledgedUnavailableStatusLabel } from '../../calculation-words.ts';
-import { decimalMoney, decimalUnderlyingPrice, localTime, money, shortDate } from '../../format.ts';
+import { decimalMoney, decimalUnderlyingPrice, fetchedWords, localTime, money, shortDate } from '../../format.ts';
 import type { PriceHistoryProps } from './price-history.types.ts';
 
 // What this adapter reads of `TradeReplayView` (coordinators/trade-views/replay-view.ts). The UI reaches views only through the
@@ -15,7 +15,7 @@ export interface ReplaySource {
     readonly positions: readonly { readonly quantity: Rational }[];
     readonly marks: readonly {
       readonly instrument: Instrument;
-      readonly resolution: { readonly kind: 'Available'; readonly mark: { readonly price: string; readonly source: string; readonly savedAt: string; readonly correctionReason?: string } } | { readonly kind: 'Missing' | 'AcknowledgedUnavailable' };
+      readonly resolution: { readonly kind: 'Available'; readonly mark: { readonly price: string; readonly source: string; readonly savedAt: string; readonly providerId?: string; readonly observedAt?: string; readonly overridden?: true; readonly correctionReason?: string } } | { readonly kind: 'Missing' | 'AcknowledgedUnavailable' };
     }[];
     readonly tradePnl: { readonly kind: 'Value'; readonly value: Rational } | { readonly kind: 'Unbounded' | 'NotApplicable' | 'Unavailable' };
   }[];
@@ -35,11 +35,13 @@ function markCell(session: Session, instrument: Instrument, optionTrade: boolean
     // An acknowledged Mark is neither a price nor a gap (W78).
     return mark?.resolution.kind === 'AcknowledgedUnavailable' ? { text: acknowledgedUnavailableStatusLabel() } : null;
   }
-  const { price, source, savedAt, correctionReason } = mark.resolution.mark;
+  const { price, source, savedAt, observedAt, overridden, correctionReason } = mark.resolution.mark;
   // An Underlying's price has no "$" on an option Trade (C3); a stock Trade's Mark is money (C1), as in Today and the Journal.
   const text = instrument.kind === 'Stock' && optionTrade ? decimalUnderlyingPrice(price) : decimalMoney(price);
-  const saved = `${source} · saved ${localTime(savedAt, timeZone)}`;
-  const provenance = correctionReason === undefined ? saved : `${saved}. Corrected: ${correctionReason}`;
+  // A fetched Mark names the pricing provider and when it was fetched (W167); a typed one, Manual and when it was saved (W33).
+  const saved = source !== 'Manual' && observedAt !== undefined ? fetchedWords(observedAt, timeZone) : `${source} · saved ${localTime(savedAt, timeZone)}`;
+  const note = correctionReason !== undefined ? `Corrected: ${correctionReason}` : overridden && 'Overridden';
+  const provenance = note ? `${saved}. ${note}` : saved;
   return { text, provenance, label: `${text}. ${provenance}`, ...(correctionReason !== undefined && { corrected: true as const }) };
 }
 

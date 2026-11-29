@@ -34,8 +34,20 @@ function frameOf(instrument: Instrument, point: SeriesPoint): ObservationFrame {
 function resolutionOf(point: SeriesPoint | undefined): ReplayMarkResolution {
   const bar = point?.bar && { bar: { revisionNumber: point.bar.revisionNumber, open: point.bar.open, high: point.bar.high, low: point.bar.low, close: point.bar.close, source: point.bar.source.provider, savedAt: point.bar.savedAt } };
   if (point?.kind === 'Available') {
-    const { price, revisionNumber, source, savedAt, reason } = point;
-    return { kind: 'Available', mark: { price, revisionNumber, source: source === 'Manual' ? source : source.provider, savedAt, ...(reason !== undefined && { correctionReason: reason }) }, ...bar };
+    const { price, revisionNumber, source, savedAt, observedAt, reason, overridden } = point;
+    return {
+      kind: 'Available',
+      mark: {
+        price,
+        revisionNumber,
+        source: source === 'Manual' ? source : source.provider,
+        savedAt,
+        ...(source !== 'Manual' && { providerId: source.provider, observedAt }),
+        ...(overridden && { overridden }),
+        ...(reason !== undefined && { correctionReason: reason }),
+      },
+      ...bar,
+    };
   }
   if (point?.kind === 'AcknowledgedUnavailable') return { kind: 'AcknowledgedUnavailable', acknowledgment: point.acknowledgment, ...bar };
   return { kind: 'Missing', ...bar };
