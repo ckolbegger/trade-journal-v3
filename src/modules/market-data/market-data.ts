@@ -369,6 +369,9 @@ export interface ConfigureProviderIssue {
 
 export type ConfigureProviderResult =
   | { readonly kind: 'Saved'; readonly view: ProviderConfigurationView }
+  // The revision was saved but readiness refused the key write that follows it: `view` is read back as it now stands, and
+  // `notApplied` names the part that did not happen (the key save of an Enable or replace, or the key removal of a Disable).
+  | { readonly kind: 'PartlySaved'; readonly view: ProviderConfigurationView; readonly notApplied: 'KeySave' | 'KeyRemoval'; readonly refusal: RuntimeNotWritable }
   | { readonly kind: 'Rejected'; readonly issues: readonly ConfigureProviderIssue[] }
   // The configuration changed since the command was prepared: nothing was written.
   | { readonly kind: 'Conflict'; readonly view: ProviderConfigurationView }
@@ -540,6 +543,13 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
       if (committed.kind !== 'Conflict') return committed;
       if (attempt === 2) return { kind: 'Conflict' as const };
     }
+  }
+
+  // Removes the key of a provider whose head revision is Disabled; the refusal when readiness refuses, with nothing written.
+  async function sweepLeftoverKey(providerId: string): Promise<RuntimeNotWritable | undefined> {
+    if (!(await deps.pricing!.credentials.isSaved(providerId))) return undefined;
+    const removed = await deps.pricing!.credentials.remove(providerId);
+    return removed.kind === 'RuntimeNotWritable' ? removed : undefined;
   }
 
   async function readProviderConfiguration(): Promise<ProviderConfigurationView> {
@@ -1135,12 +1145,14 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
       if (command.change.kind === 'Disable') {
         const head = chain.at(-1);
         if (!head) return { kind: 'Saved', view: await readProviderConfiguration() };
+        // A Disabled head with a key still saved is a removal an earlier call was refused: finish it now.
+        if (!head.enabled) return (await sweepLeftoverKey(head.providerId)) ?? { kind: 'Saved', view: await readProviderConfiguration() };
         // The revision first, since its commit can be refused by the head check and a refused Disable must not delete the key.
         const committed = await appendRevision(command.expectedRevision, head.providerId, false);
         if (committed.kind === 'Conflict') return { kind: 'Conflict', view: await readProviderConfiguration() };
         if (committed.kind !== 'Committed') return committed;
         const removed = await deps.pricing!.credentials.remove(head.providerId);
-        if (removed.kind === 'RuntimeNotWritable') return removed;
+        if (removed.kind === 'RuntimeNotWritable') return { kind: 'PartlySaved', view: await readProviderConfiguration(), notApplied: 'KeyRemoval', refusal: removed };
         return { kind: 'Saved', view: await readProviderConfiguration() };
       }
       const { providerId } = command.change;
@@ -1149,12 +1161,18 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
       if (!deps.pricing?.providers.some((p) => p.providerId === providerId)) issues.push({ field: 'providerId', code: 'UnknownProvider' });
       if (apiKey === '') issues.push({ field: 'apiKey', code: 'KeyRequired' });
       if (issues.length > 0) return { kind: 'Rejected', issues };
+      // A key an earlier refused Disable left behind a Disabled revision goes before anything is written.
+      const head = chain.at(-1);
+      if (head && !head.enabled) {
+        const refused = await sweepLeftoverKey(head.providerId);
+        if (refused) return refused;
+      }
       // The revision first, then the key: a failure between them leaves an enabled provider with no key, which reads Needs Setup.
       const committed = await appendRevision(command.expectedRevision, providerId, true);
       if (committed.kind === 'Conflict') return { kind: 'Conflict', view: await readProviderConfiguration() };
       if (committed.kind !== 'Committed') return committed;
       const saved = await deps.pricing!.credentials.save(providerId, apiKey);
-      if (saved.kind === 'RuntimeNotWritable') return saved;
+      if (saved.kind === 'RuntimeNotWritable') return { kind: 'PartlySaved', view: await readProviderConfiguration(), notApplied: 'KeySave', refusal: saved };
       return { kind: 'Saved', view: await readProviderConfiguration() };
     },
     async recover(request) {

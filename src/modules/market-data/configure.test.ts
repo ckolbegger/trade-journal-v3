@@ -31,8 +31,9 @@ const REFUSAL: RuntimeNotWritable = {
 
 async function setup() {
   const indexedDB = new IDBFactory();
-  const state = { refusal: null as RuntimeNotWritable | null };
-  const writeGate: WriteGate = { current: () => state.refusal, recheck: () => Promise.resolve(state.refusal) };
+  // The Workspace commit reads `current` (ready); the credential store reruns readiness with `recheck`, which refuses once `passes` rechecks have been used: ready at the commit, not at the key write.
+  const state = { refusal: null as RuntimeNotWritable | null, passes: Infinity };
+  const writeGate: WriteGate = { current: () => state.refusal, recheck: () => Promise.resolve(state.refusal ?? (state.passes-- > 0 ? null : REFUSAL)) };
   const persistence = createPersistence({ indexedDB, ids: sequentialIds('ws'), writeGate, sessionPolicy: { ...nyseSessionPolicy.identity } });
   const created = await persistence.createWorkspace([]);
   if (created.kind !== 'Created') throw new Error('workspace not created');
@@ -154,6 +155,59 @@ describe('configureProvider and getProviderConfiguration', () => {
     expect(await marketData.configureProvider(enable('CANARY-refused-key-0008', 1))).toEqual(REFUSAL);
     expect(await storedRevisions(persistence)).toHaveLength(1);
     expect(await credentials.readerFor('testprov')()).toBe(CANARY);
+  });
+
+  it('should report what was written when readiness refuses between the revision and the key', async () => {
+    // Enable: the revision lands, the key save is refused.
+    const first = await setup();
+    first.state.passes = 0;
+    const enabled = await first.marketData.configureProvider(enable());
+    expect(enabled).toEqual({
+      kind: 'PartlySaved',
+      view: { state: 'NeedsSetup', revision: 1, providerId: 'testprov', label: 'Test Provider', keySaved: false },
+      notApplied: 'KeySave',
+      refusal: REFUSAL,
+    });
+    expect(await storedRevisions(first.persistence)).toHaveLength(1);
+
+    // Replace: the new revision lands, the old key stays and the result does not report the new key as saved.
+    const second = await setup();
+    await second.marketData.configureProvider(enable());
+    second.state.passes = 0;
+    const replaced = await second.marketData.configureProvider(enable('CANARY-second-key-0008', 1));
+    expect(replaced).toEqual({
+      kind: 'PartlySaved',
+      view: { state: 'Enabled', revision: 2, providerId: 'testprov', label: 'Test Provider', keySaved: true },
+      notApplied: 'KeySave',
+      refusal: REFUSAL,
+    });
+    expect(await second.credentials.readerFor('testprov')()).toBe(CANARY);
+
+    // Disable: the Disabled revision lands, the key removal is refused.
+    const third = await setup();
+    await third.marketData.configureProvider(enable());
+    third.state.passes = 0;
+    const disabled = await third.marketData.configureProvider({ expectedRevision: 1, change: { kind: 'Disable' } });
+    expect(disabled).toEqual({
+      kind: 'PartlySaved',
+      view: { state: 'Disabled', revision: 2, providerId: 'testprov', label: 'Test Provider', keySaved: true },
+      notApplied: 'KeyRemoval',
+      refusal: REFUSAL,
+    });
+    expect(await storedRevisions(third.persistence)).toHaveLength(2);
+  });
+
+  it('should remove a key left behind a Disabled revision at the next writable configure call', async () => {
+    const { marketData, persistence, credentials, state } = await setup();
+    await marketData.configureProvider(enable());
+    state.passes = 0;
+    await marketData.configureProvider({ expectedRevision: 1, change: { kind: 'Disable' } });
+    expect(await credentials.isSaved('testprov')).toBe(true);
+    state.passes = Infinity;
+    const again = await marketData.configureProvider({ expectedRevision: 2, change: { kind: 'Disable' } });
+    expect(again).toEqual({ kind: 'Saved', view: { state: 'Disabled', revision: 2, providerId: 'testprov', label: 'Test Provider', keySaved: false } });
+    expect(await credentials.isSaved('testprov')).toBe(false);
+    expect(await storedRevisions(persistence)).toHaveLength(2);
   });
 
   it('should never return or store the key in the configuration revision or the result', async () => {
