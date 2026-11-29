@@ -873,7 +873,7 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
           request: { context: canonicalContext, date: day.date, instruments },
           policy: { id: deps.sessionPolicy.identity.id, revision: deps.sessionPolicy.identity.revision, digest: deps.sessionPolicy.identity.digest },
           nextSession: nextSession?.tradingDate ?? null,
-          evidence: evidence.map(({ record, stale }) => [record?.effectiveMarkId ?? null, record?.effectiveAcknowledgmentId ?? null, stale?.revisionId ?? null]),
+          evidence: evidence.map(({ record, stale }) => [record?.effectiveMarkId ?? null, record?.effectiveAcknowledgmentId ?? null, stale?.revisionId ?? null, record?.effectiveBarId ?? null]),
         }),
       ),
     ),

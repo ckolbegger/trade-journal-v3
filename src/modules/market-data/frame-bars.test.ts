@@ -6,6 +6,7 @@ import { createPersistence } from '../../persistence/index.ts';
 import { createCredentialStore } from '../../persistence/credentials.ts';
 import { sequentialIds } from '../../../tests/support/workspace.ts';
 import { createMarketData } from './index.ts';
+import type { ObservationRecord } from './records.ts';
 import type { ProviderAdapterModule, ProviderDescriptor, ProviderObservation } from './provider/port.ts';
 
 // T11.12: frames and series carry the Mark's source and observedAt and the session's effective Bar (A335; AC-MARK-004, AC-MARK-006).
@@ -26,10 +27,11 @@ const descriptor: ProviderDescriptor = {
 const bar = (instrumentKey: string, tradingDate: string): ProviderObservation => ({ kind: 'DailyBar', instrumentKey, tradingDate, open: '12.5', high: '14', low: '12', close: '13' });
 
 // A Workspace whose provider returns the Daily Bars it is given.
-async function world(observations: readonly ProviderObservation[]) {
+async function world(observations: readonly ProviderObservation[], captured?: { persistence?: ReturnType<typeof createPersistence> }) {
   const indexedDB = new IDBFactory();
   const writeGate = { current: () => null, recheck: () => Promise.resolve(null) };
   const persistence = createPersistence({ indexedDB, ids: sequentialIds('ws'), writeGate, sessionPolicy: { ...nyseSessionPolicy.identity } });
+  if (captured) captured.persistence = persistence;
   const created = await persistence.createWorkspace([]);
   if (created.kind !== 'Created') throw new Error('workspace not created');
   const adapter: ProviderAdapterModule = {
@@ -95,6 +97,28 @@ describe('a frame Mark and Bar (T11.12)', () => {
     expect(manual.resolution).toMatchObject({ kind: 'Available', mark: { price: '7', source: 'Manual' } });
     const [manualPoint] = await seriesOf(marketData, 'ABC', '2026-10-12', '2026-10-12');
     expect(manualPoint).toMatchObject({ kind: 'Available', price: '7', source: 'Manual', bar: expected });
+  });
+
+  it('should change the snapshot when only the effective Bar changes', async () => {
+    const captured: { persistence?: ReturnType<typeof createPersistence> } = {};
+    const marketData = await world([bar('MNO', '2026-10-12')], captured);
+    await recoverFrom(marketData, 'MNO', '2026-10-12T14:00:00Z');
+    const context = { kind: 'Review', reviewDate: '2026-10-12' } as const;
+    const first = await marketData.query({ kind: 'ResolveFrames', context, instruments: ['MNO'] });
+    if (first.kind !== 'Frames') throw new Error(`expected frames, got ${first.kind}`);
+
+    // A Bar-only provider refresh: the same close, a different open, high and low; a Bar is appended and the key's revision bumps, with no new Mark.
+    const persistence = captured.persistence!;
+    const { value: stored } = await persistence.readSnapshot(['observations'], (tx) => tx.get('observations', ['2026-10-12', 'MNO']));
+    const record = stored as unknown as ObservationRecord;
+    const head = record.bars[0]!;
+    const refreshed = { ...record, resolutionRevision: record.resolutionRevision + 1, bars: [...record.bars, { ...head, revisionId: 'bar-2', revisionNumber: 2, open: '12.75', high: '14.5', low: '11.5', supersedes: head.revisionId }], effectiveBarId: 'bar-2' };
+    const committed = await persistence.commit({ checks: [], writes: [{ op: 'put', store: 'observations', value: refreshed }] });
+    if (committed.kind !== 'Committed') throw new Error('refresh not saved');
+    const second = await marketData.query({ kind: 'ResolveFrames', context, instruments: ['MNO'], expectedSnapshot: first.snapshotId });
+    if (second.kind !== 'SnapshotChanged') throw new Error(`expected SnapshotChanged, got ${second.kind}`);
+    expect(second.snapshotId).not.toBe(first.snapshotId);
+    expect(second.frames[0]!.bar).toMatchObject({ revisionNumber: 2, open: '12.75', high: '14.5', low: '11.5', close: '13' });
   });
 
   it('should leave a close-only session point without a Bar and a gap a gap', async () => {
