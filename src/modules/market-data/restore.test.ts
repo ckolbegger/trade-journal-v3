@@ -120,6 +120,23 @@ describe('record parsing of provider Marks (T11.6-B1, A335)', () => {
   });
 });
 
+describe('configuration revision chain (T11.14-B1)', () => {
+  const revision = (revisionId: string, revisionNumber: number) => ({ revisionId, revisionNumber, providerId: 'marketdata', enabled: true, savedAt: '2026-10-12T20:00:00Z' });
+  const issuesOf = async (providerConfig: unknown[]) =>
+    (await prepareRestore({ policy: nyseSessionPolicy }).validate(recordSourceOf({ meta: [{ key: 'sessionPolicy', policy: nyseSessionPolicy.identity }], observations: [], providerConfig: providerConfig as Record<string, unknown>[] }))).issues;
+
+  it('should reject a candidate whose configuration revisions are not numbered one to n', async () => {
+    expect(await issuesOf([revision('c-1', 1), revision('c-2', 2), revision('c-3', 3)])).toEqual([]);
+    // A chain not starting at 1: a lone revision numbered 100.
+    expect(await issuesOf([revision('c-100', 100)])).toEqual([{ code: 'ConfigurationChainBroken', revisionId: 'c-100', field: 'revisionNumber' }]);
+    // A gap and a duplicate number.
+    expect(await issuesOf([revision('c-1', 1), revision('c-3', 3)])).toEqual([{ code: 'ConfigurationChainBroken', revisionId: 'c-3', field: 'revisionNumber' }]);
+    expect(await issuesOf([revision('c-1', 1), revision('c-2', 1)])).toEqual([{ code: 'ConfigurationChainBroken', revisionId: 'c-2', field: 'revisionNumber' }]);
+    // A duplicate revision id.
+    expect(await issuesOf([revision('c-1', 1), revision('c-1', 2)])).toEqual([{ code: 'ConfigurationChainBroken', revisionId: 'c-1', field: 'revisionId' }]);
+  });
+});
+
 describe('applyPreparedRestore recheck (A135)', () => {
   it('should accept a candidate section whose counts and digest equal those recorded in the candidate meta, and return CandidateChanged naming observations when one observation was removed from the candidate after preparation', async () => {
     const candidate = () => ({ observations: exported() });

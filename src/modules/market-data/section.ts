@@ -7,7 +7,12 @@ import type { ObservationRecord } from './records.ts';
 
 type Chain = 'marks' | 'acknowledgments' | 'bars';
 
-export type MarketDataSectionIssue = { readonly instrumentKey: string; readonly tradingDate: string } & (
+export type MarketDataSectionIssue =
+  // A provider-configuration revision whose number is not its place in the chain (one to n), or whose id repeats (A335, T11.14-B1).
+  | { readonly code: 'ConfigurationChainBroken'; readonly revisionId: string; readonly field: 'revisionNumber' | 'revisionId' }
+  | ObservationIssue;
+
+type ObservationIssue = { readonly instrumentKey: string; readonly tradingDate: string } & (
   | { readonly code: 'MissingRevisionIdentity'; readonly chain: Chain }
   | { readonly code: 'DuplicateRevisionIdentity'; readonly chain: Chain; readonly id: string }
   | { readonly code: 'NotASession' | 'SessionPolicyCoverage' | 'AfterExpiration' }
@@ -141,5 +146,17 @@ export async function validateSection(source: RecordSource, policy: SessionPolic
       }
     }
   }
+  // The configuration chain is numbered one to n, whatever order the store reads in: the next save is numbered one past the
+  // chain's length while reads take the highest number, so a gap or a high number would leave an older revision the head.
+  const configuration: { revisionId: string; revisionNumber: number }[] = [];
+  for await (const batch of source.batches('providerConfig')) configuration.push(...(batch as unknown as typeof configuration));
+  const ids = new Set<string>();
+  configuration
+    .sort((a, b) => a.revisionNumber - b.revisionNumber)
+    .forEach(({ revisionId, revisionNumber }, index) => {
+      if (ids.has(revisionId)) issues.push({ code: 'ConfigurationChainBroken', revisionId, field: 'revisionId' });
+      ids.add(revisionId);
+      if (revisionNumber !== index + 1) issues.push({ code: 'ConfigurationChainBroken', revisionId, field: 'revisionNumber' });
+    });
   return { issues, repairs: [] };
 }

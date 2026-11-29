@@ -222,13 +222,13 @@ export function createWorkspace(deps: WorkspaceDeps): Workspace {
       // Every stored key is judged by the new policy; a key it no longer counts as a session is
       // reported and kept, never deleted (A40).
       const source: RecordSource = {
-        async *batches() {
-          yield await Promise.resolve(snapshot.observations as unknown as readonly SectionRecord[]);
+        async *batches(store) {
+          if (store === 'observations') yield await Promise.resolve(snapshot.observations as unknown as readonly SectionRecord[]);
         },
       };
       const validation = await validateMarketData(source, deps.sessionPolicy);
-      const findings = validation.issues.flatMap(({ code, instrumentKey, tradingDate }): SessionPolicyFinding[] =>
-        code === 'NotASession' || code === 'SessionPolicyCoverage' ? [{ code, instrumentKey, tradingDate }] : [],
+      const findings = validation.issues.flatMap((issue): SessionPolicyFinding[] =>
+        issue.code === 'NotASession' || issue.code === 'SessionPolicyCoverage' ? [{ code: issue.code, instrumentKey: issue.instrumentKey, tradingDate: issue.tradingDate }] : [],
       );
       const committed = await deps.persistence.commit({
         checks: [
