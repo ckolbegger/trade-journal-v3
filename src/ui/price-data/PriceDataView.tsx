@@ -26,6 +26,8 @@ const STATUS = {
   NeedsSetup: 'Needs your API key again',
 } as const;
 
+const UNAVAILABLE = "Your journal couldn't be read. Nothing was changed.";
+
 const NOT_APPLIED = { KeySave: 'The key was not saved.', KeyRemoval: 'The key was not removed.' } as const;
 
 // The Price data page: the pricing provider's key is entered here and never shown again (D11 U10, A342).
@@ -42,13 +44,21 @@ export function PriceDataView({ facade, providers }: PriceDataViewProps) {
   const [problem, setProblem] = useState<string | undefined>();
   const [note, setNote] = useState<string | undefined>();
   useEffect(() => {
-    void facade.getProviderConfiguration().then(setView);
+    facade.getProviderConfiguration().then(setView, () => setProblem(UNAVAILABLE));
   }, [facade]);
   const press = async (change: Parameters<PriceDataFacade['configureProvider']>[0]['change']) => {
     if (!view || saving) return;
     setSaving(true);
     setProblem(undefined);
-    const result = await facade.configureProvider({ expectedRevision: view.revision, change }).finally(() => setSaving(false));
+    let result: Awaited<ReturnType<PriceDataFacade['configureProvider']>>;
+    try {
+      result = await facade.configureProvider({ expectedRevision: view.revision, change });
+    } catch {
+      setProblem(UNAVAILABLE);
+      return;
+    } finally {
+      setSaving(false);
+    }
     setPressed((count) => count + 1);
     if (result.kind === 'Saved') {
       setView(result.view);
@@ -70,7 +80,7 @@ export function PriceDataView({ facade, providers }: PriceDataViewProps) {
   useEffect(() => {
     if (pressed > 0) confirmation.current?.focus();
   }, [pressed]);
-  if (!view) return <p role="status">Loading…</p>;
+  if (!view) return problem ? <p role="alert">{problem}</p> : <p role="status">Loading…</p>;
   const provider = providers.find((candidate) => candidate.providerId === view.providerId) ?? providers[0];
 
   return (

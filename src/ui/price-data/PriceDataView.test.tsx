@@ -183,6 +183,23 @@ describe('The Price data page', () => {
     }
   });
 
+  it('should say so when the configuration cannot be read or saved', async () => {
+    const words = "Your journal couldn't be read. Nothing was changed.";
+    const unreadable = fake(DISABLED);
+    unreadable.getProviderConfiguration.mockImplementation(() => Promise.reject(new Error('read failed')));
+    const first = show(unreadable);
+    expect((await screen.findByRole('alert')).textContent).toBe(words);
+    expect(screen.queryByText('Loading…')).toBeNull();
+    first.unmount();
+    const facade = fake(DISABLED);
+    facade.configureProvider.mockImplementation(() => Promise.reject(new Error('save failed')));
+    show(facade);
+    await userEvent.type(await screen.findByLabelText('API key'), 'canary-key-b1');
+    await userEvent.click(screen.getByRole('button', { name: 'Save key' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(words);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save key' }).disabled).toBe(false);
+  });
+
   it('should save the key with Save key, clear the field, and show W163 from the returned view without a read', async () => {
     const facade = fake(DISABLED, [{ kind: 'Saved', view: ENABLED }]);
     show(facade);
