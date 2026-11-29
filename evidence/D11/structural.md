@@ -480,3 +480,41 @@ Commit `6566ae59`. `RestoreFlow.tsx` shows W168 ("Price data needs your API key 
 ocr of T11.15 (session 8f83afe0): complete, 2 files, no findings. `evidence/D11/ocr/T11.15-6566ae59.json`.
 
 **Suite run `t11.15-restore-words`** (browser-task), at `6566ae59`: unit 283 files / 3440 tests pass; integration 163 / 397 pass; browser `@every-task` 5 pass (12.4 s); checks 12 of 14 exit 0, `verify:capacity` (Q3) and `verify:capabilities` (the two configure operations, until T11.20) known. `run-complete.sh`: run complete.
+
+## T11.16 — The Price data page (Full)
+
+Commit `4fb0682e`. `src/ui/price-data/PriceDataView.tsx` (W161, W162, W163, W164, W165, W166, W172), route `price-data` (`/price-data`, wide navigation only, read-only allowed, requiring the two configure operations, so hidden until T11.20), About link on narrow screens, `main.tsx` passes descriptors as `providers` (no registry import in `ui`). Cases 1, 2, 5, 6, 7, 8, 9 red then green; extra cases for `PartlySaved` and `Rejected`/`RuntimeNotWritable` (red then green). First-run passes: case 3 (mutation: field not cleared, assertion failure) and case 4 (mutation: W164 shortened, assertion failure). Words not in the plan (conflict, partly saved, rejected) and Disconnect only when Connected: queued as Q4 for the user. `verify:capabilities` now reports four lines until T11.20: the two facade lines and "route price-data requires absent capability" for each configure operation. Browser (decision 143): `e2e/d8/shell`, `d8/responsive-a11y`, `d1/responsive-a11y`, `d1/recovery-only`, `d1/readiness`: 15 pass.
+
+## T11.16
+
+ocr of T11.16 (session 678bc4af): complete, 8 files, 4 findings. `evidence/D11/ocr/T11.16-4fb0682e.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | bug | `PriceDataView.tsx:51` | A rejected save or first read isn't caught: no feedback, or "Loading…" for good | Valid | bug task T11.16-B1 |
+| medium | bug | `PriceDataView.tsx:97` | Disconnect shows only when Enabled, so a Disabled view with the key still saved offers no retry | Valid | bug task T11.16-B2 |
+| medium | bug | `PriceDataView.tsx:56` | W172 shows after any Saved Disable, even when the returned view is Enabled (a newer Enable won) | Valid, narrow | bug task T11.16-B3 |
+| low | bug | `PriceDataView.tsx:80` | The heading shows the descriptor's label, the provider's name | Valid: the user's standing rule says screens say "pricing provider", never the provider's name; it overrides case 1's "drawn from the descriptor's label" | bug task T11.16-B4 |
+
+**T11.16-B1.** Finding: a rejected save or first read is uncaught. Defect: no feedback after a failed save; "Loading…" stays after a failed first read. Case: "it should say so when the configuration cannot be read or saved". Words: the app's existing "Your journal couldn't be read. Nothing was changed." (no new words).
+**T11.16-B2.** Finding: Disconnect only when Enabled. Defect: a Disabled view with the key still saved (a refused removal) offers no way to retry. Case: "it should offer Disconnect while a key is still saved, whatever the state".
+**T11.16-B3.** Finding: W172 follows the change, not the returned view. Defect: after a Disable that lost to a newer Enable, "Disconnected. Key removed." contradicts the status. Case: "it should show the disconnect note only when the returned view is Disabled with no key".
+**T11.16-B4.** Finding: the heading renders the descriptor's label. Defect: the provider's name appears on screen, against the user's standing rule (provider-neutral screen words). Main-session decision: the rule overrides case 1's "drawn from the descriptor's label"; the heading uses W161's page title and the status lines, and no label is rendered. Case: "it should show no provider name on the page".
+*T11.16-B1 done:* `3e5d4ca3` (alert with the existing words on a failed read or save). *T11.16-B2 done:* `ab3d09c4` (Disconnect whenever `keySaved`). *T11.16-B3 done:* `26628807` (W172 only for a Disabled view with no key). *T11.16-B4 done:* `5dbbd302` (no label rendered; the section loses its accessible name; `PriceDataProvider.label` now unused).
+
+### T11.16-B4
+
+ocr of T11.16-B4 (session ba29803e): complete, 2 files, no findings. `evidence/D11/ocr/T11.16-B4-5dbbd302.json`.
+(The ocr record filed under T11.16-B4 covers the range `4fb0682e..5dbbd302`, B1 to B4 together: no findings.)
+
+**Suite run `t11.16-price-data`** (browser-auto 0d5a3a58 chose the full tier: `src/app/routes.ts`), at `5dbbd302`: browser all pass (129, 79, 55, 193 with 4 skipped); checks 12 of 14 (`verify:capacity` and `verify:capabilities`' four lines, known); **new failures**: unit `tools/compose-plain-node.test.ts` (pins the verifier's two lines, now four) and integration `d9/capabilities` I9.7, `d9ar/capabilities` I9AR.3, `d95/capabilities` I95.7 ("install every route requirement": `price-data` requires absent capabilities). Cause: T11.16's route requires the two configure operations, which only T11.20 declares.
+Main-session decision (ordering, recorded for review): **T11.16-F1** pulls that part of T11.20 forward: the installed capability manifest declares `MarketData.configureProvider` and `MarketData.getProviderConfiguration` now, so the route is installed and reachable, `verify:capabilities` should exit 0 for these, and `compose-plain-node.test.ts` expects empty output. T11.20 keeps the rest (`OverrideManualValuation` on `save`, `Provider` on `recover`, the adapter list). The Price data page becomes visible in the sidebar and About from this point.
+*T11.16-F1 done:* `7f7319fe`. Manifest declares `MarketData.configureProvider` and `MarketData.getProviderConfiguration` (no variants); `compose-plain-node.test.ts` expects empty stderr and exit 0; `verify:capabilities` exits 0 (26 operations, 11 routes). Red/green through I95.7 (manifest lines removed: `expected [ 'price-data' ] to deeply equal []`). The d9, d9ar and d95 capability tests needed no expectation change. Browser: 9 responsive/shell specs, 49 pass; no link-count expectation changed. Known failures from here: `verify:capacity` only.
+
+### T11.16-F1
+
+ocr of T11.16-F1 (session efc6179b): complete, 2 files, no findings. `evidence/D11/ocr/T11.16-F1-7f7319fe.json`.
+
+**Suite run `t11.16-price-data-rerun`** (full tier) at `7f7319fe`: integration 163 / 397 pass; browser all pass (129, 79, 55, 193 with 4 skipped); checks 13 of 14 (`verify:capacity` known; `verify:capabilities` exits 0); **unit: 1 new failure**, `src/coordinators/workspace/workspace.test.ts` "should list exactly the public operations and variants through D8 …" pins the installed manifest, which now has the two configure operations. T11.16-F1 missed this pin.
+**T11.16-F2** (main-session follow-on, structural): add `'MarketData.configureProvider': []` and `'MarketData.getProviderConfiguration': []` to that test's expected manifest. Verification: the test passes; the rest of the unit project is unchanged.
+*T11.16-F2 done:* `61d32e63` (test expectation only). Full unit project at `61d32e63`: 284 files / 3455 tests pass; typecheck and lint exit 0. With the rerun's integration, browser and checks at `7f7319fe` (F2 changes one unit test only), T11.16 closes with `verify:capacity` as its only failure (known, Q3).

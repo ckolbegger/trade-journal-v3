@@ -1,0 +1,116 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 2 selected item(s).",
+  "summary": {
+    "files_reviewed": 2,
+    "comments": 0,
+    "total_tokens": 16024,
+    "input_tokens": 15894,
+    "output_tokens": 130,
+    "cache_read_tokens": 3328,
+    "elapsed": "7s"
+  },
+  "tool_calls": {
+    "total": 2,
+    "by_tool": {
+      "file_read": 2
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "small change set",
+      "files": [
+        "src/ui/price-data/PriceDataView.test.tsx",
+        "src/ui/price-data/PriceDataView.tsx"
+      ]
+    }
+  ],
+  "session_id": "ba29803e-209b-4ffc-8fac-1615d18c026b",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "ba29803e-209b-4ffc-8fac-1615d18c026b",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "range",
+      "requested_from": "4fb0682e",
+      "requested_head": "5dbbd302",
+      "resolved_base": "4fb0682e70971cd7d0c48bc33f87604f600764c0",
+      "resolved_head": "5dbbd30297202a0df55d3fe609e212dbc4d40ace",
+      "exact_range": "4fb0682e70971cd7d0c48bc33f87604f600764c0..5dbbd30297202a0df55d3fe609e212dbc4d40ace",
+      "source_artifact_sha256": "0e6e976035a13f24bd7686be847d1052371527bbf55e612e2cb0f6249f9c2de8"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "74e04a676003ded769e5b975426a49a1c5e4b5130b4d5b54df596c5a040e46e0",
+          "path": "src/ui/price-data/PriceDataView.test.tsx",
+          "fingerprint": "12e45d3bb2824330ab10e91ef8d1a3881bf7199703827accbff7bf77592b722c"
+        },
+        {
+          "item_id": "ffe3bb4f646107b064b46b0d4a8b57381c1e4cf6f7ab517e20ed5f2bd4ebc33d",
+          "path": "src/ui/price-data/PriceDataView.tsx",
+          "fingerprint": "68c53f36ab780fc1efdd18a4513b9e37b93bbefea1acba9082e96982bb42545d"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "74e04a676003ded769e5b975426a49a1c5e4b5130b4d5b54df596c5a040e46e0",
+          "path": "src/ui/price-data/PriceDataView.test.tsx",
+          "fingerprint": "12e45d3bb2824330ab10e91ef8d1a3881bf7199703827accbff7bf77592b722c"
+        },
+        {
+          "item_id": "ffe3bb4f646107b064b46b0d4a8b57381c1e4cf6f7ab517e20ed5f2bd4ebc33d",
+          "path": "src/ui/price-data/PriceDataView.tsx",
+          "fingerprint": "68c53f36ab780fc1efdd18a4513b9e37b93bbefea1acba9082e96982bb42545d"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "5a10934e1ca51b5ab18e947c35c9a452bdadee6f215bc2d47e8b568934a319bd",
+          "path": "evidence/D11/tdd-log/T11.16-B1.md",
+          "exclude_reason": "user_exclude"
+        },
+        {
+          "item_id": "6ec90c22f76c80f06e36c7a87423c25cbe9d6a002a24fb286097d0851eb1fae7",
+          "path": "evidence/D11/tdd-log/T11.16-B3.md",
+          "exclude_reason": "user_exclude"
+        },
+        {
+          "item_id": "9d9c48fd049f6b5131913970a2c7b24e5fc82406fabac61c591e7e73c1d1e0f0",
+          "path": "evidence/D11/tdd-log/T11.16-B4.md",
+          "exclude_reason": "user_exclude"
+        },
+        {
+          "item_id": "fc81905cc052b2bd0ede3c3de66673872e78e1ca49f6fdbfa218d594d3481d47",
+          "path": "evidence/D11/tdd-log/T11.16-B2.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 6692
+  }
+}

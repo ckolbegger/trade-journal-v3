@@ -26,3 +26,21 @@ T11.2.5 found that the provider sends a contract with no bid as bid 0 and a mid 
 **Recommendation:** (a).
 
 **Meanwhile:** T11.6's own bug fixes, T11.6.2 (the schema 8 test journals, which doesn't depend on this measurement), and every other unblocked task go on; the storage check is recorded as a known failure in each run until T11.6.1 lands.
+
+## Q4 — Price data page: words the plan didn't give, and Disconnect in Needs Setup (queued 2026-11-29)
+
+**Task:** T11.16 (its words wait on this; the page becomes visible with T11.16-F1). **Status:** queued behind Q3.
+
+**Plainly:** the Price data page needed messages the plan's wording table (W161 to W166, W172) doesn't cover, so T11.16 wrote these:
+- When the setup changed elsewhere (case 8, the conflict): "Price data changed elsewhere. This is how it stands now."
+- When the key was saved in part (the revision landed, the key didn't): "The key was not saved." / "The key was not removed."
+- When a save is refused: "Enter your API key." (empty key) and "This pricing provider is not installed."
+
+And in Needs Setup with no key on this device the page offers only "Save key" (case 4); "Disconnect" shows whenever a key is saved (T11.16-B2). A trader in Needs Setup who wants to stop has no "Disconnect" until they save a key.
+
+**Options:**
+- **(a) Approve the words as written, and keep Disconnect only while a key is saved (recommended).** Needs Setup already means "no key on this device", so Disconnect there would only change the label from Needs Setup to Not connected.
+- **(b) Approve the words, and add Disconnect in Needs Setup too.**
+- **(c) Give different words.**
+
+**Recommendation:** (a).

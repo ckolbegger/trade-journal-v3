@@ -1,0 +1,212 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 4 finding(s) across 8 selected item(s).",
+  "summary": {
+    "files_reviewed": 8,
+    "comments": 4,
+    "total_tokens": 195383,
+    "input_tokens": 193002,
+    "output_tokens": 2381,
+    "cache_read_tokens": 18304,
+    "elapsed": "1m7s"
+  },
+  "tool_calls": {
+    "total": 22,
+    "by_tool": {
+      "code_comment": 2,
+      "code_search": 4,
+      "file_find": 1,
+      "file_read": 14,
+      "file_read_diff": 1
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "src/ui/price-data/PriceDataView.tsx",
+      "content": "This displays “Marketdata.app” with the installed production descriptor, contrary to the explicit wording requirement to say “pricing provider,” never a provider name, on screen. Use the generic heading and update the test that currently requires “Fake Prices” to be visible; descriptor-driven credential fields can remain unchanged.",
+      "existing_code": "        \u003ch2 id=\"price-data-heading\"\u003e{provider?.label}\u003c/h2\u003e",
+      "start_line": 80,
+      "end_line": 80,
+      "category": "bug",
+      "severity": "low"
+    },
+    {
+      "path": "src/ui/price-data/PriceDataView.tsx",
+      "content": "Handle rejected promises for both this save and the initial configuration read. The facade can throw (for example, appendRevision throws on ConstraintViolation/EarlyAutoCommitGuard), and storage reads can fail. `finally` only resets the buttons: a rejected save escapes the void event handler without feedback, while a rejected initial read leaves “Loading…” indefinitely. Catch failures, show a non-sensitive error with a retry path, and add rejected-read/save tests.",
+      "existing_code": "    const result = await facade.configureProvider({ expectedRevision: view.revision, change }).finally(() =\u003e setSaving(false));",
+      "start_line": 51,
+      "end_line": 51,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "src/ui/price-data/PriceDataView.tsx",
+      "content": "Keep Disconnect available when `view.keySaved` is true even if the state is Disabled. A refused key removal explicitly returns PartlySaved with `{ state: 'Disabled', keySaved: true }`; after reopening in a writable session this condition hides the only action that can retry deletion. The facade supports a subsequent Disable to sweep that leftover credential. Add coverage for partial removal followed by a retry.",
+      "existing_code": "            {view.state === 'Enabled' \u0026\u0026 (",
+      "start_line": 97,
+      "end_line": 97,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "src/ui/price-data/PriceDataView.tsx",
+      "content": "Only show the disconnect confirmation when the returned view actually confirms disconnection and key removal. `configureProvider` can return `Saved` with the current Enabled view if another tab enables a newer revision between the Disable commit and the key-removal recheck. In that case this note overrides the authoritative status and incorrectly tells the user that the connection and key were removed. Derive the confirmation from `result.view.state` and `result.view.keySaved`, and add a test for a Disable returning an Enabled view.",
+      "existing_code": "      setNote(change.kind === 'Disable' ? 'Disconnected. Key removed.' : undefined);",
+      "start_line": 56,
+      "end_line": 56,
+      "category": "bug",
+      "severity": "medium"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Price data view, tests, styling, and application integration",
+      "files": [
+        "src/app/routes.ts",
+        "src/main.tsx",
+        "src/ui/AppShell.tsx",
+        "src/ui/price-data/PriceDataView.test.tsx",
+        "src/ui/price-data/PriceDataView.tsx",
+        "src/ui/price-data/price-data.css",
+        "src/ui/runtime.tsx"
+      ]
+    },
+    {
+      "label": "About screen updates",
+      "files": [
+        "src/ui/screens/AboutView.tsx"
+      ]
+    }
+  ],
+  "session_id": "678bc4af-959e-482c-948a-8c3dc9285561",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "678bc4af-959e-482c-948a-8c3dc9285561",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "4fb0682e",
+      "resolved_base": "0d5a3a5880d1a9d34a7c41f09d52661c65e95cb4",
+      "resolved_head": "4fb0682e70971cd7d0c48bc33f87604f600764c0",
+      "exact_range": "0d5a3a5880d1a9d34a7c41f09d52661c65e95cb4..4fb0682e70971cd7d0c48bc33f87604f600764c0",
+      "source_artifact_sha256": "54694a7ffbd2927f5a117c1f027b486319f60bf4c0e24e36d54e38c387b4af67"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "0f41d19ccbb61d1a664235ee5301f06784615cdc8ddb16035e108900527ee722",
+          "path": "src/app/routes.ts",
+          "fingerprint": "013a8a3d8a8136c7ecce118a93b8883ce237ee4384e0748adb543e0583094a75"
+        },
+        {
+          "item_id": "1728d6fbf13ec180a4f8fea35d8e89f022632ae57123bc93848ff5e96777505c",
+          "path": "src/ui/AppShell.tsx",
+          "fingerprint": "a0a2bde8e265135dc65f6f74c8f3b7e9898a513a6f5014059c7728b8e9351e9d"
+        },
+        {
+          "item_id": "2cea7a8f0a615fab36f0772e4ab911b1ac0ac370d3fd3b63456d0f119394ed5e",
+          "path": "src/main.tsx",
+          "fingerprint": "ed82388b9bb9e51514a53878b7191e3298eda42ebc6aa0aec921315df25d7502"
+        },
+        {
+          "item_id": "67c8cc015993669e767b5de712c0acddfac2093780ae942de657a04784ed8024",
+          "path": "src/ui/runtime.tsx",
+          "fingerprint": "2d29a24da0f9b99ba0d72976bba1cdb18d84fa2be154a95f38c0f05aee584e3a"
+        },
+        {
+          "item_id": "8650c2637949522eaaa02e5ed749ec7b8b6ab8151b0cd0060f9a966595e84af1",
+          "path": "src/ui/screens/AboutView.tsx",
+          "fingerprint": "72cc5e7a64d6598a5e6190d39df99b1109580e5fd5f5ad785890aedf2c00a8dc"
+        },
+        {
+          "item_id": "a948c9ca69f237e59a3e589278c3b3d1b8e7eca15cacf637493eca233629d8f8",
+          "path": "src/ui/price-data/PriceDataView.tsx",
+          "fingerprint": "8703ef73d11e2fdabd18bcb6b252a24e071b2c7518c03c9248d4a460e17e09e4"
+        },
+        {
+          "item_id": "ac415dfefd1b19e80f71a8c2fa507e62285b6b9bb59e9a85b0a6551eca84eb79",
+          "path": "src/ui/price-data/price-data.css",
+          "fingerprint": "6a9321fbd1212400051a0eab00d9cf15df5a4b6e6fb3ce903e8dda96688dfccb"
+        },
+        {
+          "item_id": "cce3e51bd4d48e68453b6844957a2cdafe0fd5d959445f035eaeca993457a2c6",
+          "path": "src/ui/price-data/PriceDataView.test.tsx",
+          "fingerprint": "0c833b1ba7ab168611928b58441f351c22709c20345bc894b921ca3b4c7bafb0"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "0f41d19ccbb61d1a664235ee5301f06784615cdc8ddb16035e108900527ee722",
+          "path": "src/app/routes.ts",
+          "fingerprint": "013a8a3d8a8136c7ecce118a93b8883ce237ee4384e0748adb543e0583094a75"
+        },
+        {
+          "item_id": "1728d6fbf13ec180a4f8fea35d8e89f022632ae57123bc93848ff5e96777505c",
+          "path": "src/ui/AppShell.tsx",
+          "fingerprint": "a0a2bde8e265135dc65f6f74c8f3b7e9898a513a6f5014059c7728b8e9351e9d"
+        },
+        {
+          "item_id": "2cea7a8f0a615fab36f0772e4ab911b1ac0ac370d3fd3b63456d0f119394ed5e",
+          "path": "src/main.tsx",
+          "fingerprint": "ed82388b9bb9e51514a53878b7191e3298eda42ebc6aa0aec921315df25d7502"
+        },
+        {
+          "item_id": "67c8cc015993669e767b5de712c0acddfac2093780ae942de657a04784ed8024",
+          "path": "src/ui/runtime.tsx",
+          "fingerprint": "2d29a24da0f9b99ba0d72976bba1cdb18d84fa2be154a95f38c0f05aee584e3a"
+        },
+        {
+          "item_id": "8650c2637949522eaaa02e5ed749ec7b8b6ab8151b0cd0060f9a966595e84af1",
+          "path": "src/ui/screens/AboutView.tsx",
+          "fingerprint": "72cc5e7a64d6598a5e6190d39df99b1109580e5fd5f5ad785890aedf2c00a8dc"
+        },
+        {
+          "item_id": "a948c9ca69f237e59a3e589278c3b3d1b8e7eca15cacf637493eca233629d8f8",
+          "path": "src/ui/price-data/PriceDataView.tsx",
+          "fingerprint": "8703ef73d11e2fdabd18bcb6b252a24e071b2c7518c03c9248d4a460e17e09e4"
+        },
+        {
+          "item_id": "ac415dfefd1b19e80f71a8c2fa507e62285b6b9bb59e9a85b0a6551eca84eb79",
+          "path": "src/ui/price-data/price-data.css",
+          "fingerprint": "6a9321fbd1212400051a0eab00d9cf15df5a4b6e6fb3ce903e8dda96688dfccb"
+        },
+        {
+          "item_id": "cce3e51bd4d48e68453b6844957a2cdafe0fd5d959445f035eaeca993457a2c6",
+          "path": "src/ui/price-data/PriceDataView.test.tsx",
+          "fingerprint": "0c833b1ba7ab168611928b58441f351c22709c20345bc894b921ca3b4c7bafb0"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "bd04317be17314364703b995e30ac4366f1b8262fe269ebada3bac706d52854d",
+          "path": "evidence/D11/tdd-log/T11.16.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 66740
+  }
+}
