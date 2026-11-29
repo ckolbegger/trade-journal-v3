@@ -14,7 +14,7 @@ T11.2.5 found that the provider sends a contract with no bid as bid 0 and a mid 
 
 ## Q3 — The storage-size measurement can no longer build its sample journal (asked 2026-11-28)
 
-**Task:** T11.6.1 (paused). **Status:** asked.
+**Task:** T11.6.1 (paused). **Status:** answered 2026-11-29.
 
 **Plainly:** the app works out how much device storage a mature journal needs by building a large sample journal (the measurement profile, decision 18) and weighing it; at schema 8 that figure must be measured again. The tool that builds the sample can't finish any more, because D9.5 changed the rules it relies on: a sale can no longer decline its reflection, a Close Review is always deferred and owed later, and a Hold on a Trade whose Plan no longer holds owes a reason. The sample's recipe still asks for about 16,000 Close Reviews completed at the sale and 3,700 declined at the sale, and 15,000 sale reflections declined, which the app now refuses.
 
@@ -27,9 +27,11 @@ T11.2.5 found that the provider sends a contract with no bid as bid 0 and a mid 
 
 **Meanwhile:** T11.6's own bug fixes, T11.6.2 (the schema 8 test journals, which doesn't depend on this measurement), and every other unblocked task go on; the storage check is recorded as a known failure in each run until T11.6.1 lands.
 
+**Answer (the user, 2026-11-29):** "I accept your recommendations for Q3": option (a). Recorded as decision 146, plan revision 137. T11.6.1 resumes.
+
 ## Q4 — Price data page: words the plan didn't give, and Disconnect in Needs Setup (queued 2026-11-29)
 
-**Task:** T11.16 (its words wait on this; the page becomes visible with T11.16-F1). **Status:** queued behind Q3.
+**Task:** T11.16 (its words wait on this; the page becomes visible with T11.16-F1). **Status:** answered 2026-11-29.
 
 **Plainly:** the Price data page needed messages the plan's wording table (W161 to W166, W172) doesn't cover, so T11.16 wrote these:
 - When the setup changed elsewhere (case 8, the conflict): "Price data changed elsewhere. This is how it stands now."
@@ -45,9 +47,11 @@ And in Needs Setup with no key on this device the page offers only "Save key" (c
 
 **Recommendation:** (a).
 
+**Answer (the user, 2026-11-29):** "I accept your recommendations for … Q4": option (a). Word-only (decision 122): W181, W182, W183, W184 and W185 added to the wording table, recorded in `word-decisions.md`. Disconnect stays shown only while a key is saved, as built (no change).
+
 ## Q5 — "Pricing provider · fetched <time>" shows the close, not the fetch (critic-1 defect 1, asked 2026-11-29)
 
-**Task:** T11.23, the Part A gate (paused); every Part B task waits on it. **Status:** asked.
+**Task:** T11.23, the Part A gate (paused); every Part B task waits on it. **Status:** answered 2026-11-29.
 
 **Plainly:** a fetched Mark's source reads "Pricing provider · fetched Oct 12 4:00 PM", where 4:00 PM is the session's close, not when the app fetched it (the Review fetched it on Oct 13 at 4:40 PM). The approved wording W167 is "Pricing provider · fetched Oct 14 4:16 PM", an example time after the close, so it reads as the fetch time; but the plan's figure source is `observedAt`, which A332 sets to the close instant for a daily candle (an option quote's stamp is the close too). The words show in four places: the Marks grid's cell title, Price History, the Replay's session card and the Mark editor. The specs separate the two times ("Observation time states when evidence was observed; save time … record durable provenance", `specs/design/market-data.md`).
 
@@ -57,3 +61,5 @@ And in Needs Setup with no key on this device the page offers only "Save key" (c
 - **(c) Keep it as is.** The critic's moderate defect stays open; per the gate rule it would need your approval to close the gate with it.
 
 **Recommendation:** (a).
+
+**Answer (the user, 2026-11-29):** "Q5 - (b)". Keep the close time and change the words: W167 becomes "Pricing provider · close of Oct 14" (date only, from `observedAt`). Word-only (decision 122), recorded in `word-decisions.md`. Bug task T11.23-B1 changes the four places, then a quick run, a full run and critic-2.

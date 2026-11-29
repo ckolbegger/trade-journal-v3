@@ -62,7 +62,7 @@ Each stands unless the user objects. None touches a spec rule or a user decision
 | P182 | **`DailyReview.open` runs `recover` between deriving and valuing.** Today `assemble` opens its read session first and values each Trade inside `eligibleTrades` (`daily-review.ts:557-570`), so the Instruments are known only after frames are read. T11.13 splits it into three steps:<br>1. select the Trades open at the cutoff and derive their exact observation requirements, through Trade Record and Trade Analysis only;<br>2. run `recover` for those Instruments, in its own commit;<br>3. open the read session and value.<br>This is the order the Daily Review spec's `open` diagram gives (derive, recover, evaluate). The read session then reads what recovery saved, so the Review's binding holds the fetched Marks. With no provider enabled, step 2 is skipped after one configuration read. |
 | P183 | **The deliberate Manual override is installed** (`OverrideManualValuation`, today refused as `VariantNotInstalled`, `market-data.ts:1030`). In the Marks grid, typing over a fetched Mark of the Review Date saves an override. A correction with a reason stays `CorrectMark`. AC-MARK-002's "history identifies the override/correction meaning" rests on the two being distinct. |
 | P184 | **`SaveReviewMarks` accepts the override as a prepared entry** (`MarketDataPrepareIntention` gains `OverrideManualValuation`), so one Save Marks still commits once (R3). |
-| P185 | **A Mark's source is said in one form everywhere it shows:** "Manual · saved Oct 14 5:00 PM" (today's W33) or "Pricing provider · fetched Oct 14 4:16 PM" (W167). The places are Price History, the Replay's session cards and the Marks grid's cell title. |
+| P185 | **A Mark's source is said in one form everywhere it shows:** "Manual · saved Oct 14 5:00 PM" (today's W33) or "Pricing provider · close of Oct 14" (W167). The places are Price History, the Replay's session cards and the Marks grid's cell title. |
 | P186 | **AC-BACK-001 and AC-REST-001 stay cumulative.** D11 adds the credential canary and the provider non-contact proof (the D8 breakdown's raised item 3), and Daily Bars and the provider configuration join the round trip. |
 | P187 | **Adapters are found at build time** through `import.meta.glob('/src/adapters/pricing/*/index.ts', { eager: true })` in `src/adapters/pricing/registry.ts`. Adding an adapter folder changes nothing else (decision 14). An ESLint `no-restricted-imports` rule in `eslint.deps.config.js` keeps every other folder from importing an adapter folder directly. |
 | P188 | **The browser suite reaches the emulator through a faults-build hook only.** A `providerBase` override is read in the faults build and is absent from the production build, where `verify:no-fault-hooks` checks for it. The Node integration suite passes the emulator's address to the adapter factory directly. |
@@ -191,7 +191,7 @@ New screen words, numbered from W157, approved 2026-11-28 (W180 with the candles
 | W164 | Price data, Needs Setup | "Needs your API key again" |
 | W165 | Price data, the field and buttons | "API key", "Save key", "Replace key", "Disconnect" |
 | W166 | Price data, under the field | "Stays on this device. Never shown again or backed up." |
-| W167 | Source of a fetched Mark | "Pricing provider · fetched Oct 14 4:16 PM" |
+| W167 | Source of a fetched Mark (the session it closed, from `observedAt`) | "Pricing provider · close of Oct 14" |
 | W168 | Restore preview | "Price data needs your API key again after the Restore." |
 | W169 | Marks grid, editing a fetched Review Date Mark | "Your price replaces the pricing provider's for this day." |
 | W170 | Marks step, the day's Marks all fetched | "All Marks fetched." |
@@ -205,6 +205,11 @@ New screen words, numbered from W157, approved 2026-11-28 (W180 with the candles
 | W178 | After a press, beside the price of an Instrument with no current price, in place of W157's price form | "mark as of Nov 27" |
 | W179 | Price History, a Bar session's Mark cell, hover text and screen-reader label after the source | "H 58.40 L 56.90" |
 | W180 | Replay, the switch for candles | "Candles" |
+| W181 | Price data, the setup changed elsewhere (conflict) | "Price data changed elsewhere. This is how it stands now." |
+| W182 | Price data, the setup saved but the key not | "The key was not saved." |
+| W183 | Price data, the setup changed but the key not removed | "The key was not removed." |
+| W184 | Price data, saving with an empty key | "Enter your API key." |
+| W185 | Price data, saving for a provider not installed | "This pricing provider is not installed." |
 
 ---
 

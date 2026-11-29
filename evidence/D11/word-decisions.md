@@ -5,3 +5,5 @@ Word-only changes (decision 122): no decision number, revision or tag.
 | Date | Where | Before | After | Why |
 |---|---|---|---|---|
 | 2026-11-28 | Breakdown P185, a fetched Mark's source | "Marketdata.app · fetched Oct 14 4:16 PM" | "Pricing provider · fetched Oct 14 4:16 PM" | P185 quoted the pre-approval wording; W167 as approved (the user: screen words name no provider). |
+| 2026-11-29 | W167 and P185, a fetched Mark's source (Marks grid cell title, Price History, Replay session card, Mark editor) | "Pricing provider · fetched Oct 14 4:16 PM" | "Pricing provider · close of Oct 14" | Q5 (b), the user: the time shown is the session's close (`observedAt`), not the fetch, so the words say so. Critic-1 defect 1. |
+| 2026-11-29 | W181, W182, W183, W184, W185 (new), the Price data page | none (T11.16 wrote them) | "Price data changed elsewhere. This is how it stands now."; "The key was not saved."; "The key was not removed."; "Enter your API key."; "This pricing provider is not installed." | Q4 (a), the user approved them as written; Disconnect stays shown only while a key is saved. |
