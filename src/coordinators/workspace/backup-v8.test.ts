@@ -338,7 +338,8 @@ describe('what a version 8 backup holds (T11.14)', () => {
     const artifact = source.stack.testHost.downloads.offered.at(-1)!.bytes;
     const target = await world();
 
-    // The Enable's key save is held until the Restore has cleared the credentials, or until the Restore waits for the Enable.
+    // The Enable's key save is held until the Restore asks for its turn in the credential queue (it then waits for the Enable),
+    // or, if the Restore skips the queue, until it has cleared the credentials. No elapsed time decides either.
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
     let saving!: () => void;
@@ -348,6 +349,13 @@ describe('what a version 8 backup holds (T11.14)', () => {
       saving();
       await held;
       return save(providerId, key);
+    });
+    const exclusive = target.credentials.exclusive.bind(target.credentials);
+    let turnsAsked = 0;
+    vi.spyOn(target.credentials, 'exclusive').mockImplementation((work) => {
+      // The first turn is the Enable's; the next one is the Restore's, entered before it waits.
+      if (++turnsAsked > 1) release();
+      return exclusive(work);
     });
     const removeAll = target.credentials.removeAll.bind(target.credentials);
     vi.spyOn(target.credentials, 'removeAll').mockImplementation(async () => {
@@ -363,13 +371,11 @@ describe('what a version 8 backup holds (T11.14)', () => {
     await saveReached;
     const prepared = await target.workspace.prepareRestore({ file: backupFile(artifact) });
     if (prepared.kind !== 'Prepared') throw new Error(`expected Prepared, got ${prepared.kind}`);
-    const fallback = setTimeout(release, 200);
     const restored = await target.workspace.applyPreparedRestore({
       token: prepared.token,
       confirmation: { kind: 'ReplaceEntireWorkspace' },
       safety: { kind: 'DeclinedAfterWarning' },
     });
-    clearTimeout(fallback);
     await enabling;
 
     expect(restored.kind).toBe('Restored');
