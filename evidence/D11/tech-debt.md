@@ -11,3 +11,5 @@ Style-only ocr findings, Doubtful ocr findings that can't happen in the app toda
 | ocr T11.8 (`5998073e`) | Doubtful, hardening | `getProviderConfiguration` dereferences `deps.pricing!` when a config head exists; only a composition without `pricing` (none in production) holding a restored head could reach it. |
 | ocr T11.8-B5 (`0319e712`) | Doubtful, test | The configure race test's fallback release after 500 event-loop turns is a scheduling budget; both mutation checks failed within it. |
 | ocr T11.10 (`4fc3e163`) | Doubtful, recover | The response filter uses the recovery's whole set of asked keys, so an over-broad answer could save a gap date from a span not sent in that call (still a real gap of the same Instrument). |
+
+- **T11.22 (browser suite): the Price data confirmation has no accessible name.** `src/ui/price-data/PriceDataView.tsx`'s focus target `div.price-data-result` (tabindex -1) has no name, so `expectFocusOnNamed` fails; focus does land there and its text is the result. A `role="status"` or `aria-label` would let the shared helper apply. Low.

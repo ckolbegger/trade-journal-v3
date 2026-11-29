@@ -592,3 +592,34 @@ ocr of T11.21-B3 (session a599838f): complete, 3 files, no findings. `evidence/D
 (The ocr record filed under T11.21-B3 covers `ccd9507a..af5f7bdb`, B1 to B3 together: no findings.)
 
 **Suite run `t11.21-integration-a`** (browser-auto 8267fb80 chose the task tier: tests only), at `af5f7bdb`: unit 284 / 3471 pass; integration 173 / 438 pass; browser `@every-task` 5 pass; checks 13 of 14, `verify:capacity` known (Q3). `run-complete.sh`: run complete.
+
+## T11.22 — Browser suite, Part A (Standard)
+
+Commit `bd87d943`. `e2e/d11/`: `support.ts` (`forBothWidths` at 1280 and 375, the emulator fixture, canary key) and B11.1 `price-data`, B11.2 `review-fetched` (after the close, then 15:30, 16:20, 16:40), B11.3 `review-diagnostics` (W171, W160, W158, W159), B11.4 `override`, B11.5 `restore-key`, B11.6 `offline`: 26 tests pass. P188's hook: `withProviderBase` in `src/delivery/faults.ts` (`window.__tjProviderBase`, faults build only); `verify:no-fault-hooks` finds it in `dist-faults` and not in `dist`. `package.json`: `test:e2e:1` filters `e2e/d1/` (the old `e2e/d1` also matched `e2e/d11`; stage 1 still lists 129), `test:e2e:4` adds `e2e/d11` (about 6.3 min estimated, under 8). Mutation checks for B11.1, B11.4, B11.5 each failed by assertion. Notes: Chromium repeats a dropped GET once (the spec drops twice); offline counts GETs only (the preflight reaches loopback); every test reports as `support.ts:58`.
+Gap (not an ocr finding, so tech debt per the standing rule): the Price data page's confirmation (`div.price-data-result`, tabindex -1) has no accessible name, so the shared `expectFocusOnNamed` can't be used; the spec checks focus and text directly. Added to `tech-debt.md`.
+
+## T11.22
+
+ocr of T11.22 (session 7615f147): complete, 11 files, 3 findings. `evidence/D11/ocr/T11.22-bd87d943.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | test | `restore-key.spec.ts:36` | After Restore, Needs Setup and an empty field don't show the stored credential was removed | Valid | bug task T11.22-B1 |
+| medium | test | `price-data.spec.ts:65` | Replace key never shows the second key replaced the first | Valid | bug task T11.22-B2 |
+| medium | test | `offline.spec.ts:44` | Offline Marks check doesn't tie 29.50 to ABC and 41.50 to DEF | Valid | bug task T11.22-B3 |
+
+**T11.22-B1.** restore-key doesn't prove the stored key was removed. Fix: a read-only probe of `tj-credentials` after the Restore (no key for the provider), before reconnecting.
+**T11.22-B2.** price-data's Replace key doesn't prove the new key is used. Fix: after Replace, a fetch through the app whose request the emulator logs with the second key's Authorization (or a read-only probe of the store), before Disconnect.
+**T11.22-B3.** offline's Marks check isn't per Instrument. Fix: assert ABC's Mark is 29.50 and DEF's 41.50.
+*T11.22-B1 done:* `9705d692` (read-only `probe` of `tj-credentials`: one key before, none after; mutation `removeAll` no-op failed by assertion; counts only, no key printed). *T11.22-B2 done:* `f4905ad7` (store probe: the stored key equals the second key, compared as a boolean; the page makes no fetch for the emulator to log; mutation "Replace keeps the old key" failed). *T11.22-B3 done:* `240b49c7` (ABC `[29.5]`, DEF `[41.5]` from the stored observations by Instrument). `e2e/d11`: 26 pass.
+
+### T11.22-B3
+
+ocr of T11.22-B3 (session bb15b824): complete, 3 files, no findings. `evidence/D11/ocr/T11.22-B3-240b49c7.json`.
+(The ocr record filed under T11.22-B3 covers `bd87d943..240b49c7`, B1 to B3 together: no findings.)
+
+**Suite run `t11.22-browser-a`** (browser-task), at `240b49c7`: unit 284 / 3471 pass; integration 173 / 438 pass; browser `@every-task` 5 and `e2e/d11` 26 pass; checks 13 of 14, `verify:capacity` known (Q3). `run-complete.sh`: run complete.
+
+## T11.23 — Part A gate (light)
+
+Unused-code audit started at `240b49c7` (range `a99e84ac^..240b49c7`).

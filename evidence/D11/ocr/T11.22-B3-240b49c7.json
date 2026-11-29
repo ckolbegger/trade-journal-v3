@@ -1,0 +1,123 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 3 selected item(s).",
+  "summary": {
+    "files_reviewed": 3,
+    "comments": 0,
+    "total_tokens": 36445,
+    "input_tokens": 36080,
+    "output_tokens": 365,
+    "cache_read_tokens": 8192,
+    "elapsed": "16s"
+  },
+  "tool_calls": {
+    "total": 10,
+    "by_tool": {
+      "code_search": 5,
+      "file_read": 5
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "small change set",
+      "files": [
+        "e2e/d11/offline.spec.ts",
+        "e2e/d11/price-data.spec.ts",
+        "e2e/d11/restore-key.spec.ts"
+      ]
+    }
+  ],
+  "session_id": "bb15b824-42a9-4a91-aaa4-524f68becaf9",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "bb15b824-42a9-4a91-aaa4-524f68becaf9",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "range",
+      "requested_from": "bd87d943",
+      "requested_head": "240b49c7",
+      "resolved_base": "bd87d9431ecd611cc3f770f676191b8c178dbe6d",
+      "resolved_head": "240b49c767945cd0591353461b8efb324a645574",
+      "exact_range": "bd87d9431ecd611cc3f770f676191b8c178dbe6d..240b49c767945cd0591353461b8efb324a645574",
+      "source_artifact_sha256": "8ac61869bbbb0d00a87c941d2a9fd4cdad20924423782edaaa3a8da21dbf457d"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "86edc2cd8b0a7c81e1667efff98f240b999fca0a6da4d3f23e0fc08d0a01692f",
+          "path": "e2e/d11/price-data.spec.ts",
+          "fingerprint": "798ad8e48d3a3b08aaf7ae5db30316ccd449855c31f1c8026ba3fec6b336df3c"
+        },
+        {
+          "item_id": "c75d70eebf976deb5df22080699a7c21bb02f46fd2ac3522af7518b313bd6790",
+          "path": "e2e/d11/offline.spec.ts",
+          "fingerprint": "378ddf4750bc328f891d717eb9aed7aed421a5a4995a25a820b09b21a87cae00"
+        },
+        {
+          "item_id": "f1b9f6dc5b056c8918edd0a4a6dbe68a5c6bfb790f7992ca564624f3f21e47cb",
+          "path": "e2e/d11/restore-key.spec.ts",
+          "fingerprint": "8ce669da9c406353e3dde5318eb288f6489d27bed8c583fd463a9449b609566f"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "86edc2cd8b0a7c81e1667efff98f240b999fca0a6da4d3f23e0fc08d0a01692f",
+          "path": "e2e/d11/price-data.spec.ts",
+          "fingerprint": "798ad8e48d3a3b08aaf7ae5db30316ccd449855c31f1c8026ba3fec6b336df3c"
+        },
+        {
+          "item_id": "c75d70eebf976deb5df22080699a7c21bb02f46fd2ac3522af7518b313bd6790",
+          "path": "e2e/d11/offline.spec.ts",
+          "fingerprint": "378ddf4750bc328f891d717eb9aed7aed421a5a4995a25a820b09b21a87cae00"
+        },
+        {
+          "item_id": "f1b9f6dc5b056c8918edd0a4a6dbe68a5c6bfb790f7992ca564624f3f21e47cb",
+          "path": "e2e/d11/restore-key.spec.ts",
+          "fingerprint": "8ce669da9c406353e3dde5318eb288f6489d27bed8c583fd463a9449b609566f"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "3bff1dd4f508df8bb6a2e1b41e657c0fee574ed91b91d08c9cc2b228eb93dc0c",
+          "path": "evidence/D11/tdd-log/T11.22-B1.md",
+          "exclude_reason": "user_exclude"
+        },
+        {
+          "item_id": "46d9c185c64c768a242164f0371931cd464ff4b4418e3eaa7c64aff1a3163bcf",
+          "path": "evidence/D11/tdd-log/T11.22-B3.md",
+          "exclude_reason": "user_exclude"
+        },
+        {
+          "item_id": "b043e6b44b1a4a31ea369a7c581b3ecf60bc5ebb24cd4e8f7b7dc31d9233b6cb",
+          "path": "evidence/D11/tdd-log/T11.22-B2.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 16002
+  }
+}

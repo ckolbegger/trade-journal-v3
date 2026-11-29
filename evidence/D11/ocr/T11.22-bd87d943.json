@@ -1,0 +1,236 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 3 finding(s) across 11 selected item(s).",
+  "summary": {
+    "files_reviewed": 11,
+    "comments": 3,
+    "total_tokens": 315873,
+    "input_tokens": 312911,
+    "output_tokens": 2962,
+    "cache_read_tokens": 23296,
+    "elapsed": "1m18s"
+  },
+  "tool_calls": {
+    "total": 31,
+    "by_tool": {
+      "code_comment": 1,
+      "code_search": 9,
+      "file_find": 1,
+      "file_read": 19,
+      "file_read_diff": 1
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "e2e/d11/price-data.spec.ts",
+      "content": "The replacement assertions only check the confirmation and cleared input. Because the provider is already Enabled and already has a key, this test still passes if Replace key leaves the original credential unchanged; Disconnect then removes the evidence. Before disconnecting, verify that the persisted credential equals SECOND_KEY (using the read-only storage probe), or reopen the browser and authenticate a request against an emulator expecting SECOND_KEY.",
+      "existing_code": "  await expectNothingOfTheKey(page, [KEY, SECOND_KEY], 'after Replace key');",
+      "start_line": 65,
+      "end_line": 65,
+      "category": "test",
+      "severity": "medium"
+    },
+    {
+      "path": "e2e/d11/offline.spec.ts",
+      "content": "The restart check never verifies DEF's saved price or associates either price with its instrument. Two records with ABC's price copied into DEF, or swapped prices, satisfy the length and JSON substring assertions. Assert each instrument/date record's latest manual Mark equals its entered value (29.50 and 41.50) after reopening.",
+      "existing_code": "  expect(marks, 'both Marks stored').toHaveLength(2);\n  expect(JSON.stringify(marks)).toContain('29.5');",
+      "start_line": 44,
+      "end_line": 45,
+      "category": "test",
+      "severity": "medium"
+    },
+    {
+      "path": "e2e/d11/restore-key.spec.ts",
+      "content": "Needs Setup and an empty input do not establish that Restore removed the old device credential: the key lives separately in tj-credentials and is never rendered into this input. A Restore that resets configuration but skips credential removal can pass these checks, and entering KEY again masks the leftover secret. Before reconnecting, use the read-only IndexedDB probe to assert that the credentials store is empty.",
+      "existing_code": "  expect(await page.evaluate(() =\u003e document.documentElement.outerHTML)).not.toContain(KEY);",
+      "start_line": 36,
+      "end_line": 36,
+      "category": "test",
+      "severity": "medium"
+    }
+  ],
+  "groups": [
+    {
+      "label": "D11 end-to-end scenarios, shared support, and test scripts",
+      "files": [
+        "e2e/d11/offline.spec.ts",
+        "e2e/d11/override.spec.ts",
+        "e2e/d11/price-data.spec.ts",
+        "e2e/d11/restore-key.spec.ts",
+        "e2e/d11/review-diagnostics.spec.ts",
+        "e2e/d11/review-fetched.spec.ts",
+        "e2e/d11/support.ts",
+        "package.json"
+      ]
+    },
+    {
+      "label": "Delivery fault hooks, application integration, and verification",
+      "files": [
+        "src/delivery/faults.ts",
+        "src/main.tsx",
+        "tools/verify-no-fault-hooks.ts"
+      ]
+    }
+  ],
+  "session_id": "7615f147-0501-4b7e-befe-2f7add2aa042",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "7615f147-0501-4b7e-befe-2f7add2aa042",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "bd87d943",
+      "resolved_base": "5c663cf76310f88593d8c6693fc933e3b31eac7a",
+      "resolved_head": "bd87d9431ecd611cc3f770f676191b8c178dbe6d",
+      "exact_range": "5c663cf76310f88593d8c6693fc933e3b31eac7a..bd87d9431ecd611cc3f770f676191b8c178dbe6d",
+      "source_artifact_sha256": "0b30624febaa1b5a8964bce577a5571086c2885e2aad5aafc57a4481c6c9d6d1"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "0e13bcad75d711a06abf4064e2c8a379c07c65f5f770258baacfce54e8c1c107",
+          "path": "tools/verify-no-fault-hooks.ts",
+          "fingerprint": "3648d0e7f6de8de48a1a84bf6bdc6344a0b157c574b9f5b19569d3ce2d78e3c0"
+        },
+        {
+          "item_id": "148fc6e26432707387aa11838cd492d443d3a052078fc6d9b7362b2f0bc9b3ed",
+          "path": "e2e/d11/support.ts",
+          "fingerprint": "66e3364167642d8bb4ec01cd5194a85b7c24b29f56824ea8e93d2dea8cd9fed1"
+        },
+        {
+          "item_id": "23b0d911b83585eec0e30105e7f56d8961ac3389c3033b81658164e2dbcdf19a",
+          "path": "e2e/d11/override.spec.ts",
+          "fingerprint": "6c366d3768fe4fd5147d5362b881c9b25e3a44ee962c128b4d0adc2a95bceaad"
+        },
+        {
+          "item_id": "2cea7a8f0a615fab36f0772e4ab911b1ac0ac370d3fd3b63456d0f119394ed5e",
+          "path": "src/main.tsx",
+          "fingerprint": "5f86507f7c129400b23d912006be33d457a3229cd76e7e6f081019d660bb748b"
+        },
+        {
+          "item_id": "32a3ac4e560dadcdde19dc976f26bbbf267ccda5d9f7b0812cfd1d002a4d64fc",
+          "path": "e2e/d11/offline.spec.ts",
+          "fingerprint": "2e5ad0aa4729345c8d9adafb5fd0718b2aaba7be5db69869b25fb7ac049e9d0e"
+        },
+        {
+          "item_id": "7df28e8b7a8f7ba611293bb747a42ea5d60a92ea0152a50cfac6dbb0226c808c",
+          "path": "e2e/d11/review-fetched.spec.ts",
+          "fingerprint": "89197e702d8fb3b9b7a0d5620be578f021d7fa123f506aeb250f3df0ebf2bc85"
+        },
+        {
+          "item_id": "955b0a25a840a5072c8df601153dbe08c59e5a6c317ff6b226f794b7de1330b8",
+          "path": "src/delivery/faults.ts",
+          "fingerprint": "c1cd6a064f30e15c9937a2cafaaf07e78843c682ce1f0434114fa74cb459f537"
+        },
+        {
+          "item_id": "9acd991f1a59459c6be8b868db451982ddcdcb36e5a9851df4b27fe1b6834a07",
+          "path": "e2e/d11/review-diagnostics.spec.ts",
+          "fingerprint": "f8c1e3a5cf554da3b3e3d8ed898ae522564376189f03ec20158efe64da59213e"
+        },
+        {
+          "item_id": "ac192fa5a218e45c0b40491fe8caefc7d0a133dd35a0e5a4c063db6716fb4915",
+          "path": "e2e/d11/restore-key.spec.ts",
+          "fingerprint": "a4357116d51560cc5a50091de7e8b3ce07c5a46eb035a99df4ce034696ed3653"
+        },
+        {
+          "item_id": "de566e6284a31c2314451a985c1f7d6df2743b4e564b2caa20d17560bbad6f03",
+          "path": "package.json",
+          "fingerprint": "53f9de2f9b5af7c0af024751a02f072228961bfc1ee9f7a2f234c820d6129051"
+        },
+        {
+          "item_id": "e112f4fe1e477a49d9e6e1a073f8aed21d7238748cec45ca5c985cabeef2ce50",
+          "path": "e2e/d11/price-data.spec.ts",
+          "fingerprint": "2905ccac9340ae8d1e7f5642e278003c117c11db2cf03bf6f38f82f16c160d17"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "0e13bcad75d711a06abf4064e2c8a379c07c65f5f770258baacfce54e8c1c107",
+          "path": "tools/verify-no-fault-hooks.ts",
+          "fingerprint": "3648d0e7f6de8de48a1a84bf6bdc6344a0b157c574b9f5b19569d3ce2d78e3c0"
+        },
+        {
+          "item_id": "148fc6e26432707387aa11838cd492d443d3a052078fc6d9b7362b2f0bc9b3ed",
+          "path": "e2e/d11/support.ts",
+          "fingerprint": "66e3364167642d8bb4ec01cd5194a85b7c24b29f56824ea8e93d2dea8cd9fed1"
+        },
+        {
+          "item_id": "23b0d911b83585eec0e30105e7f56d8961ac3389c3033b81658164e2dbcdf19a",
+          "path": "e2e/d11/override.spec.ts",
+          "fingerprint": "6c366d3768fe4fd5147d5362b881c9b25e3a44ee962c128b4d0adc2a95bceaad"
+        },
+        {
+          "item_id": "2cea7a8f0a615fab36f0772e4ab911b1ac0ac370d3fd3b63456d0f119394ed5e",
+          "path": "src/main.tsx",
+          "fingerprint": "5f86507f7c129400b23d912006be33d457a3229cd76e7e6f081019d660bb748b"
+        },
+        {
+          "item_id": "32a3ac4e560dadcdde19dc976f26bbbf267ccda5d9f7b0812cfd1d002a4d64fc",
+          "path": "e2e/d11/offline.spec.ts",
+          "fingerprint": "2e5ad0aa4729345c8d9adafb5fd0718b2aaba7be5db69869b25fb7ac049e9d0e"
+        },
+        {
+          "item_id": "7df28e8b7a8f7ba611293bb747a42ea5d60a92ea0152a50cfac6dbb0226c808c",
+          "path": "e2e/d11/review-fetched.spec.ts",
+          "fingerprint": "89197e702d8fb3b9b7a0d5620be578f021d7fa123f506aeb250f3df0ebf2bc85"
+        },
+        {
+          "item_id": "955b0a25a840a5072c8df601153dbe08c59e5a6c317ff6b226f794b7de1330b8",
+          "path": "src/delivery/faults.ts",
+          "fingerprint": "c1cd6a064f30e15c9937a2cafaaf07e78843c682ce1f0434114fa74cb459f537"
+        },
+        {
+          "item_id": "9acd991f1a59459c6be8b868db451982ddcdcb36e5a9851df4b27fe1b6834a07",
+          "path": "e2e/d11/review-diagnostics.spec.ts",
+          "fingerprint": "f8c1e3a5cf554da3b3e3d8ed898ae522564376189f03ec20158efe64da59213e"
+        },
+        {
+          "item_id": "ac192fa5a218e45c0b40491fe8caefc7d0a133dd35a0e5a4c063db6716fb4915",
+          "path": "e2e/d11/restore-key.spec.ts",
+          "fingerprint": "a4357116d51560cc5a50091de7e8b3ce07c5a46eb035a99df4ce034696ed3653"
+        },
+        {
+          "item_id": "de566e6284a31c2314451a985c1f7d6df2743b4e564b2caa20d17560bbad6f03",
+          "path": "package.json",
+          "fingerprint": "53f9de2f9b5af7c0af024751a02f072228961bfc1ee9f7a2f234c820d6129051"
+        },
+        {
+          "item_id": "e112f4fe1e477a49d9e6e1a073f8aed21d7238748cec45ca5c985cabeef2ce50",
+          "path": "e2e/d11/price-data.spec.ts",
+          "fingerprint": "2905ccac9340ae8d1e7f5642e278003c117c11db2cf03bf6f38f82f16c160d17"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "fa81127f01a13f8d050e8b0c5216195d5de482508e4c0936f6a00d0c4987df4c",
+          "path": "evidence/D11/tdd-log/T11.22.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 78016
+  }
+}
