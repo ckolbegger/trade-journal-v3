@@ -1,0 +1,352 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 22 selected item(s).",
+  "summary": {
+    "files_reviewed": 22,
+    "comments": 0,
+    "total_tokens": 169998,
+    "input_tokens": 168193,
+    "output_tokens": 1805,
+    "cache_read_tokens": 29952,
+    "elapsed": "21s"
+  },
+  "tool_calls": {
+    "total": 28,
+    "by_tool": {
+      "code_search": 7,
+      "file_read": 18,
+      "file_read_diff": 3
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "Pricing adapter registration and conformance",
+      "files": [
+        "src/adapters/pricing/marketdata-app/index.ts",
+        "src/adapters/pricing/registry.test.ts",
+        "src/adapters/pricing/registry.ts",
+        "tests/conformance/variant-adapter.ts"
+      ]
+    },
+    {
+      "label": "Market data configuration, records, and recovery",
+      "files": [
+        "src/modules/market-data/configure.test.ts",
+        "src/modules/market-data/frame-bars.test.ts",
+        "src/modules/market-data/market-data.ts",
+        "src/modules/market-data/provider/port.ts",
+        "src/modules/market-data/records.ts",
+        "src/modules/market-data/recover.test.ts"
+      ]
+    },
+    {
+      "label": "Daily review and open recovery",
+      "files": [
+        "src/coordinators/daily-review/daily-review.ts",
+        "src/coordinators/daily-review/open-recovery.test.ts",
+        "tests/integration/d11/open-recovery.test.ts"
+      ]
+    },
+    {
+      "label": "Workspace backup and migration",
+      "files": [
+        "src/coordinators/workspace/backup-v8.test.ts",
+        "tests/integration/d11/backup.test.ts",
+        "tests/integration/d11/migration.test.ts"
+      ]
+    },
+    {
+      "label": "Price history drawer properties",
+      "files": [
+        "src/ui/cockpit/drawers/price-history.props.test.tsx",
+        "src/ui/cockpit/drawers/price-history.props.ts"
+      ]
+    },
+    {
+      "label": "Price data view and marks screen",
+      "files": [
+        "src/ui/price-data/PriceDataView.test.tsx",
+        "src/ui/price-data/PriceDataView.tsx",
+        "src/ui/screens/MarksStep.test.tsx"
+      ]
+    },
+    {
+      "label": "Configuration integration coverage",
+      "files": [
+        "tests/integration/d11/configure.test.ts"
+      ]
+    }
+  ],
+  "session_id": "de2bd9ef-400e-4243-90b4-3aa1532e608e",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "de2bd9ef-400e-4243-90b4-3aa1532e608e",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "12cc3d32",
+      "resolved_base": "f9ecbec0ca1366333b9e8812732c2134dc32eced",
+      "resolved_head": "12cc3d3234aaaba07a75d4f3f9fc697d0df36af2",
+      "exact_range": "f9ecbec0ca1366333b9e8812732c2134dc32eced..12cc3d3234aaaba07a75d4f3f9fc697d0df36af2",
+      "source_artifact_sha256": "d4db0e8cdb3e4c1862a0dcf90f24f4bcccf235e53d20b1f7bf1e50aba497af5a"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "0d960367fbe439fef5b1d5ea3efed32b940a9d748cbdecc2bac3e3e10f72e646",
+          "path": "src/coordinators/daily-review/daily-review.ts",
+          "fingerprint": "4a1369d0fa5c4e466e12b71b68036c4035064d1791dcd9b944019468d5ec8d5f"
+        },
+        {
+          "item_id": "0f30a98b37647d5c66aa5b6c8143c0749aeeb9c7ad819c56f28b1a793961d13a",
+          "path": "src/modules/market-data/records.ts",
+          "fingerprint": "d2007c49bfc6f60e7b0b6a4466d66b8535360fb5999565f7c2cd24788eea339f"
+        },
+        {
+          "item_id": "1591c434aff94a487107948d1a49d0caa11b3f85736ad48dda7c5ec804158e36",
+          "path": "tests/conformance/variant-adapter.ts",
+          "fingerprint": "a937484ad10429600fa98814ebbcc16af708515dec17276195953c27f072e784"
+        },
+        {
+          "item_id": "1a8b204813f2ba42444221ccf71dd5d66d82adae9a0ef7d191f74dc7f17e40e2",
+          "path": "src/ui/screens/MarksStep.test.tsx",
+          "fingerprint": "23e64867c3e97dcb682dd01fe5d92d653c7e80215fed734c46587fe5d02448cd"
+        },
+        {
+          "item_id": "2939ca7f8f6dcf4b86dfbe2341b7ab94f6d1f05122c0f5e87b84c8cd7d9b05bd",
+          "path": "tests/integration/d11/open-recovery.test.ts",
+          "fingerprint": "dd7a8adfd266fa77c46ad4b951e1da18f43d9b0fe41c0363e5109fbada9083f8"
+        },
+        {
+          "item_id": "4a01db56937c26f2227daf33fe344974e11ae908d4248f696b151ed31c0379c0",
+          "path": "tests/integration/d11/backup.test.ts",
+          "fingerprint": "dcad5d0de4f536da6f82eca48bd3f2dbd0c7c8b3474f7392f91a8b532d356e94"
+        },
+        {
+          "item_id": "4e29e2766135160132bb8cd32dcee906035828eb9167649eca6f07e874ebacd5",
+          "path": "src/coordinators/workspace/backup-v8.test.ts",
+          "fingerprint": "8f9562871278917a158556a8105ebaa766cab44c46b5cad7695d445fc9e77468"
+        },
+        {
+          "item_id": "4fcbe093f3164b7dc4cc1eaae904d8f5e0a295d4d9c40fca6bd690db4108a45a",
+          "path": "src/coordinators/daily-review/open-recovery.test.ts",
+          "fingerprint": "0151d6faaad30610d2cc5afee653d8f3cf7ac5961003025e7630ad28beb3c053"
+        },
+        {
+          "item_id": "66cf74e4c592c312afea4e29930aa60b905c5313f0c578b09fd9036b59137995",
+          "path": "src/adapters/pricing/registry.ts",
+          "fingerprint": "31aecda99542448d92a35d8af243709d27f155cbb3d8144aa6e62c852bc5b3f9"
+        },
+        {
+          "item_id": "6f03dc5d1d8882f298a65d934248e2c8937ca0f8ebaa790c5d5d7ec43a57fcc4",
+          "path": "src/modules/market-data/recover.test.ts",
+          "fingerprint": "56682e283f1d89522880a7ade3f54c14bc3b2628196ef20c9cab3763e61b16f7"
+        },
+        {
+          "item_id": "70c9d5b6c3936c08c792eaf13450c0216fd2c8094414ca3361baf96d37547c3e",
+          "path": "src/modules/market-data/market-data.ts",
+          "fingerprint": "42d8fcfc2eff5735ae037aa1f4673a94cfe03ba9ab5c3f7975797aea01e30473"
+        },
+        {
+          "item_id": "97c7223f3a0bf18f553a97f31c9ca78615fa0b43d5f65ce200b117d3d0fb9fef",
+          "path": "src/modules/market-data/frame-bars.test.ts",
+          "fingerprint": "fd6cd9d96b53f4034e05f9b82f64191160a6374457102912766953d8c034d141"
+        },
+        {
+          "item_id": "a948c9ca69f237e59a3e589278c3b3d1b8e7eca15cacf637493eca233629d8f8",
+          "path": "src/ui/price-data/PriceDataView.tsx",
+          "fingerprint": "9b85994df4fa7af9fdbf95bafb4891375389a92eb6dbe154814af55959c0fcdf"
+        },
+        {
+          "item_id": "b897351219a9a7b205e8c1cb651b97f522410b3a54c4a265f7cbb219632fca8a",
+          "path": "src/adapters/pricing/registry.test.ts",
+          "fingerprint": "d898414db9576c1cda1035d7908d53ee3315757da2b42f256ed7c691d02573ca"
+        },
+        {
+          "item_id": "c3cfaf1db8141c442c88900ad8da26cd0ed47a2a80b86754e798a82d567a27b6",
+          "path": "src/modules/market-data/configure.test.ts",
+          "fingerprint": "bfd5b13bcb0f84daff12480e2fd6d39188d1f0476cd7f04a9f8d315082f9042e"
+        },
+        {
+          "item_id": "c9a9ad832e1d30b1196aa3a149b39628bc4cab2661da9bca3a7d0cfc67dca312",
+          "path": "tests/integration/d11/migration.test.ts",
+          "fingerprint": "a58b687460e0df5ae2118ca56b4c51cf5b4ddc705e257edd3ccf2e624c25bd5f"
+        },
+        {
+          "item_id": "cce3e51bd4d48e68453b6844957a2cdafe0fd5d959445f035eaeca993457a2c6",
+          "path": "src/ui/price-data/PriceDataView.test.tsx",
+          "fingerprint": "8a3eaceab8b691b58f0ed6e8fe0f7ce37104b21bc77f84114dce815590b553a2"
+        },
+        {
+          "item_id": "d531ba62c4b10a775582164e7bbcf96d63678c3e7872412957a5da494102ab70",
+          "path": "src/modules/market-data/provider/port.ts",
+          "fingerprint": "8c902995af36d1149a9474933dddb1c82d4424c6642bc49bf69e9f9bdc99e1ca"
+        },
+        {
+          "item_id": "e43d336c1b261c8d437d307cd05349ecb90369cf14f721e2bfcd41a029ceeaa8",
+          "path": "tests/integration/d11/configure.test.ts",
+          "fingerprint": "2b2a859ddfdf38f2f78c6af98c9f9fb22f2a7a0861ac7dbda85c6395822347bb"
+        },
+        {
+          "item_id": "ef97ec8adcb3f7b11445abde758d6f413b0e72418b1d1e70110aaeb9d0da2558",
+          "path": "src/ui/cockpit/drawers/price-history.props.ts",
+          "fingerprint": "b2a8f96ce1fef6f40a76c0e8dd74e60b6aea6138673ff815ed7c6433b34f29c2"
+        },
+        {
+          "item_id": "f17148ce925f689ef36048ab528a1c1fc622264812e6a2b3ad4bf29f654514db",
+          "path": "src/ui/cockpit/drawers/price-history.props.test.tsx",
+          "fingerprint": "4da908b6136fea8a120e5a41d91481b6d741ce2a120def4ba1cb22b21286b85e"
+        },
+        {
+          "item_id": "f2bc3bb58ed3fd34c11d3d710d83d2fd15f139b104fa1507ab583b29dd9cebb0",
+          "path": "src/adapters/pricing/marketdata-app/index.ts",
+          "fingerprint": "00525705c0f7248fab88790f563c3f682a1d24047af69620a898c633fbe69722"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "0d960367fbe439fef5b1d5ea3efed32b940a9d748cbdecc2bac3e3e10f72e646",
+          "path": "src/coordinators/daily-review/daily-review.ts",
+          "fingerprint": "4a1369d0fa5c4e466e12b71b68036c4035064d1791dcd9b944019468d5ec8d5f"
+        },
+        {
+          "item_id": "0f30a98b37647d5c66aa5b6c8143c0749aeeb9c7ad819c56f28b1a793961d13a",
+          "path": "src/modules/market-data/records.ts",
+          "fingerprint": "d2007c49bfc6f60e7b0b6a4466d66b8535360fb5999565f7c2cd24788eea339f"
+        },
+        {
+          "item_id": "1591c434aff94a487107948d1a49d0caa11b3f85736ad48dda7c5ec804158e36",
+          "path": "tests/conformance/variant-adapter.ts",
+          "fingerprint": "a937484ad10429600fa98814ebbcc16af708515dec17276195953c27f072e784"
+        },
+        {
+          "item_id": "1a8b204813f2ba42444221ccf71dd5d66d82adae9a0ef7d191f74dc7f17e40e2",
+          "path": "src/ui/screens/MarksStep.test.tsx",
+          "fingerprint": "23e64867c3e97dcb682dd01fe5d92d653c7e80215fed734c46587fe5d02448cd"
+        },
+        {
+          "item_id": "2939ca7f8f6dcf4b86dfbe2341b7ab94f6d1f05122c0f5e87b84c8cd7d9b05bd",
+          "path": "tests/integration/d11/open-recovery.test.ts",
+          "fingerprint": "dd7a8adfd266fa77c46ad4b951e1da18f43d9b0fe41c0363e5109fbada9083f8"
+        },
+        {
+          "item_id": "4a01db56937c26f2227daf33fe344974e11ae908d4248f696b151ed31c0379c0",
+          "path": "tests/integration/d11/backup.test.ts",
+          "fingerprint": "dcad5d0de4f536da6f82eca48bd3f2dbd0c7c8b3474f7392f91a8b532d356e94"
+        },
+        {
+          "item_id": "4e29e2766135160132bb8cd32dcee906035828eb9167649eca6f07e874ebacd5",
+          "path": "src/coordinators/workspace/backup-v8.test.ts",
+          "fingerprint": "8f9562871278917a158556a8105ebaa766cab44c46b5cad7695d445fc9e77468"
+        },
+        {
+          "item_id": "4fcbe093f3164b7dc4cc1eaae904d8f5e0a295d4d9c40fca6bd690db4108a45a",
+          "path": "src/coordinators/daily-review/open-recovery.test.ts",
+          "fingerprint": "0151d6faaad30610d2cc5afee653d8f3cf7ac5961003025e7630ad28beb3c053"
+        },
+        {
+          "item_id": "66cf74e4c592c312afea4e29930aa60b905c5313f0c578b09fd9036b59137995",
+          "path": "src/adapters/pricing/registry.ts",
+          "fingerprint": "31aecda99542448d92a35d8af243709d27f155cbb3d8144aa6e62c852bc5b3f9"
+        },
+        {
+          "item_id": "6f03dc5d1d8882f298a65d934248e2c8937ca0f8ebaa790c5d5d7ec43a57fcc4",
+          "path": "src/modules/market-data/recover.test.ts",
+          "fingerprint": "56682e283f1d89522880a7ade3f54c14bc3b2628196ef20c9cab3763e61b16f7"
+        },
+        {
+          "item_id": "70c9d5b6c3936c08c792eaf13450c0216fd2c8094414ca3361baf96d37547c3e",
+          "path": "src/modules/market-data/market-data.ts",
+          "fingerprint": "42d8fcfc2eff5735ae037aa1f4673a94cfe03ba9ab5c3f7975797aea01e30473"
+        },
+        {
+          "item_id": "97c7223f3a0bf18f553a97f31c9ca78615fa0b43d5f65ce200b117d3d0fb9fef",
+          "path": "src/modules/market-data/frame-bars.test.ts",
+          "fingerprint": "fd6cd9d96b53f4034e05f9b82f64191160a6374457102912766953d8c034d141"
+        },
+        {
+          "item_id": "a948c9ca69f237e59a3e589278c3b3d1b8e7eca15cacf637493eca233629d8f8",
+          "path": "src/ui/price-data/PriceDataView.tsx",
+          "fingerprint": "9b85994df4fa7af9fdbf95bafb4891375389a92eb6dbe154814af55959c0fcdf"
+        },
+        {
+          "item_id": "b897351219a9a7b205e8c1cb651b97f522410b3a54c4a265f7cbb219632fca8a",
+          "path": "src/adapters/pricing/registry.test.ts",
+          "fingerprint": "d898414db9576c1cda1035d7908d53ee3315757da2b42f256ed7c691d02573ca"
+        },
+        {
+          "item_id": "c3cfaf1db8141c442c88900ad8da26cd0ed47a2a80b86754e798a82d567a27b6",
+          "path": "src/modules/market-data/configure.test.ts",
+          "fingerprint": "bfd5b13bcb0f84daff12480e2fd6d39188d1f0476cd7f04a9f8d315082f9042e"
+        },
+        {
+          "item_id": "c9a9ad832e1d30b1196aa3a149b39628bc4cab2661da9bca3a7d0cfc67dca312",
+          "path": "tests/integration/d11/migration.test.ts",
+          "fingerprint": "a58b687460e0df5ae2118ca56b4c51cf5b4ddc705e257edd3ccf2e624c25bd5f"
+        },
+        {
+          "item_id": "cce3e51bd4d48e68453b6844957a2cdafe0fd5d959445f035eaeca993457a2c6",
+          "path": "src/ui/price-data/PriceDataView.test.tsx",
+          "fingerprint": "8a3eaceab8b691b58f0ed6e8fe0f7ce37104b21bc77f84114dce815590b553a2"
+        },
+        {
+          "item_id": "d531ba62c4b10a775582164e7bbcf96d63678c3e7872412957a5da494102ab70",
+          "path": "src/modules/market-data/provider/port.ts",
+          "fingerprint": "8c902995af36d1149a9474933dddb1c82d4424c6642bc49bf69e9f9bdc99e1ca"
+        },
+        {
+          "item_id": "e43d336c1b261c8d437d307cd05349ecb90369cf14f721e2bfcd41a029ceeaa8",
+          "path": "tests/integration/d11/configure.test.ts",
+          "fingerprint": "2b2a859ddfdf38f2f78c6af98c9f9fb22f2a7a0861ac7dbda85c6395822347bb"
+        },
+        {
+          "item_id": "ef97ec8adcb3f7b11445abde758d6f413b0e72418b1d1e70110aaeb9d0da2558",
+          "path": "src/ui/cockpit/drawers/price-history.props.ts",
+          "fingerprint": "b2a8f96ce1fef6f40a76c0e8dd74e60b6aea6138673ff815ed7c6433b34f29c2"
+        },
+        {
+          "item_id": "f17148ce925f689ef36048ab528a1c1fc622264812e6a2b3ad4bf29f654514db",
+          "path": "src/ui/cockpit/drawers/price-history.props.test.tsx",
+          "fingerprint": "4da908b6136fea8a120e5a41d91481b6d741ce2a120def4ba1cb22b21286b85e"
+        },
+        {
+          "item_id": "f2bc3bb58ed3fd34c11d3d710d83d2fd15f139b104fa1507ab583b29dd9cebb0",
+          "path": "src/adapters/pricing/marketdata-app/index.ts",
+          "fingerprint": "00525705c0f7248fab88790f563c3f682a1d24047af69620a898c633fbe69722"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "f727d4c7cd026a40cacf8b494b47cda520ddcc41f07e077f0d642f120863f127",
+          "path": "evidence/D11/tdd-log/T11.23-F1.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 21023
+  }
+}

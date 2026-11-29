@@ -623,3 +623,25 @@ ocr of T11.22-B3 (session bb15b824): complete, 3 files, no findings. `evidence/D
 ## T11.23 — Part A gate (light)
 
 Unused-code audit started at `240b49c7` (range `a99e84ac^..240b49c7`).
+
+**Unused-code audit** (fresh general-purpose agent, medium effort; proofs in a scratch clone at `240b49c7`: with all five deleted, typecheck and lint exit 0, unit 284 / 3470 pass, integration 173 / 438 pass). All five are D11 code:
+1. The provider label chain: `PriceDataProvider.label` (`PriceDataView.tsx:13`), `ProviderConfigurationView.label` and its lookup (`market-data.ts:365`, `:567`, `:568`, `:572`), `ProviderDescriptor.label` (`port.ts:13`) and its value (`marketdata-app/index.ts:22`); unused since T11.16-B4.
+2. `createAdapter` (`src/adapters/pricing/registry.ts:17`), T11.2; the app calls `adapter.create` directly.
+3. `FrameMark.providerId` (`records.ts:97`, `:127`; set at `daily-review.ts:90`), T11.12.
+4. `MarkFrame.bar` (`market-data.ts:218`, `:890`), T11.12; the digest's `effectiveBarId` stays, so a Bar-only change still changes the snapshot.
+5. `ReplaySource.providerId?` (`price-history.props.ts:18`), T11.18.
+Left out as Part B's: `SeriesPoint.bar`/`FrameBar` (T11.30), `ReplayMarkResolution.bar`/`ReplayBar` (T11.28, T11.29), the Latest path (T11.24), `Provisional` (T11.24, T11.31). Not counted: `AppShell.tsx:539`'s optional Price data screen (copies Backup's; tech debt); exports used only in their own file (only the keyword is extra).
+**T11.23-F1** (Full, deletions only) removes the five with their tests. Main-session note: items 2, 3 and 4 were asked for by T11.2 case 3 and T11.12 cases 1 and 2, but nothing outside tests reaches them; the audit rule removes D11 code nothing reaches, and the plan's remaining text that names `view.label` (T11.16 case 1) is superseded by T11.16-B4.
+Also found: `MarkEntry.tsx`'s `sourceWords` is reached (the cell editor for a fetched Mark on an earlier session, or in a read-only Workspace) and prints the raw provider id ("marketdata-app"), against the provider-neutral rule. The plan has T11.12 and T11.18 replace `sourceWords`; neither did (outside their Files lines). **T11.23-F2** (Full) carries that out: `MarkEntry` shows W167 for a fetched Mark through `fetchedWords`.
+*T11.23-F1 done:* `12cc3d32` (the audit patch applied cleanly; plus one stale comment in `records.ts` reworded). Typecheck, tsc6, lint, lint:deps, verify:capabilities exit 0; unit 284 / 3470, integration 173 / 438 pass; `e2e/d11/price-data` 4 pass.
+
+### T11.23-F1
+
+ocr of T11.23-F1 (session de2bd9ef): complete, 22 files, no findings. `evidence/D11/ocr/T11.23-F1-12cc3d32.json`.
+*T11.23-F2 done:* `5e612ddd`. Red by assertion (`'$50.00 · marketdata-appCorrect'` lacked W167), then green; `MarkEntry`'s status line and cell title use `fetchedWords(observedAt, timeZone)` for a fetched Mark, "Manual" unchanged. Browser: `e2e/d11` override, review-fetched, review-diagnostics, offline; `d4/correct-mark`; `d9r2/editor`: 25 pass.
+
+### T11.23-F2
+
+ocr of T11.23-F2 (session 66ebecca): complete, 2 files, no findings. `evidence/D11/ocr/T11.23-F2-5e612ddd.json`.
+
+**Gate run `t11.23-gate-a`** (browser-full), at `5e612ddd`: unit 284 / 3471 pass; integration 173 / 438 pass; browser-1 129 (5.5 min), browser-2 79 (4.4 min), browser-3 55 (3.1 min), browser-4 219 with 4 skipped (6.0 min, `e2e/d11` included; no stage above 8 minutes, so no browser-5); checks 13 of 14, `verify:capacity` known (Q3). `run-complete.sh`: run complete.
