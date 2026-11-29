@@ -95,6 +95,9 @@ const OPERATIONS: Readonly<Record<string, readonly string[]>> = {
   // D5: frames carry the previous session's close.
   'MarketData.query': ['ResolveFrames', 'ResolveSession', 'Current', 'Review', 'Historical', 'PreviousClose', 'Option', 'ReadSeries'],
   'MarketData.recover': [],
+  // D11 A: the Price data page reads and saves the provider configuration (no variants).
+  'MarketData.configureProvider': [],
+  'MarketData.getProviderConfiguration': [],
   // D5 P17: owed reflections inside the walk; there is no DailyReview.getDebt.
   // D5R: the walk carries each Trade's meter reading (D9) and the gap groups' Trades; a card carries the Plan
   // baseline and Reward : risk now (only the Review presents it, P40, A158); SaveReviewMarks saves one

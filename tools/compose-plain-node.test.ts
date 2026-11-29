@@ -6,10 +6,8 @@ describe('compose under plain Node', () => {
   it('should build the application under plain Node with the installed providers passed in', () => {
     const out = spawnSync('node', ['tools/verify-capabilities.ts'], { encoding: 'utf8' });
     expect(out.stderr).not.toMatch(/TypeError|is not a function/);
-    // Until T11.20 declares the two new operations, those two lines are the only report; T11.20 replaces this with exit 0.
-    expect(out.stderr.trim().split('\n').sort()).toEqual([
-      'FAIL facade exposes MarketData.configureProvider, which the manifest does not declare',
-      'FAIL facade exposes MarketData.getProviderConfiguration, which the manifest does not declare',
-    ]);
+    // The manifest declares every operation the facade exposes (T11.16-F1), so the verifier reports nothing.
+    expect(out.stderr.trim()).toBe('');
+    expect(out.status).toBe(0);
   }, 60000);
 });
