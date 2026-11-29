@@ -2,7 +2,7 @@
 
 Definition: `plan/implementation-plan.md`, "D11 — Automatic closing prices (Pricing Provider)" (decisions 13, 14, 15, 24, 38, 124 and 142). Sources: the provider check (`evidence/D11/provider-check.md`, 2026-11-26), the user's settled points in `plan/D11-drafting-handoff.md` (section 4), and the proposed spec changes (`plan/D11-spec-changes.md`). Drafted on `claude-opus-5.5` at `2a3fc568`, after D9.5 closed (tag `claude-opus-5.5-d9.5`) and plan revision 133.
 
-Status: **Draft, not agreed.** Q1 and Q2 were answered on 2026-11-28 (U5, U6). The rest of section 11 is open, the spec text in `plan/D11-spec-changes.md` is not agreed, and the words W157 through W178 are not approved. Numbering continues from D9.5: P180, A329, W157, and decisions from 144.
+Status: **Draft, not agreed.** Q1, Q2 and Q3 were answered on 2026-11-28 (U5, U6, U7). The rest of section 11 is open, the spec text in `plan/D11-spec-changes.md` is not agreed, and the words W157 through W178 are not approved. Numbering continues from D9.5: P180, A329, W157, and decisions from 144.
 
 **Checked against all of `specs/`, 2026-11-28.**
 - **Read in full by the drafting session:** Market Data, Daily Review, the overview, the delivery contract, the UI contract, Workspace, Trade Views and Reporting, the glossary, Trade Analysis, ADR 0007, and the acceptance scenarios D11 names.
@@ -38,6 +38,7 @@ Settled by the user before drafting (`plan/D11-drafting-handoff.md`, section 4).
 | U4 | **D11 is automated Mark retrieval only.** The D9.5 retrospective's process changes were made beforehand (revision 133), so no process work rides along. |
 | U5 | **Provisional figures** (agreed 2026-11-28, Q1). Provisional Prices value the Open list and the Trade page: P&L, risk and reward, and Stop and Target status, labelled provisional with the prices' time. An Instrument with no current price is valued and shown from its latest Mark (the user, 2026-11-28). A Stop or Target crossed at a Provisional Price shows as crossed, labelled provisional, and records nothing. Everything that records history, counts sessions or completes a Review uses final Marks only. The spec choices 1 to 4 are taken as recommended, with Choice 3 (memory only) kept. |
 | U6 | **Fetched only on request** (agreed 2026-11-28, Q2). Screens use the last final Mark by default. The trader presses "Get latest prices" when they want a current price: on the Open list it fetches every held Instrument, on a Trade page that Trade's. Nothing refreshes on a timer. |
+| U7 | **An option's Mark is the mid** (agreed 2026-11-28, Q3): the provider's `mid` at the close. With no bid or no ask, no Mark is saved and the trader types it. |
 
 How the draft carries out U3. Each point is in the spec proposal and is put to the user there.
 - **The name.** The provisional price is named a Provisional Price, not a Mark (spec Choice 1), because the glossary's Mark is saved.
@@ -670,9 +671,7 @@ Asked one at a time, in this order, each with a recommendation. The breakdown is
 
 1. **Q1. What a Provisional Price is, and the spec text's four choices.** Agreed 2026-11-28 (U5): Provisional Prices value the Open list and the Trade page, labelled provisional; the four choices as recommended.
 2. **Q2. When Provisional Prices are fetched.** Agreed 2026-11-28 (U6): only when the trader presses "Get latest prices".
-3. **Q3. An option's Mark: mid or last.**
-   - **Recommended:** mid at the close (the bid-ask midpoint, which the provider calls "the mark price"). With no bid or no ask, no Mark is saved and the trader types it.
-   - **Rejected:** last, which can be days old for a thinly traded contract. Last when it traded that day and mid otherwise, which is two rules for one figure.
+3. **Q3. An option's Mark: mid or last.** Agreed 2026-11-28 (U7): mid at the close; with no bid or no ask, no Mark is saved and the trader types it.
 4. **Q4. Is a fetched Mark slip-checked?**
    - **Recommended:** no. The check catches typing slips, a fetched Mark shows its source, and an override is one edit.
    - **Rejected:** checking it and asking the trader to confirm, which brings back the step D11 removes.
