@@ -188,7 +188,7 @@ describe('T11.4 The Marketdata.app adapter', () => {
 
   it('should split a request larger than its descriptor bounds into several and stop at maxRequestsPerRecovery with Partial', async () => {
     const { bounds } = marketdata.descriptor;
-    expect(bounds).toEqual({ maxInstrumentsPerRequest: 1, maxSessionsPerRequest: 60, maxRequestsPerRecovery: 200 });
+    expect(bounds).toEqual({ maxInstrumentsPerRequest: 1, maxInstrumentsPerLatestRequest: 100, maxSessionsPerRequest: 60, maxRequestsPerRecovery: 200 });
     const { e, adapter } = await setup();
     const bar = (date: string) => ({ date, o: '10', h: '11', l: '9', c: '10.5', v: 1 });
     const day = (d: string) => Date.parse(d + 'T00:00:00Z') / 86_400_000;
@@ -273,6 +273,18 @@ describe('T11.4 The Marketdata.app adapter', () => {
       { kind: 'Quote', instrumentKey: put, tradingDate: '2026-11-27', price: '3.2', observedAt: '2026-11-27T20:16:00.000Z' },
     ]);
     expect(result.diagnostics).toEqual([{ kind: 'Unsupported', instrumentKey: 'ZZZZ' }]);
+  });
+
+  it('should split a Latest stock request larger than its bound', async () => {
+    const { e, adapter } = await setup();
+    const bound = marketdata.descriptor.bounds.maxInstrumentsPerLatestRequest!;
+    const keys = Array.from({ length: bound + 50 }, (_, i) => 'Q' + String.fromCharCode(65 + Math.floor(i / 26)) + String.fromCharCode(65 + (i % 26)));
+    for (const key of keys) e.state.setLatestQuote(key, { last: '10.5', bid: '10', ask: '11', updated: Date.parse('2026-11-27T21:59:59Z') / 1000 });
+    const result = await adapter.fetchClosingObservations({ instruments: keys.map((instrumentKey) => ({ instrumentKey, span: { kind: 'Latest' } as const })) });
+    const sizes = e.calls.map((c) => (c.query.symbols ?? '').split(',').length);
+    expect(sizes).toEqual([bound, 50]);
+    expect(result.observations.map((o) => o.instrumentKey)).toEqual(keys);
+    expect(result.diagnostics).toEqual([]);
   });
 
   it('should report Unreachable for the Instruments of a request whose body can not be read or parsed after a success status', async () => {

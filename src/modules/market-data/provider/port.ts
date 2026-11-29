@@ -15,6 +15,8 @@ export interface ProviderDescriptor {
   readonly supports: readonly ProviderInstrumentKind[];
   readonly bounds: {
     readonly maxInstrumentsPerRequest: number;
+    // The most Instruments one Latest request holds (a bulk quote); absent, maxInstrumentsPerRequest applies.
+    readonly maxInstrumentsPerLatestRequest?: number;
     readonly maxSessionsPerRequest: number;
     readonly maxRequestsPerRecovery: number;
   };

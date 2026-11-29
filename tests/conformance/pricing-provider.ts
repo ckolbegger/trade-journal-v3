@@ -200,6 +200,18 @@ export function conformanceChecks(module: ProviderAdapterModule, harness: Confor
       if (answered.size < manyKeys.length) expect(manyResult.diagnostics.some((d) => d.kind === 'Partial')).toBe(true);
       for (const r of double.requests()) expect(r.instruments).toBeLessThanOrEqual(bounds.maxInstrumentsPerRequest);
 
+      // The same bound, by the Latest ask's own limit: more Instruments than two requests hold.
+      const latestBound = bounds.maxInstrumentsPerLatestRequest ?? bounds.maxInstrumentsPerRequest;
+      const latestWorld = manyOf(kinds, latestBound * 2 + 1);
+      double.script(latestWorld);
+      const latestBefore = double.requests().length;
+      await fetchFrom(asked(...[...latestWorld.stocks, ...latestWorld.options].map((s) => latest(s.key))));
+      const latestSeen = double.requests().slice(latestBefore);
+      expect(latestSeen.length).toBeGreaterThan(0);
+      expect(latestSeen.length).toBeLessThanOrEqual(bounds.maxRequestsPerRecovery);
+      for (const r of latestSeen) expect(r.instruments).toBeLessThanOrEqual(latestBound);
+
+      double.script({ stocks: [...many.stocks, ...long.stocks], options: [...many.options, ...long.options] });
       const before = double.requests().length;
       const longResult = await fetchFrom(asked(closing(long.key, long.dates[0]!, long.dates[long.dates.length - 1]!)));
       const seen = double.requests().slice(before);

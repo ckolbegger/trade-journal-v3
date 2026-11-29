@@ -42,6 +42,11 @@ describe('T11.5-B1 the conformance suite, against variant adapters', () => {
     expect(await failedBy({ sessionsPerRequest: 1 })).toEqual([]);
   });
 
+  it('should check every request Instruments against the descriptor bound for its kind of ask, Latest included', async () => {
+    expect(await failedBy({ latestInOneRequest: true })).toContain(BOUNDS);
+    expect(await failedBy({})).not.toContain(BOUNDS);
+  });
+
   it('should count sessions, not calendar days, against maxSessionsPerRequest', async () => {
     // Five sessions across a weekend are seven calendar days: within the bound of five sessions.
     expect(await failedBy({ sessionsPerRequest: 5 })).not.toContain(BOUNDS);

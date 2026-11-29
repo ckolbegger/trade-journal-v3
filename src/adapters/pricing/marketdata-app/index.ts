@@ -15,13 +15,14 @@ import { providerSymbolOf } from './symbols.ts';
 
 // One symbol a candles request and one contract a quotes request; a span of at most 60 calendar days, which holds at
 // most 60 sessions and so keeps a response small (the docs charge 1 credit per 1,000 candles, so cost is not the limit);
-// 200 requests a recovery, about 2 percent of Starter's 10,000 credits a day (A336).
+// a bulk stock quote of at most 100 symbols (the docs state no limit, so this is an assumption that keeps the URL short and
+// a response small, and still holds a routine press of a typical portfolio in one request, A341); 200 requests a recovery, about 2 percent of Starter's 10,000 credits a day (A336).
 export const descriptor: ProviderDescriptor = {
   providerId: 'marketdata-app',
   label: 'Marketdata.app',
   credentialFields: ['apiKey'],
   supports: ['Stock', 'Option'],
-  bounds: { maxInstrumentsPerRequest: 1, maxSessionsPerRequest: 60, maxRequestsPerRecovery: 200 },
+  bounds: { maxInstrumentsPerRequest: 1, maxInstrumentsPerLatestRequest: 100, maxSessionsPerRequest: 60, maxRequestsPerRecovery: 200 },
   baseUrl: 'https://api.marketdata.app',
 };
 
@@ -53,7 +54,11 @@ export function create(options: ProviderAdapterOptions): PricingProvider {
     const jobs: Job[] = [];
     // The latest price of every stock is one bulk request (A341).
     const stocks = request.instruments.filter((i) => i.span.kind === 'Latest' && providerSymbolOf(i.instrumentKey).kind === 'Stock').map((i) => i.instrumentKey);
-    if (stocks.length > 0) jobs.push({ kind: 'Bulk', instrumentKeys: stocks, path: '/v1/stocks/quotes/', query: { symbols: stocks.join(',') } });
+    const bulk = bounds.maxInstrumentsPerLatestRequest ?? bounds.maxInstrumentsPerRequest;
+    for (let i = 0; i < stocks.length; i += bulk) {
+      const part = stocks.slice(i, i + bulk);
+      jobs.push({ kind: 'Bulk', instrumentKeys: part, path: '/v1/stocks/quotes/', query: { symbols: part.join(',') } });
+    }
     for (const { instrumentKey, span } of request.instruments) {
       const { kind, symbol } = providerSymbolOf(instrumentKey);
       const quotes = `/v1/options/quotes/${encodeURIComponent(symbol)}/`;

@@ -15,6 +15,8 @@ export interface VariantOptions {
   readonly dropOnRateLimit?: boolean;
   // The most sessions one request spans; a span longer than that is several requests.
   readonly sessionsPerRequest?: number;
+  // Every Latest stock price in one request, whatever the descriptor's bound for a Latest request.
+  readonly latestInOneRequest?: boolean;
 }
 
 // An option's key is an OCC key, longer than any ticker.
@@ -68,7 +70,14 @@ export function variantModule(options: VariantOptions = {}): { module: ProviderA
         const diagnostics: ProviderDiagnostic[] = [];
         const left: string[] = [];
         let requests = 0;
+        const bulk = options.latestInOneRequest === true ? request.instruments.filter((i) => i.span.kind === 'Latest' && kindOf(i.instrumentKey) === 'Stock') : [];
+        if (bulk.length > 0) {
+          requests += 1;
+          seen.push({ instruments: bulk.length, span: null });
+          for (const { instrumentKey } of bulk) observations.push(...observationsOf(instrumentKey, null));
+        }
         for (const { instrumentKey, span } of request.instruments) {
+          if (bulk.some((i) => i.instrumentKey === instrumentKey)) continue;
           if (!descriptor.supports.includes(kindOf(instrumentKey))) {
             diagnostics.push({ kind: 'Unsupported', instrumentKey });
             continue;
