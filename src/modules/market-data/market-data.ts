@@ -216,6 +216,8 @@ export interface MarkFrame {
   readonly resolution: MarkResolution;
   // The session's effective Daily Bar, beside the Mark; absent for a close-only session (T11.12).
   readonly bar?: FrameBar;
+  // A Current frame's latest Provisional Price, held in memory (A331); never in the binding or the digest.
+  readonly provisional?: ProvisionalPrice;
 }
 
 // One bound key: an Instrument's record at a date, at the resolution revision the frames read ('None' for no record).
@@ -254,6 +256,18 @@ export type MarketDataQueryResult =
       readonly evidenceDigest: string;
     }
   | { readonly kind: 'Rejected'; readonly issues: readonly MarketDataIssue[] };
+
+// The latest price of an Instrument during a session that has not closed, held in memory only (D11 A331). It is never a
+// Mark, a Bar, a binding or a digest entry, and it is dropped once its session completes.
+export interface ProvisionalPrice {
+  readonly instrumentKey: string;
+  // The session the price belongs to: the as-of exchange date.
+  readonly tradingDate: string;
+  readonly price: string;
+  // The provider's time stamp of the observation.
+  readonly observedAt: string;
+  readonly providerId: string;
+}
 
 // Recovery is asked at a Review Date or an as-of instant, with each Instrument's earliest exposure instant (A56).
 export interface RecoverRequest {
@@ -302,6 +316,8 @@ export type RecoverResult =
       readonly snapshotId: string;
       readonly evidenceDigest: string;
       readonly diagnostics: readonly RecoverDiagnostic[];
+      // With a Current context: the Provisional Prices held for the Instruments asked, in key order (A331).
+      readonly provisional?: readonly ProvisionalPrice[];
     }
   | { readonly kind: 'Rejected'; readonly issues: readonly MarketDataIssue[] };
 
@@ -697,6 +713,68 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
     return spans.map(({ from, to }) => ({ from, to }));
   }
 
+  function providerOf(adapter: ProviderAdapterModule) {
+    const { descriptor } = adapter;
+    return adapter.create({ readCredential: deps.pricing!.credentials.readerFor(descriptor.providerId), baseUrl: descriptor.baseUrl,
+      // The adapter cuts a span by sessions with the policy's calendar, so one adapter call is one request (A336).
+      sessionsBetween: (from, to) => {
+        const found = deps.sessionPolicy.sessionsBetween(from, to);
+        return found.ok ? found.value.map((s) => s.date) : undefined;
+      },
+    });
+  }
+
+  // The Provisional Prices held, by Instrument (A331): memory only, so a reload drops them.
+  const provisionalHeld = new Map<string, ProvisionalPrice>();
+
+  // Every held price whose session has completed by the clock is dropped (A331).
+  function dropCompleted() {
+    const now = Temporal.Instant.from(deps.clock.now());
+    for (const [key, held] of provisionalHeld) {
+      const day = deps.sessionPolicy.classify(held.tradingDate);
+      if (day.kind === 'Session' && Temporal.Instant.compare(now, Temporal.Instant.from(day.completion)) >= 0) provisionalHeld.delete(key);
+    }
+  }
+
+  const exchangeDateOf = (asOf: string) => Temporal.Instant.from(asOf).toZonedDateTimeISO('America/New_York').toPlainDate().toString();
+
+  // The Provisional Price held for an Instrument at an as-of instant: the one of the as-of exchange date's session.
+  function provisionalAt(asOf: string, instrumentKey: string): ProvisionalPrice | undefined {
+    dropCompleted();
+    const held = provisionalHeld.get(instrumentKey);
+    return held?.tradingDate === exchangeDateOf(asOf) ? held : undefined;
+  }
+
+  // The session of the as-of exchange date, when it has not closed at the as-of instant: the only one a price is fetched for.
+  function openSessionAt(asOf: string): Session | undefined {
+    const date = exchangeDateOf(asOf);
+    const day = deps.sessionPolicy.classify(date);
+    return day.kind === 'Session' && Temporal.Instant.compare(Temporal.Instant.from(asOf), Temporal.Instant.from(day.close)) < 0 ? day : undefined;
+  }
+
+  // Asks the provider for the latest price of each Instrument, and holds those stamped inside the session (A331, A332). No gap is asked and nothing is saved.
+  async function fetchProvisional(adapter: ProviderAdapterModule, request: RecoverRequest, asOf: string): Promise<ProviderDiagnostic[]> {
+    const session = openSessionAt(asOf);
+    if (!session) return [];
+    const keys = [...new Set(request.instruments.map((i) => i.instrumentKey))].sort();
+    let answer: ProviderFetchResult;
+    try {
+      answer = await providerOf(adapter).fetchClosingObservations({ instruments: keys.map((instrumentKey) => ({ instrumentKey, span: { kind: 'Latest' as const } })) });
+    } catch {
+      // What an adapter threw is never shown: it could hold a URL or a key (A339).
+      return [{ kind: 'Unreachable' }];
+    }
+    for (const o of answer.observations) {
+      // A quote of another session, or stamped at or after the close, is no Provisional Price (A332).
+      if (o.kind !== 'Quote' || !keys.includes(o.instrumentKey) || o.tradingDate !== session.date || Temporal.Instant.compare(Temporal.Instant.from(o.observedAt), Temporal.Instant.from(session.close)) >= 0) continue;
+      // An older stamp than the one held does not replace it.
+      const held = provisionalHeld.get(o.instrumentKey);
+      if (held && held.tradingDate === o.tradingDate && Temporal.Instant.compare(Temporal.Instant.from(o.observedAt), Temporal.Instant.from(held.observedAt)) < 0) continue;
+      provisionalHeld.set(o.instrumentKey, { instrumentKey: o.instrumentKey, tradingDate: o.tradingDate, price: o.price, observedAt: o.observedAt, providerId: adapter.descriptor.providerId });
+    }
+    return [...answer.diagnostics];
+  }
+
   // Asks the provider for the Instruments' gaps (A336): Missing and acknowledged keys and the Review date's own key, never
   // a key with a Mark. A Review date is always a completed session (validateDate), so every date asked has completed.
   async function fetchFromProvider(adapter: ProviderAdapterModule, gaps: readonly HistoricalGaps[], frames: readonly MarkFrame[], request: RecoverRequest, day: Session) {
@@ -715,13 +793,7 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
       if (a.span.to !== b.span.to) return a.span.to < b.span.to ? 1 : -1;
       return a.instrumentKey < b.instrumentKey ? -1 : 1;
     });
-    const provider = adapter.create({ readCredential: deps.pricing!.credentials.readerFor(descriptor.providerId), baseUrl: descriptor.baseUrl,
-      // The adapter cuts a span by sessions with the policy's calendar, so one adapter call is one request (A336).
-      sessionsBetween: (from, to) => {
-        const found = deps.sessionPolicy.sessionsBetween(from, to);
-        return found.ok ? found.value.map((s) => s.date) : undefined;
-      },
-    });
+    const provider = providerOf(adapter);
     const observations: ProviderObservation[] = [];
     const diagnostics: ProviderDiagnostic[] = [];
     let notWritable = false;
@@ -1138,7 +1210,10 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
         const read = await evidenceFor(at, atDay, instruments);
         return instruments.flatMap((instrumentKey, i) => {
           const framed = frameResult({ kind: 'ResolveFrames', context: at, instruments: [instrumentKey] }, atDay, [instrumentKey], [read[i]!]);
-          return framed.kind === 'Frames' ? framed.frames : [];
+          if (framed.kind !== 'Frames') return [];
+          // A Provisional Price rides on a Current frame beside the evidence: it is in no binding and no digest (A331).
+          const provisional = at.kind === 'Current' ? provisionalAt(at.asOf, instrumentKey) : undefined;
+          return provisional ? framed.frames.map((frame) => ({ ...frame, provisional })) : framed.frames;
         });
       };
       // Each Instrument's scan starts at the earliest exposure asked of it in its batch. A call whose first relevant session is
@@ -1349,6 +1424,8 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
           current = reread;
         }
       }
+      const asOf = request.context.kind === 'Current' ? request.context.asOf : undefined;
+      if (adapter && keySaved && asOf !== undefined) providerDiagnostics.push(...(await fetchProvisional(adapter, request, asOf)));
       const { read, queried } = current;
       return {
         kind: 'Recovered',
@@ -1360,6 +1437,7 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
         snapshotId: queried.snapshotId,
         evidenceDigest: queried.evidenceDigest,
         diagnostics: [...configDiagnostics, ...read.historical.diagnostics, ...providerDiagnostics],
+        ...(asOf !== undefined && { provisional: [...new Set(request.instruments.map((i) => i.instrumentKey))].sort().flatMap((key) => provisionalAt(asOf, key) ?? []) }),
       };
     },
   };
