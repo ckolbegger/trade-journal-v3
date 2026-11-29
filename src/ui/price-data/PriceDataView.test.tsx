@@ -200,6 +200,16 @@ describe('The Price data page', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save key' }).disabled).toBe(false);
   });
 
+  it('should offer Disconnect while a key is still saved, whatever the state', async () => {
+    const kept: View = { ...DISABLED, revision: 2, providerId: 'fake-provider', label: 'Fake Prices', keySaved: true };
+    const facade = fake(kept, [{ kind: 'Saved', view: { ...kept, keySaved: false, revision: 3 } }]);
+    show(facade);
+    await screen.findByText('Not connected. Marks are typed by hand.');
+    await userEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    expect(facade.configureProvider).toHaveBeenLastCalledWith({ expectedRevision: 2, change: { kind: 'Disable' } });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Disconnect' })).toBeNull());
+  });
+
   it('should save the key with Save key, clear the field, and show W163 from the returned view without a read', async () => {
     const facade = fake(DISABLED, [{ kind: 'Saved', view: ENABLED }]);
     show(facade);

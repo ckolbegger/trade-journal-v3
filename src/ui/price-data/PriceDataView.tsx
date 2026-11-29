@@ -104,7 +104,7 @@ export function PriceDataView({ facade, providers }: PriceDataViewProps) {
             <button type="button" className="pill primary" disabled={saving} onClick={() => provider && void press({ kind: 'Enable', providerId: provider.providerId, apiKey })}>
               {view.state === 'Enabled' ? 'Replace key' : 'Save key'}
             </button>
-            {view.state === 'Enabled' && (
+            {view.keySaved && (
               <button type="button" className="pill secondary" disabled={saving} onClick={() => void press({ kind: 'Disable' })}>
                 Disconnect
               </button>
