@@ -16,7 +16,7 @@ Sourced from the recorded responses in `evidence/D11/provider-check.md` (2026-11
 - `GET /v1/stocks/quotes/?symbols=A,B` (bulk): keys `s, symbol, ask, askSize, bid, bidSize, mid, last, change, changepct, volume, updated`, each an array; unknown symbols are left out.
 - Success is status 203 (recorded); a test may script 200. Nothing matching: 404 `{s:'no_data', nextTime, prevTime}` (recorded shape; the two times are null here).
 - Scripted failures, once each, by path prefix: 429, 401, 500, or a dropped connection. A token, when required (`startEmulator({token})`), must come as `Authorization: Bearer <token>`, else 401.
-- Call log: method, path, query (without any `token` parameter) and whether a Bearer header came. The token's value is never logged.
+- Call log: method, path, query (without any `token` parameter) and whether a Bearer header came. The token's value is never logged. `rawUrls` is a separate list of each raw request URL, token included, only so a test can check a key never travels in a URL.
 
 ## What it does not emulate, or only guesses
 

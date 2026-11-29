@@ -17,6 +17,8 @@ export interface Emulator {
   readonly server: Server;
   readonly state: EmulatorState;
   readonly calls: EmulatorCall[];
+  // The raw request URL of each call, token included: only for a test to check a key never travels in a URL.
+  readonly rawUrls: string[];
   close(): Promise<void>;
 }
 
@@ -26,12 +28,14 @@ const round = (x: number, places: number) => Number((x + 1e-9).toFixed(places));
 export async function startEmulator(options: { token?: string } = {}): Promise<Emulator> {
   const state = new EmulatorState();
   const calls: EmulatorCall[] = [];
+  const rawUrls: string[] = [];
 
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://emulator');
     const query = Object.fromEntries([...url.searchParams].filter(([k]) => k !== 'token'));
     const auth = req.headers.authorization ?? '';
     const bearer = /^Bearer \S+/.test(auth);
+    rawUrls.push(req.url ?? '/');
     calls.push({ method: req.method ?? 'GET', path: url.pathname, query, bearer });
 
     const cors = { 'Access-Control-Allow-Origin': '*' };
@@ -145,6 +149,7 @@ export async function startEmulator(options: { token?: string } = {}): Promise<E
     server,
     state,
     calls,
+    rawUrls,
     close: () =>
       new Promise<void>((resolve) => {
         server.closeAllConnections();

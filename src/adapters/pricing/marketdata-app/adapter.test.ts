@@ -34,7 +34,17 @@ describe('T11.4 The Marketdata.app adapter', () => {
     expect(e.calls).toHaveLength(1);
     expect(e.calls[0]).toMatchObject({ method: 'GET', path: '/v1/stocks/candles/D/AAPL/', query: { from: '2026-11-24', to: '2026-11-25' }, bearer: true });
     expect(JSON.stringify(e.calls)).not.toContain(CANARY);
+    expect(e.rawUrls).toHaveLength(1);
+    expect(e.rawUrls.join('\n')).not.toContain(CANARY);
     expect(result.diagnostics).toEqual([]);
+  });
+
+  it('should fail the key-in-URL check when the key is sent in the query string', async () => {
+    const { e } = await setup();
+    // A deliberately leaking request: the key in the query string. The call log strips it; the raw URL record must not.
+    await fetch(e.baseUrl + '/v1/stocks/candles/D/AAPL/?token=' + CANARY, { headers: { Authorization: 'Bearer ' + CANARY } });
+    expect(JSON.stringify(e.calls)).not.toContain(CANARY);
+    expect(e.rawUrls.join('\n')).toContain(CANARY);
   });
 
   it('should return each candle as a Daily Bar for its trading date in the exchange time zone, with open high low and close as exact decimals and no time stamp', async () => {
