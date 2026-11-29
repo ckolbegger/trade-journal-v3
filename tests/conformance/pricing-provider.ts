@@ -3,6 +3,7 @@
 // harness: the adapter's own way to stand up its provider double, which the adapter folder supplies as
 // conformance.fixture.ts (found by glob in pricing-provider.test.ts, so a new adapter folder joins the run unchanged).
 import { expect } from 'vitest';
+import { nyseSessionPolicy } from '../../src/domain/session-policy/index.ts';
 import type { ProviderAdapterModule, ProviderDiagnostic, ProviderFetchRequest, ProviderFetchResult, ProviderObservation } from '../../src/modules/market-data/provider/port.ts';
 
 // What the provider double holds. Prices are decimal strings; instants are ISO 8601 strings.
@@ -23,11 +24,11 @@ export interface World {
 
 export type FailureKind = 'RateLimited' | 'Unauthorized' | 'Unreachable';
 
-// One request as the double saw it: how many Instruments it asked about and how many calendar days its span covers
-// (a count of calendar days is at least its count of sessions).
+// One request as the double saw it: how many Instruments it asked about and the span of dates it covered (null for a
+// request with no span, a Latest price). The suite counts the span's sessions itself.
 export interface SeenRequest {
   readonly instruments: number;
-  readonly days: number;
+  readonly span: { readonly from: string; readonly to: string } | null;
 }
 
 export interface ConformanceDouble {
@@ -71,15 +72,31 @@ export function conformanceChecks(module: ProviderAdapterModule, harness: Confor
   const closing = (instrumentKey: string, from: string, to: string) => ({ instrumentKey, span: { kind: 'Closing', from, to } as const });
   const latest = (instrumentKey: string) => ({ instrumentKey, span: { kind: 'Latest' } as const });
 
+  // The scenarios cover only the kinds of Instrument the descriptor says the adapter supports.
+  const supportsStock = module.descriptor.supports.includes('Stock');
+  const supportsOption = module.descriptor.supports.includes('Option');
+  const kinds = supportsStock ? 'Stock' : 'Option';
+  // An option's key is an OCC key, longer than any ticker; its quotes are over 2026-11-24 to 2026-11-25, a stock's bars over 2026-11-23 to 2026-11-25.
+  const closingOf = (key: string) => (key.length > 6 ? closing(key, '2026-11-24', '2026-11-25') : closing(key, '2026-11-23', '2026-11-25'));
+
+  // The ask of the checks that read answers: the stock's bars and latest quote, the option's quotes.
+  const mainKeys = [...(supportsStock ? [STOCK] : []), ...(supportsOption ? [OPTION] : [])];
+  const mainAsk = (): ProviderFetchRequest => asked(...mainKeys.map(closingOf), ...(supportsStock ? [latest(STOCK)] : []));
+  const mainExpected = () => expectedOf(WORLD, mainKeys, 'both');
+
+  // The checks where one request fails: an Instrument fetched before the one that fails, and one fetched after it when a second kind gives a third.
+  const lineup = lineupOf(supportsStock, supportsOption);
+  const unknownKey = supportsStock ? UNKNOWN_STOCK : UNKNOWN_OPTION;
+
   const checks: ConformanceCheck[] = [];
   const check = (name: string, run: () => Promise<void>) => checks.push({ name, run });
 
   check('returns observations only for the Instruments asked', () =>
     withDouble(async (double, fetchFrom) => {
       double.script(WORLD);
-      const result = await fetchFrom(asked(closing(STOCK, '2026-11-23', '2026-11-25'), closing(OPTION, '2026-11-24', '2026-11-25'), latest(STOCK)));
+      const result = await fetchFrom(mainAsk());
       expect(result.observations.length).toBeGreaterThan(0);
-      for (const o of result.observations) expect([STOCK, OPTION]).toContain(o.instrumentKey);
+      for (const o of result.observations) expect(mainKeys).toContain(o.instrumentKey);
       expect(result.observations.some((o) => o.instrumentKey === OTHER_STOCK || o.instrumentKey === OTHER_OPTION)).toBe(false);
     }),
   );
@@ -87,8 +104,8 @@ export function conformanceChecks(module: ProviderAdapterModule, harness: Confor
   check('gives each price as the exact decimal string the provider holds', () =>
     withDouble(async (double, fetchFrom) => {
       double.script(WORLD);
-      const result = await fetchFrom(asked(closing(STOCK, '2026-11-23', '2026-11-25'), closing(OPTION, '2026-11-24', '2026-11-25'), latest(STOCK)));
-      expect(keyed(result.observations)).toEqual(keyed(expectedOf(WORLD, [STOCK, OPTION], 'both')));
+      const result = await fetchFrom(mainAsk());
+      expect(keyed(result.observations)).toEqual(keyed(mainExpected()));
       for (const o of result.observations) for (const price of pricesOf(o)) expect(price).toMatch(/^-?\d+(\.\d+)?$/);
     }),
   );
@@ -96,9 +113,10 @@ export function conformanceChecks(module: ProviderAdapterModule, harness: Confor
   check('names a trading date on every observation and an instant stamp on every quote', () =>
     withDouble(async (double, fetchFrom) => {
       double.script(WORLD);
-      const result = await fetchFrom(asked(closing(STOCK, '2026-11-23', '2026-11-25'), closing(OPTION, '2026-11-24', '2026-11-25'), latest(STOCK)));
+      const result = await fetchFrom(mainAsk());
       expect(result.observations.some((o) => o.kind === 'Quote')).toBe(true);
-      expect(result.observations.some((o) => o.kind === 'DailyBar')).toBe(true);
+      // Only a stock has Daily Bars.
+      expect(result.observations.some((o) => o.kind === 'DailyBar')).toBe(supportsStock);
       for (const o of result.observations) {
         expect(o.tradingDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
         expect(Number.isNaN(Date.parse(o.tradingDate))).toBe(false);
@@ -119,13 +137,13 @@ export function conformanceChecks(module: ProviderAdapterModule, harness: Confor
       double.script(WORLD);
       const diagnostics: ProviderDiagnostic[] = [];
       for (const kind of ['RateLimited', 'Unauthorized', 'Unreachable'] as const) {
-        double.failNext(OPTION, kind);
-        const result = await fetchFrom(asked(closing(OPTION, '2026-11-24', '2026-11-25')));
+        double.failNext(lineup.failing, kind);
+        const result = await fetchFrom(asked(closingOf(lineup.failing)));
         expect(result.diagnostics.some((d) => d.kind === kind)).toBe(true);
         diagnostics.push(...result.diagnostics);
       }
       // A request with nothing to find, too: the Instrument the double does not hold.
-      diagnostics.push(...(await fetchFrom(asked(closing(UNKNOWN_STOCK, '2026-11-23', '2026-11-25'), latest(UNKNOWN_STOCK)))).diagnostics);
+      diagnostics.push(...(await fetchFrom(asked(closingOf(unknownKey), ...(supportsStock ? [latest(unknownKey)] : [])))).diagnostics);
       const text = JSON.stringify(diagnostics);
       expect(text).not.toContain(double.key);
       expect(text).not.toContain(double.baseUrl);
@@ -139,56 +157,59 @@ export function conformanceChecks(module: ProviderAdapterModule, harness: Confor
   check('keeps what arrived when one request fails', () =>
     withDouble(async (double, fetchFrom) => {
       double.script(WORLD);
-      double.failNext(OPTION, 'Unreachable');
-      const result = await fetchFrom(asked(closing(STOCK, '2026-11-23', '2026-11-25'), closing(OPTION, '2026-11-24', '2026-11-25'), closing(OTHER_STOCK, '2026-11-23', '2026-11-25')));
+      double.failNext(lineup.failing, 'Unreachable');
+      const result = await fetchFrom(asked(...[lineup.before, lineup.failing, ...lineup.after].map(closingOf)));
       expect(result.diagnostics.some((d) => d.kind === 'Unreachable')).toBe(true);
-      const expected = expectedOf(WORLD, [STOCK, OTHER_STOCK], 'closing');
-      expect(keyed(result.observations.filter((o) => o.instrumentKey !== OPTION))).toEqual(keyed(expected));
-      expect(result.observations.some((o) => o.instrumentKey === OPTION)).toBe(false);
+      const kept = [lineup.before, ...lineup.after];
+      expect(keyed(result.observations.filter((o) => o.instrumentKey !== lineup.failing))).toEqual(keyed(expectedOf(WORLD, kept, 'closing')));
+      // An adapter may split the failing Instrument's span into several requests, one of which fails: what comes of the rest is right, or nothing.
+      const right = new Set(keyed(expectedOf(WORLD, [lineup.failing], 'closing')));
+      for (const line of keyed(result.observations.filter((o) => o.instrumentKey === lineup.failing))) expect(right.has(line)).toBe(true);
     }),
   );
 
   check('keeps what arrived when the provider stops answering, and every observation is still right', () =>
     withDouble(async (double, fetchFrom) => {
       double.script(WORLD);
-      double.failNext(OPTION, 'RateLimited');
-      const result = await fetchFrom(asked(closing(STOCK, '2026-11-23', '2026-11-25'), closing(OPTION, '2026-11-24', '2026-11-25')));
+      double.failNext(lineup.failing, 'RateLimited');
+      const result = await fetchFrom(asked(closingOf(lineup.before), closingOf(lineup.failing)));
       expect(result.diagnostics.some((d) => d.kind === 'RateLimited')).toBe(true);
-      const right = new Set(keyed(expectedOf(WORLD, [STOCK, OPTION], 'closing')));
+      const right = new Set(keyed(expectedOf(WORLD, [lineup.before, lineup.failing], 'closing')));
       for (const line of keyed(result.observations)) expect(right.has(line)).toBe(true);
+      // What was fetched before the limit is kept.
+      expect(keyed(result.observations.filter((o) => o.instrumentKey === lineup.before))).toEqual(keyed(expectedOf(WORLD, [lineup.before], 'closing')));
     }),
   );
 
   check('stays within the descriptor bounds: a request count a fetch, and Instruments and span a request', () =>
     withDouble(async (double, fetchFrom) => {
       // More Instruments than one recovery may fetch, each with one session.
-      const many = manyStocks(bounds.maxRequestsPerRecovery * bounds.maxInstrumentsPerRequest + 5);
-      // And one stock over a span of about three times the session bound.
-      const days = bounds.maxSessionsPerRequest * 3 + 7;
-      const long = spanStock(days);
-      double.script({ stocks: [...many, long], options: [] });
-      const manyAsk = asked(...many.map((s) => closing(s.key, '2026-11-25', '2026-11-25')));
-      const manyResult = await fetchFrom(manyAsk);
+      const many = manyOf(kinds, bounds.maxRequestsPerRecovery * bounds.maxInstrumentsPerRequest + 5);
+      // And one Instrument over a span of about three times the session bound.
+      const long = spanOf(kinds, bounds.maxSessionsPerRequest * 3 + 7);
+      double.script({ stocks: [...many.stocks, ...long.stocks], options: [...many.options, ...long.options] });
+      const manyKeys = [...many.stocks, ...many.options].map((s) => s.key);
+      const manyResult = await fetchFrom(asked(...manyKeys.map((key) => closing(key, '2026-11-25', '2026-11-25'))));
       const manySeen = double.requests().length;
       expect(manySeen).toBeLessThanOrEqual(bounds.maxRequestsPerRecovery);
       expect(manyResult.observations.length).toBeGreaterThan(0);
       // Every Instrument asked is either answered or named by a diagnostic: the bound leaves none silent.
       const answered = new Set(manyResult.observations.map((o) => o.instrumentKey));
       const named = new Set(manyResult.diagnostics.flatMap(keysNamedBy));
-      for (const s of many) expect(answered.has(s.key) || named.has(s.key)).toBe(true);
-      if (answered.size < many.length) expect(manyResult.diagnostics.some((d) => d.kind === 'Partial')).toBe(true);
+      for (const key of manyKeys) expect(answered.has(key) || named.has(key)).toBe(true);
+      if (answered.size < manyKeys.length) expect(manyResult.diagnostics.some((d) => d.kind === 'Partial')).toBe(true);
       for (const r of double.requests()) expect(r.instruments).toBeLessThanOrEqual(bounds.maxInstrumentsPerRequest);
 
       const before = double.requests().length;
-      const longResult = await fetchFrom(asked(closing(long.key, long.bars[0]!.date, long.bars[long.bars.length - 1]!.date)));
+      const longResult = await fetchFrom(asked(closing(long.key, long.dates[0]!, long.dates[long.dates.length - 1]!)));
       const seen = double.requests().slice(before);
       expect(seen.length).toBeLessThanOrEqual(bounds.maxRequestsPerRecovery);
       for (const r of seen) {
-        expect(r.days).toBeLessThanOrEqual(bounds.maxSessionsPerRequest);
+        expect(sessionsIn(r.span)).toBeLessThanOrEqual(bounds.maxSessionsPerRequest);
         expect(r.instruments).toBeLessThanOrEqual(bounds.maxInstrumentsPerRequest);
       }
       // Cutting the span loses nothing.
-      expect(keyed(longResult.observations)).toEqual(keyed(expectedOf({ stocks: [long], options: [] }, [long.key], 'closing')));
+      expect(keyed(longResult.observations)).toEqual(keyed(expectedOf(long, [long.key], 'closing')));
     }),
   );
 
@@ -200,16 +221,17 @@ export function conformanceChecks(module: ProviderAdapterModule, harness: Confor
 const STOCK = 'AAPL';
 const OTHER_STOCK = 'MSFT';
 const UNKNOWN_STOCK = 'QQQZ';
+const UNKNOWN_OPTION = 'QQQZ261231C00100000';
 const OPTION = 'AAPL261231C00355000';
 const OTHER_OPTION = 'MSFT261231C00500000';
 
-// Prices with digits a float would smear, and one a float would print in exponent form.
+// Prices with digits a float would smear, and one (a ten-millionth) a float prints in exponent form, as 1e-7.
 const WORLD: World = {
   stocks: [
     {
       key: STOCK,
       bars: [
-        { date: '2026-11-23', open: '345.4422', high: '350.1', low: '0.0001', close: '349.07' },
+        { date: '2026-11-23', open: '345.4422', high: '350.1', low: '0.0000001', close: '349.07' },
         { date: '2026-11-24', open: '349.5', high: '352', low: '344.3', close: '351' },
         { date: '2026-11-25', open: '351', high: '1234567.891', low: '350.25', close: '355.58' },
       ],
@@ -270,23 +292,36 @@ function keysNamedBy(d: ProviderDiagnostic): readonly string[] {
 
 const pricesOf = (o: ProviderObservation): string[] => (o.kind === 'Quote' ? [o.price] : [o.open, o.high, o.low, o.close]);
 
-// Three-letter tickers, one session each.
-function manyStocks(count: number): WorldStock[] {
-  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  return Array.from({ length: count }, (_, i) => ({
-    key: 'Q' + letters[Math.floor(i / 26) % 26] + letters[i % 26],
-    bars: [{ date: '2026-11-25', open: '10.5', high: '11', low: '10.25', close: '10.75' }],
-  }));
+function lineupOf(supportsStock: boolean, supportsOption: boolean): { before: string; failing: string; after: string[] } {
+  if (supportsStock && supportsOption) return { before: STOCK, failing: OPTION, after: [OTHER_STOCK] };
+  if (supportsStock) return { before: STOCK, failing: OTHER_STOCK, after: [] };
+  return { before: OPTION, failing: OTHER_OPTION, after: [] };
 }
 
-// One bar for each weekday over the span, ending 2026-11-25.
-function spanStock(days: number): WorldStock {
-  const end = Date.parse('2026-11-25T00:00:00Z');
-  const bars: WorldStock['bars'][number][] = [];
-  for (let d = days - 1; d >= 0; d -= 1) {
-    const at = new Date(end - d * 86_400_000);
-    if (at.getUTCDay() === 0 || at.getUTCDay() === 6) continue;
-    bars.push({ date: at.toISOString().slice(0, 10), open: '20.5', high: '21', low: '20.25', close: '20.75' });
-  }
-  return { key: 'SPAN', bars };
+// The sessions of the app's own calendar between two dates.
+function sessionsBetween(from: string, to: string): readonly { readonly date: string }[] {
+  const sessions = nyseSessionPolicy.sessionsBetween(from, to);
+  if (!sessions.ok) throw new Error('the suite needs dates its session calendar covers');
+  return sessions.value;
+}
+
+// How many sessions a request's span covers; a request with no span covers none.
+const sessionsIn = (span: SeenRequest['span']): number => (span === null ? 0 : sessionsBetween(span.from, span.to).length);
+
+// Instruments of one kind, with one session each: three-letter tickers, or options on them.
+function manyOf(kind: 'Stock' | 'Option', count: number): World {
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const roots = Array.from({ length: count }, (_, i) => 'Q' + letters[Math.floor(i / 26) % 26] + letters[i % 26]);
+  return kind === 'Stock'
+    ? { stocks: roots.map((key) => ({ key, bars: [{ date: '2026-11-25', open: '10.5', high: '11', low: '10.25', close: '10.75' }] })), options: [] }
+    : { stocks: [], options: roots.map((root) => ({ key: root + '261231C00100000', quotes: [{ date: '2026-11-25', price: '1.5', observedAt: '2026-11-25T21:00:00.000Z' }] })) };
+}
+
+// One Instrument of the kind with a price on each of the last `sessions` sessions up to 2026-11-25; its key and dates too.
+function spanOf(kind: 'Stock' | 'Option', sessions: number): World & { readonly key: string; readonly dates: readonly string[] } {
+  const all = sessionsBetween('2024-01-02', '2026-11-25');
+  const dates = all.slice(all.length - sessions).map((s) => s.date);
+  return kind === 'Stock'
+    ? { key: 'SPAN', dates, stocks: [{ key: 'SPAN', bars: dates.map((date) => ({ date, open: '20.5', high: '21', low: '20.25', close: '20.75' })) }], options: [] }
+    : { key: 'SPAN261231C00100000', dates, stocks: [], options: [{ key: 'SPAN261231C00100000', quotes: dates.map((date) => ({ date, price: '2.5', observedAt: date + 'T21:00:00.000Z' })) }] };
 }

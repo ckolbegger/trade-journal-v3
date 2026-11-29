@@ -25,7 +25,7 @@ export function brokenModule(): { module: ProviderAdapterModule; harness: Confor
           const observations: ProviderObservation[] = [];
           const diagnostics: { kind: 'Unreachable' | 'RateLimited' | 'Unauthorized'; instrumentKey: string }[] = [];
           for (const { instrumentKey, span } of request.instruments) {
-            seen.push({ instruments: 1, days: 1 });
+            seen.push({ instruments: 1, span: span.kind === 'Closing' ? span : null });
             const failure = failures.get(instrumentKey);
             if (failure !== undefined) {
               failures.delete(instrumentKey);

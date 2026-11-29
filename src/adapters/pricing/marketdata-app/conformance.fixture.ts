@@ -6,7 +6,6 @@ import { descriptor } from './index.ts';
 
 // A canary: it appears in no real account, so any leak of it is the adapter's.
 const KEY = 'canary-key-7f3a91c2e8d4';
-const days = (from: string, to: string) => Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86_400_000) + 1;
 
 export const harness: ConformanceHarness = {
   providerId: descriptor.providerId,
@@ -31,7 +30,7 @@ export const harness: ConformanceHarness = {
       requests: () =>
         e.calls.map((c) => ({
           instruments: c.path === '/v1/stocks/quotes/' ? (c.query.symbols ?? '').split(',').length : 1,
-          days: c.query.from && c.query.to ? days(c.query.from, c.query.to) : 1,
+          span: c.query.from && c.query.to ? { from: c.query.from, to: c.query.to } : null,
         })),
       urls: () => e.rawUrls,
       close: () => e.close(),
