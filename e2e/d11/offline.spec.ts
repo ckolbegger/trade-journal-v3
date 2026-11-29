@@ -42,7 +42,9 @@ forBothWidths('should reopen offline with a provider configured, say it cannot b
   const workspace = workspaceOf(await probe(reopened))!;
   const marks = observationsOf(workspace).filter((record) => record.tradingDate === '2026-10-13');
   expect(marks, 'both Marks stored').toHaveLength(2);
-  expect(JSON.stringify(marks)).toContain('29.5');
+  const markOf = (symbol: string) => marks.find((record) => record.instrumentKey === symbol)?.marks.map((mark) => Number(mark.price));
+  expect(markOf('ABC'), 'ABC Mark for 2026-10-13').toEqual([29.5]);
+  expect(markOf('DEF'), 'DEF Mark for 2026-10-13').toEqual([41.5]);
   expect(JSON.stringify(marks)).not.toContain('marketdata-app');
   expect(actionEntriesOf(workspace), 'one Action stored').toHaveLength(1);
   // (Playwright's offline mode lets a preflight reach a loopback server, so only the request that carries the key is counted.)
