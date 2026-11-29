@@ -720,7 +720,7 @@ Status, not plan: editing this section is not a plan revision (decision 100, ame
 
 | Task | Level | Status | Commits |
 |---|---|---|---|
-| T11.1 | Light | Not started | |
+| T11.1 | Light | Done | `a99e84ac` (evidence only; no script change needed) |
 | T11.2 | Full | Not started | |
 | T11.2.5 | Light | Not started | |
 | T11.3 | Standard | Not started | |
