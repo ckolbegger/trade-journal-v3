@@ -305,3 +305,25 @@ ocr of T11.8-B5 (session a6ad50fc): complete, 1 file, 1 finding. `evidence/D11/o
 | medium | test | `configure.test.ts:244` | The 500-turn fallback is still a scheduling budget; an unserialized Enable needing more turns would let the old bug pass | Doubtful: a fixed turn count, the Enable needs a few IndexedDB turns, and both mutations failed by assertion; a correctly queued Enable can't signal, so some fallback is needed | tech debt |
 
 **Suite run `t11.8-configure`** (browser-auto d42e74fc chose the full tier: `src/app/compose.ts`), at `0319e712`: unit 278 files / 3382 tests pass; integration 163 / 396 pass; browser-1 129 pass (5.8 m), browser-2 79 (4.5 m), browser-3 55 (3.3 m), browser-4 193, 4 skipped (5.6 m); checks 12 of 14 exit 0: `verify:capacity` (Q3) and `verify:capabilities` with exactly the two undeclared configure operations (until T11.20), both known. `run-complete.sh`: run complete.
+
+## T11.9 — Market Data: provider evidence, precedence and the closing stamp (Full)
+
+Commit `45c300b3`. Pure `applyProviderEvidence({key, record, observations, providerId, sessionPolicy, now, newId})` → `{record, changed, diagnostics}` in `src/modules/market-data/provider-evidence.ts`. A Bar counts once `now` is at or past its session's completion; a quote counts when stamped at or after the close. Q2 (no bid, no Mark) is applied in the adapter (`map.ts`), so this function trusts the quote's price and checks only that it is a non-negative decimal. Diagnostics: `NotPublished` (before the close or before completion), `NoQuote` reused for a refused value (A339 names no bad-value kind). A non-session key is skipped silently; the caller must group by key (T11.10). First-run pass: case 8 (mutation: the Mark append clears acknowledgments, assertion failure). Every record passes `validateSection` in the tests.
+
+## T11.9
+
+ocr of T11.9 (session e026799f): complete, 2 files, 2 findings. `evidence/D11/ocr/T11.9-45c300b3.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | test | `provider-evidence.test.ts:100` | The Manual-key test checks only a first Bar, not a changed Bar refreshing on a Manual key (case 5's "or refresh") | Valid, test only | bug task T11.9-B1 |
+| low | test | `provider-evidence.test.ts:134` | The Bar completion boundary (20:30) is untested, so `>=` → `>` would pass | Valid, test only | bug task T11.9-B1 |
+
+**T11.9-B1** (the round's two test-only findings, one bug task). Defects: a Manual key's Bar refresh is untested; the Bar completion boundary is untested. Cases: "it should refresh a changed Bar on a Manual key and leave its Mark untouched"; "it should accept a Bar exactly at its session completion and refuse it one moment before".
+*T11.9-B1 done:* commit `901030f4` (test only). Both cases first-run passes, flagged: mutation 1 (skip the Bar chain on a Manual key) and mutation 2 (`>=` to `>` at completion) fail by assertion; restored, note rows in `tdd-log/T11.9-B1.md`. Two zero-test red rows (names with "it ") were removed from that log and a note row records it. The four `suite-runs/T11.9-*.txt` files are the T11.9 subagent's own `full-suite.sh` run, kept as found; the task's run of record is the main session's.
+
+### T11.9-B1
+
+ocr of T11.9-B1 (session cc76e667): complete, 1 file, no findings. `evidence/D11/ocr/T11.9-B1-901030f4.json`.
+
+**Suite run `t11.9-evidence`** (browser-auto 99138930 chose the task tier: no full-tier path changed), at `901030f4`: unit 279 files / 3400 tests pass; integration 163 / 396 pass; browser `@every-task` 5 pass (14.9 s); checks 12 of 14 exit 0, `verify:capacity` (Q3) and `verify:capabilities` (the two configure operations, until T11.20) known. `run-complete.sh`: run complete.

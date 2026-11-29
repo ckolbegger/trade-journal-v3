@@ -1,0 +1,128 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 2 finding(s) across 2 selected item(s).",
+  "summary": {
+    "files_reviewed": 2,
+    "comments": 2,
+    "total_tokens": 142420,
+    "input_tokens": 140228,
+    "output_tokens": 2192,
+    "cache_read_tokens": 16640,
+    "elapsed": "33s"
+  },
+  "tool_calls": {
+    "total": 14,
+    "by_tool": {
+      "code_comment": 1,
+      "code_search": 5,
+      "file_find": 1,
+      "file_read": 5,
+      "file_read_diff": 2
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "src/modules/market-data/provider-evidence.test.ts",
+      "content": "The Daily Bar eligibility checks cover 20:10 and 21:00, but not the 20:30 completion boundary. Both an incorrect strict comparison and accepting a Bar a little too early would pass. Add cases immediately before completion and exactly at completion, asserting rejection and acceptance respectively, as is already done for quotes at the close.",
+      "existing_code": "    const partial = apply('XYZ', undefined, [bar('XYZ', '52')], '2026-10-12T20:10:00Z');",
+      "start_line": 134,
+      "end_line": 134,
+      "category": "test",
+      "severity": "low"
+    },
+    {
+      "path": "src/modules/market-data/provider-evidence.test.ts",
+      "content": "This exercises Bar insertion on a Manual-marked key, but not the Bar refresh required by case 5. The separate Bar-history test only uses a provider-marked key, so a regression that permits the first Bar but skips subsequent updates on Manual keys would pass. Apply a changed Bar to this returned record and assert that the Bar chain appends with supersedes while the Manual Mark and effectiveMarkId remain unchanged.",
+      "existing_code": "    const { record, changed } = apply('XYZ', manual, [bar('XYZ', '52')]);",
+      "start_line": 100,
+      "end_line": 100,
+      "category": "test",
+      "severity": "medium"
+    }
+  ],
+  "groups": [
+    {
+      "label": "src/modules/market-data/provider-evidence.test.ts",
+      "files": [
+        "src/modules/market-data/provider-evidence.test.ts"
+      ]
+    },
+    {
+      "label": "src/modules/market-data/provider-evidence.ts",
+      "files": [
+        "src/modules/market-data/provider-evidence.ts"
+      ]
+    }
+  ],
+  "session_id": "e026799f-13e1-4c74-bc2a-a55f610a2104",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "e026799f-13e1-4c74-bc2a-a55f610a2104",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "45c300b3",
+      "resolved_base": "99138930dabd9b50becbc4e969c3fd68fd36b838",
+      "resolved_head": "45c300b33919d4b86e4122217f7e036d59970d15",
+      "exact_range": "99138930dabd9b50becbc4e969c3fd68fd36b838..45c300b33919d4b86e4122217f7e036d59970d15",
+      "source_artifact_sha256": "c0f1072107e0071f7b7ecd069e43f9bf444df2582554c76668fc350d4ed2c62f"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "2505b840f9b3d2fc09bf5c98cc66dde0165b04729baf9fcb090fb81b9cda0515",
+          "path": "src/modules/market-data/provider-evidence.test.ts",
+          "fingerprint": "6b336059b180105c87a20cd259a7a266477b60d284d376eb6684db1aa737c40e"
+        },
+        {
+          "item_id": "43417c2dd6b11569bddb03774763128aa54e8e5792f689f7f7db9364fa0471e1",
+          "path": "src/modules/market-data/provider-evidence.ts",
+          "fingerprint": "3023fd352a303bdcc6dc4c4a2e6aba029f8c7a3a5106d7de2b81cd3332a870af"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "2505b840f9b3d2fc09bf5c98cc66dde0165b04729baf9fcb090fb81b9cda0515",
+          "path": "src/modules/market-data/provider-evidence.test.ts",
+          "fingerprint": "6b336059b180105c87a20cd259a7a266477b60d284d376eb6684db1aa737c40e"
+        },
+        {
+          "item_id": "43417c2dd6b11569bddb03774763128aa54e8e5792f689f7f7db9364fa0471e1",
+          "path": "src/modules/market-data/provider-evidence.ts",
+          "fingerprint": "3023fd352a303bdcc6dc4c4a2e6aba029f8c7a3a5106d7de2b81cd3332a870af"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "a09d0d686d3d09eda4ae53df421c734ed423668ea626de9369f27546f6258c25",
+          "path": "evidence/D11/tdd-log/T11.9.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 33311
+  }
+}
