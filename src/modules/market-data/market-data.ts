@@ -1278,7 +1278,8 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
     // revision and its key removal (the credential store is a separate database, so no one transaction covers both).
     // Another tab is not covered; the head recheck before the removal narrows that window.
     // The turn is the credential store's, so a Restore's credential clear and switch wait in the same queue.
-    configureProvider: (command) => deps.pricing!.credentials.exclusive(async () => {
+    // Without pricing there is no credential store, so nothing to queue behind and no provider to enable.
+    configureProvider: (command) => (deps.pricing ? deps.pricing.credentials.exclusive.bind(deps.pricing.credentials) : (work: () => Promise<ConfigureProviderResult>) => work())(async () => {
         const chain = await readConfigurationChain();
         if (command.expectedRevision !== (chain.at(-1)?.revisionNumber ?? 'None')) return { kind: 'Conflict', view: await readProviderConfiguration() };
         if (command.change.kind === 'Disable') {

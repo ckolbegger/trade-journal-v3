@@ -249,6 +249,16 @@ describe('configureProvider and getProviderConfiguration', () => {
     expect(await marketData.getProviderConfiguration()).toMatchObject({ state: 'Enabled', revision: 3, keySaved: true });
   });
 
+  it('should reject Enable and save an empty Disable when Market Data has no pricing', async () => {
+    const { persistence } = await setup();
+    const marketData = createMarketData({ persistence, ids: sequentialIds('rev'), clock: fixedClock('2026-10-13T16:00:00Z'), sessionPolicy: nyseSessionPolicy });
+    expect(await marketData.configureProvider(enable())).toEqual({ kind: 'Rejected', issues: [{ field: 'providerId', code: 'UnknownProvider' }] });
+    expect(await marketData.configureProvider({ expectedRevision: 'None', change: { kind: 'Disable' } })).toEqual({
+      kind: 'Saved',
+      view: { state: 'Disabled', revision: 'None', providerId: null, label: null, keySaved: false },
+    });
+  });
+
   it('should never return or store the key in the configuration revision or the result', async () => {
     const { marketData, persistence } = await setup();
     const result = await marketData.configureProvider(enable());
