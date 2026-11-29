@@ -743,7 +743,7 @@ Status, not plan: editing this section is not a plan revision (decision 100, ame
 | T11.17 | Full | Done | `9045be8e`; B1 `edbb8bd0` |
 | T11.18 | Standard | Done | `3a93d42d` |
 | T11.19 | Light | Done | `553f5905` |
-| T11.20 | Standard | Not started | |
+| T11.20 | Standard | Done | `0c37e05a` |
 | T11.21 | Standard | Not started | |
 | T11.22 | Standard | Not started | |
 | T11.23 | Gate | Not started | |

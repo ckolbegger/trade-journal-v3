@@ -555,3 +555,13 @@ ocr of T11.18 (session 18caf85b): complete, 18 files, no findings. `evidence/D11
 ## T11.19 — The live smoke test (Light)
 
 Commit `553f5905`. `tools/smoke-provider.ts`, `npm run smoke:provider` (`node --env-file-if-exists=.env.local`; the script reads `MARKETDATA_TOKEN` from the environment only). Without the token: "skipped", exit 0. One live run: session 2026-11-27, 2 observations, 0 diagnostics; AAPL Daily Bar and `AAPL261231C00355000` mid 12.27 at 18:00Z (the 13:00 ET early close), matching the T11.2.5 recording. Token count over the output: 0 (an uncommitted checker run the same way); output in `suite-runs/t11.19-smoke.txt`. Named in no suite. Note: the contract expires 2026-12-31; after that the script exits 1 until the constant changes. Light: no ocr, no suite run.
+
+## T11.20 — Capability variants and routes, Part A (Standard)
+
+Commit `0c37e05a`. New `tests/integration/d11/capabilities.test.ts` (I11.8 Part A), red by assertion (`save` lacked `OverrideManualValuation`), then green. Manifest: `save` + `OverrideManualValuation`, `recover` = `['Provider']`, both configure operations (from T11.16-F1), `providerAdapters` = `['marketdata-app']` filled from the installed adapters (`installedCapabilities`' optional third parameter; `WorkspaceDeps.providerAdapters`; `compose.ts` imports no registry). The Review route presents the new `save` and `recover` variants. Outside the Files line: `workspace.ts` and its test pin. `verify-capabilities.ts` unchanged (its app has no adapters; the new test checks the list). Note for T11.31: the Review route's `recover` list will need `Provisional` too.
+
+## T11.20
+
+ocr of T11.20 (session 840fc6ab): complete, 6 files, no findings. `evidence/D11/ocr/T11.20-0c37e05a.json`.
+
+**Suite run `t11.20-capabilities`** (browser-auto 89871a21 chose the full tier: `src/app/compose.ts`), at `0c37e05a`: unit 284 / 3471 pass; integration 164 / 398 pass; browser all pass (129, 79, 55, 193 with 4 skipped); checks 13 of 14, `verify:capacity` known (Q3). `run-complete.sh`: run complete.

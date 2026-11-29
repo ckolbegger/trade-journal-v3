@@ -1,0 +1,145 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 6 selected item(s).",
+  "summary": {
+    "files_reviewed": 6,
+    "comments": 0,
+    "total_tokens": 59992,
+    "input_tokens": 59525,
+    "output_tokens": 467,
+    "cache_read_tokens": 6656,
+    "elapsed": "18s"
+  },
+  "tool_calls": {
+    "total": 10,
+    "by_tool": {
+      "code_search": 2,
+      "file_read": 8
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "Workspace capabilities and application integration",
+      "files": [
+        "src/app/compose.ts",
+        "src/app/routes.ts",
+        "src/coordinators/workspace/capabilities.ts",
+        "src/coordinators/workspace/workspace.test.ts",
+        "src/coordinators/workspace/workspace.ts",
+        "tests/integration/d11/capabilities.test.ts"
+      ]
+    }
+  ],
+  "session_id": "840fc6ab-445f-4e0e-b5b6-83a64773e16b",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "840fc6ab-445f-4e0e-b5b6-83a64773e16b",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "0c37e05a",
+      "resolved_base": "89871a21da8db87edfb828754ee5d42a0c40ebaa",
+      "resolved_head": "0c37e05a24b6fc3bb045852d20af6aa7b8563da0",
+      "exact_range": "89871a21da8db87edfb828754ee5d42a0c40ebaa..0c37e05a24b6fc3bb045852d20af6aa7b8563da0",
+      "source_artifact_sha256": "14aceecadf2b0f860770df61d18e7dcc2a3364419d104db5b551434bd8cf461d"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "0f41d19ccbb61d1a664235ee5301f06784615cdc8ddb16035e108900527ee722",
+          "path": "src/app/routes.ts",
+          "fingerprint": "b7b9df0ce3fe78d3cb1479e5c7b1235cf25d8e4b06d0c0a151db28d2c9e42eb4"
+        },
+        {
+          "item_id": "3f548f1ae81ab4049dfea9d702e6a61b509722ca36f81ecd61e08037be77aa16",
+          "path": "src/coordinators/workspace/capabilities.ts",
+          "fingerprint": "c85ccecc50bb785cd753e0927394ff159f7c9a75ee9d9f2b8b2dbb687c32bd8e"
+        },
+        {
+          "item_id": "6c0a9060a31bf3ba57c05369b276def7b239838a93c46585ef412fe0536e8181",
+          "path": "src/coordinators/workspace/workspace.test.ts",
+          "fingerprint": "dee327075c280b715490ce3f7e6cb5c2c5592aa2cb8d2f8fad58eef5b52d01de"
+        },
+        {
+          "item_id": "8985c0418b50ea6526041ccb3b43a0d4e190c0a661d1f7073b94ec3a63dbc94e",
+          "path": "tests/integration/d11/capabilities.test.ts",
+          "fingerprint": "43dcce73db42c48c678c7c32f5e5f2b6d911cd281a8ba2a8d7f9126bc26ac5f0"
+        },
+        {
+          "item_id": "91539de63f9c084b4bd8166c155de6d64a0a809a3ab0f7e54d8e4ed68fc30c4f",
+          "path": "src/app/compose.ts",
+          "fingerprint": "ce015cd537e038ef3e734b93abe04aba2dbf8d5bcac7649da703dd6c5dbbcdd9"
+        },
+        {
+          "item_id": "f1030df827c5901440ba4c43d43635aef3e7698f2ea00255a635dc2b120e73e9",
+          "path": "src/coordinators/workspace/workspace.ts",
+          "fingerprint": "c03e7af260dcf2957a0fa779628b34ddacccb8aa5e6a254bc4f16abb68764944"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "0f41d19ccbb61d1a664235ee5301f06784615cdc8ddb16035e108900527ee722",
+          "path": "src/app/routes.ts",
+          "fingerprint": "b7b9df0ce3fe78d3cb1479e5c7b1235cf25d8e4b06d0c0a151db28d2c9e42eb4"
+        },
+        {
+          "item_id": "3f548f1ae81ab4049dfea9d702e6a61b509722ca36f81ecd61e08037be77aa16",
+          "path": "src/coordinators/workspace/capabilities.ts",
+          "fingerprint": "c85ccecc50bb785cd753e0927394ff159f7c9a75ee9d9f2b8b2dbb687c32bd8e"
+        },
+        {
+          "item_id": "6c0a9060a31bf3ba57c05369b276def7b239838a93c46585ef412fe0536e8181",
+          "path": "src/coordinators/workspace/workspace.test.ts",
+          "fingerprint": "dee327075c280b715490ce3f7e6cb5c2c5592aa2cb8d2f8fad58eef5b52d01de"
+        },
+        {
+          "item_id": "8985c0418b50ea6526041ccb3b43a0d4e190c0a661d1f7073b94ec3a63dbc94e",
+          "path": "tests/integration/d11/capabilities.test.ts",
+          "fingerprint": "43dcce73db42c48c678c7c32f5e5f2b6d911cd281a8ba2a8d7f9126bc26ac5f0"
+        },
+        {
+          "item_id": "91539de63f9c084b4bd8166c155de6d64a0a809a3ab0f7e54d8e4ed68fc30c4f",
+          "path": "src/app/compose.ts",
+          "fingerprint": "ce015cd537e038ef3e734b93abe04aba2dbf8d5bcac7649da703dd6c5dbbcdd9"
+        },
+        {
+          "item_id": "f1030df827c5901440ba4c43d43635aef3e7698f2ea00255a635dc2b120e73e9",
+          "path": "src/coordinators/workspace/workspace.ts",
+          "fingerprint": "c03e7af260dcf2957a0fa779628b34ddacccb8aa5e6a254bc4f16abb68764944"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "97a9b46733582468af31df2d6b7b4da6d5644805302520312d7aa52fef22eea4",
+          "path": "evidence/D11/tdd-log/T11.20.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 17578
+  }
+}
