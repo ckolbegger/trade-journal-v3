@@ -5,7 +5,7 @@ import tseslint from 'typescript-eslint';
 import { cockpitImportRules } from './eslint.cockpit.config.js';
 import { conditionIndexSelectors } from './eslint.conditions.config.js';
 import { estimatesImportRules } from './eslint.estimates.config.js';
-import { domainPurityRules, expirationComparisonSelectors, expirationExemptRules, noIdentityRules } from './eslint.deps.config.js';
+import { domainPurityRules, expirationComparisonSelectors, expirationExemptRules, noIdentityRules, pricingAdapterImportRules } from './eslint.deps.config.js';
 import { wordingRules } from './eslint.wording.config.js';
 import { importExtensionRules } from './eslint.imports.config.js';
 
@@ -34,6 +34,7 @@ export default defineConfig(
   noIdentityRules,
   domainPurityRules,
   ...expirationExemptRules,
+  pricingAdapterImportRules,
   wordingWithExpirationRules,
   cockpitImportRules,
   ...estimatesImportRules,

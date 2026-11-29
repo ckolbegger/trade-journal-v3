@@ -110,9 +110,24 @@ export const expirationExemptRules = [
   },
 ];
 
+// P187 (decision 14): an adapter folder under src/adapters/pricing/ is reached only through registry.ts, which finds it
+// at build time. Only the folders themselves (and their tests) import one directly. The pattern is exported because
+// the cockpit's rule sets no-restricted-imports for its files too, and an entry replaces another's options.
+export const pricingAdapterPattern = {
+  group: ['**/adapters/pricing/*', '!**/adapters/pricing/registry', '!**/adapters/pricing/registry.ts', '**/adapters/pricing/*/**'],
+  message: 'adapter-import: a pricing adapter is found through src/adapters/pricing/registry.ts (P187), never imported by its folder.',
+};
+
+export const pricingAdapterImportRules = {
+  files: ['**/src/**/*.{ts,tsx}'],
+  ignores: ['**/src/adapters/pricing/**', '**/src/ui/cockpit/**'],
+  rules: { 'no-restricted-imports': ['error', { patterns: [pricingAdapterPattern] }] },
+};
+
 export default [
   { files: ['**/*.{ts,tsx}'], languageOptions: { parser: tseslint.parser } },
   noIdentityRules,
   domainPurityRules,
   ...expirationExemptRules,
+  pricingAdapterImportRules,
 ];
