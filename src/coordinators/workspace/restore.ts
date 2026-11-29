@@ -19,7 +19,7 @@ import {
   type EntryDefinitionRecord,
   type JournalTypeRecord,
 } from '../../modules/journal/index.ts';
-import { applyPreparedRestore as applyMarketData, exportSnapshot as exportMarketData, measureCandidateSection as measureMarketData, prepareRestore as prepareMarketDataRestore, type MarketDataDeps } from '../../modules/market-data/index.ts';
+import { applyPreparedRestore as applyMarketData, exportSnapshot as exportMarketData, measureCandidateSection as measureMarketData, prepareRestore as prepareMarketDataRestore, providersNeedingSetup, type MarketDataDeps } from '../../modules/market-data/index.ts';
 import {
   applyPreparedRestore as applyCatalog,
   D7_CATALOG_MANIFEST,
@@ -57,6 +57,7 @@ import { keyOf } from '../../persistence/schema.ts';
 import { describeError, KNOWN_SECTIONS } from './backup-export.ts';
 
 import type { BackupDeps, BackupOperations } from './backup.ts';
+import type { CredentialStore } from '../../persistence/credentials.ts';
 
 // What Restore needs: the backup dependencies, the lifecycle lock, the release's session policy for
 // the Market Data validator, and a way to read the fresh status that the Restored result carries
@@ -66,6 +67,8 @@ export interface RestoreDeps<S> extends BackupDeps {
   readonly sessionPolicy: MarketDataDeps['sessionPolicy'];
   readonly status: () => Promise<S>;
   readonly restoreHooks?: RestoreStageHooks;
+  // Restore deletes every credential before it replaces the Workspace (D11 A334).
+  readonly credentials: Pick<CredentialStore, 'removeAll'>;
 }
 
 // Called at Restore stage boundaries. Production passes none; T8.15's faults build hooks here.
@@ -453,8 +456,8 @@ export function createRestoreOperations<S>(deps: RestoreDeps<S>, backup: BackupO
       const parsed =
         store === 'catalog'
           ? catalogRestore.parse('catalog', moved)
-          : store === 'observations'
-            ? marketDataRestore.parse('observations', moved)
+          : store === 'observations' || store === 'providerConfig'
+            ? marketDataRestore.parse(store, moved)
             : store === 'trades'
               ? tradeRestore.parse('trades', moved)
               : journalRestore.parse(store as JournalStore, moved);
@@ -664,7 +667,7 @@ export function createRestoreOperations<S>(deps: RestoreDeps<S>, backup: BackupO
         counts: restored.counts,
         migrations: { steps, seedAdditions },
         repairs: repairLines,
-        providerNeedsSetup: [],
+        providerNeedsSetup: await providersNeedingSetup(source),
         target: { hasUserData: target?.hasUserData ?? false, counts: target?.counts ?? null, currentTimeZone, restoredTimeZone: zone },
         warnings,
         safetyChoiceRequired: target?.hasUserData ?? false,
@@ -722,7 +725,7 @@ export function createRestoreOperations<S>(deps: RestoreDeps<S>, backup: BackupO
         };
         const rechecks = [
           { section: 'catalog', run: () => checked(['catalog'], () => applyCatalog(candidateSource, prepared.sections.catalog)) },
-          { section: 'marketData', run: () => checked(['observations'], () => applyMarketData(candidateSource, prepared.sections.marketData)) },
+          { section: 'marketData', run: () => checked(['observations', 'providerConfig'], () => applyMarketData(candidateSource, prepared.sections.marketData)) },
           { section: 'trades', run: () => checked(['trades'], () => applyTrades(candidateSource, prepared.sections.trades)) },
           { section: 'journal', run: () => checked(['journalTypes', 'journalDefinitions', 'journalEntries', 'journalDeclines', 'journalDebts'], () => applyJournal(candidateSource, prepared.sections.journal)) },
         ];
@@ -753,6 +756,14 @@ export function createRestoreOperations<S>(deps: RestoreDeps<S>, backup: BackupO
           return { kind: 'CandidateChanged', store: changedStore, liveBinding: live };
         }
 
+        // A backup holds no key, so the restored configuration starts without one: every credential goes before the
+        // replacement transaction. A Restore that fails after this leaves the Workspace unchanged and Price data in
+        // Needs Setup, never a stale key (A334). The refusal is the readiness gate's, as for the pointer switch below.
+        const removed = await deps.credentials.removeAll();
+        if (removed.kind === 'RuntimeNotWritable') {
+          await dropCandidate(token.candidateId);
+          return removed;
+        }
         // One root transaction switches the pointer (A135 step 5); with no Workspace it adds the pointer instead.
         if (live === 'NoWorkspace') {
           let activation: Awaited<ReturnType<typeof persistence.activateFirstCandidate>>;

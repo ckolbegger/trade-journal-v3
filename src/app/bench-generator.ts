@@ -1232,7 +1232,9 @@ export async function generateBenchArtifact(options: { readonly calendar: BenchC
     journalDeclines: journal.declines,
     journalDebts: journal.debts,
   };
-  const layout = exportLayoutFor(SCHEMA_VERSION)!;
+  // The generated Workspace configures no provider, so its artifact names no configuration store, as before schema 8 added one.
+  const full = exportLayoutFor(SCHEMA_VERSION)!;
+  const layout = { ...full, stores: full.stores.filter((store) => store !== 'providerConfig') };
   const counts = Object.fromEntries(layout.stores.map((store) => [store, stores[store]!.count]));
   const binding = { databaseName: BENCH_DATABASE, contentRevision: 1 };
   const meta: Row[] = [

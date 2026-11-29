@@ -153,7 +153,7 @@ export interface RestorePreview {
   readonly counts: RestoreCounts;
   readonly migrations: RestoreMigrations;
   readonly repairs: readonly RestoreRepair[];
-  // Empty until D11, and then the UI omits the section.
+  // The providers whose enabled configuration needs its key again after the Restore (D11 A334); the UI omits the section when none.
   readonly providerNeedsSetup: readonly string[];
   readonly target: {
     readonly hasUserData: boolean;

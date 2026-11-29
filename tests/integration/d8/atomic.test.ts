@@ -39,7 +39,7 @@ describe('I8.9 Atomicity', () => {
     const open = await other.TradeViewsAndReporting.browseTrades({ lifecycle: 'Open' });
     expect(open.kind === 'Ready' && open.view.items).toHaveLength(second.preview.counts.tradesByLifecycle.Open);
     const final = await dumpAll(d.factory);
-    expect(Object.keys(final).sort()).toEqual(['tj-root', second.token.candidateId].sort());
+    expect(Object.keys(final).filter((name) => name !== 'tj-credentials').sort()).toEqual(['tj-root', second.token.candidateId].sort());
     expect(liveOf(final)).toBe(second.token.candidateId);
     expect(final[live]).toBeUndefined();
   }, 120_000);

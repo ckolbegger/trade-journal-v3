@@ -4,6 +4,7 @@ export const SECTION_OF_STORE: Readonly<Record<string, string>> = {
   meta: 'workspace',
   catalog: 'catalog',
   observations: 'marketData',
+  providerConfig: 'marketData',
   trades: 'trades',
   journalTypes: 'journal',
   journalDefinitions: 'journal',

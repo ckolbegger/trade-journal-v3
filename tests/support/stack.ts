@@ -9,6 +9,7 @@ import { createJournal } from '../../src/modules/journal/index.ts';
 import { createMarketData } from '../../src/modules/market-data/index.ts';
 import { createReferenceCatalog } from '../../src/modules/reference-catalog/index.ts';
 import { createTradeRecord } from '../../src/modules/trade-record/index.ts';
+import { createCredentialStore } from '../../src/persistence/credentials.ts';
 import { createInProcessLifecycleLock, createPersistence } from '../../src/persistence/index.ts';
 import { nodeTestHost } from './node-test-host.ts';
 import { sequentialIds } from './workspace.ts';
@@ -23,15 +24,11 @@ export async function testStack(factory = new IDBFactory(), now = '2026-10-12T14
   const clock = fixedClock(now);
   // The session and the persistence write gate refer to each other, as in the composition root.
   const holder: { session?: ReadinessSession } = {};
-  const persistence = createPersistence({
-    indexedDB: factory,
-    ids,
-    sessionPolicy: sessionPolicy.identity,
-    writeGate: {
-      current: () => toRuntimeNotWritable(holder.session!.current()),
-      recheck: async () => toRuntimeNotWritable(await holder.session!.recheck()),
-    },
-  });
+  const writeGate = {
+    current: () => toRuntimeNotWritable(holder.session!.current()),
+    recheck: async () => toRuntimeNotWritable(await holder.session!.recheck()),
+  };
+  const persistence = createPersistence({ indexedDB: factory, ids, sessionPolicy: sessionPolicy.identity, writeGate });
   // As the composition root does: inspect the root (with its startup cleanup) until a Workspace is known,
   // then only read it, so a prepared Restore candidate survives until apply (D8 Q10).
   let known = false;
@@ -52,6 +49,8 @@ export async function testStack(factory = new IDBFactory(), now = '2026-10-12T14
     testHost,
     session,
     persistence,
+    // The credential store, in a database of its own and behind the same write gate (D11 A334).
+    credentials: createCredentialStore({ indexedDB: factory, writeGate }),
     ids,
     clock,
     locks: createInProcessLifecycleLock(),

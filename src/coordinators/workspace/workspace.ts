@@ -20,6 +20,7 @@ import type {
   PrepareRestoreRequest,
   PrepareRestoreResult,
 } from './backup-types.ts';
+import type { CredentialStore } from '../../persistence/credentials.ts';
 import { createRestoreOperations, type RestoreStageHooks } from './restore.ts';
 import { installedCapabilities, type InstalledCapabilityManifest } from './capabilities.ts';
 import { migrate, type MigrationBlocked, type MigrationReceipt, type MigrationStageHooks } from './migration.ts';
@@ -43,6 +44,8 @@ export interface WorkspaceDeps {
   readonly restoreHooks?: RestoreStageHooks;
   // The host seams backup uses (D8 T8.23); composition supplies them in T8.11.
   readonly backup?: BackupPorts;
+  // The credential store: Restore deletes every credential before it replaces the Workspace (D11 A334).
+  readonly credentials: Pick<CredentialStore, 'removeAll'>;
 }
 
 export interface InitializeWorkspace {

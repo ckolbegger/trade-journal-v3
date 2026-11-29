@@ -124,7 +124,7 @@ describe('applyPreparedRestore recheck (A135)', () => {
   it('should accept a candidate section whose counts and digest equal those recorded in the candidate meta, and return CandidateChanged naming observations when one observation was removed from the candidate after preparation', async () => {
     const candidate = () => ({ observations: exported() });
     const recorded = await measureCandidateSection(recordSourceOf(candidate()));
-    expect(recorded.counts).toEqual({ observations: stores['observations']!.records.length });
+    expect(recorded.counts).toEqual({ observations: stores['observations']!.records.length, providerConfig: 0 });
     // The same records read in other batch sizes give the same digest.
     expect(await measureCandidateSection(recordSourceOf(candidate(), 3))).toEqual(recorded);
     expect(await applyPreparedRestore(recordSourceOf(candidate()), recorded)).toEqual({ kind: 'Accepted' });

@@ -31,7 +31,7 @@ async function expectReplacedByA7(wt: Awaited<ReturnType<typeof wtWithX>>, appli
   const tradeIds = (live['trades'] as { tradeId: string }[]).map((trade) => trade.tradeId);
   expect(tradeIds).not.toContain(wt.x);
   expect(tradeIds).not.toContain(wt.tradeId);
-  expect(Object.keys(after).sort()).toEqual(['tj-root', liveOf(after)].sort());
+  expect(Object.keys(after).filter((name) => name !== 'tj-credentials').sort()).toEqual(['tj-root', liveOf(after)].sort());
 }
 
 describe('I8.8 Safety choice', () => {

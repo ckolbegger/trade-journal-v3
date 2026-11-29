@@ -13,6 +13,12 @@ export const BACKUP_FORMAT_VERSION = 1;
 
 export type ExportKind = 'Normal' | 'BlockedDatabase';
 
+// A Workspace that never configured a provider exports exactly as before schema 8 added the configuration store, so its
+// header and manifest name the store only when it holds a revision (a count absent reads as 0 at Restore).
+function withoutEmptyConfiguration(counts: Readonly<Record<string, number>>): Record<string, number> {
+  return Object.fromEntries(Object.entries(counts).filter(([store, count]) => store !== 'providerConfig' || count > 0));
+}
+
 // What one export needs. Plain data, so a worker can receive it.
 export interface ExportJob {
   readonly databaseName: string;
@@ -173,7 +179,7 @@ export async function runExport(read: ReadSnapshot, job: ExportJob): Promise<Exp
         sourceBinding: start.binding,
         releaseId: job.releaseId,
         sections,
-        counts: start.counts,
+        counts: withoutEmptyConfiguration(start.counts),
       });
       const fromForms = job.journalSeedFromForms && start.journalDefinitions ? seededManifestVersion(start.journalDefinitions as unknown as readonly EntryDefinitionRecord[]) : undefined;
       write(exportWorkspaceSection(start.meta, fromForms === undefined ? job.seedManifestVersions : { ...job.seedManifestVersions, journal: fromForms }));
@@ -205,7 +211,7 @@ export async function runExport(read: ReadSnapshot, job: ExportJob): Promise<Exp
       schemaVersion: result.schemaVersion,
       exportKind: job.exportKind,
       footprint: [...footprint].sort(),
-      counts: result.counts,
+      counts: withoutEmptyConfiguration(result.counts),
       exclusions: EXCLUSIONS,
     });
     return {
@@ -214,7 +220,7 @@ export async function runExport(read: ReadSnapshot, job: ExportJob): Promise<Exp
       sourceBinding: result.binding,
       fullDigest: output.fullDigest,
       manifestDigest: output.manifestDigest,
-      counts: result.counts,
+      counts: withoutEmptyConfiguration(result.counts),
       timeZone,
     };
   } catch (error) {

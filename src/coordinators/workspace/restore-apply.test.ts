@@ -36,7 +36,7 @@ async function receiptOf(target: Target): Promise<CompletedBackupReceipt> {
   return confirmed.receipt;
 }
 
-const databaseNames = (dump: Awaited<ReturnType<typeof dumpAll>>): string[] => Object.keys(dump).filter((name) => name !== 'tj-root');
+const databaseNames = (dump: Awaited<ReturnType<typeof dumpAll>>): string[] => Object.keys(dump).filter((name) => name !== 'tj-root' && name !== 'tj-credentials');
 
 describe('preconditions (AC-REST-002, A135)', () => {
   it('should return ConfirmationRequired without ReplaceEntireWorkspace and SafetyBackupRequired with neither a receipt nor an acknowledged decline, writing nothing and keeping the candidate', async () => {

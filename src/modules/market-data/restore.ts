@@ -93,11 +93,17 @@ const observation = z.strictObject({
   effectiveAcknowledgmentId: z.string().nullable(),
 });
 
-const STORE = 'observations';
+// One revision of the provider configuration (A335): no secret is in it or in any backup.
+const providerRevision = z.strictObject({ revisionId: z.string(), revisionNumber: z.number().int(), providerId: z.string(), enabled: z.boolean(), savedAt: instant });
+
+// The stores of the Market Data section, in the order the artifact writes them.
+const STORES = ['observations', 'providerConfig'] as const;
+type MarketDataStore = (typeof STORES)[number];
+const SHAPES: Readonly<Record<MarketDataStore, z.ZodType>> = { observations: observation, providerConfig: providerRevision };
 
 export interface MarketDataRestorePreparation {
   // Parses one batch of artifact lines at the current schema; any malformed record rejects the batch.
-  parse(store: typeof STORE, lines: readonly RestoreLine[]): ParsedRestoreBatch;
+  parse(store: MarketDataStore, lines: readonly RestoreLine[]): ParsedRestoreBatch;
   // Validates the restored observations against the session policy (A132 steps 7-8).
   validate(source: RecordSource): Promise<MarketDataSectionValidation>;
 }
@@ -115,7 +121,7 @@ export function prepareRestore(context: { readonly policy: SessionPolicy }): Mar
   return {
     parse(store, lines) {
       const issues = lines.flatMap(({ line, record }) => {
-        const result = observation.safeParse(record);
+        const result = SHAPES[store].safeParse(record);
         return result.success ? [] : malformedOf(store, line, result.error);
       });
       return issues.length > 0 ? { kind: 'Rejected', issues } : { kind: 'Parsed', records: lines.map((l) => l.record as SectionRecord) };
@@ -128,30 +134,47 @@ export function prepareRestore(context: { readonly policy: SessionPolicy }): Mar
 // store is hashed in bounded memory and the digest does not depend on the batch size (A140).
 const FOLD_AT = 1 << 20;
 
-// The counts and digests of the section as the candidate holds it: SHA-256 chained over every
+// The counts and digests of the section as the candidate holds it: per store, SHA-256 chained over every
 // record's canonical JSON and LF in key order. Workspace records it in the candidate's `meta` when
 // preparation finishes (A132 step 11) and `applyPreparedRestore` recomputes it.
 export async function measureCandidateSection(source: RecordSource): Promise<CandidateSectionMeta> {
-  let count = 0;
-  let digest = '';
-  let pending = '';
-  for await (const batch of source.batches(STORE)) {
-    count += batch.length;
-    for (const record of batch) {
-      pending += `${canonicalJson(record)}\n`;
-      if (pending.length >= FOLD_AT) {
-        digest = await sha256Hex(digest + pending);
-        pending = '';
+  const counts: Record<string, number> = {};
+  const storeDigests: Record<string, string> = {};
+  let sectionText = '';
+  for (const store of STORES) {
+    let count = 0;
+    let digest = '';
+    let pending = '';
+    for await (const batch of source.batches(store)) {
+      count += batch.length;
+      for (const record of batch) {
+        pending += `${canonicalJson(record)}\n`;
+        if (pending.length >= FOLD_AT) {
+          digest = await sha256Hex(digest + pending);
+          pending = '';
+        }
       }
     }
+    counts[store] = count;
+    storeDigests[store] = await sha256Hex(digest + pending);
+    sectionText += `${store} ${storeDigests[store]}\n`;
   }
-  const storeDigest = await sha256Hex(digest + pending);
-  return { counts: { [STORE]: count }, storeDigests: { [STORE]: storeDigest }, digest: await sha256Hex(`${STORE} ${storeDigest}\n`) };
+  return { counts, storeDigests, digest: await sha256Hex(sectionText) };
 }
 
 // A135 step 4: the candidate section still holds exactly what preparation recorded.
 export async function applyPreparedRestore(source: RecordSource, recorded: CandidateSectionMeta): Promise<ApplyPreparedRestoreResult> {
   const now = await measureCandidateSection(source);
-  const same = now.counts[STORE] === recorded.counts[STORE] && now.storeDigests[STORE] === recorded.storeDigests[STORE];
-  return same ? { kind: 'Accepted' } : { kind: 'CandidateChanged', store: STORE };
+  const changed = STORES.find((store) => now.counts[store] !== recorded.counts[store] || now.storeDigests[store] !== recorded.storeDigests[store]);
+  return changed === undefined ? { kind: 'Accepted' } : { kind: 'CandidateChanged', store: changed };
+}
+
+// The providers whose configuration the candidate holds enabled (its latest revision), which have no key after a
+// Restore: the key is never in a backup and is deleted before the replacement (A334). Reads no provider.
+export async function providersNeedingSetup(source: RecordSource): Promise<string[]> {
+  let head: { readonly revisionNumber: number; readonly providerId: string; readonly enabled: boolean } | undefined;
+  for await (const batch of source.batches('providerConfig')) {
+    for (const revision of batch as unknown as readonly NonNullable<typeof head>[]) if (head === undefined || revision.revisionNumber > head.revisionNumber) head = revision;
+  }
+  return head?.enabled ? [head.providerId] : [];
 }

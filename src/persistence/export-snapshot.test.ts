@@ -81,13 +81,14 @@ describe('one read snapshot (P29, A128)', () => {
     expect(onSource).toHaveLength(1);
     expect(onSource[0]?.[1] ?? 'readonly').toBe('readonly');
     expect([...(onSource[0]?.[0] as string[])].sort()).toEqual(
-      ['catalog', 'journalDebts', 'journalDeclines', 'journalDefinitions', 'journalEntries', 'journalTypes', 'meta', 'observations', 'trades'],
+      ['catalog', 'journalDebts', 'journalDeclines', 'journalDefinitions', 'journalEntries', 'journalTypes', 'meta', 'observations', 'providerConfig', 'trades'],
     );
     expect(result.schemaVersion).toBe(8);
     expect(result.binding).toEqual({ databaseName: database, contentRevision: 1 });
     expect(result.counts).toEqual({
       catalog: 1,
       observations: 2,
+      providerConfig: 0,
       trades: 1,
       journalTypes: 1200,
       journalDefinitions: 0,

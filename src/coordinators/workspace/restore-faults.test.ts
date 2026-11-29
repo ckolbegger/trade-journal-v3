@@ -45,7 +45,7 @@ describe('Restore stage hooks (T8.15)', () => {
 
     expect(result).toMatchObject({ kind: 'CandidateChanged', store: 'journalEntries' });
     const after = await dumpAll(target.factory);
-    expect(Object.keys(after).filter((name) => name !== 'tj-root')).toEqual([live]);
+    expect(Object.keys(after).filter((name) => name !== 'tj-root' && name !== 'tj-credentials')).toEqual([live]);
     expect(after[live]).toEqual(before[live]);
   });
 
@@ -64,7 +64,7 @@ describe('Restore stage hooks (T8.15)', () => {
     await expect(workspace.applyPreparedRestore({ token: prepared.token, confirmation: CONFIRM, safety: DECLINE })).rejects.toThrow('aborted');
 
     const after = await dumpAll(target.factory);
-    expect(Object.keys(after).filter((name) => name !== 'tj-root')).toEqual([live]);
+    expect(Object.keys(after).filter((name) => name !== 'tj-root' && name !== 'tj-credentials')).toEqual([live]);
     expect(await target.persistence.lookupRoot()).toMatchObject({ kind: 'KnownWorkspace', databaseName: live });
   });
 
@@ -99,7 +99,7 @@ describe('Restore stage hooks (T8.15)', () => {
 
     expect(result).toMatchObject({ kind: 'RuntimeNotWritable', failedChecks: [{ check: 'capacity' }] });
     const after = await dumpAll(target.factory);
-    expect(Object.keys(after).filter((name) => name !== 'tj-root')).toEqual([live]);
+    expect(Object.keys(after).filter((name) => name !== 'tj-root' && name !== 'tj-credentials')).toEqual([live]);
     expect(after[live]).toEqual(before[live]);
     expect(await target.persistence.lookupRoot()).toMatchObject({ kind: 'KnownWorkspace', databaseName: live });
     await new Promise((resolve) => setTimeout(resolve, 50));
