@@ -32,6 +32,10 @@ export function createCredentialStore(deps: CredentialStoreDeps): CredentialStor
     connection ??= openDatabase(deps.indexedDB, CREDENTIALS_DATABASE, CREDENTIALS_VERSION, (db) => {
       db.createObjectStore(STORE, { keyPath: 'providerId' });
     });
+    // A failed open is not kept: the next call tries again.
+    connection.catch(() => {
+      connection = undefined;
+    });
     return connection;
   }
 

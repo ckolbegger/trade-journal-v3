@@ -144,6 +144,21 @@ describe('credential store', () => {
     expect(await s.readerFor('b')()).toBeNull();
   });
 
+  it('should open the credential database again after a failed open', async () => {
+    // A database already at a newer version makes the first open fail with VersionError.
+    (await rawOpen('tj-credentials', 2)).close();
+    const s = store();
+    await expect(s.save('marketdata', CANARY)).rejects.toBeDefined();
+
+    await new Promise<void>((resolve, reject) => {
+      const del = factory.deleteDatabase('tj-credentials');
+      del.onsuccess = () => resolve();
+      del.onerror = () => reject(del.error ?? new Error('delete failed'));
+    });
+    expect(await s.save('marketdata', CANARY)).toEqual({ kind: 'Saved' });
+    expect(await s.readerFor('marketdata')()).toBe(CANARY);
+  });
+
   it('should refuse a write when the session is not Writable, with RuntimeNotWritable', async () => {
     const refusal: RuntimeNotWritable = {
       kind: 'RuntimeNotWritable',
