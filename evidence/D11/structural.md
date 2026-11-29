@@ -657,3 +657,10 @@ ocr of T11.23-F2 (session 66ebecca): complete, 2 files, no findings. `evidence/D
 | critic-1 | T11.23 | 177,712 | 155 | 12 min 36 s | critic-brief.md (2026-10-24 helpers rule), D11 Part A | 1 moderate, 3 low |
 
 **T11.23-F3** (main-session decision, after the advisor's check): T11.23-F1 removed `MarkFrame.bar`, but T11.12 case 2 asks for "a `ResolveFrames` frame … the session's effective Bar", and AC-MARK-006's evidence is "input frames" (completed in D12, which reads same-date Bars from frames; the acceptance row "Same-date Bars are in the frames"). The audit's Part B exemption missed this later-deliverable use. F3 restores `MarkFrame.bar` and its tests, exactly as before F1.
+*T11.23-F3 done:* `545e727c`. Red by assertion (`expected undefined to match object { revisionNumber: 1, … }` from the restored `frame.bar` assertion), then green; restored `MarkFrame.bar`, its fill, and the assertions F1 removed (including `ReviewChanged`'s `bar: { close: '52' }`). Typecheck, tsc6, lint, lint:deps exit 0; unit 284 / 3471, integration 173 / 438 pass.
+
+### T11.23-F3
+
+ocr of T11.23-F3 (session be3bf1e3): complete, 3 files, no findings. `evidence/D11/ocr/T11.23-F3-545e727c.json`.
+
+**Suite run `t11.23-f3`** (browser-task), at `545e727c`: unit 284 / 3471 pass; integration 173 / 438 pass; browser `@every-task` 5 and `e2e/d11` 26 pass; checks 13 of 14, `verify:capacity` known (Q3). `run-complete.sh`: run complete. T11.23 now waits on Q5 (critic-1's moderate defect); every Part B task waits on T11.23; T11.6.1 waits on Q3. Nothing else is unblocked.
