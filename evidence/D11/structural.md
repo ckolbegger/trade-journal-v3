@@ -365,3 +365,13 @@ ocr of T11.10-B2 (session 6507ca08): complete, 2 files, no findings. `evidence/D
 ocr of T11.10-B3 (session 5219e118): complete, 2 files, no findings. `evidence/D11/ocr/T11.10-B3-64841cf3.json`.
 
 **Suite run `t11.10-recover`** (browser-auto 2eb23a17 chose the full tier: `src/app/compose.ts`), at `64841cf3`: unit 279 files / 3412 tests pass; integration 163 / 396 pass; browser-1 129 pass (5.5 m), browser-2 79 (4.3 m), browser-3 55 (3.1 m), browser-4 193, 4 skipped (5.5 m); checks 12 of 14 exit 0, `verify:capacity` (Q3) and `verify:capabilities` (the two configure operations, until T11.20) known. `run-complete.sh`: run complete.
+
+## T11.11 — Market Data: the deliberate Manual override (Full)
+
+Commit `1991e370`. `save`'s `OverrideManualValuation` is now installed (the `VariantNotInstalled` result and its test removed) and `prepareEffects` takes `{kind: 'OverrideManualValuation', price}`: a Manual revision with intention `ManualOverride`, `supersedes` the previous revision, no reason and no correction footprint; classification `ManualOverride`. New issue code `NothingToOverride` for no record, an acknowledged key with no Mark, or a Manual key. No recover change. First-run passes: case 2 (mutation: Manual precedence removed in `provider-evidence.ts`, assertion failure; the test drives `applyProviderEvidence`, the path recover saves through, because recover never asks for a Manual key) and case 4 (mutation: prepared intention `InitialManual`, assertion failure). Case 3's refusal was written during case 1, removed for a genuine red and re-added.
+
+## T11.11
+
+ocr of T11.11 (session a9d770e2): complete, 3 files, no findings. `evidence/D11/ocr/T11.11-1991e370.json`.
+
+**Suite run `t11.11-override`** (browser-auto 858eac98 chose the task tier), at `1991e370`: unit 279 files / 3415 tests pass; integration 163 / 396 pass; browser `@every-task` 5 pass (15.1 s); checks 12 of 14 exit 0, `verify:capacity` (Q3) and `verify:capabilities` (the two configure operations, until T11.20) known. `run-complete.sh`: run complete.
