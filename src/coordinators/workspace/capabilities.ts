@@ -128,7 +128,7 @@ export function installedCapabilities(releaseId: string, sessionPolicy: SessionP
       'entry-type.close-review',
     ],
     schemaVersion: SCHEMA_VERSION,
-    // Export schema 7 in format 1; Restore from schemas 3 through 7 in format 1 (A145 as amended by Q14:
+    // Export the current schema (8) in format 1; Restore from schemas 3 through 8 in format 1 (A145 as amended by Q14:
     // schemas 1 and 2 were never used, and their artifacts lack workspace.sessionPolicy).
     backupSchemaRange: { formatVersion: BACKUP_FORMAT_VERSION, export: { from: SCHEMA_VERSION, to: SCHEMA_VERSION }, restore: { from: 3, to: SCHEMA_VERSION } },
     providerAdapters: [],

@@ -88,7 +88,8 @@ export function writeFlipped(from: string, to: string): void {
 export function writeNewer(from: string, to: string): void {
   const lines = [...readSaved(from).lines];
   const header = JSON.parse(lines[0]!) as { schemaVersion: number };
-  lines[0] = JSON.stringify({ ...header, schemaVersion: header.schemaVersion + 1 });
+  // One past this release's schema (8); the fixture's own schema is older.
+  lines[0] = JSON.stringify({ ...header, schemaVersion: 9 });
   writeFileSync(to, lines.join('\n') + '\n');
 }
 
