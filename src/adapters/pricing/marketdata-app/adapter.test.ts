@@ -51,6 +51,15 @@ describe('T11.4 The Marketdata.app adapter', () => {
     ]);
   });
 
+  it('should spell out a provider number given in exponent form exactly, or refuse it as a diagnostic, never a wrong decimal', async () => {
+    const { e, adapter } = await setup();
+    e.state.setCandles('AAPL', [{ date: '2026-11-25', o: '1.234e-7', h: '1e-21', l: '1e21', c: '1.5e30', v: 1 }]);
+    const result = await adapter.fetchClosingObservations({ instruments: [{ instrumentKey: 'AAPL', span: { kind: 'Closing', from: '2026-11-25', to: '2026-11-25' } }] });
+    expect(result.observations).toEqual([
+      { kind: 'DailyBar', instrumentKey: 'AAPL', tradingDate: '2026-11-25', open: '0.0000001234', high: '0.000000000000000000001', low: '1000000000000000000000', close: '1500000000000000000000000000000' },
+    ]);
+  });
+
   it('should treat 203 exactly as 200', async () => {
     const { e, adapter } = await setup();
     e.state.setCandles('AAPL', [{ date: '2026-11-25', o: '355.2', h: '357', l: '354', c: '355.58', v: 100 }]);
