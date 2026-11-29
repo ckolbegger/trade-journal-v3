@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startEmulator, type Emulator } from '../../../../tests/support/marketdata-emulator/server.ts';
+import { nyseSessionPolicy } from '../../../domain/session-policy/index.ts';
 import type { PricingProvider } from '../../../modules/market-data/provider/port.ts';
 import * as marketdata from './index.ts';
 
@@ -197,10 +198,12 @@ describe('T11.4 The Marketdata.app adapter', () => {
     e.state.setCandles('AAPL', [bar('2026-01-02'), bar('2026-03-05'), bar('2026-05-29')]);
     const long = await adapter.fetchClosingObservations({ instruments: [{ instrumentKey: 'AAPL', span: { kind: 'Closing', from: '2026-01-01', to: '2026-05-30' } }] });
     const ranges = e.calls.map((c) => [c.query.from!, c.query.to!] as const);
-    expect(ranges).toHaveLength(3);
+    // With no session calendar the cut is by weekdays: 108 weekdays make two spans of at most 60.
+    const weekdays = (from: string, to: string) => Array.from({ length: day(to) - day(from) + 1 }, (_, i) => (day(from) + i + 4) % 7).filter((d) => d < 5).length;
+    expect(ranges).toHaveLength(2);
     expect(ranges[0]![0]).toBe('2026-01-01');
-    expect(ranges[2]![1]).toBe('2026-05-30');
-    for (const [from, to] of ranges) expect(day(to) - day(from) + 1).toBeLessThanOrEqual(bounds.maxSessionsPerRequest);
+    expect(ranges[1]![1]).toBe('2026-05-30');
+    for (const [from, to] of ranges) expect(weekdays(from, to)).toBeLessThanOrEqual(bounds.maxSessionsPerRequest);
     for (let i = 1; i < ranges.length; i += 1) expect(day(ranges[i]![0]) - day(ranges[i - 1]![1])).toBe(1);
     expect(long.observations.map((o) => (o.kind === 'DailyBar' ? o.tradingDate : ''))).toEqual(['2026-01-02', '2026-03-05', '2026-05-29']);
 
@@ -213,6 +216,32 @@ describe('T11.4 The Marketdata.app adapter', () => {
     expect(e.calls).toHaveLength(bounds.maxRequestsPerRecovery);
     expect(many.observations).toHaveLength(bounds.maxRequestsPerRecovery);
     expect(many.diagnostics).toEqual([{ kind: 'Partial', instrumentKeys: ['S200'] }]);
+  });
+
+  it('should keep every adapter call to one request per Instrument when spans follow the descriptor bound', async () => {
+    const { e } = await setup();
+    const sessions = nyseSessionPolicy.sessionsBetween('2026-11-02', '2027-02-26');
+    if (!sessions.ok) throw new Error('the calendar covers these dates');
+    // 60 sessions from 2026-11-02 reach across Thanksgiving, Christmas and New Year's: more than 60 calendar days.
+    const dates = sessions.value.slice(0, marketdata.descriptor.bounds.maxSessionsPerRequest).map((s) => s.date);
+    const span = { kind: 'Closing', from: dates[0]!, to: dates.at(-1)! } as const;
+    const adapter = marketdata.create({
+      readCredential: () => Promise.resolve(CANARY),
+      baseUrl: e.baseUrl,
+      sessionsBetween: (from, to) => {
+        const found = nyseSessionPolicy.sessionsBetween(from, to);
+        return found.ok ? found.value.map((s) => s.date) : undefined;
+      },
+    });
+    e.state.setCandles('AAPL', dates.map((date) => ({ date, o: '10', h: '11', l: '9', c: '10.5', v: 1 })));
+    const result = await adapter.fetchClosingObservations({
+      instruments: [
+        { instrumentKey: 'AAPL', span },
+        { instrumentKey: 'MSFT', span },
+      ],
+    });
+    expect(e.calls.map((c) => c.path)).toEqual(['/v1/stocks/candles/D/AAPL/', '/v1/stocks/candles/D/MSFT/']);
+    expect(result.observations.filter((o) => o.instrumentKey === 'AAPL')).toHaveLength(60);
   });
 
   it('should put nothing of the key or the URL query or the raw body into a diagnostic', async () => {

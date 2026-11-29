@@ -77,6 +77,9 @@ export type CredentialReader = () => Promise<string | null>;
 export interface ProviderAdapterOptions {
   readonly readCredential: CredentialReader;
   readonly baseUrl: string;
+  // The dates of the sessions from one date to another, or undefined past the calendar's coverage. Market Data passes
+  // its session policy this way, so an adapter cuts a span by sessions without seeing the policy; absent, it cuts by weekdays.
+  readonly sessionsBetween?: (from: string, to: string) => readonly string[] | undefined;
 }
 
 // What an adapter folder's index.ts exports.

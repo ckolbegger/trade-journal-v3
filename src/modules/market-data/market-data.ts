@@ -712,7 +712,13 @@ export function createMarketData(deps: MarketDataDeps): MarketData {
       if (a.span.to !== b.span.to) return a.span.to < b.span.to ? 1 : -1;
       return a.instrumentKey < b.instrumentKey ? -1 : 1;
     });
-    const provider = adapter.create({ readCredential: deps.pricing!.credentials.readerFor(descriptor.providerId), baseUrl: descriptor.baseUrl });
+    const provider = adapter.create({ readCredential: deps.pricing!.credentials.readerFor(descriptor.providerId), baseUrl: descriptor.baseUrl,
+      // The adapter cuts a span by sessions with the policy's calendar, so one adapter call is one request (A336).
+      sessionsBetween: (from, to) => {
+        const found = deps.sessionPolicy.sessionsBetween(from, to);
+        return found.ok ? found.value.map((s) => s.date) : undefined;
+      },
+    });
     const observations: ProviderObservation[] = [];
     const diagnostics: ProviderDiagnostic[] = [];
     // One recovery makes at most maxRequestsPerRecovery requests; what is left stays a gap (A336).

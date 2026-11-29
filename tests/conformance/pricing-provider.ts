@@ -69,7 +69,14 @@ export function conformanceChecks(module: ProviderAdapterModule, harness: Confor
   async function withDouble<T>(body: (double: ConformanceDouble, fetchFrom: (request: ProviderFetchRequest) => Promise<ProviderFetchResult>) => Promise<T>): Promise<T> {
     const double = await harness.start();
     try {
-      const adapter = module.create({ readCredential: () => Promise.resolve(double.key), baseUrl: double.baseUrl });
+      const adapter = module.create({
+        readCredential: () => Promise.resolve(double.key),
+        baseUrl: double.baseUrl,
+        sessionsBetween: (from, to) => {
+          const found = nyseSessionPolicy.sessionsBetween(from, to);
+          return found.ok ? found.value.map((s) => s.date) : undefined;
+        },
+      });
       return await body(double, (request) => adapter.fetchClosingObservations(request));
     } finally {
       await double.close();

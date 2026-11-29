@@ -13,8 +13,8 @@ import type {
 import { barsOf, latestStocksOf, quotesOf } from './map.ts';
 import { providerSymbolOf } from './symbols.ts';
 
-// One symbol a candles request and one contract a quotes request; a span of at most 60 calendar days, which holds at
-// most 60 sessions and so keeps a response small (the docs charge 1 credit per 1,000 candles, so cost is not the limit);
+// One symbol a candles request and one contract a quotes request; a span of at most 60 sessions (cut by the session
+// calendar Market Data passes, by weekdays without it), so a response stays small (the docs charge 1 credit per 1,000 candles, so cost is not the limit);
 // a bulk stock quote of at most 100 symbols (the docs state no limit, so this is an assumption that keeps the URL short and
 // a response small, and still holds a routine press of a typical portfolio in one request, A341); 200 requests a recovery, about 2 percent of Starter's 10,000 credits a day (A336).
 export const descriptor: ProviderDescriptor = {
@@ -29,12 +29,23 @@ export const descriptor: ProviderDescriptor = {
 const DAY = 86_400_000;
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-// A span cut into spans of at most `days` calendar days, side by side.
-function cut(from: string, to: string, days: number): { from: string; to: string }[] {
+// The weekdays of a span: no session falls on another day, so a cut by weekdays never holds more sessions than its bound.
+function weekdaysBetween(from: string, to: string): string[] {
+  const days: string[] = [];
+  for (let at = Date.parse(from + 'T00:00:00Z'); at <= Date.parse(to + 'T00:00:00Z'); at += DAY) {
+    const weekday = new Date(at).getUTCDay();
+    if (weekday !== 0 && weekday !== 6) days.push(isoDay(at));
+  }
+  return days;
+}
+
+// A span cut into spans of at most `sessions` sessions, side by side: each starts the day after the one before ends.
+function cut(from: string, to: string, sessions: number, sessionsBetween: ProviderAdapterOptions['sessionsBetween']): { from: string; to: string }[] {
+  const dates = sessionsBetween?.(from, to) ?? weekdaysBetween(from, to);
   const spans: { from: string; to: string }[] = [];
-  const last = Date.parse(to + 'T00:00:00Z');
-  for (let start = Date.parse(from + 'T00:00:00Z'); start <= last; start += days * DAY) {
-    spans.push({ from: isoDay(start), to: isoDay(Math.min(start + (days - 1) * DAY, last)) });
+  for (let i = 0; i < dates.length; i += sessions) {
+    const start = spans.length === 0 ? from : isoDay(Date.parse(spans.at(-1)!.to + 'T00:00:00Z') + DAY);
+    spans.push({ from: start, to: i + sessions < dates.length ? dates[i + sessions - 1]! : to });
   }
   return spans.length > 0 ? spans : [{ from, to }];
 }
@@ -66,7 +77,7 @@ export function create(options: ProviderAdapterOptions): PricingProvider {
         if (kind === 'Option') jobs.push({ kind: 'Quotes', instrumentKeys: [instrumentKey], path: quotes, query: {} });
         continue;
       }
-      for (const part of cut(span.from, span.to, bounds.maxSessionsPerRequest)) {
+      for (const part of cut(span.from, span.to, bounds.maxSessionsPerRequest, options.sessionsBetween)) {
         if (kind === 'Stock') jobs.push({ kind: 'Candles', instrumentKeys: [instrumentKey], path: `/v1/stocks/candles/D/${encodeURIComponent(symbol)}/`, query: part });
         else jobs.push({ kind: 'Quotes', instrumentKeys: [instrumentKey], path: quotes, query: part });
       }
