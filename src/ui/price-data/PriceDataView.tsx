@@ -86,8 +86,7 @@ export function PriceDataView({ facade, providers }: PriceDataViewProps) {
   return (
     <article className="price-data">
       <PageTitle>Price data</PageTitle>
-      <section className="card" aria-labelledby="price-data-heading">
-        <h2 id="price-data-heading">{provider?.label}</h2>
+      <section className="card">
         <div className="price-data-result" tabIndex={-1} ref={confirmation}>
           <p role="status">{note ?? STATUS[view.state]}</p>
           {problem && <p role="alert">{problem}</p>}

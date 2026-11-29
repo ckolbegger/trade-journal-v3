@@ -34,7 +34,6 @@ describe('The Price data page', () => {
     show(fake(DISABLED));
     expect(await screen.findByRole('heading', { name: 'Price data' })).toBeTruthy();
     expect(screen.getByText('Not connected. Marks are typed by hand.')).toBeTruthy();
-    expect(screen.getByText('Fake Prices')).toBeTruthy();
     expect(screen.getByLabelText('API key')).toBeTruthy();
     expect(screen.getByText('Stays on this device. Never shown again or backed up.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save key' })).toBeTruthy();
@@ -218,6 +217,16 @@ describe('The Price data page', () => {
     await waitFor(() => expect(facade.configureProvider).toHaveBeenCalledTimes(1));
     expect(await screen.findByText('Connected · key saved')).toBeTruthy();
     expect(screen.queryByText('Disconnected. Key removed.')).toBeNull();
+  });
+
+  it('should show no provider name on the page', async () => {
+    const first = show(fake(ENABLED));
+    await screen.findByText('Connected · key saved');
+    expect(document.body.textContent).not.toContain('Fake Prices');
+    first.unmount();
+    show(fake(DISABLED));
+    await screen.findByText('Not connected. Marks are typed by hand.');
+    expect(document.body.textContent).not.toContain('Fake Prices');
   });
 
   it('should save the key with Save key, clear the field, and show W163 from the returned view without a read', async () => {
