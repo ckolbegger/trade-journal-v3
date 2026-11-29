@@ -14,7 +14,7 @@ export type MarketDataSectionIssue = { readonly instrumentKey: string; readonly 
   | { readonly code: 'CorrectionReasonMissing'; readonly revisionId: string }
   | { readonly code: 'CorrectionFootprintMissing'; readonly revisionId: string }
   | { readonly code: 'AssertedWhileMarkEffective' | 'WithdrawnWhileMarkEffective' | 'WithdrawalWithoutAssertion'; readonly versionId: string }
-  | { readonly code: 'MarkChainBroken'; readonly revisionId: string; readonly field: 'supersedes' | 'revisionNumber' }
+  | { readonly code: 'MarkChainBroken' | 'BarChainBroken'; readonly revisionId: string; readonly field: 'supersedes' | 'revisionNumber' }
   | { readonly code: 'PriceNegative' | 'InvalidPrice'; readonly revisionId: string }
   | { readonly code: 'InvalidSource' | 'IntentionSourceMismatch' | 'InvalidObservedAt' | 'BarOutOfOrder'; readonly revisionId: string }
   | { readonly code: 'EffectiveHeadNotLast'; readonly chain: Chain; readonly effectiveId: string | null; readonly lastId: string | null }
@@ -89,18 +89,21 @@ export async function validateSection(source: RecordSource, policy: SessionPolic
           issues.push({ code: 'WithdrawalWithoutAssertion', instrumentKey, tradingDate, versionId: ack.versionId });
         }
       });
-      record.marks.forEach((mark, index) => {
-        // The first revision is numbered 1 and supersedes nothing; every later one follows the revision before it.
-        const previous = record.marks[index - 1];
-        const expectedNumber = previous === undefined ? 1 : previous.revisionNumber + 1;
-        const expectedSupersedes = previous?.revisionId;
-        if (mark.revisionNumber !== expectedNumber) {
-          issues.push({ code: 'MarkChainBroken', instrumentKey, tradingDate, revisionId: mark.revisionId, field: 'revisionNumber' });
-        }
-        if (mark.supersedes !== expectedSupersedes) {
-          issues.push({ code: 'MarkChainBroken', instrumentKey, tradingDate, revisionId: mark.revisionId, field: 'supersedes' });
-        }
-      });
+      const revisionChains = [['MarkChainBroken', record.marks], ['BarChainBroken', record.bars]] as const;
+      for (const [code, revisions] of revisionChains) {
+        revisions.forEach((revision, index) => {
+          // The first revision is numbered 1 and supersedes nothing; every later one follows the revision before it.
+          const previous = revisions[index - 1];
+          const expectedNumber = previous === undefined ? 1 : previous.revisionNumber + 1;
+          const expectedSupersedes = previous?.revisionId;
+          if (revision.revisionNumber !== expectedNumber) {
+            issues.push({ code, instrumentKey, tradingDate, revisionId: revision.revisionId, field: 'revisionNumber' });
+          }
+          if (revision.supersedes !== expectedSupersedes) {
+            issues.push({ code, instrumentKey, tradingDate, revisionId: revision.revisionId, field: 'supersedes' });
+          }
+        });
+      }
       for (const mark of record.marks) {
         // A source is 'Manual' or a named provider. A provider intention needs a provider source and a Manual one a
         // Manual source; a provider revision's observation instant is its stamp, so it must be an instant (A335).

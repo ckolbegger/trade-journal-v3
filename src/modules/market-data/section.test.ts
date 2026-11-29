@@ -143,6 +143,41 @@ describe('Market Data section', () => {
     ]);
   });
 
+  it('should report a broken Bar chain, a repeated revision number or a missing supersedes link, as it does for Marks', async () => {
+    const close = '2026-10-12T20:00:00Z';
+    const bar = (revisionId: string, revisionNumber: number, extra: Partial<BarRevision> = {}): BarRevision => ({
+      revisionId,
+      revisionNumber,
+      open: '52',
+      high: '54',
+      low: '51',
+      close: '53',
+      source: { provider: 'marketdata' },
+      observedAt: close,
+      savedAt: '2026-10-13T12:00:00Z',
+      ...extra,
+    });
+    const source = recordSourceOf({
+      meta: [sessionPolicyMeta],
+      observations: [
+        // A repeated revision number.
+        record('AAA', '2026-10-12', { bars: [bar('a-1', 1), bar('a-2', 1, { supersedes: 'a-1' })], effectiveBarId: 'a-2' }),
+        // A second revision with no supersedes link.
+        record('BBB', '2026-10-12', { bars: [bar('b-1', 1), bar('b-2', 2)], effectiveBarId: 'b-2' }),
+        // A first revision that supersedes something.
+        record('CCC', '2026-10-12', { bars: [bar('c-1', 1, { supersedes: 'c-0' })], effectiveBarId: 'c-1' }),
+      ],
+    });
+
+    const result = await validateSection(source, nyseSessionPolicy);
+
+    expect(result.issues).toEqual([
+      { code: 'BarChainBroken', instrumentKey: 'AAA', tradingDate: '2026-10-12', revisionId: 'a-2', field: 'revisionNumber' },
+      { code: 'BarChainBroken', instrumentKey: 'BBB', tradingDate: '2026-10-12', revisionId: 'b-2', field: 'supersedes' },
+      { code: 'BarChainBroken', instrumentKey: 'CCC', tradingDate: '2026-10-12', revisionId: 'c-1', field: 'supersedes' },
+    ]);
+  });
+
   it('should report a Withdrawn acknowledgment version with no effective Asserted version before it', async () => {
     const source = recordSourceOf({
       meta: [sessionPolicyMeta],
