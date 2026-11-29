@@ -1,10 +1,10 @@
 # D11: proposed spec text changes
 
-**Draft, not agreed.** Drafted 2026-11-28 on `claude-opus-5.5` at `2a3fc568`, with the D11 breakdown draft (`plan/D11-pricing-provider.md`). Each item gives the text as it stands ("Now") and the proposed text ("Proposed"). Nothing here is made in `specs/` until the user agrees the exact text; the agreed text is then made with plan revision 134 (decision 144).
+**Draft, not agreed.** Choices 1 to 4 were agreed as recommended on 2026-11-28, with two decisions of the user's that changed items 4, 8, 9, 10, 11, 14 and 15 and added items 16 and 17: Provisional Prices value the Open list and the Trade page, labelled provisional, and they are fetched only when the trader asks (breakdown U5, U6). Drafted 2026-11-28 on `claude-opus-5.5` at `2a3fc568`, with the D11 breakdown draft (`plan/D11-pricing-provider.md`). Each item gives the text as it stands ("Now") and the proposed text ("Proposed"). Nothing here is made in `specs/` until the user agrees the exact text; the agreed text is then made with plan revision 134 (decision 144).
 
 ## Why there are spec changes
 
-The user's intraday rule (agreed 2026-11-27; the breakdown's U3) has the app fetch prices during the session, show them as provisional, and record only final ones. `specs/` has no word for a price during the session:
+The user's intraday rule (agreed 2026-11-27; the breakdown's U3, narrowed by U5 and U6 on 2026-11-28) has the app fetch prices during the session when the trader asks, show them and the figures worked from them as provisional, and record only final ones. `specs/` has no word for a price during the session:
 - Market Data owns "observed closing evidence by exact Instrument and completed U.S. trading date"; `recover` "enumerates completed sessions"; the Pricing Provider port "fetch[es] bounded closing observations".
 - Daily Review's `open` resolves a completed session's cutoff.
 - The README rules out "intraday valuation replay".
@@ -21,9 +21,9 @@ So every stored Mark is already for a completed session, and the Review never op
 
 **The proposed term is Provisional Price, not "provisional Mark" (Choice 1).** The glossary says a Mark is saved, and the user's rule says a provisional one never enters history. Calling it a Mark would change the glossary's Mark row and every rule built on "one effective Mark per Instrument and date". Screens may still say "provisional" beside the price (word W157).
 
-Four items hold a choice the user's settled points do not decide, marked **Choice 1**, **Choice 2**, **Choice 3** and **Choice 4**. The text shown is the recommended text. The other options are named under each.
+Four items held a choice, marked **Choice 1**, **Choice 2**, **Choice 3** and **Choice 4**; each was agreed as recommended on 2026-11-28. The rejected options stay named under each.
 
-There are 15 items: Market Data (items 1, 2, 3, 4, 5 and 13), Daily Review (item 6), the overview (item 7), the README (item 8), the UI contract (item 9), the glossary (item 10), the acceptance contract (items 11 and 12), ADR 0007 (item 14) and the traceability record (item 15). Items 13, 14 and 15 come from a subagent sweep of the rest of `specs/` (the README, the traceability record, ADR 0007 and the planning protocol). The sweep found that a scope change to frozen product semantics has to be recorded as a decision amendment and a traceability supersession, as revision 106 did for Estimates.
+There are 17 items: Market Data (items 1, 2, 3, 4, 5 and 13), Daily Review (item 6), the overview (item 7), the README (item 8), the UI contract (item 9), the glossary (item 10), the acceptance contract (items 11 and 12), ADR 0007 (item 14), the traceability record (item 15), Trade Analysis (item 16) and Trade Views and Reporting (item 17). Items 13, 14 and 15 come from a subagent sweep of the rest of `specs/` (the README, the traceability record, ADR 0007 and the planning protocol). The sweep found that a scope change to frozen product semantics has to be recorded as a decision amendment and a traceability supersession, as revision 106 did for Estimates.
 
 ## Market Data (`specs/design/market-data.md`)
 
@@ -66,7 +66,7 @@ Proposed:
 
 > ## Provisional prices
 >
-> During a regular session that has not closed, Market Data may fetch the provider's latest price for an Instrument and hold it as a Provisional Price: the price, its observation time, and its `ProviderId`. A Provisional Price is held only in memory while the application runs and is replaced by each newer fetch. It is never saved, never becomes a Mark revision or a Daily Bar, and never enters a frame's evidence binding or digest, a series, history, a backup section, a session count, a calculation, or Daily Review progress or completion. A Manual Mark can't be saved for a session that has not completed, so no Manual Mark competes with it. Once the session completes, its Provisional Prices are discarded, and only Marks saved under "Automatic recovery" and "Manual writes and precedence" count. With no provider configured, or with the provider failing, there is no Provisional Price; nothing else changes (plan decision 144).
+> During a regular session that has not closed, when the trader asks, Market Data fetches the provider's latest price for the Instruments asked and holds each as a Provisional Price: the price, its observation time, and its `ProviderId`. Nothing is fetched on a timer. A Provisional Price is held only in memory while the application runs and is replaced by the next fetch. It is never saved, never becomes a Mark revision or a Daily Bar, and never enters a frame's evidence binding or digest, a series, history, a backup section, a session count, or Daily Review progress or completion. Its only use is the provisional valuation of the Open list and Open Trade Detail (Trade Views and Reporting). A Manual Mark can't be saved for a session that has not completed, so no Manual Mark competes with it. Once the session completes, its Provisional Prices are discarded, and only Marks saved under "Automatic recovery" and "Manual writes and precedence" count. With no provider configured, or with the provider failing, there is no Provisional Price; nothing else changes (plan decision 144).
 
 **Choice 3.** The recommended text holds it in memory only.
 - *Rejected:* a stored provisional record outside the Mark chains. Every reader of the `observations` store (frames, series, bindings, the backup section, Restore's validation, the rebuild) would need a rule to skip it, which means a second safeguard against a risk that "never stored" already removes. Its only gain is that a reload shows the last price before the next fetch, and a fetch on opening gives that anyway.
@@ -118,7 +118,7 @@ Now, the first excluded item:
 
 Proposed:
 
-> - Live or streaming trading, intraday valuation replay, and theoretical option pricing as valuation or projection (ADR 0007 allows labelled Estimates that explain an observed Mark; a labelled Provisional Price may be shown during the session, and it is never valued, replayed, or saved).
+> - Live or streaming trading, intraday valuation replay, and theoretical option pricing as valuation or projection (ADR 0007 allows labelled Estimates that explain an observed Mark; during the session, at the trader's request, the Open list and Open Trade Detail may be valued from Provisional Prices, labelled provisional, which are never replayed, recorded, or saved).
 
 ## UI contract (`specs/design/ui-contract.md`)
 
@@ -130,7 +130,7 @@ Now, the second paragraph's sentence:
 
 Proposed, one sentence added after it:
 
-> Acknowledged Unavailable is visibly a trader acknowledgment, not a price. A Provisional Price is labelled provisional with its observation time, stands apart from the Mark and every figure worked out from Marks, and is gone once its session completes (plan decision 144).
+> Acknowledged Unavailable is visibly a trader acknowledgment, not a price. A Provisional Price, and every figure worked out from one, is labelled provisional with the prices' observation time and replaces the Mark-based figure rather than standing beside it. Both are gone once the session completes (plan decision 144).
 
 ## Glossary (`specs/glossary.md`)
 
@@ -138,7 +138,7 @@ Proposed, one sentence added after it:
 
 Proposed (decision 69 allows glossary additions):
 
-> | **Provisional Price** | The provider's latest price for an Instrument during a regular session that has not closed, held only while the application runs. It is labelled provisional wherever it shows, is never a Mark, and is never saved, backed up, counted or used in a calculation. Once the session completes, only that session's Mark counts. Added by plan decision 144. | Intraday Mark, live Mark, provisional Mark |
+> | **Provisional Price** | The provider's latest price for an Instrument during a regular session that has not closed, held only while the application runs. It is fetched only when the trader asks, labelled provisional wherever it shows, and never a Mark. It may value the Open list and Open Trade Detail, labelled provisional; it is never saved, backed up, counted, replayed, or used by the Daily Review or a report. Once the session completes, only that session's Mark counts. Added by plan decision 144. | Intraday Mark, live Mark, provisional Mark |
 
 **Choice 1.**
 - *Rejected:* "Provisional Mark". It conflicts with the Mark row ("one saved price observation") and with the invariant "One Instrument and Trading Date have at most one effective Mark".
@@ -153,8 +153,8 @@ Proposed:
 > ### AC-MARK-007 — a Provisional Price is never recorded
 >
 > - **Given:** a configured provider, Open Trades, and a regular session in progress.
-> - **When:** prices are fetched during the session, the application reloads, the session closes, and the next Review opens; once with the provider's closing observation published, and once with it stamped before the close.
-> - **Then:** during the session each Instrument shows its Provisional Price labelled with its time, and every Mark, revision, evidence binding, calculation, Review completion, backup artifact and Journal store is unchanged by it. After the close, recovery saves the close-stamped observation as the session's Mark; an observation stamped before the close is not saved, and its key is a Manual Mark task.
+> - **When:** the screens are opened, the trader asks for the latest prices, one moves past a Stop, the application reloads, the session closes, and the next Review opens; once with the provider's closing observation published, and once with it stamped before the close.
+> - **Then:** nothing is fetched until the trader asks. Afterwards the Open list and Open Trade Detail show figures valued from the Provisional Prices, labelled provisional with their time, including the crossed Stop; every Mark, revision, evidence binding, recorded Deviation, Review completion, backup artifact and Journal store is unchanged. After the reload the figures are Mark-based again. After the close, recovery saves the close-stamped observation as the session's Mark; an observation stamped before the close is not saved, and its key is a Manual Mark task.
 > - **Evidence:** fetched prices and their times, store dumps before and after, the backup artifact, the frames' bindings, and the Review's Mark tasks.
 
 ### 12. AC-MARK-005: the closing-stamp rule
@@ -183,19 +183,41 @@ Proposed:
 
 Proposed, after the revision 106 amendment:
 
-> Amended by plan revision 134 (2026-11-28). During a regular session that has not closed, the application may show a Provisional Price fetched from the configured provider. It is labelled provisional with its time, is held only while the application runs, and is never a Mark. It never enters a valuation, a risk or reward figure, a condition's status, the Plan Call, a Deviation, a report, a replay, a series, Daily Review progress or completion, or a stored fact. Only Marks for completed sessions value a Position.
+> Amended by plan revision 134 (2026-11-28). During a regular session that has not closed, at the trader's request, the application may fetch a Provisional Price from the configured provider. It is held only while the application runs and is never a Mark. The Open list and Open Trade Detail may be valued from it by the same rules as from Marks: valuation, risk and reward, and condition status, each labelled provisional with the prices' time. A Provisional Price never enters the Plan Call, a recorded Deviation, a report, a replay, a series, Daily Review progress or completion, or a stored fact. Only Marks for completed sessions are valuation evidence.
 
 ### 15. Traceability (`specs/evaluation/traceability.md`): one supersession line
 
 Proposed, added to "Known source supersessions":
 
-> - The after-close scope stands. Plan revision 134 adds a labelled Provisional Price shown during the session, which is never a Mark, never saved and never valued (ADR 0007 amendment). No settled product decision is otherwise reopened.
+> - The after-close scope stands. Plan revision 134 adds Provisional Prices fetched during the session at the trader's request, which may value the Open list and Open Trade Detail labelled provisional, and are never a Mark, never saved and never recorded (ADR 0007 amendment). No settled product decision is otherwise reopened.
+
+## Added for the user's decisions of 2026-11-28
+
+### 16. Trade Analysis (`specs/design/trade-analysis.md`), "`evaluate`": a provisional frame
+
+Now:
+
+> Current calculations use only remaining open exposure, effective Management Revisions, and eligible exact-date Marks. A stale observation is context, not valuation evidence.
+
+Proposed:
+
+> Current calculations use only remaining open exposure, effective Management Revisions, and eligible exact-date Marks. A stale observation is context, not valuation evidence. A caller may instead supply a frame of Provisional Prices for the session in progress; the result is a provisional evaluation by the same rules, with an Instrument that has no Provisional Price Missing, which the caller labels provisional and never records (plan decision 144).
+
+### 17. Trade Views and Reporting (`specs/design/trade-views-and-reporting.md`), "`getTradeDetail`": the provisional valuation
+
+Now, the paragraph after the sequence diagram:
+
+> The coordinator derives once and reuses state. Closed/Abandoned detail does not require current Marks. Reads never record a Deviation, settle Debt, or repair disagreement.
+
+Proposed:
+
+> The coordinator derives once and reuses state. Closed/Abandoned detail does not require current Marks. Reads never record a Deviation, settle Debt, or repair disagreement. During a regular session in which the trader has asked for the latest prices, the Open list and Open Trade Detail are valued from Market Data's Provisional Prices instead of Marks, and every figure so valued is labelled provisional with the prices' time. The Open list keeps its attention order at the current Expected Mark Date. A provisional valuation is never bound as evidence and never used by the Daily Review, a replay or a report (plan decision 144).
 
 ## Not changed, and why
 
 - **The Expected Mark Date and AC-MARK-001.** During a session the Expected Mark Date stays the latest completed session. A Provisional Price is shown beside it and does not replace it.
 - **Market Data's operation count (9) and the port's (1).** Provisional prices are fetched by `recover` with a `Current` context and returned in its result. Current frames carry them outside the binding (breakdown A331), so no operation is added.
 - **"Manual writes and precedence".** It already lists the deliberate Manual valuation override, which D11 installs. The refusal of a Manual Mark before its session completes stays, so Manual stickiness never meets a Provisional Price.
-- **Trade Analysis.** Nothing it reads changes: a Provisional Price is not a frame.
+- **Trade Analysis's code and inputs.** A provisional frame has the shape of a Mark frame; only item 16's sentence is added.
 - **Trade Workflows' "latest Marks" and "the session's Underlying Mark", Performance Analysis's `EvaluationSetBinding`, and the Plan Call.** Each reads saved Marks. A Provisional Price is never one, so nothing else needs changing.
 - **The README's "after-close journal".** The scope stays after-close. Item 8 says what is shown during the session, and item 15 records it.

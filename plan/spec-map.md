@@ -59,7 +59,7 @@ Characters of spec text a session reads (core plus tagged), and an estimate in t
 | D9 | 155,466 | 27,503 | 182,969 | 76K |
 | D9.5 | 155,466 | 58,989 | 214,455 | 89K |
 | D10 (provisional) | 155,466 | 47,005 | 202,471 | 84K |
-| D11 | 155,466 | 29,184 | 184,650 | 77K |
+| D11 | 155,466 | 30,697 | 186,163 | 78K |
 | D12 (provisional) | 155,466 | 37,915 | 193,381 | 81K |
 | D13 (provisional) | 155,466 | 30,529 | 185,995 | 77K |
 | D14 (provisional) | 155,466 | 17,120 | 172,586 | 72K |
@@ -357,7 +357,7 @@ Characters of spec text a session reads (core plus tagged), and an estimate in t
 | S164 | 21–48 | Shared values | 1,015 | core — Shared result vocabulary used by every calculating and displaying deliverable. | D1, D2, D4, D6, D7, D8 | D9, D10, D16 | CalculationResult states, FactOrder, DerivedTradeState contents; no substitution of fabricated values. |
 | S165 | 51–58 | Operation contracts › `assessPlan` | 1,109 | tagged | D1, D2, D4, D7 | D10, D20, D21 | assessPlan: Plan validation, Plan Baseline and 1R, option underlying-price Stop monetary boundary, typed rejection. |
 | S166 | 59–72 | Operation contracts › `derive` | 2,251 | tagged | D1, D2, D4, D5, D6, D7, D8 | D10, D14, D15, D20, D24 | derive: replay effective facts, Positions, Lots, fees, lifecycle, Entry window, leg fulfillment, Scaling, Disposition Timing; contract status at a valuation date (decision 101). |
-| S167 | 73–88 | Operation contracts › `evaluate` | 1,513 | tagged | D4, D5, D6, D7 | D9, D9.5, D10, D12, D16, D17 | evaluate: valuation, ongoing risk/reward, condition status, Overrun, independent P&L components and coverage. |
+| S167 | 73–88 | Operation contracts › `evaluate` | 1,513 | tagged | D4, D5, D6, D7 | D9, D9.5, D10, D11, D12, D16, D17 | evaluate: valuation, ongoing risk/reward, condition status, Overrun, independent P&L components and coverage. |
 | S168 | 89–94 | Operation contracts › `expirationPayoff` | 866 | tagged | D1, D7, D8 | D9.5, D10 | expirationPayoff: Planned and Current piecewise payoff, zero sets, extrema; Not Applicable and multi-expiration Unavailable. |
 | S169 | 95–100 | Operation contracts › `replay` | 1,273 | tagged | D4, D5 | D9, D9.5, D10, D12, D17 | replay: per-frame corrected tracks with gaps; Stop Discipline episodes and stable fingerprints. |
 | S170 | 101–104 | Operation contracts › `assessChange` | 390 | tagged |  | D15, D18, D19, D20, D21 | assessChange: validates before/candidate records, returns reconciliation and Correction Footprint; never writes. |
