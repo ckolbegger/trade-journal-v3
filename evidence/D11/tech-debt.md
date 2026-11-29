@@ -1,0 +1,8 @@
+# D11 tech debt
+
+Style-only ocr findings, Doubtful ocr findings that can't happen in the app today, and low critic defects. Reviewed with the user after the final gate.
+
+| Source | Kind | Item |
+|---|---|---|
+| ocr T11.3 (`1f4dee2b`) | Doubtful, test infrastructure | The emulator's `startEmulator` promise has no path for the server's `error` event (`server.ts:128`); a bind failure surfaces as an unhandled error rather than a rejection. Still fails the test loudly. |
+| ocr T11.3 (`1f4dee2b`) | Doubtful, test infrastructure | `listen(0)` could in theory return 5175 on a system whose ephemeral range includes it (`server.ts:130`); the test asserts it doesn't. |

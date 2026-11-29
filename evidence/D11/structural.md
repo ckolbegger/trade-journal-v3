@@ -91,3 +91,27 @@ Commit `1a5f3d2c`. New `tests/fixtures/workspace-v8/` and `backup-v8/`; new `too
 ocr of T11.6.2 (session 112648d5): complete, 9 files, no findings. `evidence/D11/ocr/T11.6.2-1a5f3d2c.json`.
 
 **Suite run `t11.6-schema8`** (covers T11.6, T11.6-B1, T11.6-B2, T11.6.2; browser-auto 492f956d chose the full tier: `e2e/d8/support.ts` changed), at `1a5f3d2c`: unit 271 files / 3311 tests pass; integration 163 / 396 pass; browser-1 129 pass (5.7 m), browser-2 79 pass (4.6 m), browser-3 55 pass (3.6 m), browser-4 193 pass, 4 skipped (5.6 m); checks 13 of 14 exit 0, `verify:capacity` the known failure until T11.6.1 (Q3). `run-complete.sh`: run complete.
+
+## T11.3 — The Marketdata.app emulator (Standard)
+
+Commit `1f4dee2b`. `tests/support/marketdata-emulator/` (`server.ts`, `state.ts`, `server.test.ts` 11 cases pass, `README.md` disclosure); `vite.config.ts`'s unit project now includes `tests/support/**/*.test.ts` (one line; the level stays Standard: a test-include change, not a build or delivery change). API: `startEmulator({token?})` → `{baseUrl, server, state, calls, close()}`; `state.setCandles`, `setOptionQuote`, `setLatestQuote`, `failPath(prefix, 429|401|500|'drop')` (once per call), `successStatus`; call log `{method, path, query, bearer}`, no token value. Listens on `listen(0)` only.
+- Subagent notes: the docs give no 429 or 401 body, so the emulator sends `{s:'error', errmsg}` (a guess, stated in the README; T11.4 classifies by status only); 404's `nextTime` and `prevTime` are null; a subset of the option quote columns. Structural, written test-first; no mutation check.
+
+## T11.3
+
+ocr of T11.3 (session 6ba57cb6): complete, 4 files, 3 findings. `evidence/D11/ocr/T11.3-1f4dee2b.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | bug | `tests/support/marketdata-emulator/server.ts:73` | Bad percent-encoding in a symbol path makes `decodeURIComponent` throw inside the handler (candles and option routes), an uncaught exception | Valid | bug task T11.3-B1 |
+| medium | bug | `tests/support/marketdata-emulator/server.ts:128` | The start promise has no path for the server's `error` event | Doubtful: only a bind failure (exhausted sockets, a sandbox) triggers it, which still fails the test loudly; not reachable in the app | tech debt |
+| low | bug | `tests/support/marketdata-emulator/server.ts:130` | `listen(0)` could return 5175 if the OS's ephemeral range included it | Doubtful: macOS's range starts at 49152, and the test asserts the port is not 5175 | tech debt |
+
+**T11.3-B1.** Finding: `decodeURIComponent` on a malformed symbol path throws inside the emulator's handler (candles and option-symbol routes). Defect: an uncaught exception that can fail the test worker instead of a reply. Case: "it should answer 400 for a symbol path with malformed percent-encoding, on the candles and the option quotes routes".
+
+### T11.3-B1
+
+ocr of T11.3-B1 (session 3ea2368e): complete, 2 files, no findings. `evidence/D11/ocr/T11.3-B1-3722983a.json`.
+*T11.3-B1 done:* commit `3722983a`. A malformed symbol path gets 400 `{s:'error'}`, logged before decoding.
+
+**Suite run `t11.3-emulator`** (browser-task; no `e2e/d11` yet), at `3722983a`: unit 272 files / 3323 tests pass; integration 163 / 396 pass; browser `@every-task` 5 pass (14.7 s); checks 13 of 14 exit 0, `verify:capacity` the known failure (Q3). `run-complete.sh`: run complete.

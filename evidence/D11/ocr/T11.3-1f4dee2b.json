@@ -1,0 +1,153 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 3 finding(s) across 4 selected item(s).",
+  "summary": {
+    "files_reviewed": 4,
+    "comments": 3,
+    "total_tokens": 83558,
+    "input_tokens": 82022,
+    "output_tokens": 1536,
+    "cache_read_tokens": 9984,
+    "elapsed": "45s"
+  },
+  "tool_calls": {
+    "total": 10,
+    "by_tool": {
+      "code_comment": 1,
+      "code_search": 3,
+      "file_find": 1,
+      "file_read": 5
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "tests/support/marketdata-emulator/server.ts",
+      "content": "`listen(0)` guarantees an OS-selected port, but does not guarantee that it is not 5175. On systems configured with an ephemeral range containing 5175, this can violate the explicit port restriction and intermittently fail the new test. If the selected port is 5175, close the listener and request another OS-assigned port before returning.",
+      "existing_code": "  if (address === null || typeof address === 'string') throw new Error('The emulator has no port');",
+      "start_line": 130,
+      "end_line": 130,
+      "category": "bug",
+      "severity": "low"
+    },
+    {
+      "path": "tests/support/marketdata-emulator/server.ts",
+      "content": "A request such as `/v1/stocks/candles/D/%ZZ/` makes `decodeURIComponent` throw synchronously from the HTTP listener. Node does not convert this exception into an HTTP response, so a malformed request can fail the test worker instead of just failing that request. Guard route decoding (including the option-symbol route) and return a 400 response for invalid encoding.",
+      "existing_code": "      const rows = (state.candles.get(decodeURIComponent(candles[1]!)) ?? []).filter((r) =\u003e inRange(r.date));",
+      "start_line": 73,
+      "end_line": 73,
+      "category": "bug",
+      "severity": "medium"
+    },
+    {
+      "path": "tests/support/marketdata-emulator/server.ts",
+      "content": "The startup promise has no rejection path for the server's `error` event. If binding fails (for example, because of address/resource availability), Node emits an unhandled error and the awaited startup never rejects normally. Register a startup error listener that rejects the promise, removing it after successful listening, so callers and the test runner can handle startup failure.",
+      "existing_code": "  await new Promise\u003cvoid\u003e((resolve) =\u003e server.listen(0, '127.0.0.1', resolve));",
+      "start_line": 128,
+      "end_line": 128,
+      "category": "bug",
+      "severity": "medium"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Market data emulator, tests, and Vite configuration",
+      "files": [
+        "tests/support/marketdata-emulator/server.test.ts",
+        "tests/support/marketdata-emulator/server.ts",
+        "tests/support/marketdata-emulator/state.ts",
+        "vite.config.ts"
+      ]
+    }
+  ],
+  "session_id": "6ba57cb6-45a9-4fa4-9b65-216b40070aaa",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "6ba57cb6-45a9-4fa4-9b65-216b40070aaa",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "1f4dee2b",
+      "resolved_base": "81139310975cfd0804502137d71e539418031d2b",
+      "resolved_head": "1f4dee2beed0ce232f2a1f344e61ce61f0a5cf1b",
+      "exact_range": "81139310975cfd0804502137d71e539418031d2b..1f4dee2beed0ce232f2a1f344e61ce61f0a5cf1b",
+      "source_artifact_sha256": "9eafc1fdf08040568640a2d08830ec5afa3f441f3dab2328be012c6b410aa215"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "1957004d29e25b40fcd98223c2fac9fb395c41e70bad3566e17ee6a401220636",
+          "path": "vite.config.ts",
+          "fingerprint": "d902a2e18866459e82cf844125c2ee6a3dcc51d83dd100f3c0227ef4ac9f2554"
+        },
+        {
+          "item_id": "2343838814b47c35b8f90dbe6266a36ebd78f44333d2b898f59ea06aa69238c0",
+          "path": "tests/support/marketdata-emulator/state.ts",
+          "fingerprint": "349bd4cfe71ff4b719b11a835ab96ae466dc5de540c7f9732f0bffd69f18119f"
+        },
+        {
+          "item_id": "7a98b2eb495781c3cc4c7441c48bf0c13da0b4281bde9f7b9f2772f8da937c3f",
+          "path": "tests/support/marketdata-emulator/server.ts",
+          "fingerprint": "19897d7958aacd80b7cf67415660bee967475740d8fb07319b42f8b73c846b78"
+        },
+        {
+          "item_id": "da95233925a1204834c061c799b7bd9c02e1598f6568fd6ec6af6afb309dcf19",
+          "path": "tests/support/marketdata-emulator/server.test.ts",
+          "fingerprint": "a70deb2953238a54108bc5713d6145e8429a1c646a936b864a331c81208ecf7f"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "1957004d29e25b40fcd98223c2fac9fb395c41e70bad3566e17ee6a401220636",
+          "path": "vite.config.ts",
+          "fingerprint": "d902a2e18866459e82cf844125c2ee6a3dcc51d83dd100f3c0227ef4ac9f2554"
+        },
+        {
+          "item_id": "2343838814b47c35b8f90dbe6266a36ebd78f44333d2b898f59ea06aa69238c0",
+          "path": "tests/support/marketdata-emulator/state.ts",
+          "fingerprint": "349bd4cfe71ff4b719b11a835ab96ae466dc5de540c7f9732f0bffd69f18119f"
+        },
+        {
+          "item_id": "7a98b2eb495781c3cc4c7441c48bf0c13da0b4281bde9f7b9f2772f8da937c3f",
+          "path": "tests/support/marketdata-emulator/server.ts",
+          "fingerprint": "19897d7958aacd80b7cf67415660bee967475740d8fb07319b42f8b73c846b78"
+        },
+        {
+          "item_id": "da95233925a1204834c061c799b7bd9c02e1598f6568fd6ec6af6afb309dcf19",
+          "path": "tests/support/marketdata-emulator/server.test.ts",
+          "fingerprint": "a70deb2953238a54108bc5713d6145e8429a1c646a936b864a331c81208ecf7f"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "d36494e93290408c1c6724f2e45d89287cb27bd3813b2ee489557e50ca64502b",
+          "path": "tests/support/marketdata-emulator/README.md",
+          "exclude_reason": "unsupported_ext"
+        }
+      ]
+    },
+    "elapsed_ms": 44636
+  }
+}
