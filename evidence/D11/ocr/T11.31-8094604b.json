@@ -1,0 +1,123 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 4 selected item(s).",
+  "summary": {
+    "files_reviewed": 4,
+    "comments": 0,
+    "total_tokens": 67902,
+    "input_tokens": 67430,
+    "output_tokens": 472,
+    "cache_read_tokens": 8320,
+    "elapsed": "21s"
+  },
+  "tool_calls": {
+    "total": 9,
+    "by_tool": {
+      "code_search": 4,
+      "file_read": 5
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "Workspace capability routing and related tests",
+      "files": [
+        "src/app/routes.ts",
+        "src/coordinators/workspace/capabilities.ts",
+        "src/coordinators/workspace/workspace.test.ts",
+        "tests/integration/d11/capabilities.test.ts"
+      ]
+    }
+  ],
+  "session_id": "d5f15505-be18-4376-9c55-22cc26b38c90",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "d5f15505-be18-4376-9c55-22cc26b38c90",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "8094604b",
+      "resolved_base": "2bbd5bc34c2ab373138b028baa1a5bd31e335eb1",
+      "resolved_head": "8094604b422dd6e60bb9018ee207cb35184efd42",
+      "exact_range": "2bbd5bc34c2ab373138b028baa1a5bd31e335eb1..8094604b422dd6e60bb9018ee207cb35184efd42",
+      "source_artifact_sha256": "32e6af7516e219eb2b348550ddbe4d5ae8048f6767d60937e4e5ebad47f207f1"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "0f41d19ccbb61d1a664235ee5301f06784615cdc8ddb16035e108900527ee722",
+          "path": "src/app/routes.ts",
+          "fingerprint": "3283bc9390de4dd95a81699183fd582a8ae6f772acef96ed54402b271db73711"
+        },
+        {
+          "item_id": "3f548f1ae81ab4049dfea9d702e6a61b509722ca36f81ecd61e08037be77aa16",
+          "path": "src/coordinators/workspace/capabilities.ts",
+          "fingerprint": "83f04a9257ed1b15766ba3e405410dfbc83ca7ce8b0125188cbf9498cae4aa90"
+        },
+        {
+          "item_id": "6c0a9060a31bf3ba57c05369b276def7b239838a93c46585ef412fe0536e8181",
+          "path": "src/coordinators/workspace/workspace.test.ts",
+          "fingerprint": "8e3b7a40d96495a5e6caf37177c9ca9e11329207c506187c611bd1fca843c534"
+        },
+        {
+          "item_id": "8985c0418b50ea6526041ccb3b43a0d4e190c0a661d1f7073b94ec3a63dbc94e",
+          "path": "tests/integration/d11/capabilities.test.ts",
+          "fingerprint": "86927f89224963d3d4420172ff2e6d9c2819ab6235de38e404e0734b4b309529"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "0f41d19ccbb61d1a664235ee5301f06784615cdc8ddb16035e108900527ee722",
+          "path": "src/app/routes.ts",
+          "fingerprint": "3283bc9390de4dd95a81699183fd582a8ae6f772acef96ed54402b271db73711"
+        },
+        {
+          "item_id": "3f548f1ae81ab4049dfea9d702e6a61b509722ca36f81ecd61e08037be77aa16",
+          "path": "src/coordinators/workspace/capabilities.ts",
+          "fingerprint": "83f04a9257ed1b15766ba3e405410dfbc83ca7ce8b0125188cbf9498cae4aa90"
+        },
+        {
+          "item_id": "6c0a9060a31bf3ba57c05369b276def7b239838a93c46585ef412fe0536e8181",
+          "path": "src/coordinators/workspace/workspace.test.ts",
+          "fingerprint": "8e3b7a40d96495a5e6caf37177c9ca9e11329207c506187c611bd1fca843c534"
+        },
+        {
+          "item_id": "8985c0418b50ea6526041ccb3b43a0d4e190c0a661d1f7073b94ec3a63dbc94e",
+          "path": "tests/integration/d11/capabilities.test.ts",
+          "fingerprint": "86927f89224963d3d4420172ff2e6d9c2819ab6235de38e404e0734b4b309529"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "ca8b5580a669398a47bd1df1f4d546425f81170160350afee180459a22cbd09d",
+          "path": "evidence/D11/structural.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 20541
+  }
+}

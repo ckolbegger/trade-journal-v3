@@ -924,3 +924,11 @@ Routes before and after (`routes.ts`):
 Pins changed (the manifest legitimately grew): `tests/integration/d11/capabilities.test.ts` (I11.8: query and recover lists, plus the Trades and Trade page requirements and recover variants; name now says Part A and Part B) and `src/coordinators/workspace/workspace.test.ts` (manifest pin, query and recover lines). `tools/verify-capabilities.ts`, `compose.ts` and `compose-plain-node.test.ts` needed no change.
 
 Commands: `npm run verify:capabilities` exit 0 (26 operations, 13 variant-qualified, 11 routes); `npx vitest run` on tests/integration/d9, d9ar, d95, d11/capabilities.test.ts, src/coordinators/workspace, tools/compose-plain-node.test.ts, src/app: 54 files, 317 tests pass, exit 0 (the two pins failed before being updated); `npm run typecheck` 0; `npx tsc6 --noEmit` 0; `npm run lint` 0; `npm run lint:deps` 0. No browser run.
+
+## T11.31
+
+ocr of T11.31 (session d5f15505): complete, 4 files, no findings. `evidence/D11/ocr/T11.31-8094604b.json`.
+
+**ocr** (`8094604b`): no findings.
+
+**Suite run `t11.31-capabilities-b`** (browser-task), at `8094604b`: unit 289 / 3519 pass; integration 174 / 441 pass; browser 5 and 26 pass; checks 14 of 14 exit 0. `run-complete.sh`: run complete.
