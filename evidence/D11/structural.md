@@ -1205,3 +1205,13 @@ ocr of T11.36-B4 (session d9951f33): complete, 1 file, no findings. `evidence/D1
 - **Defect 1 (moderate):** with Monday's Mark missing, after a press the Trade page's "Needs you" says "Mark missing for ABC on Tue Oct 13" (the session still open) instead of Mon Oct 12; its link opens Monday's Review. Likely cause: the provisional frame is dated the as-of exchange date (A346).
 - **Defect 2 (moderate):** the Open list's one provisional line uses the oldest time across all rows, so a row valued from a later price sits under an earlier time, and an unpriced Mark-based row sits under the line with nothing telling it apart; rows' accessible names never say "provisional". The plan's T11.26 chose one W157 line above the rows; the specs ask for each figure to be labelled with its prices' time.
 - Minor observations: the option Open list at 375 scrolls inside its table region (Entry cut until scrolled); a press on a Trade with no quote gives no feedback (A346 keeps it unlabelled). To tech debt.
+
+*Q7 answered (user, 2026-11-30): "Yes, please go ahead with B5 and B6".* **T11.36-B5** (critic-5 defect 1) and **T11.36-B6** (critic-5 defect 2), then one full run closes the gate (no critic remains).
+
+*T11.36-B5 done:* `66958455`. Red by assertion in two unit cases (Needs you; the Open list's "Mark missing: ABC, Tue Oct 13" for a held Instrument with no price and no Mark), green: Needs you takes its date from `current.expectedMarkDate`, and the Open list re-dates a provisional "Mark missing" figure to the Expected Mark Date (`markPnlOf`, UI side, because `evaluate` requires the frame and valuation dates to match). Browser case added to B11.7 and shown to fail with the fix reverted. Unit 1,813 (src/ui, trade-views) and 25 browser cases pass.
+
+### T11.36-B5
+
+ocr of T11.36-B5 (session 959f2c27): complete, 5 files, no findings. `evidence/D11/ocr/T11.36-B5-66958455.json`.
+
+*T11.36-B6 done:* `e87ef386`. Red by assertion in two unit cases (the line's time; the per-row word), green: the one line takes the latest time of the provisional rows, and each provisional row's P&L cell, and so its accessible name, ends " · provisional" (new words in new-words.md); an unpriced row shows none. Two existing expectations gained the word (partly priced rows, W178). Browser: B11.7 asserts the row word at 1280 and 375 and a new case the latest time; e2e/d11 52 pass; unit 2,367 and d11 integration 58 pass.

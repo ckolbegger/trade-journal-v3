@@ -70,8 +70,10 @@ Critic-4 (`evidence/D11/critic-4.md`) failed C11.5: after "Get latest prices", t
 
 **Answer (user, 2026-11-30):** "Please do" — fix as T11.36-B3, then one full run and critic-5.
 
-## Q7 — The third critic (critic-5) left two moderate defects at the final gate, open
+## Q7 — The third critic (critic-5) left two moderate defects at the final gate, answered
 
 `evidence/D11/critic-5.md`. No critic remains for this gate.
 1. After a press, with an earlier Mark missing, the Trade page's "Needs you" names today (Tue Oct 13, still open) as missing instead of the real day (Mon Oct 12).
 2. The Open list's single "Prices at … · provisional" line takes the oldest time across all rows: a row valued from a later price sits under an earlier time, and an unpriced row looks provisional. Rows' accessible names don't say "provisional". The plan (T11.26) chose one line; the specs label each figure with its prices' time.
+
+**Answer (user, 2026-11-30):** "Yes, please go ahead with B5 and B6". B5: the missing-Mark date comes from the Mark history, never from the provisional prices. B6: the one line counts only provisional rows, with the latest of their times; each provisional row carries a short "provisional" word, in its accessible name too. Then one full run; no fourth critic.
