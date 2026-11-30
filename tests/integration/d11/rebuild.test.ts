@@ -66,6 +66,14 @@ async function views(app: Application, trades: readonly string[]) {
   const frames = await app.MarketData.query({ kind: 'ResolveFrames', context: { kind: 'Review', reviewDate: TUESDAY }, instruments: INSTRUMENTS });
   const series = [];
   for (const key of INSTRUMENTS) series.push(await seriesTo(app, key));
+  // Both sides of the equality must be successful, populated results, or identical failures would pass it.
+  if (list.kind !== 'Ready') throw new Error(`browseTrades: ${list.kind}`);
+  expect(list.view.items).toHaveLength(trades.length);
+  for (const detail of details) expect(detail.kind).toBe('Ready');
+  expect(details).toHaveLength(trades.length);
+  expect(review.kind).toBe('Ready');
+  if (frames.kind !== 'Frames') throw new Error(`ResolveFrames: ${frames.kind}`);
+  expect(frames.frames).toHaveLength(INSTRUMENTS.length);
   return { list, details, review, frames, series, configuration: await app.MarketData.getProviderConfiguration() };
 }
 
