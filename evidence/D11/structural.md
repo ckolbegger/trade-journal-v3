@@ -1215,3 +1215,7 @@ ocr of T11.36-B4 (session d9951f33): complete, 1 file, no findings. `evidence/D1
 ocr of T11.36-B5 (session 959f2c27): complete, 5 files, no findings. `evidence/D11/ocr/T11.36-B5-66958455.json`.
 
 *T11.36-B6 done:* `e87ef386`. Red by assertion in two unit cases (the line's time; the per-row word), green: the one line takes the latest time of the provisional rows, and each provisional row's P&L cell, and so its accessible name, ends " · provisional" (new words in new-words.md); an unpriced row shows none. Two existing expectations gained the word (partly priced rows, W178). Browser: B11.7 asserts the row word at 1280 and 375 and a new case the latest time; e2e/d11 52 pass; unit 2,367 and d11 integration 58 pass.
+
+### T11.36-B6
+
+ocr of T11.36-B6 (session 4b7fafea): complete, 3 files, no findings. `evidence/D11/ocr/T11.36-B6-e87ef386.json`.

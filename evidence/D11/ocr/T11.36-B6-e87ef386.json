@@ -1,0 +1,117 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 3 selected item(s).",
+  "summary": {
+    "files_reviewed": 3,
+    "comments": 0,
+    "total_tokens": 45515,
+    "input_tokens": 45248,
+    "output_tokens": 267,
+    "cache_read_tokens": 16896,
+    "elapsed": "13s"
+  },
+  "tool_calls": {
+    "total": 4,
+    "by_tool": {
+      "code_search": 1,
+      "file_read": 3
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "small change set",
+      "files": [
+        "e2e/d11/provisional.spec.ts",
+        "src/ui/screens/TradeList.tsx",
+        "src/ui/screens/TradeListLatestPrices.test.tsx"
+      ]
+    }
+  ],
+  "session_id": "4b7fafea-ab23-4e5a-8dd3-45dcc6ecb295",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "4b7fafea-ab23-4e5a-8dd3-45dcc6ecb295",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "e87ef386",
+      "resolved_base": "66958455041497644a327a520285b92a2e1d0757",
+      "resolved_head": "e87ef386b8715d9dc15e28904e239dc8509fb1a7",
+      "exact_range": "66958455041497644a327a520285b92a2e1d0757..e87ef386b8715d9dc15e28904e239dc8509fb1a7",
+      "source_artifact_sha256": "5c35f5d36e6e8c9243a0b5e1c3aba8d57249b1bb1f38cd96634fdfc2892e83bd"
+    },
+    "execution": {
+      "ocr_version": "v1.14.5",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "283ebefac2c60d6d6998b55d1afd9be604b7deab20c19c170a05cdbec6e41100",
+          "path": "src/ui/screens/TradeListLatestPrices.test.tsx",
+          "fingerprint": "c9bca6eefcc253d54be1e02259397cb3fc10c4627c2d77adf1abe0e7f300cd0e"
+        },
+        {
+          "item_id": "a12c93e1bd3c1541c53ab0b2313606a668761d771e920cc8edf174308e05a2e2",
+          "path": "e2e/d11/provisional.spec.ts",
+          "fingerprint": "053f35a18b3e0f34be570e0f1ea174d76aa592e26da7a9fbab8e7d10a08ed093"
+        },
+        {
+          "item_id": "bd89945794b582a5dc4c1bd60d9b38e3f6b1c7c01eebcd61eec907922b0a0a0f",
+          "path": "src/ui/screens/TradeList.tsx",
+          "fingerprint": "524ccc9beb5ee893a2b62456d331bade9879fb55c7e4dba222c9bf557eb3b6d9"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "283ebefac2c60d6d6998b55d1afd9be604b7deab20c19c170a05cdbec6e41100",
+          "path": "src/ui/screens/TradeListLatestPrices.test.tsx",
+          "fingerprint": "c9bca6eefcc253d54be1e02259397cb3fc10c4627c2d77adf1abe0e7f300cd0e"
+        },
+        {
+          "item_id": "a12c93e1bd3c1541c53ab0b2313606a668761d771e920cc8edf174308e05a2e2",
+          "path": "e2e/d11/provisional.spec.ts",
+          "fingerprint": "053f35a18b3e0f34be570e0f1ea174d76aa592e26da7a9fbab8e7d10a08ed093"
+        },
+        {
+          "item_id": "bd89945794b582a5dc4c1bd60d9b38e3f6b1c7c01eebcd61eec907922b0a0a0f",
+          "path": "src/ui/screens/TradeList.tsx",
+          "fingerprint": "524ccc9beb5ee893a2b62456d331bade9879fb55c7e4dba222c9bf557eb3b6d9"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "313a0378e7ae94d1c689de3116e45ad9d054cfd0cc392d1a82996c6de3f58ff3",
+          "path": "evidence/D11/tdd-log/T11.36-B6.md",
+          "exclude_reason": "user_exclude"
+        },
+        {
+          "item_id": "953139a5d9f1d797d7dbd35b95039db435b52620f4a638de59627645373a52b2",
+          "path": "evidence/D11/new-words.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 13321
+  }
+}
