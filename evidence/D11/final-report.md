@@ -31,7 +31,7 @@ Bug tasks (B: ocr findings, critic defects and suite failures) and follow-ons (F
 | T11.29 | 1 | 0 |
 | T11.33 | 0 | 1 |
 | T11.34 | 2 | 0 |
-| T11.36 | 7 | 4 |
+| T11.36 | 6 (B1 to B6) plus F2-B1 | 3 (F1, F2, F3) |
 
 Notes:
 - T11.26 took two rounds of ocr bug tasks (B1, B2, B3, then B4, B5); no task reached a third.
