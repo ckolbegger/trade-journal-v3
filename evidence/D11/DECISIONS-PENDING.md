@@ -78,8 +78,10 @@ Critic-4 (`evidence/D11/critic-4.md`) failed C11.5: after "Get latest prices", t
 
 **Answer (user, 2026-11-30):** "Yes, please go ahead with B5 and B6". B5: the missing-Mark date comes from the Mark history, never from the provisional prices. B6: the one line counts only provisional rows, with the latest of their times; each provisional row carries a short "provisional" word, in its accessible name too. Then one full run; no fourth critic.
 
-## Q8 — The benchmark's last step still looks for the old Review page, open
+## Q8 — The benchmark's last step still looks for the old Review page, answered
 
 `evidence/D11/bench.md`. Every capacity step passed its limits. `bench:run` failed exactly as at D9.5 (Q18): `tools/bench-run.ts` waits for the "Review status" block D9.5 removed, so the Review-open time (AC-PERF-001) is not measured. The tag waits for the answer (decision 114).
 1. Follow-on T11.36-F2 (tools only): `bench-run.ts` reads the new Review page for its due-reflection comparison and Review-open timing; then one more benchmark run.
 2. Keep it as tech debt (it is already there from D9.5) and tag without a Review-open measurement.
+
+**Answer (user, 2026-11-30):** "Option 1, fix the benchmark script now". T11.36-F2, then one more benchmark run.

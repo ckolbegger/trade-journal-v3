@@ -1,0 +1,112 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 3 selected item(s).",
+  "summary": {
+    "files_reviewed": 3,
+    "comments": 0,
+    "total_tokens": 22150,
+    "input_tokens": 21966,
+    "output_tokens": 184,
+    "cache_read_tokens": 13952,
+    "elapsed": "9s"
+  },
+  "tool_calls": {
+    "total": 4,
+    "by_tool": {
+      "code_search": 1,
+      "file_read": 3
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "small change set",
+      "files": [
+        "tools/bench-run.ts",
+        "tools/bench/compare.test.ts",
+        "tools/bench/compare.ts"
+      ]
+    }
+  ],
+  "session_id": "8e53f443-031f-455f-9c0e-9f7aa42d5350",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "8e53f443-031f-455f-9c0e-9f7aa42d5350",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "8f50065c",
+      "resolved_base": "d99ac0c0b7af6b31a4ad1215c34dae6f5d611cb9",
+      "resolved_head": "8f50065c2a85733e35504c0f79c6c66dbf7682aa",
+      "exact_range": "d99ac0c0b7af6b31a4ad1215c34dae6f5d611cb9..8f50065c2a85733e35504c0f79c6c66dbf7682aa",
+      "source_artifact_sha256": "30d2ee582b7fe67cbfb5f12e33314c9b60e7d41c260680e6d83f8c4f1ceb6ea4"
+    },
+    "execution": {
+      "ocr_version": "v1.14.5",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "050676a7d9001ad82b5c4977cb7dbddf98401aad9cbfca57375fd6c0177af8d7",
+          "path": "tools/bench-run.ts",
+          "fingerprint": "8a61582c4f279b6514b4fdcc64fb928ffe29646633b6da8e1e3a9335f15b4767"
+        },
+        {
+          "item_id": "c402bc3e1c4cd52318cc7c9461bf4303b1918b6c131f94e914fd9329d2aff974",
+          "path": "tools/bench/compare.ts",
+          "fingerprint": "52c79defbc299b9d38002a428863c84382bf8ed50504ef8bab33f0521aa07868"
+        },
+        {
+          "item_id": "c97b486e6fc1597191fc5f735365a09aaa7cbe18c7092bd783f6fddb72377e5b",
+          "path": "tools/bench/compare.test.ts",
+          "fingerprint": "65c6de9ef535b0beced9bb956da70417462314243b53941bff529004e0aedc5b"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "050676a7d9001ad82b5c4977cb7dbddf98401aad9cbfca57375fd6c0177af8d7",
+          "path": "tools/bench-run.ts",
+          "fingerprint": "8a61582c4f279b6514b4fdcc64fb928ffe29646633b6da8e1e3a9335f15b4767"
+        },
+        {
+          "item_id": "c402bc3e1c4cd52318cc7c9461bf4303b1918b6c131f94e914fd9329d2aff974",
+          "path": "tools/bench/compare.ts",
+          "fingerprint": "52c79defbc299b9d38002a428863c84382bf8ed50504ef8bab33f0521aa07868"
+        },
+        {
+          "item_id": "c97b486e6fc1597191fc5f735365a09aaa7cbe18c7092bd783f6fddb72377e5b",
+          "path": "tools/bench/compare.test.ts",
+          "fingerprint": "65c6de9ef535b0beced9bb956da70417462314243b53941bff529004e0aedc5b"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "830a52e2f75698e10dd0199a04f0a60a5b0a7211977d387825f94f0be786436a",
+          "path": "evidence/D11/tdd-log/T11.36-F2-B1.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 8582
+  }
+}

@@ -1221,3 +1221,29 @@ ocr of T11.36-B5 (session 959f2c27): complete, 5 files, no findings. `evidence/D
 ocr of T11.36-B6 (session 4b7fafea): complete, 3 files, no findings. `evidence/D11/ocr/T11.36-B6-e87ef386.json`.
 
 *Gate run `t11.36-gate-e` (at `4b3072e4`, after the last fix, browser-full):* unit 289 / 3,527; integration 178 / 455; browser 129 + 79 + 55 + 245 = 508 passed (4 skipped); checks 14 of 14 exit 0; `acceptance-commands.sh` exit 0 (23 commands, 0 failed; exit confirmed by the main session). `run-complete.sh`: run complete. **The final gate closes** (Q7: no fourth critic). Next: the benchmark (decision 114).
+
+*Q8 answered (user, 2026-11-30): option 1.* **T11.36-F2** (tools only): `tools/bench-run.ts` reads the D9.5 Review page for its due-reflection comparison and Review-open timing; then one more benchmark run.
+
+*T11.36-F2 (partial):* `c93960a9` (tools only). `bench-run.ts` reads the D9.5 Review: the due-reflection check waits on "The day" card, reads its counts line and compares each owing Trade by id, plus the total, the Close Review count and the Review Date; settlement reads the "To do: Settle" lines and opens each card. New parser `dueCountsOf` with a unit test; tools/bench 30 tests pass. Its one `bench:run` (port 4175, alone): exit 1 at the Save Marks timing (`tools/bench-run.ts:471`, the Marks panel button no longer on a card; Marks are entered in the "Marks for …" step). Before it: Open list, Closed page, due reflections (487, 99 Close Reviews, 243 Trades), walk and owed group (200 and 99), settlement (4) all equal; cold start p95 ≤ 262 ms (budget 2,500), warm switch p95 ≤ 152.4 ms (budget 1,500); open the first card 663–711 ms. Main session: the user's Q8 answer (fix the script now) covers the rest of the script's move to the new page, so **T11.36-F3** moves the Save Marks timing onto the Marks step and checks the Action saves; and `bench:run` writes `evidence/D08/bench.md`, an old deliverable's file, so F3 makes it write to a path it is given.
+
+*T11.36-F3 done:* `d99ac0c0` (tools only). Save Marks is timed on the Marks step (type 51.00 in the `<SYM> Mark, <date>` cell, Tab, answer any slip question untimed, time the Save Marks press until it shows saved); `--out <file>` is required (the D08 default is gone; evidence/D08/bench.md unchanged); the Action-card choice leaves out Settlement Due Trades, which have no Action panel (main session: accepted, it changes which cards are timed, not what is timed). Its `bench:run` exit 0: cold start p95 275.3 ms (budget 2,500), warm switch p95 149.8 ms (budget 1,500); every equality check holds.
+
+### T11.36-F3
+
+ocr of T11.36-F3 (session f122c4df): complete, 1 file, no findings. `evidence/D11/ocr/T11.36-F3-d99ac0c0.json`.
+
+### T11.36-F2
+
+ocr of T11.36-F2 (session 2393627e): complete, 3 files, 1 finding. `evidence/D11/ocr/T11.36-F2-c93960a9.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | bug | `tools/bench-run.ts:375` | The settlement comparison fails when no contract is due for settlement (the day card omits a zero count) | Valid | bug task T11.36-F2-B1 |
+
+**T11.36-F2-B1.** Finding (ocr, Valid, bug): tools/bench-run.ts's settlement comparison (about line 375) fails on a profile with no Settlement Due contracts: the generator records settlement: [], but the day card (src/ui/screens/DayCard.tsx 65-74) leaves out a zero 'expirations to settle' count, so toSettle is undefined rather than '0', and when nothing else is to go the 'to go' paragraph is absent and .textContent() times out. dueCountsOf already reads an omitted count as 0.
+
+*T11.36-F2-B1 done:* `8f50065c`. Red: `expirationsToSettleOf is not a function`; green: the helper reads "N expiration(s) to settle", 0 when the part or the line is missing; `compareSettlement` reads the "to go" line with `allTextContents()` (no timeout when absent) and compares the count as a number. tools/bench 31 tests pass.
+
+### T11.36-F2-B1
+
+ocr of T11.36-F2-B1 (session 8e53f443): complete, 3 files, no findings. `evidence/D11/ocr/T11.36-F2-B1-8f50065c.json`.
