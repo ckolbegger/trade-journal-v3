@@ -4,7 +4,7 @@ import { Rational } from '../../src/domain/values/index.ts';
 import { instrumentLabel } from '../../src/ui/calculation-words.ts';
 import { shortDate } from '../../src/ui/format.ts';
 import { signedContracts } from '../../src/ui/screens/option-words.ts';
-import { closeDate, closedIdentity, contractLabel, expectedSettlementIdentity, firstDifference, reviewShortDate, settlementExpectations, signedContractsText, tradeIdOfHref, walkedTradesOwingNothing } from './compare.ts';
+import { closeDate, closedIdentity, contractLabel, dueCountsOf, expectedSettlementIdentity, firstDifference, reviewShortDate, settlementExpectations, signedContractsText, tradeIdOfHref, walkedTradesOwingNothing } from './compare.ts';
 import { countStored, lastSessionOf, reviewMembersOf, schemaMismatch, type EntryRow, type StoredRows, type TradeRow } from './partial.ts';
 
 describe('bench Action-save card choice', () => {
@@ -214,5 +214,14 @@ describe('Open option count of the profile (T7.29-B12)', () => {
     expect(openOptionTradesOf({ partial: false, counts: { openOptionTrades: 60 } })).toBe(60);
     expect(openOptionTradesOf({ partial: false, counts: { openOptionTrades: 0 } })).toBe(0);
     expect(openOptionTradesOf({ partial: true, counts: {} })).toBe(0);
+  });
+});
+
+describe('due reflections on the day card (T11.36-F2)', () => {
+  it('should read the Close Reviews and the reflections from the counts line, 0 for one it leaves out', () => {
+    expect(dueCountsOf('200 Trades · 10 Marks, 4 expirations to settle, 99 Close Reviews and 388 reflections to go')).toEqual({ closeReviews: 99, reflections: 388 });
+    expect(dueCountsOf('2 Trades · 1 Close Review and 1 reflection to go')).toEqual({ closeReviews: 1, reflections: 1 });
+    expect(dueCountsOf('3 Trades · 5 Marks, 2 Actions to go')).toEqual({ closeReviews: 0, reflections: 0 });
+    expect(dueCountsOf('3 Trades')).toEqual({ closeReviews: 0, reflections: 0 });
   });
 });

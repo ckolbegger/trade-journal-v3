@@ -85,3 +85,15 @@ export function settlementExpectations(settlement: readonly ExpectedSettlementIt
   }
   return settlement;
 }
+
+// The due reflections the day card's counts line states, by kind: "200 Trades · 10 Marks, 4 expirations to settle, 99 Close Reviews and
+// 388 reflections to go" holds 99 Close Reviews and 388 reflections. A count the line leaves out is 0 (nothing of it is to go).
+export function dueCountsOf(line: string): { readonly closeReviews: number; readonly reflections: number } {
+  const counts = { closeReviews: 0, reflections: 0 };
+  const parts = line.replace(/ to go$/, '').split(' · ').slice(1).join(' · ').split(/, | and /);
+  for (const part of parts) {
+    const found = /^(\d+) (Close Reviews?|reflections?)$/.exec(part.trim());
+    if (found) counts[found[2]!.startsWith('Close') ? 'closeReviews' : 'reflections'] = Number(found[1]);
+  }
+  return counts;
+}

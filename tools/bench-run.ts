@@ -10,7 +10,7 @@
 // `performance.now` stay real. Before and after the runs, and
 // after each cold start, it compares the rendered Open list (figures included, with the Missing
 // Instruments' rows) with bench/expected-open-rows.json. D5 (T5.22) also opens the as-of Review before
-// and after the runs and compares the reflections it lists as due (its blockers, by Trade) with the
+// and after the runs and compares the reflections it has due (the day card's counts and its Trade lines) with the
 // generator's `asOfDueReflections` and `outstandingDebts` in bench/dataset.json; the time to render
 // that Review is disclosed, not gated. D5R (T5R.13) then times, on the Review's cards and also disclosed and
 // not gated, "open the first card" (the Review's `open` plus one `getTrade`), a Save Marks of one card's Marks, and a
@@ -21,7 +21,7 @@
 // Underlying) with `asOfReview` in bench/dataset.json. It discloses, ungated, the Closed page's render time and a
 // single Daily Trade Review Action save at the as-of Review, cold (fresh browser process) and warm. D7 (T7.29) also compares,
 // before and after the runs, the as-of Review's settlement family (each item's Trade, contract, open quantity and expiration
-// date, from its blocker and its card's Settlement panel) with `asOfReview.settlement`, on the profile with 30% option Trades. It writes
+// date, from the day card's lines and the cards they open) with `asOfReview.settlement`, on the profile with 30% option Trades. It writes
 // evidence/D07/bench.md and fails when either nearest-rank p95 exceeds its budget (cold 2,500 ms, warm 1,500 ms).
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -32,7 +32,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { chromium, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { BENCH_GENERATOR_VERSION, BENCH_TIME_ZONE, expectedSettlementDue, openOptionTradesOf, type BenchAsOfReview } from '../src/app/bench.ts';
 import { SCHEMA_VERSION } from '../src/persistence/schema.ts';
-import { cardIdentity, closedIdentity, expectedSettlementIdentity, firstDifference, settlementExpectations, settlementIdentity, tradeIdOfHref, walkedTradesOwingNothing, type ExpectedClosedRow } from './bench/compare.ts';
+import { cardIdentity, closedIdentity, dueCountsOf, expectedSettlementIdentity, firstDifference, settlementExpectations, settlementIdentity, tradeIdOfHref, walkedTradesOwingNothing, type ExpectedClosedRow } from './bench/compare.ts';
 import { BENCH_CAPACITY_FILE, BENCH_DATASET_FILE, BENCH_EXPECTED_ROWS_FILE, BENCH_PORT, BENCH_PROFILE_DIR, BENCH_SETUP_FILE, BENCH_STAMP_FILE, type BenchStamp, type ExpectedOpenRows } from './bench/profile.ts';
 import { artifactProblems, restoreReport, type BackupTimings,type ExpectedRowsProvenance, type SetupRecord } from './bench/restore-checks.ts';
 import type { CapacityFile } from './bench/restored-capacity.ts';
@@ -182,18 +182,26 @@ async function compareOpenList(page: Page, when: string, log = true) {
   return rendered.rows.length;
 }
 
-// The reflections the as-of Review lists as due: its blockers read "Reflection due for X" or
-// "N reflections due for X" for each Trade with due Debt, X naming the Trade in full ("QAJ (Long 120 shares @ $300.97)",
-// A150); the harness compares X's underlying symbol (up to the first " ("). They must equal the generator's expected
-// count and the Trades of its Outstanding Debts (both due at the as-of Review, decision 58).
+// The reflections the as-of Review has due: the day card's counts line states them ("99 Close Reviews and 388 reflections to go"),
+// and its Trade lines say which Trades still owe one ("To do: Reflection", "Close Review" or "Say why"; D9.5). They must equal the
+// generator's expected count (and its Close Reviews among them) and the Trades of its Outstanding Debts (both due at the as-of
+// Review, decision 58). The page words no count for a Trade, so each Trade is compared by its identity, not by its number of Debts.
 let expectedDue = (dataset['asOfDueReflections'] as number | undefined) ?? Number.NaN;
-let expectedDueByTrade = new Map<string, number>();
-for (const debt of (dataset['outstandingDebts'] as { underlying: string }[] | undefined) ?? []) {
-  expectedDueByTrade.set(debt.underlying, (expectedDueByTrade.get(debt.underlying) ?? 0) + 1);
-}
+const storedDebts = (dataset['outstandingDebts'] as { tradeId: string; underlying: string; kind: string }[] | undefined) ?? [];
+let expectedCloseReviews = storedDebts.filter((debt) => debt.kind === 'CloseReview').length;
+let expectedDueTrades = [...new Set(storedDebts.map((debt) => debt.tradeId))].sort();
+// The Trades owing, by Underlying, for the report.
+const tradesByUnderlying = (trades: ReadonlyMap<string, string>) => {
+  const byUnderlying = new Map<string, number>();
+  for (const underlying of trades.values()) byUnderlying.set(underlying, (byUnderlying.get(underlying) ?? 0) + 1);
+  return new Map([...byUnderlying].sort(([a], [b]) => (a < b ? -1 : 1)));
+};
+let expectedDueByTrade = tradesByUnderlying(new Map(storedDebts.map((debt) => [debt.tradeId, debt.underlying])));
 let dueBaselineTaken = !partial;
 interface DueComparison {
   readonly total: number;
+  readonly closeReviews: number;
+  // The Trades owing a reflection, counted by Underlying.
   readonly byTrade: ReadonlyMap<string, number>;
   readonly renderMs: number;
 }
@@ -276,38 +284,51 @@ async function readReviewCards(page: Page) {
   return { walk: await read('ol[aria-label="Positions"]'), owed: await read('ol[aria-labelledby="owed-group-heading"]') };
 }
 const reviewCardComparisons: { when: string; walk: number; owed: number }[] = [];
+// The day card (D9.5): the Review page's first block, named "The day".
+const dayCard = (page: Page) => page.getByRole('region', { name: 'The day' });
+// Its line for each Trade: the Trade (from its link), Underlying and what the Trade still needs, as the line words it.
+const dayLines = (day: Locator) =>
+  day
+    .getByRole('list', { name: 'Trade lines' })
+    .getByRole('listitem')
+    .evaluateAll((items) =>
+      items.map((li) => {
+        const link = li.querySelector('a');
+        return { tradeId: new URLSearchParams((link?.getAttribute('href') ?? '').split('?')[1] ?? '').get('trade') ?? '', href: link?.getAttribute('href') ?? '', underlying: link?.textContent.trim() ?? '', todo: li.lastElementChild?.textContent.trim() ?? '' };
+      }),
+    );
 async function compareDueReflections(page: Page, when: string) {
   const pressed = Date.now();
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Review' }).click();
-  const status = page.getByRole('region', { name: 'Review status' });
-  await status.waitFor({ timeout: WAIT_MS });
+  const day = dayCard(page);
+  await day.waitFor({ timeout: WAIT_MS });
   const renderMs = Date.now() - pressed;
-  const reviewDate = await status.locator('time').first().getAttribute('datetime');
-  const blockers = await status.getByRole('list', { name: 'Blockers' }).getByRole('listitem').allTextContents();
-  const byTrade = new Map<string, number>();
-  let total = 0;
-  for (const text of blockers) {
-    const found = /^(?:Reflection|(\d+) reflections) due for (.+)$/.exec(text.trim());
-    if (!found) continue;
-    const count = found[1] === undefined ? 1 : Number(found[1]);
-    const underlying = found[2]!.split(' (')[0]!;
-    byTrade.set(underlying, (byTrade.get(underlying) ?? 0) + count);
-    total += count;
-  }
+  const reviewDate = await day.locator('time').first().getAttribute('datetime');
+  // The counts line is the day card's one paragraph ending "to go"; with nothing to go the card has none and the counts are 0.
+  const countsLine = await day.locator('.day-top p').filter({ hasText: / to go$/ }).allTextContents();
+  const { closeReviews, reflections } = dueCountsOf(countsLine[0] ?? '');
+  const total = closeReviews + reflections;
+  // One line a Trade, the walked and then the owed Trades; a Trade owes a reflection when its line's to-do names one.
+  const lines = await dayLines(day);
+  const owing = lines.filter((line) => /\b(?:Reflection|Close Review|Say why)\b/.test(line.todo));
+  const dueTrades = owing.map((line) => line.tradeId).sort();
+  const byTrade = tradesByUnderlying(new Map(owing.map((line) => [line.tradeId, line.underlying])));
   if (!dueBaselineTaken) {
     // Partial dataset, first render: which reflections are due is the app's rule (one session of grace), not stored, so
     // the first render sets it. Every Trade it names must hold an Outstanding Debt in the stored data.
-    const owing = new Set(dataset['outstandingUnderlyings'] as string[]);
-    const strangers = [...byTrade.keys()].filter((t) => !owing.has(t));
+    const holding = new Set(dataset['outstandingUnderlyings'] as string[]);
+    const strangers = [...byTrade.keys()].filter((t) => !holding.has(t));
     if (strangers.length > 0) throw new Error(`the as-of Review lists reflections due for ${strangers.join(', ')}, which hold no Outstanding Debt in the stored data`);
     expectedDue = total;
+    expectedCloseReviews = closeReviews;
+    expectedDueTrades = dueTrades;
     expectedDueByTrade = new Map(byTrade);
     dueBaselineTaken = true;
     console.log(`bench:run: due reflections baseline taken ${when}: ${total}`);
   }
-  const equal = reviewDate === dataset['reviewDate'] && total === expectedDue && isDeepStrictEqual([...byTrade].sort(), [...expectedDueByTrade].sort());
-  console.log(`bench:run: as-of Review ${reviewDate} ${when}: ${total} due reflections (${[...byTrade].map(([t, n]) => `${t} ${n}`).join(', ') || 'none'}), ${equal ? 'equal to' : 'DIFFERENT from'} the expected ${expectedDue}`);
-  dueComparisons.push({ when, due: { total, byTrade, renderMs } });
+  const equal = reviewDate === dataset['reviewDate'] && total === expectedDue && closeReviews === expectedCloseReviews && isDeepStrictEqual(dueTrades, expectedDueTrades);
+  console.log(`bench:run: as-of Review ${reviewDate} ${when}: ${total} due reflections (${closeReviews} Close Reviews) on ${dueTrades.length} Trades (${[...byTrade].map(([t, n]) => `${t} ${n}`).join(', ') || 'none'}), ${equal ? 'equal to' : 'DIFFERENT from'} the expected ${expectedDue} (${expectedCloseReviews}) on ${expectedDueTrades.length}`);
+  dueComparisons.push({ when, due: { total, closeReviews, byTrade, renderMs } });
   if (!equal) throw new Error(`the as-of Review's due reflections ${when} differ from bench/dataset.json (${expectedDue} expected, Review Date ${String(dataset['reviewDate'])})`);
   // D6: the walk and the owed-reflection group are the dataset's identities, in order.
   const cards = await readReviewCards(page);
@@ -331,10 +352,11 @@ async function compareDueReflections(page: Page, when: string) {
 }
 
 // ---- The as-of Review's settlement family (D7, T7.29) ---------------------------------------------------------
-// The Review lists a "Settlement Due for <contract>, which expired <date>" blocker for each settlement item, linking to the
-// Trade's card. The comparison is the blockers in the Review's order, each by its Trade (from the link), contract and
-// expiration date, plus the open quantity and contract that the Trade's Settlement panel shows once the link has opened its
-// card, with `asOfReview.settlement` in bench/dataset.json (the family in the Review's order: expiration date, then Trade).
+// The day card counts the expirations to settle ("4 expirations to settle") and has a line for each, "To do: Settle", linking to the
+// Trade's card (D9.5). The comparison is the items' Trade (from the link), contract and expiration date (the card's "Settlement Due for
+// <contract>, which expired <date>" text, read once the link has opened the card) and open quantity (the card's summary, "Long 20 Nov 20
+// $115 Call"), with `asOfReview.settlement` in bench/dataset.json. The lines follow the walk's attention order, not the dataset's (expiration
+// date, then Trade), so the items are compared in the dataset's order, each found by its Trade.
 const settlementComparisons: { when: string; items: number }[] = [];
 // The generator's rule: its Settlement Due contracts at the as-of Review, fewer when the profile has fewer Open option Trades;
 // a partial dataset records none.
@@ -343,27 +365,27 @@ async function compareSettlement(page: Page, when: string) {
   const expectedItems = settlementExpectations(asOfReview?.settlement, EXPECTED_SETTLEMENT_DUE);
   if (!expectedItems) return;
   const expectedIdentities = expectedItems.map(expectedSettlementIdentity);
-  const status = page.getByRole('region', { name: 'Review status' });
-  const blockers = await status
-    .getByRole('list', { name: 'Blockers' })
-    .getByRole('listitem')
-    .evaluateAll((items) => items.filter((li) => (li.textContent ?? '').startsWith('Settlement Due for ')).map((li) => ({ text: (li.textContent ?? '').trim(), href: li.querySelector('a')?.getAttribute('href') ?? '' })));
-  const identities: string[] = [];
-  for (const blocker of blockers) {
-    const words = /^Settlement Due for (.+), which expired (.+)$/.exec(blocker.text);
-    const tradeId = new URLSearchParams(blocker.href.split('?')[1] ?? '').get('trade');
-    if (!words || !tradeId) {
-      identities.push(`unreadable blocker "${blocker.text}" (${blocker.href})`);
+  const day = dayCard(page);
+  const items = (await dayLines(day)).filter((line) => /\bSettle\b/.test(line.todo));
+  const toSettle = /(\d+) expirations? to settle/.exec((await day.locator('.day-top p').filter({ hasText: / to go$/ }).first().textContent()) ?? '')?.[1];
+  const byTrade = new Map<string, string>();
+  for (const item of items) {
+    await day.locator(`a[href="${item.href}"]`).click();
+    const card = page.locator(`li.review-card[data-trade-id="${item.tradeId}"]`);
+    await card.locator('section[aria-label="Expired contract"]').waitFor({ timeout: WAIT_MS });
+    const due = ((await card.locator('p').filter({ hasText: /^Settlement Due for / }).first().textContent()) ?? '').trim();
+    const words = /^Settlement Due for (.+), which expired (.+)$/.exec(due);
+    const held = /^(Long|Short) (\d+) /.exec(((await card.locator('.review-card-summary').first().textContent()) ?? '').trim());
+    if (!words || !held) {
+      byTrade.set(item.tradeId, `unreadable card "${due}" (${item.href})`);
       continue;
     }
-    await status.locator(`a[href="${blocker.href}"]`).click();
-    const panel = page.locator(`li[data-trade-id="${tradeId}"] section[aria-label="Settlement"]`);
-    await panel.waitFor({ state: 'attached', timeout: WAIT_MS });
-    const shown = await panel.locator('dd').allTextContents();
-    const panelContract = shown[0]?.trim() ?? '';
-    identities.push(settlementIdentity(tradeId, panelContract === words[1] ? words[1] : `${words[1]} (panel: ${panelContract})`, shown[1]?.trim() ?? '', words[2]!));
+    byTrade.set(item.tradeId, settlementIdentity(item.tradeId, words[1]!, `${held[1]} ${held[2]} contract${held[2] === '1' ? '' : 's'}`, words[2]!));
   }
-  const difference = firstDifference(expectedIdentities, identities);
+  // The dataset's order; a Trade the page lists that the dataset does not is placed after, so it shows as a difference.
+  const expectedIds = expectedItems.map((item) => item.tradeId);
+  const identities = [...expectedIds.flatMap((id) => (byTrade.has(id) ? [byTrade.get(id)!] : [])), ...[...byTrade].filter(([id]) => !expectedIds.includes(id)).map(([, identity]) => identity)];
+  const difference = (toSettle === String(expectedItems.length) ? undefined : `the day card counts ${toSettle ?? 'no'} expirations to settle, ${expectedItems.length} expected`) ?? firstDifference(expectedIdentities, identities);
   console.log(`bench:run: as-of Review settlement family ${when}: ${identities.length} items ${difference ? `DIFFERENT (${difference})` : 'equal'}`);
   if (difference) throw new Error(`the as-of Review's settlement family ${when} differs from asOfReview.settlement: ${difference}`);
   settlementComparisons.push({ when, items: identities.length });
@@ -426,7 +448,7 @@ async function leaveReview(page: Page) {
 async function timeOpenFirstCard(page: Page): Promise<number> {
   await leaveReview(page);
   const ms = await pressToRendered(page, { kind: 'cardLoaded' }, () => primaryLink(page, 'Review').click());
-  await page.getByRole('region', { name: 'Review status' }).waitFor({ timeout: WAIT_MS });
+  await dayCard(page).waitFor({ timeout: WAIT_MS });
   return ms;
 }
 
@@ -667,7 +689,7 @@ const playwrightVersion = (JSON.parse(await readFile('node_modules/@playwright/t
 const cpus = os.cpus();
 
 const dueLine = (c: { when: string; due: DueComparison }) =>
-  `| ${c.when} | ${c.due.total} (${[...c.due.byTrade].map(([t, n]) => `${t} ${n}`).join(', ')}) | ${expectedDue} (${[...expectedDueByTrade].map(([t, n]) => `${t} ${n}`).join(', ')}) | equal | ${c.due.renderMs} ms |`;
+  `| ${c.when} | ${c.due.total} (${c.due.closeReviews} Close Reviews), ${[...c.due.byTrade].map(([t, n]) => `${t} ${n}`).join(', ')} | ${expectedDue} (${expectedCloseReviews} Close Reviews), ${[...expectedDueByTrade].map(([t, n]) => `${t} ${n}`).join(', ')} | equal | ${c.due.renderMs} ms |`;
 const commit = execFileSync('git', ['rev-parse', 'HEAD']).toString().trim();
 const dirty = execFileSync('git', ['status', '--porcelain', '--', 'src', 'tools', 'bench', 'package.json']).toString().trim() !== '';
 
@@ -727,9 +749,9 @@ ${partial ? partialSection() : ''}Open list compared with ${partial ? 'its first
 
 ## As-of Review's due reflections (T5.22)
 
-The harness opens the Review from the primary navigation and reads its blockers: each "Reflection due for X" or "N reflections due for X" is a reflection due at the as-of Review (X names the Trade in full; the harness compares its underlying symbol) (Review Date ${String(dataset['reviewDate'])}). ${partial ? 'In the partial dataset the stored data does not say which reflections are due (the rule is one session of grace), so the first render sets the expected values after checking that every Trade it names holds an Outstanding Debt in the stored data; every later render must equal it.' : `The expected values are \`asOfDueReflections\` and the Trades of \`outstandingDebts\` in \`bench/dataset.json\` (the Outstanding Debts are from ${((dataset['outstandingDebts'] as { momentDate: string }[] | undefined) ?? []).map((d) => d.momentDate).join(' and ')}, both due at the as-of Review, decision 58).`} A difference fails the run.
+The harness opens the Review from the primary navigation and reads the day card: its counts line ("N Close Reviews and N reflections to go") states the reflections due at the as-of Review, and each of its Trade lines that still needs a Reflection, Close Review or Say why is a Trade that owes one; the page words no count for a Trade, so each Trade is compared by its identity (Review Date ${String(dataset['reviewDate'])}). ${partial ? 'In the partial dataset the stored data does not say which reflections are due (the rule is one session of grace), so the first render sets the expected values after checking that every Trade it lists holds an Outstanding Debt in the stored data; every later render must equal it.' : `The expected values are \`asOfDueReflections\` and the Trades of \`outstandingDebts\` in \`bench/dataset.json\` (the Outstanding Debts are from ${((dataset['outstandingDebts'] as { momentDate: string }[] | undefined) ?? []).map((d) => d.momentDate).join(' and ')}, both due at the as-of Review, decision 58).`} A difference fails the run.
 
-| When | Due reflections listed (by Trade) | Expected | Result | Time from the click on Review to its status (disclosed, not gated) |
+| When | Due reflections (Close Reviews), Trades owing by Underlying | Expected | Result | Time from the click on Review to its status (disclosed, not gated) |
 |---|---|---|---|---|
 ${dueComparisons.map(dueLine).join('\n')}
 
@@ -754,7 +776,7 @@ Each is the time from the pointer press to the rendered result, on the mature da
 - **Closed page.** The generator records no Closed page, so the expected first page is derived from the stored data: the first ${CLOSED_PAGE_SIZE} Closed Trades of the profile's \`byLifecycleTerminal\` index (terminal time descending), read raw in the page before any timed run. Each rendered row (its Trade from the link, Underlying and Close date in ${BENCH_TIME_ZONE}) must equal the stored Trade's, in order, before the runs (${expectedClosedIdentities.length} rows equal) and after them (${expectedClosedIdentities.length} rows equal), and at each of the ${closedRenderMs.length} renders below. Realized figures, Disposition and Close Reason are not compared (the stored Trade does not hold them).
 - **Review walk and owed group.** The as-of Review's cards must equal ${partial ? 'the stored data\'s members (the walk is the Trades open at the close, the owed group the Trades outside it with an Outstanding Debt, each by Trade and Underlying), and the order of the first render in every later render' : '`asOfReview` in `bench/dataset.json`, in order'}, each by its Trade (\`data-trade-id\`) and Underlying${partial ? '' : ' (the walked Trades\' Underlyings are read from the stored Trades, the owed group\'s are the dataset\'s)'}:${reviewCardComparisons.map((c) => `${c.when} ${c.walk} walked and ${c.owed} owed cards equal`).join('; ')}. The owed group's Debt identities are not rendered, so they are not compared here; the Trades and their order are.
 
-- **Settlement family (T7.29).** The as-of Review's "Settlement Due for ..." blockers must equal \`asOfReview.settlement\` in \`bench/dataset.json\`, in the Review's order, each by its Trade (from the blocker's link), contract, open quantity (read from the Settlement panel the link opens) and expiration date: ${settlementComparisons.map((c) => `${c.when} ${c.items} items equal`).join('; ') || 'not compared (the dataset records no settlement family)'}. The Open list's rows, option figures and dated lines included, are the \`bench/expected-open-rows.json\` comparison in the first section; the profile holds ${String((dataset['counts'] as Record<string, number>)['optionTrades'] ?? 0)} option Trades of ${String((dataset['counts'] as Record<string, number>)['trades'])} and ${String((dataset['counts'] as Record<string, number>)['openOptionTrades'] ?? 0)} Open ones.
+- **Settlement family (T7.29).** The day card's "To do: Settle" lines (and its "N expirations to settle" count) must equal \`asOfReview.settlement\` in \`bench/dataset.json\`, each by its Trade (from the line's link), contract and expiration date (the "Settlement Due for ..." text of the card the link opens) and open quantity (the card's summary); the lines follow the walk's attention order, so they are matched to the dataset's order by Trade: ${settlementComparisons.map((c) => `${c.when} ${c.items} items equal`).join('; ') || 'not compared (the dataset records no settlement family)'}. The Open list's rows, option figures and dated lines included, are the \`bench/expected-open-rows.json\` comparison in the first section; the profile holds ${String((dataset['counts'] as Record<string, number>)['optionTrades'] ?? 0)} option Trades of ${String((dataset['counts'] as Record<string, number>)['trades'])} and ${String((dataset['counts'] as Record<string, number>)['openOptionTrades'] ?? 0)} Open ones.
 
 | Measure (disclosed, not gated) | Runs | Median | Nearest-rank p95 | Min | Max |
 |---|---|---|---|---|---|
