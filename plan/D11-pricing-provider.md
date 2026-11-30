@@ -764,7 +764,7 @@ Status, not plan: editing this section is not a plan revision (decision 100, ame
 | T11.33 | Standard | Done | `948c0839`; F1 `20f4d422`; data `10bc7e01` |
 | T11.34 | Standard | Done | `e67c446b`; B1 `179f4375`; B2 `c40d925a` |
 | T11.35 | Standard | Done | `6a0ef54a` |
-| T11.36 | Gate | Not started | |
+| T11.36 | Gate | In progress from `b9e8856b` | |
 
 ## Appendix: lookup commands and output
 

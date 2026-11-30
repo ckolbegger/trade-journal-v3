@@ -1132,3 +1132,24 @@ Structural task; no production change (`git diff -- src` empty after every mutat
 ocr of T11.35 (session 7e2706ae): complete, 4 files, no findings. `evidence/D11/ocr/T11.35-6a0ef54a.json`.
 
 *Suite run `t11.35-standard` (at `6a0ef54a`, browser-task):* unit 289 / 3,522; integration 178 / 455; browser 5 + 46 = 51 passed; checks 14 of 14 exit 0. `run-complete.sh`: run complete. T11.35 done.
+
+## T11.36 (final gate)
+
+Unused-code audit started at `b9e8856b` (range `197f07ae..b9e8856b`, Part B since T11.23's gate closed).
+
+**Unused-code audit** (fresh general-purpose agent, medium effort; proofs in a scratch clone at `b9e8856b`: with all three deleted, typecheck and lint exit 0, unit 289 / 3,522 pass, integration 178 / 455 pass). All three are D11 code:
+1. `ProvisionalValuation.state` (`src/coordinators/valuation/value-trade.ts:22`, `:102`), T11.25: returned, never read.
+2. The `type ProvisionalPrice` re-export in `src/modules/market-data/index.ts:10`, T11.24: imported nowhere.
+3. `dispositionsFor`'s `export` and its `counts` return (`src/app/bench-generator.ts:306`, `:315`), orphaned by T11.33.
+
+Kept, required by the plan: `RecoverResult.provisional` (A331, T11.24 case 1); `ProvisionalPrice.providerId` (T11.24 case 1). Kept (main session): the Review route's `Provisional` variants (T11.31; the capabilities test I11.8 pins them; S5 names the variant for the capability rows). Older code to tech debt: `drawStrip`'s `candles = true` default is used only by `PriceStrip`, dead since T9AR.10.
+
+**T11.36-F1** (Full, deletions only) removes the three.
+
+*T11.36-F1 done:* `22f81dd1` (the patch file was corrupt at its end, so the three deletions were applied by hand to match it). Typecheck, tsc6, lint, lint:deps, verify:capabilities exit 0; unit 289 / 3,522, integration 178 / 455; `e2e/d11/provisional.spec.ts` 10 pass.
+
+### T11.36-F1
+
+ocr of T11.36-F1 (session 134fedf4): complete, 3 files, no findings. `evidence/D11/ocr/T11.36-F1-22f81dd1.json`.
+
+*Gate run `t11.36-gate` (at `22f81dd1`, browser-full):* unit 289 / 3,522; integration 178 / 455; browser 129 + 79 + 55 + 239 = 502 passed (4 skipped); checks 14 of 14 exit 0; `acceptance-commands.sh` exit 0 (23 commands, 0 failed). `run-complete.sh`: run complete.
