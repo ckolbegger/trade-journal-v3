@@ -86,6 +86,54 @@
   stroke-width: 1.5;
 }
 
+/* A Daily Bar (T11.29): a wick from the low to the high and a body from the open to the close. Colour is never the only signal: a day that closed
+   up has a hollow body, one that closed down a filled one, and the cards list the four prices. */
+.replay-plot .candle .wick {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.2;
+}
+
+.replay-plot .candle .body {
+  stroke: var(--ink);
+  stroke-width: 1.2;
+}
+
+.replay-plot .candle.up .body {
+  fill: var(--card);
+}
+
+.replay-plot .candle.down .body {
+  fill: var(--ink);
+}
+
+/* The candles switch, above the charts. */
+.replay-candles {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--muted);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.replay-candles[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--card);
+}
+
+.replay-candles:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .replay-candles {
+    min-height: 44px;
+  }
+}
+
 .replay-plot .cursor {
   stroke: var(--focus);
   stroke-width: 1.5;

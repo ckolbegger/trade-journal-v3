@@ -63,6 +63,8 @@ export interface PlotSession {
   readonly underlyingMark: number | null;
   // The Underlying's Mark as labelled when the slider rests on this session ("$53.10").
   readonly underlyingLabel?: string;
+  // T11.29: the session's Daily Bar (`words`: its candle's accessible description) on the Underlying, as the numbers the chart places (a candle); absent for a close-only session.
+  readonly bar?: { readonly open: number; readonly high: number; readonly low: number; readonly close: number; readonly words: string };
   // The Trade P&L; null for a session without a figure (the area breaks).
   readonly tradePnl: number | null;
   // What the Trade has banked (its realized result so far); negative for a realized loss.
@@ -124,6 +126,8 @@ export interface ReplayPlotProps {
   readonly onHoverSession?: (index: number | null) => void;
   // The session under hover or focus, which the frame passes back so the plot can mark it.
   readonly hoverIndex?: number | null;
+  // T11.29: the whole Trade has a session with a Bar (not only the revealed ones), so the candles switch is offered.
+  readonly hasBars?: boolean;
 }
 
 // A figure in the readout: its kind decides the wording's treatment (W43).

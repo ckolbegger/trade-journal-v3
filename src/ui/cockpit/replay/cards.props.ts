@@ -1,5 +1,5 @@
 import type { TradeReplayView } from '../../../app/types.ts';
-import { shortDate } from '../../format.ts';
+import { decimalMoney, shortDate } from '../../format.ts';
 import { NO_MARK } from './readout.props.ts';
 import type { ReadoutGroup, ReadoutValue, SessionCardBody, SessionCardRow, StakeRow } from './replay.types.ts';
 import { markerPlanWords } from './session-words.props.ts';
@@ -13,6 +13,10 @@ const stakeCardRow = ({ label, term, fromHere, r, pnlIfHit, weight }: StakeRow):
 // figureParts moved to figure-parts.ts, shared with the readout and the overlay's header; it stays importable from here.
 export { figureParts, type FigurePart } from './figure-parts.ts';
 
+// "Open $57.10 · High $58.40 · Low $56.90 · Close $57.80": every price carries its "$" in the replay (W58).
+export const barWords = ({ open, high, low, close }: { open: string; high: string; low: string; close: string }): string =>
+  `Open ${decimalMoney(open)} · High ${decimalMoney(high)} · Low ${decimalMoney(low)} · Close ${decimalMoney(close)}`;
+
 export function cardOf(session: ViewSession, readout: readonly ReadoutGroup[]): SessionCardBody {
   const group = (title: string) => readout.find((g) => g.title === title);
   const plain = (rows: readonly { label: string; value: ReadoutValue; term?: string; tag?: string }[] | undefined, only?: readonly string[]): SessionCardRow[] =>
@@ -24,6 +28,12 @@ export function cardOf(session: ViewSession, readout: readonly ReadoutGroup[]): 
     heading: shortDate(session.date),
     rows: [
       ...plain(group('Marks')?.rows),
+      // T11.29: a Bar's open, high, low and close, the candle's textual equivalent. Only the card holds them; the readout and the hover do not.
+      ...session.marks.flatMap(({ instrument, resolution }) =>
+        resolution.bar
+          ? [{ label: `${instrument.symbol} Bar`, value: { kind: 'Figure' as const, text: barWords(resolution.bar) } }]
+          : [],
+      ),
       // The Trade P&L needs the Mark: a session without one reads the dash, not the reason the readout words (A281).
       ...plain(going?.rows).map((row) => (row.label === 'Trade P&L' && session.tradePnl.kind !== 'Value' ? { ...row, value: NO_MARK } : row)),
       ...plain(group('Position')?.rows, ['Held', 'Behaves like']),

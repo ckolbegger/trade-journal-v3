@@ -16,7 +16,7 @@ const WIDTH_MIN = 200;
 
 // One hit area per revealed session, over the column both charts share (they use the same time axis): a button named by
 // the session's date label. Hover and focus report the session, leave and blur its end, a click or tap selects it.
-function SessionHits({ props, width }: { props: ReplayPlotProps; width: number }) {
+function SessionHits({ props, width, candles }: { props: ReplayPlotProps; width: number; candles: boolean }) {
   const time = timeAxis(width, props.axis.slots);
   // Pointer and focus each hold a session; the pointer's wins while it is over one, then the focused one, else none.
   const held = useRef<{ pointer: number | null; focus: number | null }>({ pointer: null, focus: null });
@@ -33,6 +33,7 @@ function SessionHits({ props, width }: { props: ReplayPlotProps; width: number }
           type="button"
           className="replay-hit"
           aria-label={s.dateLabel}
+          aria-describedby={candles && s.bar ? `${props.describedBy}-candle-${s.slot}` : undefined}
           data-hovered={props.hoverIndex === i ? 'true' : undefined}
           style={{ left: `${(((time.x(s.slot) - time.column / 2) / width) * 100).toFixed(3)}%`, width: `${((time.column / width) * 100).toFixed(3)}%` }}
           // A touch or pen contact is a tap (it selects), not a hover: only a mouse hovers.
@@ -67,6 +68,13 @@ function SessionHits({ props, width }: { props: ReplayPlotProps; width: number }
           }}
         />
       ))}
+      {props.sessions.map((s) =>
+        candles && s.bar ? (
+          <span key={s.slot} id={`${props.describedBy}-candle-${s.slot}`} hidden>
+            {s.bar.words}
+          </span>
+        ) : null,
+      )}
     </div>
   );
 }
@@ -144,16 +152,23 @@ export function CorridorPlot(props: ReplayPlotProps) {
   const narrow = measured > 0 && measured < WIDTH_PHONE;
   const width = drawingWidth(measured, props.compact);
   const plot = narrow || props.compact ? { ...props, compact: true } : props;
-  const strip = drawStrip(plot, width);
+  // U11: candles are on each time the Replay opens (the plot mounts with it) and are not remembered.
+  const [candles, setCandles] = useState(true);
+  const strip = drawStrip(plot, width, candles);
   const pnl = drawPnl(plot, width);
   return (
     <div className="replay-corridor">
+      {props.hasBars && (
+        <button type="button" className="replay-candles" aria-pressed={candles} onClick={() => setCandles(!candles)}>
+          Candles
+        </button>
+      )}
       <div className="replay-plot-frame" ref={box}>
         <div className="replay-plot" role="img" aria-label={props.accessibleName} aria-describedby={props.describedBy}>
           {strip.svg}
           {pnl.svg}
         </div>
-        <SessionHits props={props} width={width} />
+        <SessionHits props={props} width={width} candles={candles} />
       </div>
       {pnl.strip && pnl.strip.length > 0 && <p className="replay-strip-labels"><Words text={pnl.strip.join(' · ')} /></p>}
       <Key entries={keyOf(props.sessions, new Set([...strip.drawn, ...pnl.drawn]), pnl.crossingLabels)} />

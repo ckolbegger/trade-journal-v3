@@ -5,6 +5,7 @@ import { Rational } from '../../../domain/values/index.ts';
 import { signed } from '../../figures.ts';
 import { decimalMoney, money, quantity, shortDate, summaryStrike } from '../../format.ts';
 import type { LabelledFigure, PlotKeyEntry, PlotMarker, PlotSession, ReplayProps, ReplayPlotProps } from './replay.types.ts';
+import { barWords } from './cards.props.ts';
 import { FILL_VERBS, markerWords } from './session-words.props.ts';
 
 // What the plot draws (W39 to W41, W44): finished values turned into the numbers it places, beside their finished labels.
@@ -41,12 +42,20 @@ function plotMarkerOf(marker: Marker): PlotMarker {
   return { id: marker.id, kind: marker.kind, effect: marker.effect, label: markerWords(marker), ...(short !== undefined && { shortLabel: short }), isEntry: marker.effect === 'Opened' };
 }
 
+// T11.29: the Bar beside an Available Mark, on the Instrument the chart draws (the stock, or the option's Underlying).
+function underlyingBarOf(view: TradeReplayView, session: ViewSession) {
+  const underlying = view.instruments.find((i) => i.kind === 'Stock');
+  const found = underlying && session.marks.find((m) => instrumentKey(m.instrument) === instrumentKey(underlying));
+  return found?.resolution.kind === 'Available' ? found.resolution.bar : undefined;
+}
+
 export function plotSessionOf(view: TradeReplayView, index: number): PlotSession {
   const session = view.sessions[index]!;
   const f = session.figures;
   const underlying = view.instruments.find((i) => i.kind === 'Stock');
   const found = underlying && session.marks.find((m) => instrumentKey(m.instrument) === instrumentKey(underlying));
   const price = found?.resolution.kind === 'Available' ? found.resolution.mark.price : undefined;
+  const bar = underlyingBarOf(view, session);
   const banked = session.realizedPnl.compare(ZERO) !== 0;
   const risk = f?.ongoingRiskToStop;
   const reward = f?.incrementalRewardToTarget;
@@ -84,6 +93,7 @@ export function plotSessionOf(view: TradeReplayView, index: number): PlotSession
     dateLabel: shortDate(session.date),
     underlyingMark: price === undefined ? null : Number(price),
     ...(price !== undefined && { underlyingLabel: decimalMoney(price) }),
+    ...(bar && { bar: { open: Number(bar.open), high: Number(bar.high), low: Number(bar.low), close: Number(bar.close), words: `Candle · ${barWords(bar)}` } }),
     tradePnl: session.tradePnl.kind === 'Value' ? asNumber(session.tradePnl.value) : null,
     banked: asNumber(session.realizedPnl),
     ...(banked && { bankedLabel: `Realized ${chartSigned(session.realizedPnl)}` }),
@@ -145,6 +155,7 @@ export function plotBaseOf(view: TradeReplayView): ReplayProps['plotBase'] {
     pnlTitle: 'Trade P&L',
     accessibleName: `${underlying} Marks and Trade P&L by session`,
     describedBy: `replay-cards-${view.tradeId}`,
+    ...(view.sessions.some((s) => underlyingBarOf(view, s) !== undefined) && { hasBars: true }),
     anchors: {
       ...(entry !== undefined && { entryPrice: asNumber(entry) }),
       priceLines: priceLinesOf(view, contract),

@@ -1,5 +1,5 @@
 import { axisMoney, type DrawnChart, LabelPlacer, priceRange, tickFits, ticks, timeAxis, valueAxis, type Spot } from './geometry.ts';
-import type { PlotKeyEntry, ReplayPlotProps } from './replay.types.ts';
+import type { PlotKeyEntry, PlotSession, ReplayPlotProps } from './replay.types.ts';
 
 // A phone's chart is shorter (13 px: 12 to fit, 1 more for the half pixel the page's own spacing rounds to), so the replay
 // fits one screen at 320 by 667 with the P&L chart 200 high.
@@ -15,20 +15,25 @@ export function PriceStrip({ props, width }: { props: ReplayPlotProps; width: nu
 }
 
 // The strip and what it drew, so the key names only what is on the page.
-export function drawStrip(props: ReplayPlotProps, width: number): DrawnChart {
+// `candles` is the trader's switch (U11): off, every session with a Mark is a point on it.
+export function drawStrip(props: ReplayPlotProps, width: number, candles = true): DrawnChart {
   const { sessions, anchors, axis } = props;
   const HEIGHT = props.compact ? HEIGHT_PHONE : HEIGHT_FULL;
   const FLOOR = HEIGHT - 20;
   const time = timeAxis(width, axis.slots);
   const anchorPrices = [...(anchors.entryPrice === undefined ? [] : [anchors.entryPrice]), ...anchors.priceLines.map((l) => l.price)];
-  const marks = sessions.flatMap((s) => (s.underlyingMark === null ? [] : [s.underlyingMark]));
+  // A candle's wick reaches the day's high and low, so the range holds them whether or not candles are on (the switch rescales nothing).
+  const marks = sessions.flatMap((s) => (s.underlyingMark === null ? [] : [s.underlyingMark, ...(s.bar ? [s.bar.high, s.bar.low] : [])]));
   const [min, max] = priceRange(anchorPrices, marks);
   const value = valueAxis([min, max], TOP, FLOOR);
 
   const current = sessions[props.sliderIndex];
+  // A session drawn as a candle has no point of its own, except the slider's, which keeps its ring on the Mark.
+  const asCandle = (s: PlotSession) => candles && s.bar !== undefined && s.underlyingMark !== null;
   const drawn = sessions.flatMap((s) =>
-    s.underlyingMark === null ? [] : [{ x: time.x(s.slot), y: value.y(s.underlyingMark), current: s === current }],
+    s.underlyingMark === null || (asCandle(s) && s !== current) ? [] : [{ x: time.x(s.slot), y: value.y(s.underlyingMark), current: s === current }],
   );
+  const bodyWidth = Math.max(3, Math.min(10, time.column * 0.5));
   let d = '';
   let open = false;
   for (const s of sessions) {
@@ -116,6 +121,16 @@ export function drawStrip(props: ReplayPlotProps, width: number): DrawnChart {
           <path key={s.slot} className="marker-line" d={`M${f1(time.x(s.slot))} ${TOP}V${FLOOR}`} />
         ))}
       <path className="mark-line" d={d} />
+      {sessions.filter(asCandle).map((s) => {
+        const { open, high, low, close } = s.bar!;
+        const top = value.y(Math.max(open, close));
+        return (
+          <g key={s.slot} className={`candle ${close >= open ? 'up' : 'down'}`} data-slot={s.slot}>
+            <path className="wick" d={`M${f1(time.x(s.slot))} ${f1(value.y(high))}V${f1(value.y(low))}`} />
+            <rect className="body" x={f1(time.x(s.slot) - bodyWidth / 2)} y={f1(top)} width={f1(bodyWidth)} height={f1(Math.max(1, value.y(Math.min(open, close)) - top))} />
+          </g>
+        );
+      })}
       {drawn.map((p) => (
         <circle key={p.x} className={p.current ? 'mark current' : 'mark'} cx={f1(p.x)} cy={f1(p.y)} r={p.current ? 5 : 3} />
       ))}
