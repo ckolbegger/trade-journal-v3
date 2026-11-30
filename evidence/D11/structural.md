@@ -862,3 +862,15 @@ ocr of T11.27-B1 (session a430b4df): complete, 2 files, no findings. `evidence/D
 **ocr:** T11.27 one Valid finding, bug task T11.27-B1; T11.27-B1 no findings.
 
 **Suite runs:** `t11.27-trade-latest` (browser-task) at `18f16656`, all pass (unit 288 / 3507; integration 173 / 438; browser 5 and 26; checks 14 of 14), before the bug task. **`t11.27-trade-latest-b`** (browser-task), at `78b7357c`: unit 288 / 3508 pass; integration 173 / 438 pass; browser 5 and 26 pass; checks 14 of 14 exit 0. `run-complete.sh`: run complete.
+
+## T11.28 — The replay's sessions carry each Bar (Full)
+
+Commit `520c809e` (tests only; no production change). **All three cases first-run passes**, because T11.12 (with T11.23-F3) already carries the Bar through `assemble-replay.ts`; each with a mutation check failing by assertion (`...bar` removed from the Available resolution; `frameOf` taking the Bar's high; a second series read over another range — a repeat of the same call is cached by the read session and invisible to the store). New `tests/integration/d11/replay-bars.test.ts` (real facade, emulator). The Bar is `sessions[].marks[].resolution.bar` (`ReplayBar {open, high, low, close, revisionNumber, source, savedAt}`), not on the Mark itself; an option's contract has none, its Underlying's marks carry it. Browser: not run (no screen).
+
+## T11.28
+
+ocr of T11.28 (session d3b43114): complete, 1 file, no findings. `evidence/D11/ocr/T11.28-520c809e.json`.
+
+**ocr** (`520c809e`): no findings.
+
+**Suite run `t11.28-replay-bars`** (browser-auto 0d82dd08 chose the task tier), at `520c809e`: unit 288 / 3508 pass; integration 174 / 441 pass; browser 5 and 26 pass; checks 14 of 14 exit 0. `run-complete.sh`: run complete.
