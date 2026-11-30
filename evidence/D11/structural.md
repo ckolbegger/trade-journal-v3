@@ -898,3 +898,15 @@ ocr of T11.29-B1 (session 9cd61268): complete, 1 file, no findings. `evidence/D1
 **ocr:** T11.29 one Valid test finding, bug task T11.29-B1 (tests only); T11.29-B1 no findings.
 
 **Suite run `t11.29-candles`** (browser-task), at `7da10cb6`: unit 289 / 3514 pass; integration 174 / 441 pass; browser 5 and 26 pass; checks 14 of 14 exit 0. T11.29-B1 changes one unit test file only, so no rerun (as T11.16-F2): its subagent ran `src/ui/cockpit` (483 pass), the two Replay chart specs (20 pass), typecheck and lint. `run-complete.sh`: run complete.
+
+## T11.30 — Price History's hover text gains a Bar's high and low (Standard)
+
+Commit `cb8d0fb5`. Two cases red by assertion then green. W179 goes after the source and before an Overridden or Corrected note ("Pricing provider · close of Oct 14. H 58.40 L 56.90"; "Manual · saved … . H $30.50 L $28.50. Overridden"); an overridden Mark in a Bar session carries it too. The range uses the cell's own price form: "$" on a stock Trade's cells, none on an option Trade's Underlying (W179's example). Option guard: `instrument.kind === 'Stock'`. `e2e/d11/override.spec.ts`'s four label and title expectations updated for the range. Browser (decision 143): 4 spec files reading Price History's cells, 13 pass.
+
+## T11.30
+
+ocr of T11.30 (session 5e59f932): complete, 3 files, no findings. `evidence/D11/ocr/T11.30-cb8d0fb5.json`.
+
+**ocr** (`cb8d0fb5`): no findings.
+
+**Suite run `t11.30-history-range`** (browser-task), at `cb8d0fb5`: unit 289 / 3519 pass; integration 174 / 441 pass; browser 5 and 26 pass; checks 14 of 14 exit 0. `run-complete.sh`: run complete.

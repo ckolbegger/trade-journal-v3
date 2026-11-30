@@ -758,7 +758,7 @@ Status, not plan: editing this section is not a plan revision (decision 100, ame
 | T11.27 | Standard | Done | `18f16656`; B1 `78b7357c` |
 | T11.28 | Full | Done | `520c809e` |
 | T11.29 | Standard | Done | `7da10cb6`; B1 `5c4d54fc` |
-| T11.30 | Standard | Not started | |
+| T11.30 | Standard | Done | `cb8d0fb5` |
 | T11.31 | Standard | Not started | |
 | T11.32 | Full | Not started | |
 | T11.33 | Standard | Not started | |

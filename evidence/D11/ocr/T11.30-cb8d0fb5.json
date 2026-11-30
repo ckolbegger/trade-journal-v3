@@ -1,0 +1,112 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 3 selected item(s).",
+  "summary": {
+    "files_reviewed": 3,
+    "comments": 0,
+    "total_tokens": 83128,
+    "input_tokens": 82734,
+    "output_tokens": 394,
+    "cache_read_tokens": 9984,
+    "elapsed": "20s"
+  },
+  "tool_calls": {
+    "total": 8,
+    "by_tool": {
+      "code_search": 3,
+      "file_read": 5
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "small change set",
+      "files": [
+        "e2e/d11/override.spec.ts",
+        "src/ui/cockpit/drawers/price-history.props.test.tsx",
+        "src/ui/cockpit/drawers/price-history.props.ts"
+      ]
+    }
+  ],
+  "session_id": "5e59f932-2c04-4f9b-8dae-748c907b2b7c",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "5e59f932-2c04-4f9b-8dae-748c907b2b7c",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "cb8d0fb5",
+      "resolved_base": "1cd9409b9d0234c8c987f5356ff5b26cd20b3779",
+      "resolved_head": "cb8d0fb59453b7a4302ae1da8c6bc024986407e0",
+      "exact_range": "1cd9409b9d0234c8c987f5356ff5b26cd20b3779..cb8d0fb59453b7a4302ae1da8c6bc024986407e0",
+      "source_artifact_sha256": "9136ae7daec8043064a74b29006cd7933d66f59063afd13893d69608a9133996"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "23b0d911b83585eec0e30105e7f56d8961ac3389c3033b81658164e2dbcdf19a",
+          "path": "e2e/d11/override.spec.ts",
+          "fingerprint": "70c9ca09d4cd5f32a9c5c7844a2d013c7b80f16237b96d99ac1e2f4db635a04b"
+        },
+        {
+          "item_id": "ef97ec8adcb3f7b11445abde758d6f413b0e72418b1d1e70110aaeb9d0da2558",
+          "path": "src/ui/cockpit/drawers/price-history.props.ts",
+          "fingerprint": "0fdc0827fb77391d036fc394135336240cbd9e23623ede9e32dc92fcbc618779"
+        },
+        {
+          "item_id": "f17148ce925f689ef36048ab528a1c1fc622264812e6a2b3ad4bf29f654514db",
+          "path": "src/ui/cockpit/drawers/price-history.props.test.tsx",
+          "fingerprint": "b311439b48ceb2534e15bba73d007b7f8c8c68036bab1a09488c9f1d8756d21b"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "23b0d911b83585eec0e30105e7f56d8961ac3389c3033b81658164e2dbcdf19a",
+          "path": "e2e/d11/override.spec.ts",
+          "fingerprint": "70c9ca09d4cd5f32a9c5c7844a2d013c7b80f16237b96d99ac1e2f4db635a04b"
+        },
+        {
+          "item_id": "ef97ec8adcb3f7b11445abde758d6f413b0e72418b1d1e70110aaeb9d0da2558",
+          "path": "src/ui/cockpit/drawers/price-history.props.ts",
+          "fingerprint": "0fdc0827fb77391d036fc394135336240cbd9e23623ede9e32dc92fcbc618779"
+        },
+        {
+          "item_id": "f17148ce925f689ef36048ab528a1c1fc622264812e6a2b3ad4bf29f654514db",
+          "path": "src/ui/cockpit/drawers/price-history.props.test.tsx",
+          "fingerprint": "b311439b48ceb2534e15bba73d007b7f8c8c68036bab1a09488c9f1d8756d21b"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "f34e487f905932857b0cfc945a4dc63bfe2918f21b482d2d4187b0efb79e7e45",
+          "path": "evidence/D11/tdd-log/T11.30.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 19922
+  }
+}
