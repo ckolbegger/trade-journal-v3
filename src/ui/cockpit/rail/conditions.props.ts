@@ -101,7 +101,9 @@ function openProps(view: OpenTradeDetail, replay: MeterReplay | undefined, timeZ
   // Trade Views states when no Mark has valued the Trade yet (revision 90); the card infers nothing from the waiting figures.
   const waiting = view.current.firstMarksDue !== undefined;
   const conditions = evaluation.conditions.map((condition) => measuredItem(plan, condition, waiting, view.current.datedLine));
-  const meter = replay?.meter && meterProps(replay.meter, 'detail', timeZone);
+  // Valued from prices, the page's meter reads them too, as the figures beside it do; otherwise the replay's Mark-based reading.
+  const reading = view.current.provisional?.meter ?? replay?.meter;
+  const meter = reading && meterProps(reading, 'detail', timeZone);
   // Awaiting its first Marks the card still carries the meter, its track dashed, above the rows and the note.
   if (waiting) return { ...(meter && { meter }), conditions, summary: [{ text: BEFORE_MARKS }] };
   // Nothing beneath the conditions: the worst case and the maximum reward live in Plan and Risk (W31).

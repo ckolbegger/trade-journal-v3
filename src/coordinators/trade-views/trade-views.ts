@@ -109,6 +109,8 @@ export interface ProvisionalFigures {
   readonly prices: readonly { readonly instrumentKey: string; readonly price: string; readonly observedAt: string }[];
   // The oldest of the prices' times.
   readonly pricesAt: string;
+  // The Stop-to-Target meter's reading from the prices, with the last close's result as its earlier one; a Detail carries it, a list row has its own meter.
+  readonly meter?: MeterReading;
 }
 
 // One Open Trade as the list presents it (D2 A32): factual Position and entry figures, with the
@@ -595,6 +597,10 @@ function incoherentAttention(findings: readonly IncoherentFact[]): Attention {
   return { band: 'Blocker', reasons: [{ code: 'Unavailable', ...unavailable }], basis: { kind: 'Unavailable', ...unavailable } };
 }
 
+// The Detail's meter from the prices; a valuation with no outcomes or standing (a contract due for settlement) has none.
+const provisionalMeterOf = (provisional: ProvisionalValuation, tradingDate: string, markBased: TradeEvaluation): MeterReading | undefined =>
+  provisional.evaluation.outcomes && provisional.evaluation.standing ? meterReadingOf(provisional.evaluation, { tradingDate, evaluation: markBased }) : undefined;
+
 const provisionalFiguresOf = ({ markValued, prices, pricesAt }: ProvisionalValuation): ProvisionalFigures => ({ markValued, prices, pricesAt });
 
 // The Open list's default order: the Review's attention order at the current Expected Mark Date (A262).
@@ -916,7 +922,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
           coverage: [{ instrument: evaluation.observation.instrument, coverage: evaluation.coverage }],
           // The figures are the provisional valuation's when Market Data holds a price for the Trade; the Mark, its coverage and the rest stay Mark-based.
           evaluation: valuation.provisional?.evaluation ?? evaluation,
-          ...optional('provisional', valuation.provisional && provisionalFiguresOf(valuation.provisional)),
+          ...optional('provisional', valuation.provisional && { ...provisionalFiguresOf(valuation.provisional), ...optional('meter', provisionalMeterOf(valuation.provisional, session.tradingDate, evaluation)) }),
           ...optional('datedLine', datedLine),
           // Provisional Prices value the Trade now, so no first Marks are awaited.
           ...optional('firstMarksDue', valuation.provisional ? undefined : firstMarksDueOf(session, evaluation, datedLine, settlement)),

@@ -256,7 +256,9 @@ describe('the provisional valuation of the Open list and Trade Detail (T11.25)',
     expect(detail.current.evaluation.currentMarkedPnl).toEqual(value(Rational.of(-301n)));
     expect(detail.current.evaluation.currentMarkedPnl).toEqual(row.current.currentMarkedPnl);
     expect(detail.current.evaluation.conditions[0]).toEqual(containing({ role: 'Stop', result: { kind: 'Value', value: containing({ status: 'Breached' }) } }));
-    expect(detail.current.provisional).toEqual({ pricesAt: '2026-10-13T15:40:00Z', markValued: [], prices: [{ instrumentKey: 'XYZ', price: '47.00', observedAt: '2026-10-13T15:40:00Z' }] });
+    expect(detail.current.provisional).toEqual(containing({ pricesAt: '2026-10-13T15:40:00Z', markValued: [], prices: [{ instrumentKey: 'XYZ', price: '47.00', observedAt: '2026-10-13T15:40:00Z' }] }));
+    // The meter reads the price too (T11.36-B3): the P&L at 47.00, past the Stop, with Monday's Mark-based result as the earlier reading.
+    expect(detail.current.provisional?.meter).toEqual(containing({ now: { kind: 'Value', value: containing({ pnl: Rational.of(-301n), zone: 'PastStop' }) }, previous: containing({ tradingDate: MONDAY, pnl: Rational.of(199n) }) }));
     // Monday's Mark stays the Mark it is, and a Trade with no price keeps Mark-based figures and no label.
     expect(detail.current).toEqual(containing({ expectedMarkDate: MONDAY, mark: containing({ price: '52' }) }));
     const other = await book.detailOf(abc.tradeId);

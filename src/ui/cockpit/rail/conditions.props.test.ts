@@ -249,6 +249,18 @@ describe('Conditions card: the meter (P130)', () => {
     expect(card.querySelector('h2')!.compareDocumentPosition(meter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('should read the meter from the provisional valuation when the Detail holds one, not the replay Mark-based reading', () => {
+    const view = os2(TUESDAY);
+    const provisional = { markValued: [], prices: [], pricesAt: '2026-10-13T14:00:00Z', meter: reading({ now: value({ pnl: whole(-251n), zone: 'PastStop' as const, pastBy: { dollars: whole(50n), r: Rational.of(1n, 4n), crossed: true } }) }) };
+    const withPrice: OpenTradeDetail = { ...view, current: { ...view.current, provisional } };
+    const container = renderWith(withPrice, reading());
+    const meter = within(container).getByRole('img');
+    expect(meter.getAttribute('aria-label')).toMatch(/^P&L −\$251.00, past the Stop by \$50.00/);
+    cleanup();
+    // A Detail with no provisional valuation keeps the replay's Mark-based reading.
+    expect(within(renderWith(view, reading())).getByRole('img').getAttribute('aria-label')).toMatch(/^P&L \+\$990.00, 62% of the way to the Target/);
+  });
+
   it("should show the dashed track when today's Mark is missing", () => {
     const missing = { kind: 'Unavailable' as const, reason: 'MarkMissing' as const, instrument: { kind: 'Stock' as const, symbol: 'XYZ' }, date: '2026-10-13' };
     const container = renderWith(os2(TUESDAY), reading({ now: missing, previous: { tradingDate: '2026-10-12', pnl: whole(850n) } }));
