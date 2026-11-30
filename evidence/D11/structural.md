@@ -1247,3 +1247,5 @@ ocr of T11.36-F2 (session 2393627e): complete, 3 files, 1 finding. `evidence/D11
 ### T11.36-F2-B1
 
 ocr of T11.36-F2-B1 (session 8e53f443): complete, 3 files, no findings. `evidence/D11/ocr/T11.36-F2-B1-8f50065c.json`.
+
+*Benchmark run of record passed* at `99a605cd` (`evidence/D11/bench.md`). T11.36 done.
