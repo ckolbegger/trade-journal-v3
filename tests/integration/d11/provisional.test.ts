@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Application } from '../../../src/app/compose.ts';
 import { instrumentKey } from '../../../src/domain/instrument/index.ts';
+import { Rational } from '../../../src/domain/values/index.ts';
 import type { OpenTradeItem } from '../../../src/coordinators/trade-views/index.ts';
 import { exportBackup, linesOf, manifestOf } from '../d8/support.ts';
 import { confirmOption, OC_PC1, planStock, record, recordOption, XYZ_CALL } from '../d7/support.ts';
@@ -107,6 +108,30 @@ describe('I11.11 A Provisional Price is never recorded', () => {
     const call = stockOf(items, w.seeded.call);
     expect(call.current.provisional?.pricesAt).toBe(STOCK_PRICED_AT);
     expect(call.current.provisional?.prices.map((p) => [p.instrumentKey, p.price])).toEqual(expect.arrayContaining([[CALL, '2.5'], ['XYZ', '47']]) as unknown);
+    // The figures are the prices' own. The stock: 100 shares bought at 50.00 with a 1.00 fee, priced 47.00, 1R 250: 100 x (47 - 50) - 1 = -301; the Stop 47.50 is crossed so nothing
+    // more is at risk to it; the whole 4700 is worst case; the Target 56.00 is 100 x (56 - 47) = 900 away.
+    const value = (n: bigint, d = 1n) => ({ kind: 'Value', value: Rational.of(n, d) });
+    expect(stock.current).toMatchObject({
+      remainingOpenPnl: value(-301n),
+      currentMarkedPnl: value(-301n),
+      currentMarkedPnlInPlanR: value(-301n, 250n),
+      ongoingRiskToStop: value(0n),
+      worstCaseOngoingRisk: value(4700n),
+      incrementalRewardToTarget: value(900n),
+      incrementalRewardToTargetInPlanR: value(18n, 5n),
+    });
+    // The contract, 1 bought at 2.10 with 0.65 in fees (cost 210.65), priced 2.50: 100 x 2.50 - 210.65 = 39.35; the Underlying at 47.00 is under its Stop 48.00.
+    expect(call.current).toMatchObject({ remainingOpenPnl: value(787n, 20n), currentMarkedPnl: value(787n, 20n), ongoingRiskToStop: value(0n), worstCaseOngoingRisk: value(250n) });
+    // Monday's Marks still stand as the rows' Mark resolutions, and the rest of their Mark-based fields are as they were before the press; the figures above are the only change.
+    for (const [now, was] of [[stock, stockOf(before, w.seeded.stock)], [call, stockOf(before, w.seeded.call)]] as const) {
+      expect(now.current.markResolution).toEqual(was.current.markResolution);
+      expect(now.current.expectedMarkDate).toBe(was.current.expectedMarkDate);
+      expect(now.current.atEntry).toEqual(was.current.atEntry);
+      expect(now.current.datedLine).toEqual(was.current.datedLine);
+      expect(now.deviationCount).toBe(was.deviationCount);
+    }
+    expect(stockOf(before, w.seeded.stock).current.markResolution).toMatchObject({ kind: 'Available', mark: { price: '52' } });
+    expect(stockOf(before, w.seeded.call).current.markResolution).toMatchObject({ kind: 'Available', mark: { price: '2.1' } });
     // Trade Detail shows the same prices and the same crossed Stop.
     const detail = (await detailOf(w.app, w.seeded.stock)).view as unknown as { current: { provisional: unknown; evaluation: { conditions: unknown[] } } };
     expect(detail.current.provisional).toEqual(stock.current.provisional);
