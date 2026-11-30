@@ -695,6 +695,7 @@ ocr of T11.23-F2 (session 66ebecca): complete, 2 files, no findings. `evidence/D
 | critic-2 | T11.23 | 161,173 | 199 | 10 min 33 s | critic-brief.md (2026-10-24 helpers rule), D11 Part A | none |
 | critic-3 | T11.36 | 142,290 | 101 | 9 min 23 s | critic-brief.md (2026-10-24 helpers rule), D11 Part B (flows, helpers and the not-defects list swapped for Part B; `test-results/critic-d11-3/brief.md`) | 2 moderate |
 | critic-4 | T11.36 | 153,873 | 163 | 19 min 24 s | as critic-3 (`test-results/critic-d11-4/brief.md`) | 1 high (FAIL) |
+| critic-5 | T11.36 | 152,271 | 101 | 22 min 54 s | as critic-3 (`test-results/critic-d11-5/brief.md`) | 2 moderate |
 
 **T11.23-F3** (main-session decision, after the advisor's check): T11.23-F1 removed `MarkFrame.bar`, but T11.12 case 2 asks for "a `ResolveFrames` frame … the session's effective Bar", and AC-MARK-006's evidence is "input frames" (completed in D12, which reads same-date Bars from frames; the acceptance row "Same-date Bars are in the frames"). The audit's Part B exemption missed this later-deliverable use. F3 restores `MarkFrame.bar` and its tests, exactly as before F1.
 *T11.23-F3 done:* `545e727c`. Red by assertion (`expected undefined to match object { revisionNumber: 1, … }` from the restored `frame.bar` assertion), then green; restored `MarkFrame.bar`, its fill, and the assertions F1 removed (including `ReviewChanged`'s `bar: { close: '52' }`). Typecheck, tsc6, lint, lint:deps exit 0; unit 284 / 3471, integration 173 / 438 pass.
@@ -1199,3 +1200,8 @@ ocr of T11.36-B3 (session 624fef11): complete, 5 files, no findings. `evidence/D
 ocr of T11.36-B4 (session d9951f33): complete, 1 file, no findings. `evidence/D11/ocr/T11.36-B4-f71ef4ea.json`.
 
 *Gate run `t11.36-gate-d` (at `0dc90d49`, after the last fix, browser-full):* unit 289 / 3,524; integration 178 / 455; browser 129 + 79 + 55 + 242 = 505 passed (4 skipped); checks 14 of 14 exit 0. `run-complete.sh`: run complete. Critic-5, the third and last for this gate, repeats C11.5 and C11.6.
+
+**Critic-5** (`evidence/D11/critic-5.md`), the third and last critic for this gate: PASS with two moderate defects, so the run stops for the user (the handoff: "If the third still leaves a moderate defect, ask the user"). Critic-4's defect is confirmed fixed (no meter finding).
+- **Defect 1 (moderate):** with Monday's Mark missing, after a press the Trade page's "Needs you" says "Mark missing for ABC on Tue Oct 13" (the session still open) instead of Mon Oct 12; its link opens Monday's Review. Likely cause: the provisional frame is dated the as-of exchange date (A346).
+- **Defect 2 (moderate):** the Open list's one provisional line uses the oldest time across all rows, so a row valued from a later price sits under an earlier time, and an unpriced Mark-based row sits under the line with nothing telling it apart; rows' accessible names never say "provisional". The plan's T11.26 chose one W157 line above the rows; the specs ask for each figure to be labelled with its prices' time.
+- Minor observations: the option Open list at 375 scrolls inside its table region (Entry cut until scrolled); a press on a Trade with no quote gives no feedback (A346 keeps it unlabelled). To tech debt.

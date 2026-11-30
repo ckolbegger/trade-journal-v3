@@ -69,3 +69,9 @@ And in Needs Setup with no key on this device the page offers only "Save key" (c
 Critic-4 (`evidence/D11/critic-4.md`) failed C11.5: after "Get latest prices", the Trade page's Conditions meter keeps the Mark-based P&L (−$101.00, "50% of the way to the Stop") beside a list that says the Stop is breached at −$251.00. The handoff stops the run on a high defect. Recommendation: fix it as T11.36-B3 (a failing test first; the meter takes the provisional valuation as the rest of the page does), then one full run and critic-5, the third and last critic for this gate.
 
 **Answer (user, 2026-11-30):** "Please do" — fix as T11.36-B3, then one full run and critic-5.
+
+## Q7 — The third critic (critic-5) left two moderate defects at the final gate, open
+
+`evidence/D11/critic-5.md`. No critic remains for this gate.
+1. After a press, with an earlier Mark missing, the Trade page's "Needs you" names today (Tue Oct 13, still open) as missing instead of the real day (Mon Oct 12).
+2. The Open list's single "Prices at … · provisional" line takes the oldest time across all rows: a row valued from a later price sits under an earlier time, and an unpriced row looks provisional. Rows' accessible names don't say "provisional". The plan (T11.26) chose one line; the specs label each figure with its prices' time.

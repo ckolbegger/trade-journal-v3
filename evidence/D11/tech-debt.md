@@ -47,3 +47,4 @@ Style-only ocr findings, Doubtful ocr findings that can't happen in the app toda
   - At 320, the Trade page's "Daily limit used up. Resets 9:30 AM." wraps beside the button.
   - The Marks cell "$27.20 at 10:00 AM · provisional" breaks over three lines at 320, leaving "·" alone.
   - Price History at 320: the Bar session's column is off-screen until scrolled, and its cells aren't focusable (high and low reach touch users only through the cell name).
+- **Critic-5 minor observations:** a press on a single-Instrument Trade with no quote changes nothing and says nothing (A346: unlabelled); the option Open list at 375 cuts the Entry column until the table is scrolled (the page doesn't scroll sideways).
