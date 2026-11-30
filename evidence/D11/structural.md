@@ -1063,3 +1063,26 @@ Structural. Four new files in `tests/integration/d11/`, each through the real fa
 **Observed, not changed**
 - A fetched price is held only for stamps before the close (A332), and a Current press after the close asks nothing: so "none after completion" is shown by a movable clock in one application, the way `useLatestPrices` reaches it.
 - `seriesOf` in `support.ts` fixes its context at the Review Date 2026-10-12; `rebuild.test.ts` reads its series with its own Tuesday context.
+
+## T11.34
+
+ocr of T11.34 (session b5d08d79): complete, 4 files, 2 findings. `evidence/D11/ocr/T11.34-e67c446b.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | test | `rebuild.test.ts:65` | The rebuild comparison never checks the views are successful results | Valid | bug task T11.34-B1 |
+| medium | test | `provisional.test.ts:112` | The press case never checks the provisional P&L and risk figures or the unchanged Mark-based fields | Valid | bug task T11.34-B2 |
+
+**T11.34-B1.** Finding (ocr, Valid, test): tests/integration/d11/rebuild.test.ts's views() (about line 65) never checks that the Open list, Trade Detail, Review and ResolveFrames results are successful (Ready or Frames) before comparing them, and asserts no counts, so identical failures before and after the rebuild would pass the equality check; only seriesTo throws on a non-success result.
+
+**T11.34-B2.** Finding (ocr, Valid, test): tests/integration/d11/provisional.test.ts's first case (about line 112) asserts the provisional label, the crossed Stop and deviationCount 0, but not the P&L, risk and reward figures the Provisional Prices should value (remainingOpenPnl, currentMarkedPnl, the risk figures, markResolution in OpenCurrentFigures), and doesn't compare the Mark-based fields before and after the press; the comment that the rows' Mark-based fields are unchanged rests only on deviationCount.
+
+*T11.34-B1 done:* `179f4375` (test only). `views()` asserts the Open list Ready with 3 items, each Trade Detail Ready, the Review Ready and ResolveFrames a Frames result with 3 frames, before and after the rebuild; each shown able to fail by a temporary production mutation (restored, `git diff -- src` empty). `d11` integration: 15 files / 58 tests pass.
+
+*User's answer (2026-11-29): "yes, you can reset the baseline".* After `measure:capacity` on the regenerated dataset, `measure:capacity:reset-baseline` runs once, then `bench:verify-capacity`. (T11.34-B1's temporary mutations ran 20:50–20:52 local, while `bench:generate` read the `dist-bench/` built at 20:34; `bench:setup`'s build comes after, so neither is affected. T11.34-B2 waits until the measurement ends.)
+
+*T11.33 benchmark data (main session):* `build:bench` 0; `bench:generate` 0 (generator 10, schema 8, 1,508.7 s; artifact 22,922,271 bytes, digest 5022ceb5…; dataset digest 86330674…); `bench:setup` 0 (port 4175; prepare 99.5 s, apply 6.4 s, no repairs); `measure:capacity` 0: restored usage 237,712,380 = 0.287 × projection 828,188,781 (limit 1.10); second-Restore peak 439,809,055 = 0.463 × M (below 3). `bench:verify-capacity` 1 only on the baseline's old digest; restored usage over the old baseline 186,166,742 would be 1.277 (limit 1.50). `measure:capacity:reset-baseline` 0 (user's answer above): baseline 237,712,380 of artifact 86330674…; its own second-Restore peak 0.504 × M. `bench:verify-capacity` 0 (usage 1.000 × baseline). Cause of the growth (+51.5 MB, +27.7%): 21,770 provider Marks with Bars, 215 overrides, and decision 146's Close Reviews.
+
+*T11.34-B2 done:* `c40d925a` (test only). The press case asserts the provisional figures by hand (stock: remaining open and current marked P&L −301, −301/250 R, ongoing risk to Stop 0 with the Stop crossed, worst case 4,700, reward to Target 900; call: P&L 39.35, worst case 250) and that markResolution, expectedMarkDate, atEntry, datedLine and deviationCount are equal before and after the press; mutations in `trade-views.ts` fail both groups (the Mark resolution one by assertion at `provisional.test.ts:127`), restored. `d11` integration 15 files / 58 tests pass.
+
+*Suite run `t11.33-t11.34-standard` (at `c40d925a`, browser-task; covers T11.33 and T11.34):* unit 289 files / 3,522 tests; integration 178 / 455; browser 5 + 26 = 31 passed; checks 14 of 14 exit 0. `run-complete.sh`: run complete. T11.33 done.

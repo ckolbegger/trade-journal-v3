@@ -761,8 +761,8 @@ Status, not plan: editing this section is not a plan revision (decision 100, ame
 | T11.30 | Standard | Done | `cb8d0fb5` |
 | T11.31 | Standard | Done | `8094604b` |
 | T11.32 | Full | Done | `b656dd92` |
-| T11.33 | Standard | Not started | |
-| T11.34 | Standard | Not started | |
+| T11.33 | Standard | Done | `948c0839`; F1 `20f4d422`; data `10bc7e01` |
+| T11.34 | Standard | In progress from `20f4d422` | `e67c446b`; B1 `179f4375`; B2 `c40d925a` |
 | T11.35 | Standard | Not started | |
 | T11.36 | Gate | Not started | |
 

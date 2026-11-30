@@ -1,0 +1,143 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 2 finding(s) across 4 selected item(s).",
+  "summary": {
+    "files_reviewed": 4,
+    "comments": 2,
+    "total_tokens": 198608,
+    "input_tokens": 196717,
+    "output_tokens": 1891,
+    "cache_read_tokens": 14976,
+    "elapsed": "1m4s"
+  },
+  "tool_calls": {
+    "total": 18,
+    "by_tool": {
+      "code_comment": 1,
+      "code_search": 4,
+      "file_read": 13
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "tests/integration/d11/provisional.test.ts",
+      "content": "The test checks price metadata and Stop status, but never checks the monetary figures that those prices should value. It would still pass if P\u0026L/risk remained valued at Monday's Marks while only the label and condition changed. Assert expected stock and option P\u0026L (including fees) in the Open list and Detail, and compare preserved Mark-based fields such as markResolution, datedLine and Detail mark/coverage against their pre-press values. The unchanged store/binding checks do not verify those returned fields.",
+      "existing_code": "    expect(detail.current.provisional).toEqual(stock.current.provisional);\n    expect(detail.current.evaluation.conditions[0]).toMatchObject({ role: 'Stop', result: { kind: 'Value', value: { status: 'Breached' } } });",
+      "start_line": 112,
+      "end_line": 113,
+      "category": "test",
+      "severity": "medium"
+    },
+    {
+      "path": "tests/integration/d11/rebuild.test.ts",
+      "content": "Require successful result kinds in views() before using these responses as the equivalence baseline: Ready for the list, every Detail and Review, and Frames for ResolveFrames. Currently only the series helper validates success, so identical failure responses before and after rebuilding can satisfy the equality assertion without testing actual frames or screen views. Also assert the expected list/detail/frame counts to ensure the seeded trades and instruments are represented.",
+      "existing_code": "  const review = await app.DailyReview.open({ date: { kind: 'LatestCompleted' }, asOf: WEDNESDAY_NOON });\n  const frames = await app.MarketData.query({ kind: 'ResolveFrames', context: { kind: 'Review', reviewDate: TUESDAY }, instruments: INSTRUMENTS });",
+      "start_line": 65,
+      "end_line": 66,
+      "category": "test",
+      "severity": "medium"
+    }
+  ],
+  "groups": [
+    {
+      "label": "D11 integration tests",
+      "files": [
+        "tests/integration/d11/provisional.test.ts",
+        "tests/integration/d11/rebuild.test.ts",
+        "tests/integration/d11/restore-v8.test.ts",
+        "tests/integration/d11/series-bars.test.ts"
+      ]
+    }
+  ],
+  "session_id": "b5d08d79-de46-45f9-999e-716913cd0696",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "b5d08d79-de46-45f9-999e-716913cd0696",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "e67c446b",
+      "resolved_base": "20f4d422dd12a4b3f661f9ebb3fea25e83bee7b5",
+      "resolved_head": "e67c446be1fd6970fb2485c899800c3b5d51718b",
+      "exact_range": "20f4d422dd12a4b3f661f9ebb3fea25e83bee7b5..e67c446be1fd6970fb2485c899800c3b5d51718b",
+      "source_artifact_sha256": "e5f296524464ba213207c3fd14028c12a0c64a32d08d8d6d48724b335d73628e"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "4458c15ab023b860a307ea971cfa030b627e6e5d4a12a05ab31feb10501bec68",
+          "path": "tests/integration/d11/series-bars.test.ts",
+          "fingerprint": "4f0fc3f62d3c7eaa724f29363e6343c96dcfa32605f57889fce04300ccd84c1d"
+        },
+        {
+          "item_id": "a0d431433633b955afcbf39a5dbd7cad0238bfd2c39e1c4a28902f0a9f738b17",
+          "path": "tests/integration/d11/provisional.test.ts",
+          "fingerprint": "b270d490149795e70308fee7d054f46c40fa2a404c9b0aff61807da4c996ccb1"
+        },
+        {
+          "item_id": "aaf0721b4fbc4c08c577a2dfaa133983c83e0ea025a456d567dc1f29cb547e76",
+          "path": "tests/integration/d11/rebuild.test.ts",
+          "fingerprint": "8c99634ea36510ad7c9302a132f07e18f715b05bb03e0819858c15ce79cda958"
+        },
+        {
+          "item_id": "c25046d15c0204a2a453846357c30bec3c1764d5e52a41b0715d28bedc408f20",
+          "path": "tests/integration/d11/restore-v8.test.ts",
+          "fingerprint": "0572da3a7b5aef0d5e7bce8f98747c5d6ef068e3c35d585cafa08295eb070e9f"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "4458c15ab023b860a307ea971cfa030b627e6e5d4a12a05ab31feb10501bec68",
+          "path": "tests/integration/d11/series-bars.test.ts",
+          "fingerprint": "4f0fc3f62d3c7eaa724f29363e6343c96dcfa32605f57889fce04300ccd84c1d"
+        },
+        {
+          "item_id": "a0d431433633b955afcbf39a5dbd7cad0238bfd2c39e1c4a28902f0a9f738b17",
+          "path": "tests/integration/d11/provisional.test.ts",
+          "fingerprint": "b270d490149795e70308fee7d054f46c40fa2a404c9b0aff61807da4c996ccb1"
+        },
+        {
+          "item_id": "aaf0721b4fbc4c08c577a2dfaa133983c83e0ea025a456d567dc1f29cb547e76",
+          "path": "tests/integration/d11/rebuild.test.ts",
+          "fingerprint": "8c99634ea36510ad7c9302a132f07e18f715b05bb03e0819858c15ce79cda958"
+        },
+        {
+          "item_id": "c25046d15c0204a2a453846357c30bec3c1764d5e52a41b0715d28bedc408f20",
+          "path": "tests/integration/d11/restore-v8.test.ts",
+          "fingerprint": "0572da3a7b5aef0d5e7bce8f98747c5d6ef068e3c35d585cafa08295eb070e9f"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "ca8b5580a669398a47bd1df1f4d546425f81170160350afee180459a22cbd09d",
+          "path": "evidence/D11/structural.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 63831
+  }
+}
