@@ -1171,3 +1171,5 @@ ocr of T11.36-B1 (session b431695a): complete, 3 files, no findings. `evidence/D
 ### T11.36-B2
 
 ocr of T11.36-B2 (session 6bea9af4): complete, 3 files, no findings. `evidence/D11/ocr/T11.36-B2-5657aee8.json`.
+
+*Gate run `t11.36-gate-b` (at `8f2495a3`, after the last fix, browser-full):* unit 289 / 3,523; integration 178 / 455; browser 129 + 79 + 55 + 241 = 504 passed (4 skipped); checks 14 of 14 exit 0. `run-complete.sh`: run complete. A fresh critic (critic-4) repeats C11.5 and C11.6.
