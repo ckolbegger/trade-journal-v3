@@ -1086,3 +1086,5 @@ ocr of T11.34 (session b5d08d79): complete, 4 files, 2 findings. `evidence/D11/o
 *T11.34-B2 done:* `c40d925a` (test only). The press case asserts the provisional figures by hand (stock: remaining open and current marked P&L −301, −301/250 R, ongoing risk to Stop 0 with the Stop crossed, worst case 4,700, reward to Target 900; call: P&L 39.35, worst case 250) and that markResolution, expectedMarkDate, atEntry, datedLine and deviationCount are equal before and after the press; mutations in `trade-views.ts` fail both groups (the Mark resolution one by assertion at `provisional.test.ts:127`), restored. `d11` integration 15 files / 58 tests pass.
 
 *Suite run `t11.33-t11.34-standard` (at `c40d925a`, browser-task; covers T11.33 and T11.34):* unit 289 files / 3,522 tests; integration 178 / 455; browser 5 + 26 = 31 passed; checks 14 of 14 exit 0. `run-complete.sh`: run complete. T11.33 done.
+
+*T11.34 closed on the same run.* `run-complete.sh`: run complete.
