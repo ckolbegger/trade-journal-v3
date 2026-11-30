@@ -33,3 +33,12 @@ Style-only ocr findings, Doubtful ocr findings that can't happen in the app toda
 - **ocr T11.24 (`64185682`), test style: `provisional.test.ts` case 4 reads frames before `recover`,** so recover's own expiry of completed prices isn't shown separately.
 - **T11.33-F1: the benchmark projection leaves Bars out.** `projectForDataset` (`tools/bench/restore-checks.ts`) prices the dataset's counts without its 21,770 Daily Bars, though `bytesPerBar` is now measured; the restored usage includes them, so the usage-to-projection ratio reads a few percent high (limit 1.10, D9.5's run 0.24).
 - **T11.36 audit: `PriceStrip` (`src/ui/cockpit/replay/price-strip.tsx`) is rendered by nothing since T9AR.10** (older code); the only user of `drawStrip`'s `candles = true` default (T11.29). The Review route's `Provisional` variants (T11.31) are asked for by nothing on the Review; kept because I11.8 pins them.
+- **Critic-3 minor observations** (for review after the final gate):
+  - W179 shows "H $30.10 L $28.20"; the approved wording is "H 58.40 L 56.90" (no dollar signs), and no word change records it. Screen readers read "H" and "L" as letters.
+  - Candles are hard to read at 1280 when the scale runs Stop to Target (a 1–2 px body); the session card and description carry the full Bar.
+  - The Replay's hover card leaves out a Bar's high and low (not planned there).
+  - The chart caption still says "one Mark per session" while candles are drawn.
+  - No Change figure in the Trade page's Marks table while a price is provisional ("—").
+  - Provisional figures stay between 16:00 and the session's completion beside "Available while the market is open." (T11.24 case 4).
+  - At 1280 the Trade page's W157 line sits at the top of the right column, not above the P&L card.
+  - Not D11's: after completion the Open list and Trade page say "Mon Oct 12 close" and "Stale context: $29.00 from Mon Oct 12 close" (a Mark called a close); the option Trade page shows Underlying figures without "$".

@@ -1,0 +1,111 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 3 selected item(s).",
+  "summary": {
+    "files_reviewed": 3,
+    "comments": 0,
+    "total_tokens": 16955,
+    "input_tokens": 16765,
+    "output_tokens": 190,
+    "cache_read_tokens": 3328,
+    "elapsed": "8s"
+  },
+  "tool_calls": {
+    "total": 3,
+    "by_tool": {
+      "file_read": 3
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "small change set",
+      "files": [
+        "e2e/d11/provisional.spec.ts",
+        "src/ui/cockpit/drawers/today.tsx",
+        "src/ui/cockpit/styles/today.css"
+      ]
+    }
+  ],
+  "session_id": "b431695a-9e09-43b5-8ea1-5fb48da3a2b7",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "b431695a-9e09-43b5-8ea1-5fb48da3a2b7",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "6c010093",
+      "resolved_base": "d17768b53241a1c262feb6a6b6af03ee275a0713",
+      "resolved_head": "6c010093dceb27564a870684ff889458925809e3",
+      "exact_range": "d17768b53241a1c262feb6a6b6af03ee275a0713..6c010093dceb27564a870684ff889458925809e3",
+      "source_artifact_sha256": "1f203dc2a6a4fafcf374770980b2ddd029fd8a993ed2de680e6fa0968e9d5f5d"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "4c241d6c5eecadba796905a06d23596f0f80acb086d1ef30c479e409f4d3c0bf",
+          "path": "src/ui/cockpit/drawers/today.tsx",
+          "fingerprint": "54fc238f63539a641e8fffb732e5d790ebb17fe52e2e888a1886fe3be5be00c3"
+        },
+        {
+          "item_id": "7d813f293c3c9e34e82918dc916b7817657ad87c55a573f0c6c536858d6d366f",
+          "path": "src/ui/cockpit/styles/today.css",
+          "fingerprint": "207429f26bc1d7157d1503f79f67ed356173a484342fc41b260314f8eec186ae"
+        },
+        {
+          "item_id": "a12c93e1bd3c1541c53ab0b2313606a668761d771e920cc8edf174308e05a2e2",
+          "path": "e2e/d11/provisional.spec.ts",
+          "fingerprint": "cc88711bd29a700712471e2c963247a7d790cc2bba109fa60ee584e7ef42d24d"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "4c241d6c5eecadba796905a06d23596f0f80acb086d1ef30c479e409f4d3c0bf",
+          "path": "src/ui/cockpit/drawers/today.tsx",
+          "fingerprint": "54fc238f63539a641e8fffb732e5d790ebb17fe52e2e888a1886fe3be5be00c3"
+        },
+        {
+          "item_id": "7d813f293c3c9e34e82918dc916b7817657ad87c55a573f0c6c536858d6d366f",
+          "path": "src/ui/cockpit/styles/today.css",
+          "fingerprint": "207429f26bc1d7157d1503f79f67ed356173a484342fc41b260314f8eec186ae"
+        },
+        {
+          "item_id": "a12c93e1bd3c1541c53ab0b2313606a668761d771e920cc8edf174308e05a2e2",
+          "path": "e2e/d11/provisional.spec.ts",
+          "fingerprint": "cc88711bd29a700712471e2c963247a7d790cc2bba109fa60ee584e7ef42d24d"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "e7fa0f08380e13a736e8d83b16bc0847873b10c500e203a17e588d8ba0bdf2e3",
+          "path": "evidence/D11/tdd-log/T11.36-B1.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 7820
+  }
+}

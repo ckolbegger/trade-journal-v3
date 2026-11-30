@@ -693,6 +693,7 @@ ocr of T11.23-F2 (session 66ebecca): complete, 2 files, no findings. `evidence/D
 |---|---|---|---|---|---|---|
 | critic-1 | T11.23 | 177,712 | 155 | 12 min 36 s | critic-brief.md (2026-10-24 helpers rule), D11 Part A | 1 moderate, 3 low |
 | critic-2 | T11.23 | 161,173 | 199 | 10 min 33 s | critic-brief.md (2026-10-24 helpers rule), D11 Part A | none |
+| critic-3 | T11.36 | 142,290 | 101 | 9 min 23 s | critic-brief.md (2026-10-24 helpers rule), D11 Part B (flows, helpers and the not-defects list swapped for Part B; `test-results/critic-d11-3/brief.md`) | 2 moderate |
 
 **T11.23-F3** (main-session decision, after the advisor's check): T11.23-F1 removed `MarkFrame.bar`, but T11.12 case 2 asks for "a `ResolveFrames` frame … the session's effective Bar", and AC-MARK-006's evidence is "input frames" (completed in D12, which reads same-date Bars from frames; the acceptance row "Same-date Bars are in the frames"). The audit's Part B exemption missed this later-deliverable use. F3 restores `MarkFrame.bar` and its tests, exactly as before F1.
 *T11.23-F3 done:* `545e727c`. Red by assertion (`expected undefined to match object { revisionNumber: 1, … }` from the restored `frame.bar` assertion), then green; restored `MarkFrame.bar`, its fill, and the assertions F1 removed (including `ReviewChanged`'s `bar: { close: '52' }`). Typecheck, tsc6, lint, lint:deps exit 0; unit 284 / 3471, integration 173 / 438 pass.
@@ -1153,3 +1154,20 @@ Kept, required by the plan: `RecoverResult.provisional` (A331, T11.24 case 1); `
 ocr of T11.36-F1 (session 134fedf4): complete, 3 files, no findings. `evidence/D11/ocr/T11.36-F1-22f81dd1.json`.
 
 *Gate run `t11.36-gate` (at `22f81dd1`, browser-full):* unit 289 / 3,522; integration 178 / 455; browser 129 + 79 + 55 + 239 = 502 passed (4 skipped); checks 14 of 14 exit 0; `acceptance-commands.sh` exit 0 (23 commands, 0 failed). `run-complete.sh`: run complete.
+
+**Critic-3** (`evidence/D11/critic-3.md`): PASS with two moderate defects, so a fresh critic repeats C11.5 and C11.6 after the fixes.
+- **T11.36-B1** (critic-3 defect 1, moderate): at 375 and 320 wide, after a press the Trade page's Marks table overflows and `src/ui/cockpit/drawers/today.tsx:23` scrolls it fully right, hiding the provisional price and the "ABC Mark" row label (only "…AM · provisional" shows).
+- **T11.36-B2** (critic-3 defect 2, moderate): the Trade page's "Needs you" line says "Stop breached: ABC's Mark is $27.50, at or below $28.00" for a Provisional Price, with no provisional label; glossary line 132 ("never a Mark") and the UI contract's provisional-label paragraph. The plan's own B11.7 expects that sentence; the specs win, and B11.7 changes with the fix.
+- Critic-3's minor observations go to tech debt.
+
+*T11.36-B1 done:* `6c010093`. Red: two browser cases (375, 320) failed by assertion with the price and row label outside the Marks box; green after the Today/Yesterday cells wrap at spaces (the existing `Words` helper, nowrap dropped) and the table's figures are 0.9rem at narrow widths (wrapping alone left 320 4 px over: "provisional" sets the column). Box 301/301 at 375, 246/246 at 320, scrollLeft 0; the scroll-to-end code is unchanged. 69 browser cases (e2e/d11 and every spec touching the Marks table) pass; cockpit and Trade Detail unit 535 pass.
+
+### T11.36-B1
+
+ocr of T11.36-B1 (session b431695a): complete, 3 files, no findings. `evidence/D11/ocr/T11.36-B1-6c010093.json`.
+
+*T11.36-B2 done:* `5657aee8`. Red by assertion (the option sentence still "…Mark is $3.70, at or above $3.60"); green: a condition valued from a Provisional Price reads "<subject> price is <figure> at <time> · provisional", e.g. "Stop breached: ABC's price is $27.50 at 9:59 AM · provisional, at or below $28.00" (new words recorded in new-words.md); the Mark-based sentence is unchanged. The Open list shows only a "Stop breached" badge, no figure: no change. B11.7's expectation updated (the specs win over the plan's B11.7 text). e2e/d11/provisional and d4/expected-mark 13 pass; cockpit unit 486 pass.
+
+### T11.36-B2
+
+ocr of T11.36-B2 (session 6bea9af4): complete, 3 files, no findings. `evidence/D11/ocr/T11.36-B2-5657aee8.json`.
