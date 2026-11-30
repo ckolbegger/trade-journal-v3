@@ -1193,3 +1193,9 @@ ocr of T11.36-B3 (session 624fef11): complete, 5 files, no findings. `evidence/D
 **T11.36-B4** (test follow-on to B3): I11.11's press case compares Trade Detail's provisional figures with the list row's apart from the meter, and asserts the Detail's meter itself.
 
 *T11.36-B4 done:* `f71ef4ea` (test only). The Detail's provisional figures are compared with the list row's without `meter`; the meter is asserted (now Value, P&L −301, PastStop; previous P&L 199), and `current.provisional` is undefined before the press. A mutation making `provisionalMeterOf` return undefined fails the new assertion, restored. Integration 178 / 455 pass.
+
+### T11.36-B4
+
+ocr of T11.36-B4 (session d9951f33): complete, 1 file, no findings. `evidence/D11/ocr/T11.36-B4-f71ef4ea.json`.
+
+*Gate run `t11.36-gate-d` (at `0dc90d49`, after the last fix, browser-full):* unit 289 / 3,524; integration 178 / 455; browser 129 + 79 + 55 + 242 = 505 passed (4 skipped); checks 14 of 14 exit 0. `run-complete.sh`: run complete. Critic-5, the third and last for this gate, repeats C11.5 and C11.6.
