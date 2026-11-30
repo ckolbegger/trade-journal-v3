@@ -1219,3 +1219,5 @@ ocr of T11.36-B5 (session 959f2c27): complete, 5 files, no findings. `evidence/D
 ### T11.36-B6
 
 ocr of T11.36-B6 (session 4b7fafea): complete, 3 files, no findings. `evidence/D11/ocr/T11.36-B6-e87ef386.json`.
+
+*Gate run `t11.36-gate-e` (at `4b3072e4`, after the last fix, browser-full):* unit 289 / 3,527; integration 178 / 455; browser 129 + 79 + 55 + 245 = 508 passed (4 skipped); checks 14 of 14 exit 0; `acceptance-commands.sh` exit 0 (23 commands, 0 failed; exit confirmed by the main session). `run-complete.sh`: run complete. **The final gate closes** (Q7: no fourth critic). Next: the benchmark (decision 114).
