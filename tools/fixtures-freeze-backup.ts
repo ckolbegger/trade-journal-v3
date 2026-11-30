@@ -1,5 +1,5 @@
 // npm run fixtures:freeze-backup: freezes the backup fixtures (D8 T8.17, A147 as amended by Q14).
-// Restore supports schemas 3 through 8, so there are six: tests/fixtures/backup-v8/ (D11 T11.6.2) is `exportBackup` of the
+// Restore supports schemas 3 through 8, so there are six (plus backup-v8-provider, D11 T11.32): tests/fixtures/backup-v8/ (D11 T11.6.2) is `exportBackup` of the
 // workspace-v8 fixture and backup-v7/ of the workspace-v7 fixture, both at Friday 2026-11-20 18:00 New York, and backup-v3-blocked/ through
 // backup-v6-blocked/ are the blocked-database exports of workspace-v3 to workspace-v6 (no migration
 // has run on them, so they export at their own schema). No v1 or v2 backup fixture exists.
@@ -16,7 +16,7 @@ import { testStack } from '../tests/support/stack.ts';
 import { sequentialIds } from '../tests/support/workspace.ts';
 import { workspaceOf } from '../src/coordinators/workspace/restore-test-support.ts';
 import { withWalkedReflections } from './fixture-views.ts';
-import { workspaceFixtureName } from './fixture-schemas.ts';
+import { PROVIDER_FIXTURE, workspaceFixtureName } from './fixture-schemas.ts';
 import { FIXTURES_DIR, launchOn, loadDump, viewsOf, type WorkspaceDump } from './fixtures/workspace-fixture.ts';
 
 // Friday 2026-11-20 18:00 in New York, the instant the v7 and v8 fixtures are exported at.
@@ -37,7 +37,12 @@ export const backupFixtureName = (schema: number, seed?: number): BackupFixtureN
     : { name: `backup-v${schema}-blocked`, schema, blocked: true, workspace: workspaceFixtureName(schema) };
 
 // Every backup fixture, in the order they are frozen: one per schema (a normal export from schema 7), then schema 7 seeded at Journal manifest 6 (D9.5 T95.63, P174).
-export const BACKUP_FIXTURES: readonly BackupFixtureName[] = [...BACKUP_SCHEMAS.map((schema) => backupFixtureName(schema)), backupFixtureName(7, 6)];
+// Then schema 8 with provider content (D11 T11.32): backup-v8-provider, exported from workspace-v8-provider, whose credential store the artifact never holds.
+export const BACKUP_FIXTURES: readonly BackupFixtureName[] = [
+  ...BACKUP_SCHEMAS.map((schema) => backupFixtureName(schema)),
+  backupFixtureName(7, 6),
+  { name: 'backup-v8-provider', schema: 8, blocked: false, workspace: PROVIDER_FIXTURE },
+];
 
 export interface ExportedBackup {
   readonly fileName: string;

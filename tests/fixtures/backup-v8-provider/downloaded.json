@@ -1,0 +1,23 @@
+{
+  "fileName": "trade-journal-2026-11-20-1800-2920bebc.tjbackup",
+  "asOf": "2026-11-20T22:00:00Z",
+  "kind": "Downloaded",
+  "sourceBinding": {
+    "databaseName": "tj-ws-fx8-0001",
+    "contentRevision": 6
+  },
+  "fullDigest": "2920bebcd9118a798cfb3facdcde48ad7766f2ea54b178a8b1ce060ad3f9104a",
+  "manifestDigest": "a3a9e6be1b6dfe2e69cb5a9f3e54ff11979a3fe6c723777272a8c9db1eada6af",
+  "counts": {
+    "catalog": 13,
+    "observations": 36,
+    "providerConfig": 1,
+    "trades": 17,
+    "journalTypes": 9,
+    "journalDefinitions": 7,
+    "journalEntries": 32,
+    "journalDeclines": 14,
+    "journalDebts": 6
+  },
+  "byteSize": 11321
+}

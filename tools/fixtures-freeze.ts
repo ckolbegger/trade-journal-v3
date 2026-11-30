@@ -19,7 +19,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import type { ExpirationMember } from '../src/coordinators/trade-workflows/index.ts';
 import type { ConfirmPlanResult, PositionChangeMember, ReflectionDisposition } from '../src/app/types.ts';
 import { SCHEMA_VERSION } from '../src/persistence/schema.ts';
-import { workspaceFixtureName } from './fixture-schemas.ts';
+import { PROVIDER_FIXTURE, workspaceFixtureName } from './fixture-schemas.ts';
 import { dumpDatabases, FIXTURES_DIR, GENERATOR_VERSION, launchOn, viewsOf, type WorkspaceDump } from './fixtures/workspace-fixture.ts';
 
 // Schemas 1 and 2 were frozen at Friday 17:00 America/New_York; schema 3 is frozen at the following
@@ -39,10 +39,12 @@ if (flag < 0 || schema !== SCHEMA_VERSION) {
 }
 // --seed 6 (D9.5 T95.63, P174): the schema-7 Workspace seeded at Journal manifest 6, built by freeze-seed6.ts on the frozen workspace-v7.
 const seedFlag = process.argv.indexOf('--seed');
+// --provider (D11 T11.32): workspace-v8 plus fetched Marks, Bars, a Manual override, acknowledgments and an enabled provider (freeze-provider.ts).
+const providerFlag = process.argv.includes('--provider');
 const seed = seedFlag < 0 ? undefined : Number(process.argv[seedFlag + 1]);
 let dir: string;
 try {
-  dir = path.join(FIXTURES_DIR, workspaceFixtureName(schema, seed));
+  dir = path.join(FIXTURES_DIR, providerFlag ? PROVIDER_FIXTURE : workspaceFixtureName(schema, seed));
 } catch (error) {
   console.error(`fixtures:freeze: ${error instanceof Error ? error.message : String(error)}`);
   process.exit(1);
@@ -52,6 +54,10 @@ if (existsSync(dir)) {
   process.exit(1);
 }
 
+if (providerFlag) {
+  await (await import('./fixtures/freeze-provider.ts')).freezeProvider(dir, workspaceFixtureName(schema));
+  process.exit(0);
+}
 if (seed !== undefined) {
   await (await import('./fixtures/freeze-seed6.ts')).freezeSeed6(dir);
   process.exit(0);

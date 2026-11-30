@@ -10,7 +10,7 @@ import path from 'node:path';
 import { SCHEMA_VERSION } from '../src/persistence/schema.ts';
 import { sequentialIds } from '../tests/support/workspace.ts';
 import { closeViolations, debtViolations, openStructureValueCount, optionViolations, seed6ContentViolations, withWalkedReflections } from './fixture-views.ts';
-import { missingFixtureSchemas, workspaceFixtureName } from './fixture-schemas.ts';
+import { missingFixtureSchemas, PROVIDER_FIXTURE, workspaceFixtureName } from './fixture-schemas.ts';
 import { compareSnapshot } from './fixtures/snapshot-compare.ts';
 import { BACKUP_FIXTURES, restoredViews } from './fixtures-freeze-backup.ts';
 import { closedViewsOf, debtViewsOf, FIXTURES_DIR, launchOn, loadDump, viewsOf, type WorkspaceDump } from './fixtures/workspace-fixture.ts';
@@ -51,6 +51,25 @@ function markMissingViolations(views: unknown): string[] {
     const resolution = (current['markResolution'] as { kind?: string } | undefined)?.kind === 'Missing' ? [] : [`${row.tradeId}.markResolution`];
     return [...bad, ...missingConditions, ...badConditions, ...resolution];
   });
+}
+
+// Names what the provider fixture (D11 T11.32) must hold and does not: fetched Marks, a Manual override, Bars, an acknowledgment, an enabled
+// configuration, the credential canary in its credential store, and the provider's Marks in its snapshot.
+function providerContentViolations(dump: WorkspaceDump, expected: unknown): string[] {
+  const workspace = Object.entries(dump.databases).find(([database]) => database.startsWith('tj-ws-'))?.[1];
+  const observations = (workspace?.stores['observations']?.records ?? []) as { marks: { source: unknown; intention?: string }[]; bars: unknown[]; acknowledgments: unknown[] }[];
+  const marks = observations.flatMap((o) => o.marks);
+  const configs = (workspace?.stores['providerConfig']?.records ?? []) as { enabled?: boolean }[];
+  const checks: [string, boolean][] = [
+    ['fetched Marks', marks.some((m) => typeof m.source === 'object')],
+    ['a Manual override', marks.some((m) => m.intention === 'ManualOverride')],
+    ['Bars', observations.some((o) => o.bars.length > 0)],
+    ['an acknowledgment', observations.some((o) => o.acknowledgments.length > 0)],
+    ['an enabled configuration', configs.some((c) => c.enabled === true)],
+    ['the credential canary', JSON.stringify(dump.databases['tj-credentials'] ?? null).includes('CANARY')],
+    ['a fetched Mark in the views', JSON.stringify(expected).includes('"marketdata-app"')],
+  ];
+  return checks.filter(([, held]) => !held).map(([what]) => what);
 }
 
 const problems: string[] = [];
@@ -153,6 +172,14 @@ for (const name of fixtures) {
     const absent = seed6ContentViolations(expected);
     if (absent.length > 0) {
       problems.push(`${name}: expected-views.json lacks the seed-6 content: ${absent.join(', ')}`);
+      continue;
+    }
+  }
+  if (name === PROVIDER_FIXTURE) {
+    // The provider fixture must hold what T11.32 froze, so a snapshot emptied of it cannot pass by comparing nothing.
+    const absent = providerContentViolations(dump, expected);
+    if (absent.length > 0) {
+      problems.push(`${name}: lacks the provider content: ${absent.join(', ')}`);
       continue;
     }
   }
