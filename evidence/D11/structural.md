@@ -1179,3 +1179,11 @@ ocr of T11.36-B2 (session 6bea9af4): complete, 3 files, no findings. `evidence/D
 - **Defect 1 (high):** after "Get latest prices", the Trade page's Conditions meter stays on the Mark: accessible name "P&L −$101.00, 50% of the way to the Stop…" and the marker at Monday's $29.00, while the Conditions list says "Stop · Breached · $0.50 past", P&L "−$251.00" and "now $27.50" (T11.27 case 2: each figure, Stop and Target status from the provisional valuation). The Open list's meter does follow the price.
 - Critic-4's minor observations 1, 2, 3 and 7 go to tech debt; the rest are recorded already.
 - The critic disclosed that one of its shell commands tried `cat .env.local`; the permission system blocked it, and the file was not read.
+
+*Q6 answered (user, 2026-11-30): "Please do".* **T11.36-B3** (critic-4 defect 1, high): the Trade page's Conditions meter takes the provisional valuation.
+
+*T11.36-B3 done:* `e63ada2d`. Red by assertion in `conditions.props.test.ts` (the card read the replay's Mark-based reading); green: `getTradeDetail` puts a meter reading on `current.provisional` (valued from the prices, the last close's result as the earlier reading, as the Open list does) and `conditionsProps` uses it when present. The coordinator assertion's first-run pass is flagged with its mutation check. Browser case added to B11.7 (the meter's name before and after a press). Page-wide check: everything else shown already follows the provisional valuation. `planExit` (the exit form's plan check) stays Mark-based. Main session: kept, because the plan check is recorded with an Action, and a Provisional Price never reaches a stored record (AC-MARK-007). e2e/d11/provisional 13, d9 meter and d7s conditions 7 pass; unit 617 pass.
+
+### T11.36-B3
+
+ocr of T11.36-B3 (session 624fef11): complete, 5 files, no findings. `evidence/D11/ocr/T11.36-B3-e63ada2d.json`.

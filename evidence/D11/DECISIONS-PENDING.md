@@ -64,6 +64,8 @@ And in Needs Setup with no key on this device the page offers only "Save key" (c
 
 **Answer (the user, 2026-11-29):** "Q5 - (b)". Keep the close time and change the words: W167 becomes "Pricing provider · close of Oct 14" (date only, from `observedAt`). Word-only (decision 122), recorded in `word-decisions.md`. Bug task T11.23-B1 changes the four places, then a quick run, a full run and critic-2.
 
-## Q6 — Critic-4 found a high defect at the final gate (T11.36), open
+## Q6 — Critic-4 found a high defect at the final gate (T11.36), answered
 
 Critic-4 (`evidence/D11/critic-4.md`) failed C11.5: after "Get latest prices", the Trade page's Conditions meter keeps the Mark-based P&L (−$101.00, "50% of the way to the Stop") beside a list that says the Stop is breached at −$251.00. The handoff stops the run on a high defect. Recommendation: fix it as T11.36-B3 (a failing test first; the meter takes the provisional valuation as the rest of the page does), then one full run and critic-5, the third and last critic for this gate.
+
+**Answer (user, 2026-11-30):** "Please do" — fix as T11.36-B3, then one full run and critic-5.

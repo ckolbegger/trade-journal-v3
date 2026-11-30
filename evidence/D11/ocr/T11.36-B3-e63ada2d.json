@@ -1,0 +1,140 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 5 selected item(s).",
+  "summary": {
+    "files_reviewed": 5,
+    "comments": 0,
+    "total_tokens": 73395,
+    "input_tokens": 72871,
+    "output_tokens": 524,
+    "cache_read_tokens": 9984,
+    "elapsed": "16s"
+  },
+  "tool_calls": {
+    "total": 10,
+    "by_tool": {
+      "code_search": 2,
+      "file_read": 6,
+      "file_read_diff": 2
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "Provisional trade view coordination and end-to-end coverage",
+      "files": [
+        "e2e/d11/provisional.spec.ts",
+        "src/coordinators/trade-views/provisional.test.ts",
+        "src/coordinators/trade-views/trade-views.ts"
+      ]
+    },
+    {
+      "label": "Cockpit rail condition properties and tests",
+      "files": [
+        "src/ui/cockpit/rail/conditions.props.test.ts",
+        "src/ui/cockpit/rail/conditions.props.ts"
+      ]
+    }
+  ],
+  "session_id": "624fef11-cf42-40fe-9f23-0f1d4d151bcb",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "624fef11-cf42-40fe-9f23-0f1d4d151bcb",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "e63ada2d",
+      "resolved_base": "ae0afcb75535764f59b0e84308b31bdd769d3595",
+      "resolved_head": "e63ada2de8336fa95d878609d5e4eb3184201bd0",
+      "exact_range": "ae0afcb75535764f59b0e84308b31bdd769d3595..e63ada2de8336fa95d878609d5e4eb3184201bd0",
+      "source_artifact_sha256": "55622dc7cb71ca5099385b25e114dfb6ace13cade7e90c7d27a5e3f603ec326b"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "0ff0e4978907606ef2648845885ae2f4599422a8bb84c86a48cccb0b7dfb26c0",
+          "path": "src/ui/cockpit/rail/conditions.props.ts",
+          "fingerprint": "df9af8a06bfeb45961ca10168704c6fcc18e7a63a6d48d43dcf8bd93b6ee25eb"
+        },
+        {
+          "item_id": "19309ba10137695e3a49df35b4ba439b71135abb6397a4478ef2bb1062c7fd35",
+          "path": "src/coordinators/trade-views/provisional.test.ts",
+          "fingerprint": "70bf5972deec6165ff730ca63452e87e248468419476bde755db39732c872e39"
+        },
+        {
+          "item_id": "1b2ea52d82c680e947cfe9c209497c48df4909d3b5abef4a1f9cb91bf41196a1",
+          "path": "src/ui/cockpit/rail/conditions.props.test.ts",
+          "fingerprint": "d37e30340ade59f423686d5a3f5e7d8e195c177b8ee5f8e56d6073834db23e43"
+        },
+        {
+          "item_id": "3184381af3a4dc1ed41cfa385235a1bc1bba75e524cdb33d268576fdaa6d2652",
+          "path": "src/coordinators/trade-views/trade-views.ts",
+          "fingerprint": "f79d378d2735a924f608034688b81e984fddc79324460bcdc127d59409dfa222"
+        },
+        {
+          "item_id": "a12c93e1bd3c1541c53ab0b2313606a668761d771e920cc8edf174308e05a2e2",
+          "path": "e2e/d11/provisional.spec.ts",
+          "fingerprint": "c6761e98339b44ae27d7d38bb565b3ca8e958959b142708aca93878015ebde2f"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "0ff0e4978907606ef2648845885ae2f4599422a8bb84c86a48cccb0b7dfb26c0",
+          "path": "src/ui/cockpit/rail/conditions.props.ts",
+          "fingerprint": "df9af8a06bfeb45961ca10168704c6fcc18e7a63a6d48d43dcf8bd93b6ee25eb"
+        },
+        {
+          "item_id": "19309ba10137695e3a49df35b4ba439b71135abb6397a4478ef2bb1062c7fd35",
+          "path": "src/coordinators/trade-views/provisional.test.ts",
+          "fingerprint": "70bf5972deec6165ff730ca63452e87e248468419476bde755db39732c872e39"
+        },
+        {
+          "item_id": "1b2ea52d82c680e947cfe9c209497c48df4909d3b5abef4a1f9cb91bf41196a1",
+          "path": "src/ui/cockpit/rail/conditions.props.test.ts",
+          "fingerprint": "d37e30340ade59f423686d5a3f5e7d8e195c177b8ee5f8e56d6073834db23e43"
+        },
+        {
+          "item_id": "3184381af3a4dc1ed41cfa385235a1bc1bba75e524cdb33d268576fdaa6d2652",
+          "path": "src/coordinators/trade-views/trade-views.ts",
+          "fingerprint": "f79d378d2735a924f608034688b81e984fddc79324460bcdc127d59409dfa222"
+        },
+        {
+          "item_id": "a12c93e1bd3c1541c53ab0b2313606a668761d771e920cc8edf174308e05a2e2",
+          "path": "e2e/d11/provisional.spec.ts",
+          "fingerprint": "c6761e98339b44ae27d7d38bb565b3ca8e958959b142708aca93878015ebde2f"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "de9197da320541991d57878b00ff081958b196c1b766b1442271c7f204ceceb2",
+          "path": "evidence/D11/tdd-log/T11.36-B3.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 15854
+  }
+}
