@@ -87,8 +87,10 @@ describe('I11.11 A Provisional Price is never recorded', () => {
     // Opening the screens asks the provider for nothing.
     const asked = w.emulator.calls.length;
     const before = await openItems(w.app);
-    await detailOf(w.app, w.seeded.stock);
+    const detailBefore = await detailOf(w.app, w.seeded.stock);
     expect(w.emulator.calls.length).toBe(asked);
+    // Without a price the Detail has no provisional valuation, so no meter reading of its own.
+    expect((detailBefore.view as unknown as { current: { provisional?: unknown } }).current.provisional).toBeUndefined();
     expect(before.every((i) => i.current.provisional === undefined)).toBe(true);
     expect(stockOf(before, w.seeded.stock).current.conditions[0]).toMatchObject({ role: 'Stop', result: { kind: 'Value', value: { status: 'Active' } } });
 
@@ -133,8 +135,11 @@ describe('I11.11 A Provisional Price is never recorded', () => {
     expect(stockOf(before, w.seeded.stock).current.markResolution).toMatchObject({ kind: 'Available', mark: { price: '52' } });
     expect(stockOf(before, w.seeded.call).current.markResolution).toMatchObject({ kind: 'Available', mark: { price: '2.1' } });
     // Trade Detail shows the same prices and the same crossed Stop.
-    const detail = (await detailOf(w.app, w.seeded.stock)).view as unknown as { current: { provisional: unknown; evaluation: { conditions: unknown[] } } };
-    expect(detail.current.provisional).toEqual(stock.current.provisional);
+    const detail = (await detailOf(w.app, w.seeded.stock)).view as unknown as { current: { provisional: { meter?: unknown }; evaluation: { conditions: unknown[] } } };
+    const { meter, ...detailFigures } = detail.current.provisional;
+    expect(detailFigures).toEqual(stock.current.provisional);
+    // The Detail's meter reads the prices too: the P&L at 47.00, past the Stop, with Monday's Mark-based 199 as the earlier reading.
+    expect(meter).toMatchObject({ now: { kind: 'Value', value: { pnl: Rational.of(-301n), zone: 'PastStop' } }, previous: { pnl: Rational.of(199n) } });
     expect(detail.current.evaluation.conditions[0]).toMatchObject({ role: 'Stop', result: { kind: 'Value', value: { status: 'Breached' } } });
   });
 
