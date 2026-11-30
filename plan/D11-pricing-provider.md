@@ -760,7 +760,7 @@ Status, not plan: editing this section is not a plan revision (decision 100, ame
 | T11.29 | Standard | Done | `7da10cb6`; B1 `5c4d54fc` |
 | T11.30 | Standard | Done | `cb8d0fb5` |
 | T11.31 | Standard | Done | `8094604b` |
-| T11.32 | Full | Not started | |
+| T11.32 | Full | Done | `b656dd92` |
 | T11.33 | Standard | Not started | |
 | T11.34 | Standard | Not started | |
 | T11.35 | Standard | Not started | |

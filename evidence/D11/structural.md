@@ -948,3 +948,11 @@ Structural. New `tests/fixtures/workspace-v8-provider/` (`dump.json`, `expected-
 - `npx vitest run tools/verify-fixtures.test.ts tools/fixture-views.test.ts`: 2 files, 27 tests pass. `npm run test:integration -- d8 d11/backup d11/migration`: 22 files, 56 tests pass (the d8 restore tests and I11.7).
 - `npm run typecheck` 0; `npx tsc6 --noEmit` 0; `npm run lint` 0 (2 existing warnings); `npm run lint:deps` 0.
 - I11.14 (`restore-v8.test.ts`) is T11.34's file; its fixtures now exist. Browser: not run (tools and fixtures only).
+
+## T11.32
+
+ocr of T11.32 (session 24646254): complete, 4 files, no findings. `evidence/D11/ocr/T11.32-b656dd92.json`.
+
+**ocr** (`b656dd92`): no findings over the four tool files it selected; its rules excluded `tools/fixtures/freeze-provider.ts` (as under `tools/fixtures/`) with the fixture data and evidence. The freezer runs once to make the fixtures; `verify:fixtures` and its new content guard check the result.
+
+**Suite run `t11.32-provider-fixtures`** (browser-auto d738c198 chose the task tier), at `b656dd92`: unit 289 / 3519 pass; integration 174 / 441 pass; browser 5 and 26 pass; checks 14 of 14 exit 0. `run-complete.sh`: run complete.
