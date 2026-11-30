@@ -1015,3 +1015,51 @@ The Bar line is -8.8 MB of the -7.4 MB change; the other phases' figures moved b
 - `npm run verify:capacity`: 0 ("required quota 2848604172 = 3 × 949534724, schema 8").
 - `npx vitest run tests/integration/d4..d7/capacity-profile.test.ts tools`: 0 (19 files, 145 tests).
 - `npm run typecheck`: 0. `npx tsc6 --noEmit`: 0. `npm run lint`: 0 (2 existing warnings). `npm run lint:deps`: 0.
+
+*T11.33-F1 done:* `20f4d422`. A Bar phase (2,000 Bars through `recover` with an adapter double carrying the real descriptor) measures 275.05 bytes per Bar on disk (273.8 JSON × 1.005) against the allowance's ~321; the Daily Bars allowance row is gone and `MEASURED.dailyBars` is 190,000. M 956,902,345 → 949,534,724 (−0.8%), quota 2,848,604,172; `verify:capacity` exit 0. A lint fix in the adapter double after the measurement (`require-await`) changes nothing measured. Note: `projectForDataset` (`tools/bench/restore-checks.ts`) still leaves the benchmark dataset's Bars out of its projection (to tech debt).
+
+### T11.33-F1
+
+ocr of T11.33-F1 (session 32cf9839): complete, 8 files, no findings. `evidence/D11/ocr/T11.33-F1-20f4d422.json`.
+
+## T11.34 — Integration suite, Part B (Standard)
+
+Structural. Four new files in `tests/integration/d11/`, each through the real facade with the Marketdata.app adapter pointed at the emulator (`listen(0)`, canary keys only; `.env.local` not read); no production code, spec or plan edited. Acceptance tests over existing code, so every case is a first-run pass and carries a mutation check (below). 4 files, 14 cases; with Part A and I11.8, `npm run test:integration -- d11`: 15 files, 58 tests pass (exit 0).
+
+**Files and what each proves**
+- `provisional.test.ts` (I11.11, AC-MARK-007), 6 cases. (1) Opening the Open list and Trade Detail asks the provider nothing; one press (`recover` with a Current context, as the screens send it) is one bulk and one option request; the Open list and Detail show the fetched prices with their oldest time, the Stop crossed at 47.00 Breached. (2) With the Review open and a backup made, after the press every store (`dumpAll`), the Detail binding, the Review binding, completion and Marks rows, and the backup's section digests and record lines are equal, no Mark of 47 or 2.5 is stored, no Deviation. (3) After a reload the Open list equals the Mark-based list before the press. (4) With a movable clock past the session's completion in the same application the prices are gone, a press asks nothing and returns no price. (5) The next Review (Wednesday) holds a Manual task and a NotPublished diagnostic for the option quote stamped before the close, saves the stock's candle close (48.2) as its Mark, and stores neither fetched price. (6) The same quote re-stamped at the close is saved (2.5, observed 20:00Z) with no diagnostic.
+- `series-bars.test.ts` (I11.12, AC-MARK-004 in full, AC-MARK-006's partial row, R5), 4 cases. One range of MNO: a candle (with its own open, high, low), an interior gap (exactly `{kind, tradingDate, closeInstant}`), a close-only Manual Mark (no Bar, the provider's other close not taken), a candle; frames carry the same-date Bar and none for the gap or close-only date; today's Review opens Ready with the gap listed as a non-blocking earlier group and no MarkMissing reason; the series is one `observations` index read per Instrument and the same requests with Bars as without (R5).
+- `rebuild.test.ts` (I11.13, AC-REBUILD-001), 1 case. Fetched Marks with Bars, an override, a resolved acknowledgment, an option and an enabled configuration; the `observations.byInstrumentDate` index is dropped raw (visible), `rebuildPrivateState` runs, and the Open list, every Detail, the Review (bindings included), frames, series and configuration view are equal, as are the index, the observation records and the `providerConfig` records.
+- `restore-v8.test.ts` (I11.14, AC-BACK-001, AC-REST-001), 3 cases. `backup-v7` restores at version 8 (preview schema 7, no repairs) with its Marks, no Bar and an empty configuration store; `backup-v8` and `backup-v8-provider` restore to views equal to their frozen `expected-views.json` and to their source Workspaces' views; the provider fixture's observation and `providerConfig` records equal its Workspace's record for record (fetched Marks, an override, Bars, acknowledgments), the overridden KO Mark keeps its Bar, the configuration is Needs Setup, no store holds the canary, and the emulator saw no request. **Difference noted:** the frozen views were read with no provider installed; with the emulator installed the restored Review says `NeedsSetup` where the frozen views say `NotConfigured`, so the comparison sets the Review's diagnostics aside after asserting both values.
+
+**Mutation checks** (each a temporary edit with the Edit tool, restored; `git diff -- src` empty after each; first failure line)
+| Case | Mutation | First failure |
+|---|---|---|
+| series: candle | `...bar` removed from the Available series point | `expected { kind: 'Available', …(8) } to match object { price: '11', …(2) }` |
+| series: gap invents nothing | the Missing point given a `bar` | `expected { kind: 'Missing', …(3) } to deeply equal { kind: 'Missing', …(2) }` |
+| series: frames carry the Bar | `...barOf` removed from the frames | `2026-10-12: expected undefined to deeply equal ObjectContaining{…}` |
+| series: gap does not block | the earlier gap group set `blocking: true` | `expected [ { instrumentKey: 'MNO', …(7) } ] to match object [ { instrumentKey: 'MNO', …(2) } ]` |
+| series: R5 | a second `byInstrumentDate` read per Instrument | `expected [ { on: 'index', …(3) }, …(1) ] to have a length of 1 but got 2` |
+| provisional 1 | an opened read session fetches | `expected 2 to be +0` |
+| provisional 1 (crossed Stop, prices) | provisional frames valued at 52 | `expected { id: 'stop-1', role: 'Stop', …(3) } to match object { role: 'Stop', result: { …(2) } }` |
+| provisional 2 | a fetched price saved as a Mark | `expected { 'tj-root': { …(2) }, …(2) } to deeply equal { 'tj-root': { …(2) }, …(2) }` |
+| provisional 2, each later assertion | the same mutation, the earlier assertions removed one at a time in a throwaway copy | each of the Detail binding, Review binding, completion, Marks rows, backup digests, backup records and the stored-price check failed in turn |
+| provisional 3 | held prices in a module-level map (survive a reload) | `expected false to be true` |
+| provisional 4 | the completion drop never runs | `expected { markValued: [], …(2) } to be undefined` |
+| provisional 5 | a quote stamped before the close counts as published | `expected [] to deeply equal [ { kind: 'NotPublished', …(2) } ]` |
+| provisional 6 | no quote counts as published | `expected [ { kind: 'NotPublished', …(2) } ] to deeply equal []` |
+| rebuild | no index recreated | `expected [] to include 'byInstrumentDate'` |
+| rebuild | rebuild empties every Bar list | `expected { list: { kind: 'Ready', …(2) }, …(5) } to deeply equal { list: { kind: 'Ready', …(2) }, …(5) }` |
+| restore: provider | Restore's transform sets the configuration disabled | `expected [ { kind: 'NotConfigured' } ] to deeply equal [ { kind: 'NeedsSetup' } ]` |
+| restore: v7, v8, provider | Restore's transform empties the Marks | `prepareRestore: {"kind":"Rejected","issues":[{"code":"ManifestMismatch"}]…}` (a thrown error from the helper, all three cases) |
+| restore: provider | Restore's transform empties the Bars | `prepareRestore: {"kind":"Rejected","issues":[{"code":"EffectiveHeadNotLast"…}]}` (the artifact's own validators refuse it, so the case fails by a thrown error, not by its own assertion) |
+
+**Commands and exit codes**
+- `npm run test:integration -- d11/series-bars` (4), `d11/provisional` (6), `d11/rebuild` (1), `d11/restore-v8` (3): each pass. `npm run test:integration -- d11`: 15 files, 58 tests, pass.
+- `.claude/scripts/acceptance-commands.sh plan/D11-pricing-provider.md`: exit 1, "23 commands checked, 2 failed". The two failures are `npx playwright test e2e/d11/candles.spec.ts` (AC-MARK-004) and `e2e/d11/provisional.spec.ts` (AC-MARK-007): browser files that T11.35 creates ("no tests"). Every Part B integration command lists its tests: series-bars 4 (AC-MARK-004 and AC-MARK-006), provisional 6 (AC-MARK-007), restore-v8 3 (AC-BACK-001, AC-REST-001), rebuild 1 (AC-REBUILD-001).
+- `npm run typecheck` 0; `npx tsc6 --noEmit` 0; `npm run lint` 0 (2 existing warnings); `npm run lint:deps` 0.
+- Browser: not run (no screen or spec changed). `full-suite.sh` not run, as the brief said.
+
+**Observed, not changed**
+- A fetched price is held only for stamps before the close (A332), and a Current press after the close asks nothing: so "none after completion" is shown by a movable clock in one application, the way `useLatestPrices` reaches it.
+- `seriesOf` in `support.ts` fixes its context at the Review Date 2026-10-12; `rebuild.test.ts` reads its series with its own Tuesday context.
