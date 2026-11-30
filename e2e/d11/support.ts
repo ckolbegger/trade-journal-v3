@@ -2,7 +2,7 @@
 // same information, fields and actions at both (AC-UI-002). The emulator (A338, disclosed test infrastructure) runs in the spec's own process on
 // an operating-system-assigned port; the faults build points the pricing adapter at it through the providerBase override (P188). Keys are canary strings only.
 import type { BrowserContext, Page } from '@playwright/test';
-import { createTrades, defineSetup, expect, firstPage, FOUR_TRADES, launchAt, MONDAY_1700, onboardedAt, openReview, type Profile, type Setup } from '../d4/support.ts';
+import { answerSlipQuestions, createTrades, expectMarksSaved, marksStepOf, defineSetup, expect, firstPage, FOUR_TRADES, launchAt, MONDAY_1700, onboardedAt, openReview, type Profile, type Setup } from '../d4/support.ts';
 import { test as d1Test } from '../d1/support.ts';
 import { confirmOptionPlan, OC, recordOptionEntry } from '../d7/support.ts';
 import { instrumentKey } from '../../src/domain/instrument/index.ts';
@@ -19,6 +19,8 @@ export const TUESDAY_1530 = '2026-10-13T19:30:00Z';
 export const TUESDAY_1620 = '2026-10-13T20:20:00Z';
 export const TUESDAY_1640 = '2026-10-13T20:40:00Z';
 export const WEDNESDAY_1000 = '2026-10-14T14:00:00Z';
+export const TUESDAY_1000 = '2026-10-13T14:00:00Z';
+export const FRIDAY_1000 = '2026-10-16T14:00:00Z';
 
 // The faults build is served (the d1 test fixture), and the case gets an emulator that requires KEY.
 export const test = d1Test.extend<{ emulator: Emulator }>({
@@ -137,4 +139,35 @@ export async function expectNoSidewaysScroll(page: Page, where: string): Promise
 export async function setWidth(page: Page, width: number): Promise<void> {
   await page.setViewportSize({ width, height: 900 });
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+}
+
+// Seconds since the epoch of an instant, as the provider stamps a quote.
+export const epochOf = (instant: string): number => Date.parse(instant) / 1000;
+
+// A trade's Replay with every kind of session (AC-MARK-004), built through the Review twice on CONNECTED's ABC (100 shares bought Mon Oct 12):
+// Mon Oct 12 a Bar (opens 29.20, high 30.40, low 28.60, closes 29.00); Tue Oct 13 close-only (the provider had none, so $29.40 is typed); Wed Oct 14 a gap (never marked);
+// Thu Oct 15 a Bar (opens 28.40, high 30.10, low 28.20, closes 29.80). The context is left open at Fri Oct 16 10:00 on the Open list; the Trade's id is returned.
+export const CANDLE_BARS = {
+  monday: { o: '29.20', h: '30.40', l: '28.60', c: '29.00' },
+  thursday: { o: '28.40', h: '30.10', l: '28.20', c: '29.80' },
+} as const;
+export async function buildCandleTrade(profile: Profile, emulator: Emulator, ids: { ABC: string }, width: number): Promise<{ context: BrowserContext; page: Page }> {
+  setCloses(emulator, 'DEF', { '2026-10-12': '41.00', '2026-10-13': '41.50', '2026-10-14': '41.20', '2026-10-15': '41.80' });
+  emulator.state.setCandles('ABC', [{ date: '2026-10-12', ...CANDLE_BARS.monday, v: 1000 }]);
+  const first = await launchD11(profile, emulator, TUESDAY_1640, { width });
+  const reviewed = await openApp(first);
+  await openReview(reviewed);
+  const step = marksStepOf(reviewed);
+  await step.getByRole('textbox', { name: 'ABC Mark, Tue Oct 13', exact: true }).fill('29.40');
+  await answerSlipQuestions(reviewed);
+  await step.getByRole('button', { name: /^Save Marks/ }).click();
+  await expectMarksSaved(reviewed);
+  await first.close();
+  emulator.state.setCandles('ABC', [{ date: '2026-10-15', ...CANDLE_BARS.thursday, v: 1000 }]);
+  const context = await launchD11(profile, emulator, FRIDAY_1000, { width });
+  const page = await openApp(context);
+  await openReview(page);
+  await expect(page.getByRole('heading', { name: 'Marks for Thu Oct 15', level: 2 })).toBeVisible();
+  await page.goto('/trades/' + ids.ABC);
+  return { context, page };
 }

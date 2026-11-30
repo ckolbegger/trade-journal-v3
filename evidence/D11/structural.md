@@ -1088,3 +1088,41 @@ ocr of T11.34 (session b5d08d79): complete, 4 files, 2 findings. `evidence/D11/o
 *Suite run `t11.33-t11.34-standard` (at `c40d925a`, browser-task; covers T11.33 and T11.34):* unit 289 files / 3,522 tests; integration 178 / 455; browser 5 + 26 = 31 passed; checks 14 of 14 exit 0. `run-complete.sh`: run complete. T11.33 done.
 
 *T11.34 closed on the same run.* `run-complete.sh`: run complete.
+
+## T11.35 — Browser suite, Part B, at desktop and 375 wide (Standard)
+
+Structural task; no production change (`git diff -- src` empty after every mutation below). Base `c905bbd9`.
+
+**Files.** New `e2e/d11/provisional.spec.ts` (B11.7, 5 cases x 2 widths = 10), `e2e/d11/candles.spec.ts` (B11.8, 3 x 2 = 6), `e2e/d11/resize.spec.ts` (B11.9, 2 x 2 = 4). `e2e/d11/support.ts` gains `TUESDAY_1000`, `FRIDAY_1000`, `epochOf` and `buildCandleTrade` (the fixture with every kind of session, built through two Reviews on CONNECTED's ABC: Mon Oct 12 a Bar, Tue Oct 13 close-only with a typed 29.40, Wed Oct 14 a gap, Thu Oct 15 a Bar). `override.spec.ts` needed no change: T11.30 already updated its four H/L expectations and they pass.
+
+**What each proves** (every case runs at 1280 and 375 through `forBothWidths`, same assertions):
+- `provisional.spec.ts`: (1) nothing provisional and no quote request until a press; one bulk request for ABC and DEF; W157's line once above the rows; ABC valued from 27.50 (P&L -$251.00, "Stop breached"), DEF without a price keeps its Mark-based figures; focus stays on the button; a reload drops it all; the Trade page is the same, with its own press, W157's price form "$27.50 at 9:40 AM · provisional" and the crossed Stop line. (2) After the close (16:20, 16:40) the button is off with W174 and a press asks for nothing. (3) With no key saved: off, W175 as a link to Price data, which opens. (4) Offline (the context goes offline): off with the offline words, enabled again online; while a fetch is held the button is `aria-busy` and off with no extra words, a second press adds no request. (5) With the list open, the clock passing the completion drops the provisional figures and line, restores the Mark-based figures and turns the button off with W174.
+- `candles.spec.ts`: (1) two candles (falling then rising), the typed session a point, the gap a gap with no candle and no point; the table lists each Bar's open, high, low and close and nothing for the close-only session or the gap; each candle's description on its session button, none on the others. (2) The Candles switch off: no candle, three points, no descriptions, table unchanged, focus on the switch; on again: back; left off, it starts on at the next opening of the Replay. (3) Price History's two Bar cells carry "H $30.10 L $28.20" and "H $30.40 L $28.60" in label and title; the typed Mark's cell carries none.
+- `resize.spec.ts`: (1) a half-typed key on Price data, its value, focus and page kept through a resize to the other width and back, no sideways scroll; the rest typed and the whole key saved. (2) An open Replay at Tue Oct 13 with Candles off keeps its session, switch, points and hit buttons through the resize both ways; the switch still works after.
+
+**Left out, with why.** W178 ("mark as of ...") is not asserted: a row shows it only when part of its Instruments is priced and part is Mark-valued (an option with a priced Underlying), which needs the option fixture; the unit tests hold it. W176/W177 failure words are not in B11.7's row. "Nothing is stored" is the integration suite's (I11.11): a first version of the case checked it through a later Review, but three production mutations that store the quote (save call from the press, a stored Quote, a stored Daily Bar in `fetchProvisional`) all left that check passing, so it could not be shown able to fail; it was removed, not kept as a guard.
+
+**Mutation checks** (every case passed on its first run over existing code; each mutation was one temporary edit, the spec file run, then restored; `git diff -- src` empty after the last). All failed by assertion:
+| Mutation | Failed |
+|---|---|
+| `useLatestPrices.ts`: outside-session check removed | provisional cases 2 and 5 (`toHaveAttribute` aria-disabled, both widths) |
+| `LatestPricesButton.tsx`: the Price data link made a span | case 3 (link not found) |
+| `useLatestPrices.ts`: offline answer `undefined` | case 4 (offline words not visible) |
+| `LatestPricesButton.tsx`: busy no longer turns the button off | case 4 (aria-disabled "true" expected, "false" received) |
+| `TradeList.tsx`: W157 line never rendered | cases 1, 4, 5 (line count 0) |
+| `TradeDetail.tsx`: W157 line never rendered | case 1 (line count 0 on the Trade page) |
+| `useLatestPrices.ts`: no re-read at completion | case 5 (provisional count 1, expected 0) |
+| `TradeList.tsx`: badge "Stop breached" shortened to "Stop" | case 1 (substring not found) |
+| `price-strip.tsx`: no session drawn as a candle | candles cases 1, 2 (candle count 0, expected 2) |
+| `corridor.tsx`: switch click does nothing | candles case 2 (aria-pressed "true", expected "false") |
+| `corridor.tsx`: description attribute dropped | candles cases 1, 2 (description null) |
+| `price-history.props.ts`: W179 range dropped | candles case 3 (cell with H/L not found) |
+| `cards.props.ts`: Bar row dropped | candles case 1 (row not found) |
+| `corridor.tsx`: switch reset to on when the width changes | resize case 2 (aria-pressed "true", expected "false") |
+| `PriceDataView.tsx`: typed key cleared on a window resize | resize case 1 (value "" , expected "CANARY-key-d11-") |
+
+**Commands and results.**
+- `.claude/scripts/with-browser-lock.sh npm run test:e2e:specs -- e2e/d11` (rebuilds dist, dist-faults, dist-releases, then plays every D11 spec): exit 0, 46 passed (Part A's 26 and Part B's 20), both widths.
+- `.claude/scripts/acceptance-commands.sh plan/D11-pricing-provider.md`: exit 0, "23 commands checked, 0 failed"; candles.spec.ts 6 tests, provisional.spec.ts 10, resize.spec.ts with price-data.spec.ts 8, override.spec.ts 2.
+- `npm run typecheck` 0; `npx tsc6 --noEmit` 0; `npm run lint` 0 (two existing warnings in `OwedDebtItem.tsx`); `npm run lint:deps` 0.
+- Ports 5175, 9341, 9342 had no listener before or after each run. Emulator on port 0, canary key only; `.env.local` not read. `full-suite.sh` not run.
