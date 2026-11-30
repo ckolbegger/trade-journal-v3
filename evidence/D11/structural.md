@@ -1187,3 +1187,9 @@ ocr of T11.36-B2 (session 6bea9af4): complete, 3 files, no findings. `evidence/D
 ### T11.36-B3
 
 ocr of T11.36-B3 (session 624fef11): complete, 5 files, no findings. `evidence/D11/ocr/T11.36-B3-e63ada2d.json`.
+
+*Gate run `t11.36-gate-c` (at `ee46da7b`, browser-full): FAILED, 1 integration test.* Unit 289 / 3,524; integration 1 failed, 454 passed (`tests/integration/d11/provisional.test.ts` I11.11 press case: "expected { markValued: [], …(3) } to deeply equal { markValued: [], …(2) }": Trade Detail's provisional figures now carry T11.36-B3's `meter`, and the case's exact equality with the list row's figures was not updated; B3 ran no integration tests); browser 129 + 79 + 55 + 242 = 505 passed (4 skipped); checks 14 of 14. `run-complete.sh`: run complete.
+
+**T11.36-B4** (test follow-on to B3): I11.11's press case compares Trade Detail's provisional figures with the list row's apart from the meter, and asserts the Detail's meter itself.
+
+*T11.36-B4 done:* `f71ef4ea` (test only). The Detail's provisional figures are compared with the list row's without `meter`; the meter is asserted (now Value, P&L −301, PastStop; previous P&L 199), and `current.provisional` is undefined before the press. A mutation making `provisionalMeterOf` return undefined fails the new assertion, restored. Integration 178 / 455 pass.
