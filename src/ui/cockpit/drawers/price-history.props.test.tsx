@@ -220,6 +220,40 @@ describe('Price History (W9, P99)', () => {
       expect(call?.getAttribute('title')).toBe('Manual · saved 2026-10-14 17:00');
     });
 
+    // T11.30: W179 after the source, in the cell's own price form (no dollar sign on an option Trade's Underlying).
+    it('should add W179 to a Bar session hover text and screen-reader label, after the source', () => {
+      const barred: ReplaySession['marks'][number] = {
+        instrument: STOCK,
+        resolution: {
+          kind: 'Available',
+          mark: { price: '57.40', source: 'testprov', observedAt: '2026-10-14T20:16:00.000Z', savedAt: '2026-10-14T21:00:00.000Z' },
+          bar: { high: '58.40', low: '56.90' },
+        },
+      };
+      const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([{ ...WED, marks: [barred, available(CALL, '2.90')] }]), () => undefined, ZONE)} />);
+      const [xyz] = cells(container);
+      expect(xyz?.getAttribute('title')).toBe('Pricing provider · close of Oct 14. H 58.40 L 56.90');
+      expect(xyz?.getAttribute('aria-label')).toBe('57.40. Pricing provider · close of Oct 14. H 58.40 L 56.90');
+      expect(xyz?.textContent).toBe('57.40');
+    });
+
+    it('should add nothing for a close-only session or an option', () => {
+      const bar = { revisionNumber: 1, open: '2.00', high: '3.50', low: '1.90', close: '2.90', source: 'testprov', savedAt: '2026-10-14T21:00:00.000Z' };
+      const fetchedOption: ReplaySession['marks'][number] = {
+        instrument: CALL,
+        resolution: { kind: 'Available', mark: { price: '2.90', source: 'testprov', observedAt: '2026-10-14T20:16:00.000Z', savedAt: '2026-10-14T21:00:00.000Z' }, bar },
+      };
+      const closeOnly: ReplaySession['marks'][number] = {
+        instrument: STOCK,
+        resolution: { kind: 'Available', mark: { price: '57.40', source: 'testprov', observedAt: '2026-10-14T20:16:00.000Z', savedAt: '2026-10-14T21:00:00.000Z' } },
+      };
+      const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([{ ...WED, marks: [closeOnly, fetchedOption] }]), () => undefined, ZONE)} />);
+      const [xyz, call] = cells(container);
+      expect(xyz?.getAttribute('title')).toBe('Pricing provider · close of Oct 14');
+      expect(call?.getAttribute('title')).toBe('Pricing provider · close of Oct 14');
+      expect(call?.getAttribute('aria-label')).toBe('$2.90. Pricing provider · close of Oct 14');
+    });
+
     it('should say Overridden beside a Manual override source and Corrected with its reason for a correction, as today', () => {
       const overridden: ReplaySession['marks'][number] = {
         instrument: STOCK,

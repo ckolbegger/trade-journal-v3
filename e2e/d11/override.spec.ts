@@ -38,15 +38,15 @@ forBothWidths('should save a price typed over a fetched Mark as an override with
   await expect(grid.getByRole('textbox', { name: 'DEF Mark, Tue Oct 13', exact: true })).toHaveValue('41.50');
   expect(emulator.calls.filter((call) => call.method === 'GET'), 'no Mark that is already saved is asked for again').toEqual([]);
 
-  // Price History names the override on that cell, in its hover text and its accessible name, and the fetched cells keep their source.
+  // Price History names the override on that cell, in its hover text and its accessible name, and the fetched cells keep their source; a Bar session's high and low follow the source (W179).
   await reopened.goto(`/trades/${ids.ABC}`);
   await expect(detail.heading(reopened, 'ABC')).toBeVisible();
   await openDrawer(reopened, 'Price History');
   const table = reopened.locator('#drawer-panel-price-history table.price-history');
-  const overridden = table.getByRole('cell', { name: '$29.60. Manual · saved 2026-10-13 16:40. Overridden', exact: true });
+  const overridden = table.getByRole('cell', { name: '$29.60. Manual · saved 2026-10-13 16:40. H $30.50 L $28.50. Overridden', exact: true });
   await expect(overridden).toHaveCount(1);
-  await expect(overridden).toHaveAttribute('title', 'Manual · saved 2026-10-13 16:40. Overridden');
-  const fetched = table.getByRole('cell', { name: '$29.00. Pricing provider · close of Oct 12', exact: true });
-  await expect(fetched).toHaveAttribute('title', 'Pricing provider · close of Oct 12');
+  await expect(overridden).toHaveAttribute('title', 'Manual · saved 2026-10-13 16:40. H $30.50 L $28.50. Overridden');
+  const fetched = table.getByRole('cell', { name: '$29.00. Pricing provider · close of Oct 12. H $30.00 L $28.00', exact: true });
+  await expect(fetched).toHaveAttribute('title', 'Pricing provider · close of Oct 12. H $30.00 L $28.00');
   await later.close();
 });

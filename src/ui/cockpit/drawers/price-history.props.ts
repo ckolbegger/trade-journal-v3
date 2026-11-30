@@ -15,7 +15,7 @@ export interface ReplaySource {
     readonly positions: readonly { readonly quantity: Rational }[];
     readonly marks: readonly {
       readonly instrument: Instrument;
-      readonly resolution: { readonly kind: 'Available'; readonly mark: { readonly price: string; readonly source: string; readonly savedAt: string; readonly observedAt?: string; readonly overridden?: true; readonly correctionReason?: string } } | { readonly kind: 'Missing' | 'AcknowledgedUnavailable' };
+      readonly resolution: { readonly kind: 'Available'; readonly mark: { readonly price: string; readonly source: string; readonly savedAt: string; readonly observedAt?: string; readonly overridden?: true; readonly correctionReason?: string }; readonly bar?: { readonly high: string; readonly low: string } } | { readonly kind: 'Missing' | 'AcknowledgedUnavailable' };
     }[];
     readonly tradePnl: { readonly kind: 'Value'; readonly value: Rational } | { readonly kind: 'Unbounded' | 'NotApplicable' | 'Unavailable' };
   }[];
@@ -36,12 +36,16 @@ function markCell(session: Session, instrument: Instrument, optionTrade: boolean
     return mark?.resolution.kind === 'AcknowledgedUnavailable' ? { text: acknowledgedUnavailableStatusLabel() } : null;
   }
   const { price, source, savedAt, observedAt, overridden, correctionReason } = mark.resolution.mark;
+  const { bar } = mark.resolution;
   // An Underlying's price has no "$" on an option Trade (C3); a stock Trade's Mark is money (C1), as in Today and the Journal.
-  const text = instrument.kind === 'Stock' && optionTrade ? decimalUnderlyingPrice(price) : decimalMoney(price);
+  const format = instrument.kind === 'Stock' && optionTrade ? decimalUnderlyingPrice : decimalMoney;
+  const text = format(price);
   // A fetched Mark names the pricing provider and the session it closed (W167); a typed one, Manual and when it was saved (W33).
   const saved = source !== 'Manual' && observedAt !== undefined ? closeOfWords(observedAt) : `${source} · saved ${localTime(savedAt, timeZone)}`;
   const note = correctionReason !== undefined ? `Corrected: ${correctionReason}` : overridden && 'Overridden';
-  const provenance = note ? `${saved}. ${note}` : saved;
+  // W179: a Bar session's range after the source, in the cell's own price form.
+  const range = bar !== undefined && instrument.kind === 'Stock' && `H ${format(bar.high)} L ${format(bar.low)}`;
+  const provenance = [saved, range, note].filter(Boolean).join('. ');
   return { text, provenance, label: `${text}. ${provenance}`, ...(correctionReason !== undefined && { corrected: true as const }) };
 }
 
