@@ -32,7 +32,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { chromium, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { BENCH_GENERATOR_VERSION, BENCH_TIME_ZONE, expectedSettlementDue, openOptionTradesOf, type BenchAsOfReview } from '../src/app/bench.ts';
 import { SCHEMA_VERSION } from '../src/persistence/schema.ts';
-import { cardIdentity, closedIdentity, dueCountsOf, expectedSettlementIdentity, firstDifference, settlementExpectations, settlementIdentity, tradeIdOfHref, walkedTradesOwingNothing, type ExpectedClosedRow } from './bench/compare.ts';
+import { cardIdentity, closedIdentity, dueCountsOf, expectedSettlementIdentity, expirationsToSettleOf, firstDifference, settlementExpectations, settlementIdentity, tradeIdOfHref, walkedTradesOwingNothing, type ExpectedClosedRow } from './bench/compare.ts';
 import { BENCH_CAPACITY_FILE, BENCH_DATASET_FILE, BENCH_EXPECTED_ROWS_FILE, BENCH_PORT, BENCH_PROFILE_DIR, BENCH_SETUP_FILE, BENCH_STAMP_FILE, type BenchStamp, type ExpectedOpenRows } from './bench/profile.ts';
 import { artifactProblems, restoreReport, type BackupTimings,type ExpectedRowsProvenance, type SetupRecord } from './bench/restore-checks.ts';
 import type { CapacityFile } from './bench/restored-capacity.ts';
@@ -372,7 +372,8 @@ async function compareSettlement(page: Page, when: string) {
   const expectedIdentities = expectedItems.map(expectedSettlementIdentity);
   const day = dayCard(page);
   const items = (await dayLines(day)).filter((line) => /\bSettle\b/.test(line.todo));
-  const toSettle = /(\d+) expirations? to settle/.exec((await day.locator('.day-top p').filter({ hasText: / to go$/ }).first().textContent()) ?? '')?.[1];
+  // The counts line is absent when nothing is to go; the count it leaves out is 0 (allTextContents does not wait).
+  const toSettle = expirationsToSettleOf((await day.locator('.day-top p').filter({ hasText: / to go$/ }).allTextContents())[0] ?? '');
   const byTrade = new Map<string, string>();
   for (const item of items) {
     await day.locator(`a[href="${item.href}"]`).click();
@@ -390,7 +391,7 @@ async function compareSettlement(page: Page, when: string) {
   // The dataset's order; a Trade the page lists that the dataset does not is placed after, so it shows as a difference.
   const expectedIds = expectedItems.map((item) => item.tradeId);
   const identities = [...expectedIds.flatMap((id) => (byTrade.has(id) ? [byTrade.get(id)!] : [])), ...[...byTrade].filter(([id]) => !expectedIds.includes(id)).map(([, identity]) => identity)];
-  const difference = (toSettle === String(expectedItems.length) ? undefined : `the day card counts ${toSettle ?? 'no'} expirations to settle, ${expectedItems.length} expected`) ?? firstDifference(expectedIdentities, identities);
+  const difference = (toSettle === expectedItems.length ? undefined : `the day card counts ${toSettle} expirations to settle, ${expectedItems.length} expected`) ?? firstDifference(expectedIdentities, identities);
   console.log(`bench:run: as-of Review settlement family ${when}: ${identities.length} items ${difference ? `DIFFERENT (${difference})` : 'equal'}`);
   if (difference) throw new Error(`the as-of Review's settlement family ${when} differs from asOfReview.settlement: ${difference}`);
   settlementComparisons.push({ when, items: identities.length });

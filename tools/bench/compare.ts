@@ -97,3 +97,9 @@ export function dueCountsOf(line: string): { readonly closeReviews: number; read
   }
   return counts;
 }
+
+// The expirations to settle the same counts line states ("4 expirations to settle"); 0 when the line leaves them out or the card has none.
+export function expirationsToSettleOf(line: string): number {
+  const found = /(\d+) expirations? to settle/.exec(line);
+  return found ? Number(found[1]) : 0;
+}

@@ -4,7 +4,7 @@ import { Rational } from '../../src/domain/values/index.ts';
 import { instrumentLabel } from '../../src/ui/calculation-words.ts';
 import { shortDate } from '../../src/ui/format.ts';
 import { signedContracts } from '../../src/ui/screens/option-words.ts';
-import { closeDate, closedIdentity, contractLabel, dueCountsOf, expectedSettlementIdentity, firstDifference, reviewShortDate, settlementExpectations, signedContractsText, tradeIdOfHref, walkedTradesOwingNothing } from './compare.ts';
+import { closeDate, closedIdentity, contractLabel, dueCountsOf, expirationsToSettleOf, expectedSettlementIdentity, firstDifference, reviewShortDate, settlementExpectations, signedContractsText, tradeIdOfHref, walkedTradesOwingNothing } from './compare.ts';
 import { countStored, lastSessionOf, reviewMembersOf, schemaMismatch, type EntryRow, type StoredRows, type TradeRow } from './partial.ts';
 
 describe('bench Action-save card choice', () => {
@@ -223,5 +223,15 @@ describe('due reflections on the day card (T11.36-F2)', () => {
     expect(dueCountsOf('2 Trades · 1 Close Review and 1 reflection to go')).toEqual({ closeReviews: 1, reflections: 1 });
     expect(dueCountsOf('3 Trades · 5 Marks, 2 Actions to go')).toEqual({ closeReviews: 0, reflections: 0 });
     expect(dueCountsOf('3 Trades')).toEqual({ closeReviews: 0, reflections: 0 });
+  });
+});
+
+describe('expirations to settle on the day card (T11.36-F2-B1)', () => {
+  it('should read the settlement count from the counts line, 0 when the line leaves it out or there is no line', () => {
+    expect(expirationsToSettleOf('200 Trades · 10 Marks, 4 expirations to settle, 99 Close Reviews and 388 reflections to go')).toBe(4);
+    expect(expirationsToSettleOf('3 Trades · 1 expiration to settle to go')).toBe(1);
+    expect(expirationsToSettleOf('3 Trades · 5 Marks, 2 Actions to go')).toBe(0);
+    expect(expirationsToSettleOf('3 Trades')).toBe(0);
+    expect(expirationsToSettleOf('')).toBe(0);
   });
 });
