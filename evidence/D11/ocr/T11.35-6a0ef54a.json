@@ -1,0 +1,134 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 4 selected item(s).",
+  "summary": {
+    "files_reviewed": 4,
+    "comments": 0,
+    "total_tokens": 177053,
+    "input_tokens": 175390,
+    "output_tokens": 1663,
+    "cache_read_tokens": 11648,
+    "elapsed": "54s"
+  },
+  "tool_calls": {
+    "total": 17,
+    "by_tool": {
+      "code_search": 9,
+      "file_find": 1,
+      "file_read": 7
+    },
+    "failure": 1,
+    "failure_by_tool": {
+      "file_read": 1
+    },
+    "failure_details": [
+      {
+        "tool_call_number": 12,
+        "tool_name": "file_read",
+        "file_path": "e2e/d11/candles.spec.ts,e2e/d11/provisional.spec.ts,e2e/d11/resize.spec.ts,e2e/d11/support.ts",
+        "arguments": "{\"file_path\": \"src/ui/screens/Review.tsx\", \"start_line\": 1, \"end_line\": 130}",
+        "error": "file \"src/ui/screens/Review.tsx\" not found: git show 6a0ef54ac3b25bd79c0f76356e560e55140fa13e:src/ui/screens/Review.tsx: exit status 128: fatal: path 'src/ui/screens/Review.tsx' does not exist in '6a0ef54ac3b25bd79c0f76356e560e55140fa13e'\n"
+      }
+    ]
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "D11 end-to-end tests and shared support",
+      "files": [
+        "e2e/d11/candles.spec.ts",
+        "e2e/d11/provisional.spec.ts",
+        "e2e/d11/resize.spec.ts",
+        "e2e/d11/support.ts"
+      ]
+    }
+  ],
+  "session_id": "7e2706ae-6a15-45ed-8afe-f37dfa9c6d5d",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "7e2706ae-6a15-45ed-8afe-f37dfa9c6d5d",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "6a0ef54a",
+      "resolved_base": "c905bbd90134ad1e966dc0d4266c358c6c08f3e8",
+      "resolved_head": "6a0ef54ac3b25bd79c0f76356e560e55140fa13e",
+      "exact_range": "c905bbd90134ad1e966dc0d4266c358c6c08f3e8..6a0ef54ac3b25bd79c0f76356e560e55140fa13e",
+      "source_artifact_sha256": "c6378bc088d95336fb732ee58e1f41617d7cafb2719dd9d7b1bc627c478bedb1"
+    },
+    "execution": {
+      "ocr_version": "v1.14.4",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "148fc6e26432707387aa11838cd492d443d3a052078fc6d9b7362b2f0bc9b3ed",
+          "path": "e2e/d11/support.ts",
+          "fingerprint": "9315b8eb84fdee6c1e259de488ccdc8a9908424e292758b1b388dd34d9f68335"
+        },
+        {
+          "item_id": "3553bbd80b82c3dc6e1d033ebe6cfd58b2bb85d2c9815fe99a263fe02aa944e1",
+          "path": "e2e/d11/candles.spec.ts",
+          "fingerprint": "36dc02fc23ee01ca961d4cbdab347865bd486bc3fd29c703dc8391bc8a92dd32"
+        },
+        {
+          "item_id": "7c24f4781b8f18e5eacf7d67db5a95cc2a4a493e6e0d34ad51c66a5d7969f4ee",
+          "path": "e2e/d11/resize.spec.ts",
+          "fingerprint": "b80db26b404decd1206215b8f2728a10f573e1a69793594fd9b7c93d05f98079"
+        },
+        {
+          "item_id": "a12c93e1bd3c1541c53ab0b2313606a668761d771e920cc8edf174308e05a2e2",
+          "path": "e2e/d11/provisional.spec.ts",
+          "fingerprint": "1e668dd06057ed1efa85fbe3a2c62ee16ec5edf62155dd40106cb41c49a1b51d"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "148fc6e26432707387aa11838cd492d443d3a052078fc6d9b7362b2f0bc9b3ed",
+          "path": "e2e/d11/support.ts",
+          "fingerprint": "9315b8eb84fdee6c1e259de488ccdc8a9908424e292758b1b388dd34d9f68335"
+        },
+        {
+          "item_id": "3553bbd80b82c3dc6e1d033ebe6cfd58b2bb85d2c9815fe99a263fe02aa944e1",
+          "path": "e2e/d11/candles.spec.ts",
+          "fingerprint": "36dc02fc23ee01ca961d4cbdab347865bd486bc3fd29c703dc8391bc8a92dd32"
+        },
+        {
+          "item_id": "7c24f4781b8f18e5eacf7d67db5a95cc2a4a493e6e0d34ad51c66a5d7969f4ee",
+          "path": "e2e/d11/resize.spec.ts",
+          "fingerprint": "b80db26b404decd1206215b8f2728a10f573e1a69793594fd9b7c93d05f98079"
+        },
+        {
+          "item_id": "a12c93e1bd3c1541c53ab0b2313606a668761d771e920cc8edf174308e05a2e2",
+          "path": "e2e/d11/provisional.spec.ts",
+          "fingerprint": "1e668dd06057ed1efa85fbe3a2c62ee16ec5edf62155dd40106cb41c49a1b51d"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "ca8b5580a669398a47bd1df1f4d546425f81170160350afee180459a22cbd09d",
+          "path": "evidence/D11/structural.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 53630
+  }
+}

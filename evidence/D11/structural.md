@@ -1126,3 +1126,9 @@ Structural task; no production change (`git diff -- src` empty after every mutat
 - `.claude/scripts/acceptance-commands.sh plan/D11-pricing-provider.md`: exit 0, "23 commands checked, 0 failed"; candles.spec.ts 6 tests, provisional.spec.ts 10, resize.spec.ts with price-data.spec.ts 8, override.spec.ts 2.
 - `npm run typecheck` 0; `npx tsc6 --noEmit` 0; `npm run lint` 0 (two existing warnings in `OwedDebtItem.tsx`); `npm run lint:deps` 0.
 - Ports 5175, 9341, 9342 had no listener before or after each run. Emulator on port 0, canary key only; `.env.local` not read. `full-suite.sh` not run.
+
+## T11.35
+
+ocr of T11.35 (session 7e2706ae): complete, 4 files, no findings. `evidence/D11/ocr/T11.35-6a0ef54a.json`.
+
+*Suite run `t11.35-standard` (at `6a0ef54a`, browser-task):* unit 289 / 3,522; integration 178 / 455; browser 5 + 46 = 51 passed; checks 14 of 14 exit 0. `run-complete.sh`: run complete. T11.35 done.
