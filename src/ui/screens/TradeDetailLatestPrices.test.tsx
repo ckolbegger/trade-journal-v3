@@ -236,4 +236,18 @@ describe('a press whose re-read fails', () => {
     expect(screen.queryByText('Loading the Trade…')).toBeNull();
     expect(screen.queryByText(/couldn.t load this trade/i)).toBeNull();
   });
+
+  it('should finish loading the replay when a refresh pressed during its first read fails', async () => {
+    const facade = tradePage(provisionalDetail());
+    // The first replay read never answers: the page is Ready with its replay Pending.
+    vi.mocked(facade.TradeViewsAndReporting.replayTrade).mockReturnValue(new Promise(() => undefined) as never);
+    await ready();
+    fireEvent.click(screen.getByRole('tab', { name: /Journal/ }));
+    const panel = () => screen.getByRole('tabpanel');
+    expect(within(panel()).getByText('Loading the Trade…')).toBeTruthy();
+    vi.mocked(facade.TradeViewsAndReporting.getTradeDetail).mockRejectedValue(new Error('unreadable'));
+    fireEvent.click(button());
+    await screen.findByText("Couldn't refresh the page. These are the earlier figures.");
+    expect(within(panel()).queryByText('Loading the Trade…')).toBeNull();
+  });
 });

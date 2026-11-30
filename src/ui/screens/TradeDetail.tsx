@@ -170,6 +170,8 @@ function TradeDetailOf({ facade, timeZone, onDirtyChange }: TradeDetailProps) {
     } catch {
       applied = false;
     }
+    // The first read's answer was dropped by this request, so a failed refresh must still end the Pending replay: the cockpit shows what the Detail alone holds.
+    if (!applied && before.replay.kind === 'Pending' && latest.current === ticket) setState({ kind: 'Ready', view: before.view, replay: { kind: 'None' } });
     setRereadFailed(!applied && latest.current === ticket);
     return applied;
   }, [facade, tradeId]);
