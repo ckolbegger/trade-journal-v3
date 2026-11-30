@@ -99,20 +99,34 @@ const provisionalRow = <T extends { readonly underlying: string; readonly curren
 const rowOf = (underlying: string) => within(screen.getByRole('table', { name: 'Open Trades' })).getByRole('link', { name: underlying }).closest('tr')!;
 
 describe('provisional figures', () => {
-  it('should show the provisional line once above the rows with the oldest prices time and each provisional figure once', async () => {
+  it('should show the provisional line once above the rows with the latest prices time of the provisional rows and each provisional figure once', async () => {
     const abc = provisionalRow(stock, '2026-10-13T19:15:00Z', 12345n);
     const xyz = provisionalRow(call, '2026-10-13T19:10:00Z', 6789n);
     const other = { ...stock, tradeId: 'trade-def', underlying: 'DEF' };
     openList([abc, xyz, other]);
     await ready();
-    const lines = screen.getAllByText(/provisional/);
-    expect(lines.map((l) => l.textContent)).toEqual(['Prices at 3:10 PM · provisional']);
+    const lines = screen.getAllByText(/^Prices at .* provisional$/);
+    expect(lines.map((l) => l.textContent)).toEqual(['Prices at 3:15 PM · provisional']);
     const table = screen.getByRole('table', { name: 'Open Trades' });
     expect(lines[0]!.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Each figure is the row's own: its narrow-screen line and its column, never a second copy.
     expect(within(rowOf('ABC')).getAllByText(/\$123\.45/)).toHaveLength(2);
     expect(within(rowOf('XYZ')).getAllByText(/\$67\.89/)).toHaveLength(2);
     expect(within(table).queryAllByText(/\$123\.45/)).toHaveLength(2);
+  });
+});
+
+describe('the provisional word of a row', () => {
+  it('should add provisional to the figure and the accessible name of each provisional row and to no row without a price', async () => {
+    const abc = provisionalRow(stock, '2026-10-13T19:15:00Z', 12345n);
+    const other = { ...stock, tradeId: 'trade-def', underlying: 'DEF' };
+    openList([abc, other]);
+    await ready();
+    expect(within(rowOf('ABC')).getAllByText(/provisional/).length).toBeGreaterThan(0);
+    expect(rowOf('ABC').textContent).toMatch(/\$123\.45 · provisional/);
+    expect(screen.getByRole('row', { name: /ABC.*provisional/ })).toBe(rowOf('ABC'));
+    expect(rowOf('DEF').textContent).not.toMatch(/provisional/);
+    expect(openRowsOf([abc, other] as never, 'America/New_York').rows.map((r) => /provisional/.test(r[3]!))).toEqual([true, false]);
   });
 });
 
@@ -269,7 +283,7 @@ describe('after a press', () => {
     expect(within(rowOf('ABC')).getAllByText(/mark as of Nov 27/)).toHaveLength(2);
     expect(within(rowOf('DEF')).queryByText(/mark as of/)).toBeNull();
     // The table as text says it too.
-    expect(openRowsOf([marked, priced] as never, 'America/New_York').rows[0]![3]).toBe('+$123.45 · mark as of Nov 27');
+    expect(openRowsOf([marked, priced] as never, 'America/New_York').rows[0]![3]).toBe('+$123.45 · mark as of Nov 27 · provisional');
   });
 });
 
@@ -279,7 +293,7 @@ describe('a Mark missing under provisional figures', () => {
     const unavailable = { kind: 'Unavailable', reason: 'MarkMissing', instrument: { kind: 'Stock', symbol: 'ABC' }, date: '2026-10-13' };
     const row = provisionalRow({ ...stock, current: { ...stock.current, expectedMarkDate: '2026-10-12', currentMarkedPnl: unavailable } }, '2026-10-13T19:15:00Z', 0n, ['ABC']);
     const provisional = { ...row, current: { ...row.current, currentMarkedPnl: unavailable } };
-    expect(openRowsOf([provisional] as never, 'America/New_York').rows[0]![3]).toBe('Mark missing: ABC, Mon Oct 12 · mark as of Oct 12');
+    expect(openRowsOf([provisional] as never, 'America/New_York').rows[0]![3]).toBe('Mark missing: ABC, Mon Oct 12 · mark as of Oct 12 · provisional');
   });
 });
 

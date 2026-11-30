@@ -176,7 +176,7 @@ export function openRowsOf(
     const derived = 'openQuantity' in item ? item : undefined;
     const cost = derived && derived.netCost.kind === 'Value' ? netCost(derived.netCost.value) : NOT_AVAILABLE;
     const disagreement = disagreementBadge(item.integrity, derived);
-    const pnl = derived ? `${pnlText(markPnlOf(derived.current), derived.current.currentMarkedPnlInPlanR, timeZone)}${derived.current.datedLine ? datedLineText(derived.current.datedLine, timeZone) : ''}${markNote(derived.current)}` : undefined;
+    const pnl = derived ? `${pnlText(markPnlOf(derived.current), derived.current.currentMarkedPnlInPlanR, timeZone)}${derived.current.datedLine ? datedLineText(derived.current.datedLine, timeZone) : ''}${markNote(derived.current)}${provisionalWord(derived.current)}` : undefined;
     const tradeCell =
       (derived?.summary ? tradeSummary(derived.summary, timeZone) : NOT_AVAILABLE) +
       (disagreement ? ` ${disagreement}` : '') +
@@ -238,8 +238,8 @@ function OpenList({
     );
   }
   const items = state.items as readonly (OpenTradeItem | IncoherentOpenTradeItem)[];
-  // W157's line carries the oldest time of the rows valued from Provisional Prices; a row with none keeps its Mark-based figures.
-  const pricesAt = items.flatMap((item) => ('current' in item && item.current.provisional ? [item.current.provisional.pricesAt] : [])).sort()[0];
+  // W157's line carries the latest time of the rows valued from Provisional Prices; a row with none keeps its Mark-based figures and no label (T11.36-B6).
+  const pricesAt = items.flatMap((item) => ('current' in item && item.current.provisional ? [item.current.provisional.pricesAt] : [])).sort().at(-1);
   if (items.length === 0) {
     return (
       <section className="card empty">
@@ -349,6 +349,9 @@ function markPnlOf(current: Current): Current['currentMarkedPnl'] {
 // W178: a figure valued from provisional prices that has an Instrument with no current price names the Mark it uses instead.
 const markNote = (current: Current): string => (current.provisional?.markValued.length && current.expectedMarkDate ? ` · ${markAsOf(current.expectedMarkDate)}` : '');
 
+// A row valued from Provisional Prices says so beside its figure, so its accessible name does too; a row with no price says nothing (T11.36-B6).
+const provisionalWord = (current: Current): string => (current.provisional ? ' · provisional' : '');
+
 // Current Marked Trade P&L: the figure, or in its place the words for what is missing; the Mark missing
 // words link to this Trade's own card in the Review (A161). The dated line's P&L follows, labelled with its date.
 function Pnl({ current, tradeId }: { readonly current: Current; readonly tradeId: string }) {
@@ -362,6 +365,7 @@ function Pnl({ current, tradeId }: { readonly current: Current; readonly tradeId
       {missing ? <Link to={`/review?trade=${encodeURIComponent(tradeId)}&instrument=${encodeURIComponent(missing.instrument.symbol)}`}>{text}</Link> : text}
       {datedLine && datedLineText(datedLine, timeZone)}
       {markNote(current)}
+      {provisionalWord(current)}
     </>
   );
 }

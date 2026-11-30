@@ -54,6 +54,10 @@ forBothWidths('should show nothing provisional until Get latest prices is presse
   // The Instrument without a price keeps its Mark-based figures, with no label of its own.
   await expect(row(page, 'DEF')).toContainText('P&L +$99.00 · +0.50R');
   await expect(row(page, 'DEF')).not.toContainText('Stop breached');
+  // The priced row says provisional beside its figure and in its accessible name; the unpriced one says nothing (T11.36-B6).
+  await expect(row(page, 'ABC')).toContainText('P&L −$251.00 · −1.26R · provisional');
+  await expect(page.getByRole('table', { name: 'Open Trades' }).getByRole('row', { name: /ABC.*provisional/ })).toHaveCount(1);
+  await expect(row(page, 'DEF')).not.toContainText('provisional');
   await expect(button(page)).toBeFocused();
   const above = await page.evaluate(() => {
     const line = [...document.querySelectorAll('p')].find((p) => p.textContent === 'Prices at 9:40 AM · provisional');
@@ -206,6 +210,23 @@ for (const width of [375, 320]) {
     await context.close();
   });
 }
+
+// T11.36-B6: the one line gives the latest time of the provisional rows, and each provisional row says provisional beside its figure (critic-5 defect 2).
+forBothWidths('should show the latest of the rows prices times in the one line and provisional on each priced row', async (width, { copySetup, profile, emulator }) => {
+  await copySetup(CONNECTED);
+  closes(emulator);
+  const context = await launchD11(profile, emulator, TUESDAY_1000, { width });
+  const page = await openApp(context);
+  await openList(page);
+  quoteAbc(emulator);
+  emulator.state.setLatestQuote('DEF', { last: '40.70', bid: '40.65', ask: '40.75', updated: epochOf('2026-10-13T13:58:00Z') });
+  await button(page).click();
+  await expect(page.getByText('Prices at 9:58 AM · provisional', { exact: true })).toHaveCount(1);
+  await expect(page.getByText('Prices at 9:40 AM · provisional')).toHaveCount(0);
+  await expect(row(page, 'ABC')).toContainText('provisional');
+  await expect(row(page, 'DEF')).toContainText('P&L +$69.00 · +0.35R · provisional');
+  await context.close();
+});
 
 // T11.36-B5: a Mark still missing for Monday is named by its date in Needs you after Get latest prices, never as the open Tuesday (critic-5 defect 1).
 test('should keep naming Mon Oct 12 as the Mark missing in Needs you after Get latest prices', async ({ copySetup, profile, emulator }) => {
