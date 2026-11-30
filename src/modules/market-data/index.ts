@@ -7,7 +7,6 @@ export {
   type MarketDataIssueCode,
   type FrameContext,
   type MarkFrame,
-  type ProvisionalPrice,
   type EvidenceBinding,
   type MarketDataReadSession,
   type SettlementTime as MarketDataSettlementTime,

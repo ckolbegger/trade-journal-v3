@@ -19,7 +19,6 @@ export interface ValuationOptions {
 
 // The valuation from Provisional Prices, dated the as-of exchange date. It is never recorded, bound or used by a Review (A346).
 export interface ProvisionalValuation {
-  readonly state: DerivedTradeState;
   readonly evaluation: TradeEvaluation;
   // The Instruments with no Provisional Price, valued from their latest Mark (W178).
   readonly markValued: readonly string[];
@@ -99,7 +98,7 @@ function provisionalOf(session: MarketDataReadSession, analysis: TradeAnalysisRe
   const evaluation = evaluate({ state, frame: asOfToday(read.frame), ...(read.underlyingFrame && { underlyingFrame: asOfToday(read.underlyingFrame) }) });
   const prices = frames.flatMap((f) => (f.provisional ? [{ instrumentKey: f.instrumentKey, price: f.provisional.price, observedAt: f.provisional.observedAt }] : []));
   const pricesAt = prices.map((p) => p.observedAt).reduce((oldest, at) => (Temporal.Instant.compare(at, oldest) < 0 ? at : oldest));
-  return { state, evaluation, markValued: frames.filter((f) => !f.provisional).map((f) => f.instrumentKey), prices, pricesAt };
+  return { evaluation, markValued: frames.filter((f) => !f.provisional).map((f) => f.instrumentKey), prices, pricesAt };
 }
 
 // Observations at the state's valuation date that name no frame: outside coverage no Mark could apply (P80), and a Trade

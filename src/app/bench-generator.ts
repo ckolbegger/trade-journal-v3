@@ -303,7 +303,7 @@ export function splitCounts(total: number): Record<BenchDisposition, number> {
 // The disposition of each Position Change (or each Close), by its number in the generated order. The last
 // ones are deferred and never resolved, so they are still Outstanding (and due) at the as-of Review; the rest
 // are spread by a seeded shuffle of the section 1.4 counts.
-export function dispositionsFor(total: number, seed: number): { readonly dispositions: readonly BenchDisposition[]; readonly counts: Record<BenchDisposition, number> } {
+function dispositionsFor(total: number, seed: number): { readonly dispositions: readonly BenchDisposition[] } {
   const counts = splitCounts(total);
   const kinds = (Object.keys(counts) as BenchDisposition[]).filter((kind) => kind !== 'outstanding');
   const pool = kinds.flatMap((kind) => Array.from({ length: counts[kind] }, () => kind));
@@ -312,7 +312,7 @@ export function dispositionsFor(total: number, seed: number): { readonly disposi
     const j = Math.floor(random() * (i + 1));
     [pool[i], pool[j]] = [pool[j]!, pool[i]!];
   }
-  return { dispositions: [...pool, ...Array.from({ length: counts.outstanding }, (): BenchDisposition => 'outstanding')], counts };
+  return { dispositions: [...pool, ...Array.from({ length: counts.outstanding }, (): BenchDisposition => 'outstanding')] };
 }
 
 const countDispositions = (dispositions: readonly BenchDisposition[]): Record<BenchDisposition, number> => {
