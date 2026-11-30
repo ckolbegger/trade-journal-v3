@@ -22,7 +22,7 @@
 // single Daily Trade Review Action save at the as-of Review, cold (fresh browser process) and warm. D7 (T7.29) also compares,
 // before and after the runs, the as-of Review's settlement family (each item's Trade, contract, open quantity and expiration
 // date, from the day card's lines and the cards they open) with `asOfReview.settlement`, on the profile with 30% option Trades. It writes
-// evidence/D07/bench.md and fails when either nearest-rank p95 exceeds its budget (cold 2,500 ms, warm 1,500 ms).
+// the report to the file named by --out and fails when either nearest-rank p95 exceeds its budget (cold 2,500 ms, warm 1,500 ms).
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cp, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
@@ -44,7 +44,6 @@ const RUNS = 30;
 const COLD_BUDGET_MS = 2_500;
 const WARM_BUDGET_MS = 1_500;
 const BUILD_DIR = 'dist';
-const EVIDENCE_FILE = path.resolve('evidence/D08/bench.md');
 const WAIT_MS = 60_000;
 // An export or verification of the full-size dataset takes longer than any render.
 const BACKUP_WAIT_MS = 30 * 60_000;
@@ -77,6 +76,12 @@ const npm = (script: string) => execFileSync('npm', ['run', script], { stdio: 'i
 // Open list, the Review's walk and owed group, and its due reflections are then compared by membership with the stored
 // data (derived in bench:partial) and, for what the stored data cannot fix (the rows' figures, the attention-ranked
 // order, which reflections are due), with the first render, which every later render must equal.
+// `--out <file>` names the report's path; there is no default, so a run never overwrites another deliverable's evidence.
+const outAt = process.argv.indexOf('--out');
+const outArg = outAt === -1 ? undefined : process.argv[outAt + 1];
+if (!outArg || outArg.startsWith('--')) throw new Error('bench:run needs --out <report file>, e.g. npm run bench:run -- --out evidence/D11/bench-run.md');
+const EVIDENCE_FILE = path.resolve(outArg);
+
 const partialAt = process.argv.indexOf('--partial');
 const partialDir = partialAt === -1 ? undefined : path.resolve(process.argv[partialAt + 1] ?? '');
 if (partialAt !== -1 && !process.argv[partialAt + 1]) throw new Error('--partial needs the dataset directory');
@@ -396,7 +401,7 @@ async function compareSettlement(page: Page, when: string) {
 // the first change after which it holds, read from the real clock (the same timeline as the pointer press).
 type Rendered =
   | { readonly kind: 'cardLoaded' } // some card's content is shown and no card is still loading
-  | { readonly kind: 'marksSaved'; readonly symbol: string } // the card's Save Marks counts no drafts: the same result cleared them
+  | { readonly kind: 'marksSaved' } // the Marks step's Save Marks counts no drafts (or the step folded to its Edit): the same result cleared them
   | { readonly kind: 'actionSaved'; readonly tradeId: string }; // the Trade's card's Action form is gone and no card is loading (the result replaced it)
 
 // Runs `press` (one click) and returns the milliseconds from its pointer press to the rendered result.
@@ -410,9 +415,9 @@ async function pressToRendered(page: Page, rendered: Rendered, press: () => Prom
       if (r.kind === 'cardLoaded') return document.querySelector('section[aria-label$=" review"]') !== null && !loading();
       // An Action save's card is the one list item of its Trade (an Underlying has several cards).
       if (r.kind === 'actionSaved') return document.querySelector(`li[data-trade-id="${r.tradeId}"] form[aria-label="Action"]`) === null && !loading();
-      // The card's region is named for its Trade in full, so it is found by the underlying it starts with.
-      const card = `section[aria-label^="${r.symbol} "][aria-label$=" review"]`;
-      return [...document.querySelectorAll(`${card} section[aria-label="Marks"] button`)].some((b) => b.textContent === 'Save Marks (0)');
+      // The Marks step ("Marks for <date>") counts no drafts, or folded to its line with an Edit: the same result cleared them.
+      const buttons = [...document.querySelectorAll('section.marks-step button')];
+      return !buttons.some((b) => /^Save Marks \([1-9]/.test(b.textContent ?? '')) && buttons.some((b) => b.textContent === 'Save Marks (0)' || b.textContent === 'Edit');
     };
     const observer = new MutationObserver(() => {
       if (w.__cardDone === undefined && holds()) {
@@ -482,12 +487,20 @@ function gridDate(iso: string): string {
 
 // A Save Marks of the Missing Instrument's Review-date price, from the press on Save Marks.
 async function timeSaveMarks(page: Page, symbol: string): Promise<number> {
-  const card = await reachCard(page, symbol);
-  await showPanel(card, 'Marks');
-  // The Marks grid's cell for the Instrument on the Review Date is an input named after it ("ABBV Mark, Fri Dec 29", P160).
-  await card.locator('section[aria-label="Marks"]').getByRole('textbox', { name: `${symbol} Mark, ${gridDate(String(dataset['reviewDate']))}`, exact: true }).fill('51.00');
-  const save = card.locator('section[aria-label="Marks"]').getByRole('button', { name: /^Save Marks/ });
-  return pressToRendered(page, { kind: 'marksSaved', symbol }, () => save.click());
+  await timeOpenFirstCard(page);
+  // The Review's one Marks step (D9.5): its grid has an input for the Instrument on the Review Date, named after it ("ABBV Mark, Fri Dec 29", P160).
+  const step = page.getByRole('region', { name: /^Marks for / });
+  const cell = step.getByRole('textbox', { name: `${symbol} Mark, ${gridDate(String(dataset['reviewDate']))}`, exact: true });
+  await cell.fill('51.00');
+  await cell.press('Tab');
+  // A price far from the last one is questioned when its cell is left; answered here, outside the timing, with the typed price.
+  const answers = step.locator('table [role="alert"] button');
+  for (let asked = 0; asked < 20 && (await answers.count()) > 0; asked++) {
+    const yes = answers.filter({ hasText: /^Yes, / });
+    await ((await yes.count()) > 0 ? yes.first() : answers.last()).click();
+  }
+  const save = step.getByRole('button', { name: /^Save Marks/ });
+  return pressToRendered(page, { kind: 'marksSaved' }, () => save.click());
 }
 
 // The cards whose timed Action save was the first of their Action (not an edit).
@@ -549,7 +562,9 @@ async function timeCards(page: Page): Promise<CardTimings> {
       .slice(0, SAVE_RUNS + COLD_SAVE_RUNS);
   } else {
     // Every Underlying has a walked Trade that owes a reflection, so a card is chosen by its Trade, not by its Underlying.
-    picked = walkedTradesOwingNothing(reviewCards, asOfReview?.walk ?? [], (dataset['outstandingDebts'] as { tradeId: string }[] | undefined) ?? [], missing, SAVE_RUNS + COLD_SAVE_RUNS);
+    // A Settlement Due card shows no Action (its own settle step stands in, D9.5), so those Trades are left out.
+    const settling = new Set((asOfReview?.settlement ?? []).map((item) => item.tradeId));
+    picked = walkedTradesOwingNothing(reviewCards.filter((c) => !settling.has(c.tradeId)), asOfReview?.walk ?? [], (dataset['outstandingDebts'] as { tradeId: string }[] | undefined) ?? [], missing, SAVE_RUNS + COLD_SAVE_RUNS);
   }
   const saveCards: SaveCard[] = picked.map((c) => ({ symbol: c.underlying, tradeId: c.tradeId }));
   if (partial) console.log(`bench:run: ${saveCards.length} Action cards found for ${SAVE_RUNS + COLD_SAVE_RUNS} saves`);
@@ -762,14 +777,14 @@ Each is the time from the pointer press to the rendered result, on the mature da
 | Measure | Runs | Median | Nearest-rank p95 | Min | Max |
 |---|---|---|---|---|---|
 | Open the first card (press on Review to the first card's content: \`open\` plus one \`getTrade\`) | ${spread(openCard)} |
-| Save Marks of one card's Marks (press on Save Marks to the card's drafts cleared) | ${spread(markMs)} |
+| Save Marks of one Instrument's Review-date Mark on the Marks step (press on Save Marks to the step's drafts cleared) | ${spread(markMs)} |
 | Trade Action save (press on Save in the Action form to the form replaced by the result) | ${spread(actionMs)} |
 
 - **Against D5 and D5R2:** D5 measured the cold start at ${D5_COLD_P95_MS} ms and the warm switch at ${D5_WARM_P95_MS} ms (p95), D5R2 ${D5R2_COLD_P95_MS} ms and ${D5R2_WARM_P95_MS} ms on the same generator-3 dataset; this run's are ${ms(coldP95)} ms and ${ms(warmP95)} ms. D5 timed the press on Review to the Review's status at ${D5_REVIEW_OPEN_MS.before} ms before its runs and ${D5_REVIEW_OPEN_MS.after} ms after (single measurements); opening the first card here, which adds the first Trade's \`getTrade\`, takes a median of ${ms(median(openCard))} ms.
 - **Tech debt item 3** (the Review's open cost grows with history) is measured here, not fixed: D5R takes the save path off it (P38) but not the first \`open\` of each Review, and the open-the-first-card timing is its baseline.
 - **The saves** are timed on cards of the cached profile's copy: ${cardTimings!.saveMarks.map((s) => `Save Marks on ${s.symbol}`).join(', ')}; and a Hold Action on ${cardTimings!.saveAction.map((s) => s.symbol).join(', ')}. A Marks save fills the Instrument's Missing Review-date Mark with 51.00. ${partial ? `The partial dataset's last Review is incomplete, so an Action save is an edit of the saved Action (Change, Hold, an Intent of "bench edit", Save) except on ${[...firstSaves].join(', ') || 'none'}, where the Action was not saved yet and the save is the first one (Hold, an Intent of "bench edit", Save). Each is` : 'The dataset holds an Action for every Trade on the Review Date, so each Action save is an edit of the saved Action (Change, Hold, an Intent of "bench edit", Save): each is'} a \`SaveTradeAction\` with the entry's expected revision, with the same post-save rebuild as a first save. The Review is opened afresh before each, which is not timed.
 - **Raw timings (ms, in run order):** open the first card ${openCard.map(ms).join(', ')}; Save Marks ${markMs.map(ms).join(', ')}; Trade Action save ${actionMs.map(ms).join(', ')}.
-- **Method:** a MutationObserver in the page reads the real clock on the first DOM change after which the result holds (the card's content shown with no card still loading; the card's Save Marks counting no drafts; the card's Action form gone with no card still loading), and a capture-phase pointer press records the start on the same clock.
+- **Method:** a MutationObserver in the page reads the real clock on the first DOM change after which the result holds (the card's content shown with no card still loading; the Marks step's Save Marks counting no drafts; the card's Action form gone with no card still loading), and a capture-phase pointer press records the start on the same clock.
 
 ## Closed page, Review walk and owed group (T6.25)
 
