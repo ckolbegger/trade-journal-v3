@@ -207,6 +207,25 @@ for (const width of [375, 320]) {
   });
 }
 
+// T11.36-B5: a Mark still missing for Monday is named by its date in Needs you after Get latest prices, never as the open Tuesday (critic-5 defect 1).
+test('should keep naming Mon Oct 12 as the Mark missing in Needs you after Get latest prices', async ({ copySetup, profile, emulator }) => {
+  test.setTimeout(180_000);
+  await copySetup(CONNECTED);
+  closes(emulator);
+  const context = await launchD11(profile, emulator, TUESDAY_1000, { width: 1280 });
+  const page = await openApp(context);
+  await row(page, 'ABC').getByRole('link', { name: 'ABC', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'ABC', level: 1 })).toBeVisible();
+  const needsYou = page.getByRole('region', { name: 'Needs you' });
+  await expect(needsYou.getByRole('link', { name: 'Mark missing for ABC on Mon Oct 12' })).toBeVisible();
+  quoteAbc(emulator);
+  await button(page).click();
+  await expect(page.getByText('$27.50 at 9:40 AM · provisional', { exact: true })).toBeVisible();
+  await expect(needsYou.getByRole('link', { name: 'Mark missing for ABC on Mon Oct 12' })).toBeVisible();
+  await expect(needsYou.getByText(/on Tue Oct 13/)).toHaveCount(0);
+  await context.close();
+});
+
 // T11.36-B3: the Trade page's Conditions meter reads the price after Get latest prices, as the figures beside it do (critic-4 defect 1).
 test('should value the Conditions meter of a Trade page from the price after Get latest prices', async ({ copySetup, profile, emulator }) => {
   test.setTimeout(180_000);

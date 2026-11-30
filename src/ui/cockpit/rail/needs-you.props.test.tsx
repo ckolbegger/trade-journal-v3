@@ -113,6 +113,24 @@ describe('Needs you (W7)', () => {
     expect(within(marked).queryByRole('link', { hidden: true })).toBeNull();
   });
 
+  it('should name the Expected Mark Date, not the provisional valuation date, for a Mark missing after Get latest prices', () => {
+    // Tuesday's Mark is missing and Wednesday's session is open: the provisional figures are dated Wednesday, the missing Mark is still Tuesday's.
+    const view = os2({ ...TUESDAY, contractMark: undefined });
+    const prices = [{ instrumentKey: instrumentKey(view.plan.legs[0]!.instrument), price: '1.80', observedAt: '2026-10-14T13:59:00Z' }];
+    const provisional: OpenTradeDetail = {
+      ...view,
+      current: {
+        ...view.current,
+        expectedMarkDate: '2026-10-13',
+        evaluation: { ...view.current.evaluation, valuationDate: '2026-10-14' },
+        provisional: { markValued: [], prices, pricesAt: '2026-10-14T13:59:00Z' },
+      },
+    };
+    const card = renderCard(provisional)!;
+    const link = within(card).getByRole('link', { name: /^Mark missing for MNO .* on Tue Oct 13$/ });
+    expect(link.getAttribute('href')).toBe('/review?trade=trade-1&instrument=MNO');
+  });
+
   it('should show only the first-Marks note, with no Mark missing link, for a Mark missing at a close where nothing was held', () => {
     // Opened after the last close: the Expected Mark Date's Mark is missing, but nothing was held then, and Trade Views states the first Marks date.
     const view = os2({ ...TUESDAY, contractMark: undefined });

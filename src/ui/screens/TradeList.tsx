@@ -176,7 +176,7 @@ export function openRowsOf(
     const derived = 'openQuantity' in item ? item : undefined;
     const cost = derived && derived.netCost.kind === 'Value' ? netCost(derived.netCost.value) : NOT_AVAILABLE;
     const disagreement = disagreementBadge(item.integrity, derived);
-    const pnl = derived ? `${pnlText(derived.current.currentMarkedPnl, derived.current.currentMarkedPnlInPlanR, timeZone)}${derived.current.datedLine ? datedLineText(derived.current.datedLine, timeZone) : ''}${markNote(derived.current)}` : undefined;
+    const pnl = derived ? `${pnlText(markPnlOf(derived.current), derived.current.currentMarkedPnlInPlanR, timeZone)}${derived.current.datedLine ? datedLineText(derived.current.datedLine, timeZone) : ''}${markNote(derived.current)}` : undefined;
     const tradeCell =
       (derived?.summary ? tradeSummary(derived.summary, timeZone) : NOT_AVAILABLE) +
       (disagreement ? ` ${disagreement}` : '') +
@@ -340,13 +340,20 @@ function missingMark(current: Current) {
 const datedLineText = (datedLine: NonNullable<Current['datedLine']>, timeZone: string | undefined) =>
   ` ${shortDate(datedLine.tradingDate)} close ${pnlText(datedLine.evaluation.currentMarkedPnl, datedLine.evaluation.currentMarkedPnlInPlanR, timeZone)}`;
 
+// A Mark missing under provisional figures names the Expected Mark Date, not the open session the provisional valuation is dated (T11.36-B5).
+function markPnlOf(current: Current): Current['currentMarkedPnl'] {
+  const { currentMarkedPnl: pnl, provisional, expectedMarkDate } = current;
+  return provisional && expectedMarkDate && pnl.kind === 'Unavailable' && isMarkMissing(pnl) ? { ...pnl, date: expectedMarkDate } : pnl;
+}
+
 // W178: a figure valued from provisional prices that has an Instrument with no current price names the Mark it uses instead.
 const markNote = (current: Current): string => (current.provisional?.markValued.length && current.expectedMarkDate ? ` · ${markAsOf(current.expectedMarkDate)}` : '');
 
 // Current Marked Trade P&L: the figure, or in its place the words for what is missing; the Mark missing
 // words link to this Trade's own card in the Review (A161). The dated line's P&L follows, labelled with its date.
 function Pnl({ current, tradeId }: { readonly current: Current; readonly tradeId: string }) {
-  const { currentMarkedPnl: pnl, currentMarkedPnlInPlanR: planR, datedLine } = current;
+  const { currentMarkedPnlInPlanR: planR, datedLine } = current;
+  const pnl = markPnlOf(current);
   const { timeZone } = useRuntime();
   const missing = missingMark(current);
   const text = pnlText(pnl, planR, timeZone);

@@ -273,6 +273,16 @@ describe('after a press', () => {
   });
 });
 
+describe('a Mark missing under provisional figures', () => {
+  it('should name the Expected Mark Date, not the open session, in the Mark missing words of a provisional row', () => {
+    // The contract has no price and no Monday Mark: the provisional valuation says it is missing "today", while the Mark missing is Monday's.
+    const unavailable = { kind: 'Unavailable', reason: 'MarkMissing', instrument: { kind: 'Stock', symbol: 'ABC' }, date: '2026-10-13' };
+    const row = provisionalRow({ ...stock, current: { ...stock.current, expectedMarkDate: '2026-10-12', currentMarkedPnl: unavailable } }, '2026-10-13T19:15:00Z', 0n, ['ABC']);
+    const provisional = { ...row, current: { ...row.current, currentMarkedPnl: unavailable } };
+    expect(openRowsOf([provisional] as never, 'America/New_York').rows[0]![3]).toBe('Mark missing: ABC, Mon Oct 12 · mark as of Oct 12');
+  });
+});
+
 describe('after a reload or the session completes', () => {
   it('should show the Mark-based figures again after a reload and once the session completes', async () => {
     const priced = provisionalRow(stock, '2026-10-13T19:15:00Z', 12345n, ['ABC']);

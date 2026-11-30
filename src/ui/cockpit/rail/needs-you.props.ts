@@ -56,12 +56,13 @@ function alertItems(view: OpenTradeDetail, timeZone: string): NeedsYouItem[] {
 }
 
 // The existing "Mark missing" link to the Review, for a Mark still missing at the Expected Mark Date. Before the first Marks nothing was held at
-// that close, so no Mark is due for it: the note stands alone (T8P.28's field, as the Today drawer reads it).
+// that close, so no Mark is due for it: the note stands alone (T8P.28's field, as the Today drawer reads it). The date is the Expected Mark Date, never the
+// provisional valuation's date, which is the open session's (T11.36-B5).
 function markMissingItems(view: OpenTradeDetail, timeZone: string): NeedsYouItem[] {
-  const { evaluation, markResolution, firstMarksDue } = view.current;
+  const { evaluation, markResolution, firstMarksDue, expectedMarkDate } = view.current;
   if (markResolution?.kind !== 'Missing' || firstMarksDue !== undefined) return [];
   const { instrument } = evaluation.observation;
-  const sentence = text(unavailableWords({ reason: 'MarkMissing', instrument, date: evaluation.valuationDate }, 'sentence', timeZone), timeZone);
+  const sentence = text(unavailableWords({ reason: 'MarkMissing', instrument, date: expectedMarkDate ?? evaluation.valuationDate }, 'sentence', timeZone), timeZone);
   return [{ kind: 'MarkMissing', id: 'mark-missing', text: sentence, reviewTo: `/review?trade=${encodeURIComponent(view.tradeId)}&instrument=${encodeURIComponent(instrument.symbol)}` }];
 }
 
