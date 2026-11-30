@@ -42,3 +42,8 @@ Style-only ocr findings, Doubtful ocr findings that can't happen in the app toda
   - Provisional figures stay between 16:00 and the session's completion beside "Available while the market is open." (T11.24 case 4).
   - At 1280 the Trade page's W157 line sits at the top of the right column, not above the P&L card.
   - Not D11's: after completion the Open list and Trade page say "Mon Oct 12 close" and "Stale context: $29.00 from Mon Oct 12 close" (a Mark called a close); the option Trade page shows Underlying figures without "$".
+- **Critic-4 minor observations:**
+  - The Trade page's "Get latest prices" and W157 line come before "Back to Trades" and the page heading, on screen and in reading order.
+  - At 320, the Trade page's "Daily limit used up. Resets 9:30 AM." wraps beside the button.
+  - The Marks cell "$27.20 at 10:00 AM · provisional" breaks over three lines at 320, leaving "·" alone.
+  - Price History at 320: the Bar session's column is off-screen until scrolled, and its cells aren't focusable (high and low reach touch users only through the cell name).

@@ -694,6 +694,7 @@ ocr of T11.23-F2 (session 66ebecca): complete, 2 files, no findings. `evidence/D
 | critic-1 | T11.23 | 177,712 | 155 | 12 min 36 s | critic-brief.md (2026-10-24 helpers rule), D11 Part A | 1 moderate, 3 low |
 | critic-2 | T11.23 | 161,173 | 199 | 10 min 33 s | critic-brief.md (2026-10-24 helpers rule), D11 Part A | none |
 | critic-3 | T11.36 | 142,290 | 101 | 9 min 23 s | critic-brief.md (2026-10-24 helpers rule), D11 Part B (flows, helpers and the not-defects list swapped for Part B; `test-results/critic-d11-3/brief.md`) | 2 moderate |
+| critic-4 | T11.36 | 153,873 | 163 | 19 min 24 s | as critic-3 (`test-results/critic-d11-4/brief.md`) | 1 high (FAIL) |
 
 **T11.23-F3** (main-session decision, after the advisor's check): T11.23-F1 removed `MarkFrame.bar`, but T11.12 case 2 asks for "a `ResolveFrames` frame … the session's effective Bar", and AC-MARK-006's evidence is "input frames" (completed in D12, which reads same-date Bars from frames; the acceptance row "Same-date Bars are in the frames"). The audit's Part B exemption missed this later-deliverable use. F3 restores `MarkFrame.bar` and its tests, exactly as before F1.
 *T11.23-F3 done:* `545e727c`. Red by assertion (`expected undefined to match object { revisionNumber: 1, … }` from the restored `frame.bar` assertion), then green; restored `MarkFrame.bar`, its fill, and the assertions F1 removed (including `ReviewChanged`'s `bar: { close: '52' }`). Typecheck, tsc6, lint, lint:deps exit 0; unit 284 / 3471, integration 173 / 438 pass.
@@ -1173,3 +1174,8 @@ ocr of T11.36-B1 (session b431695a): complete, 3 files, no findings. `evidence/D
 ocr of T11.36-B2 (session 6bea9af4): complete, 3 files, no findings. `evidence/D11/ocr/T11.36-B2-5657aee8.json`.
 
 *Gate run `t11.36-gate-b` (at `8f2495a3`, after the last fix, browser-full):* unit 289 / 3,523; integration 178 / 455; browser 129 + 79 + 55 + 241 = 504 passed (4 skipped); checks 14 of 14 exit 0. `run-complete.sh`: run complete. A fresh critic (critic-4) repeats C11.5 and C11.6.
+
+**Critic-4** (`evidence/D11/critic-4.md`): **FAIL**, one high defect; the run stops for the user (the handoff: "A high defect or a FAIL always stops the run"). C11.6 PASS; B1 and B2's fixes confirmed.
+- **Defect 1 (high):** after "Get latest prices", the Trade page's Conditions meter stays on the Mark: accessible name "P&L −$101.00, 50% of the way to the Stop…" and the marker at Monday's $29.00, while the Conditions list says "Stop · Breached · $0.50 past", P&L "−$251.00" and "now $27.50" (T11.27 case 2: each figure, Stop and Target status from the provisional valuation). The Open list's meter does follow the price.
+- Critic-4's minor observations 1, 2, 3 and 7 go to tech debt; the rest are recorded already.
+- The critic disclosed that one of its shell commands tried `cat .env.local`; the permission system blocked it, and the file was not read.
