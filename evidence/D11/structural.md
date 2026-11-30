@@ -910,3 +910,17 @@ ocr of T11.30 (session 5e59f932): complete, 3 files, no findings. `evidence/D11/
 **ocr** (`cb8d0fb5`): no findings.
 
 **Suite run `t11.30-history-range`** (browser-task), at `cb8d0fb5`: unit 289 / 3519 pass; integration 174 / 441 pass; browser 5 and 26 pass; checks 14 of 14 exit 0. `run-complete.sh`: run complete.
+
+## T11.31 — Capability variants and routes, Part B
+
+Declared: `Provisional` on `MarketData.recover` (now `['Provider', 'Provisional']`) and on `MarketData.query` (now ends `'ReadSeries', 'Provisional'`), in `capabilities.ts`. No new operation.
+
+Routes before and after (`routes.ts`):
+- Review: recover `['Provider']` to `['Provider', 'Provisional']`; query list gained `'Provisional'`.
+- Trades (Open list): requires `browseTrades` only before; now also `MarketData.recover`, `MarketData.query`, `MarketData.getProviderConfiguration`, with variants recover `['Provisional']`, query `['Current', 'Provisional']`.
+- Trade page: requires gained `MarketData.recover` and `MarketData.getProviderConfiguration` (it already required `MarketData.query`); recover `['Provisional']`, query `['ReadSeries']` to `['ReadSeries', 'Current', 'Provisional']`.
+- Every other route unchanged. `getProviderConfiguration` has no variants.
+
+Pins changed (the manifest legitimately grew): `tests/integration/d11/capabilities.test.ts` (I11.8: query and recover lists, plus the Trades and Trade page requirements and recover variants; name now says Part A and Part B) and `src/coordinators/workspace/workspace.test.ts` (manifest pin, query and recover lines). `tools/verify-capabilities.ts`, `compose.ts` and `compose-plain-node.test.ts` needed no change.
+
+Commands: `npm run verify:capabilities` exit 0 (26 operations, 13 variant-qualified, 11 routes); `npx vitest run` on tests/integration/d9, d9ar, d95, d11/capabilities.test.ts, src/coordinators/workspace, tools/compose-plain-node.test.ts, src/app: 54 files, 317 tests pass, exit 0 (the two pins failed before being updated); `npm run typecheck` 0; `npx tsc6 --noEmit` 0; `npm run lint` 0; `npm run lint:deps` 0. No browser run.

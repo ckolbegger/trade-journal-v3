@@ -22,8 +22,13 @@ export const ROUTES = [
     path: '/',
     label: 'Trades',
     // The Open (default), Planned (D2 A32) and Closed (D6 A95) tabs.
-    requires: ['TradeViewsAndReporting.browseTrades'],
-    variants: { 'TradeViewsAndReporting.browseTrades': ['Open', 'Planned', 'Closed', 'CurrentEvaluation', 'Option', 'AttentionOrder', 'Meter'] },
+    // D11 B: the Get latest prices button recovers Provisional Prices and reads the provider configuration.
+    requires: ['TradeViewsAndReporting.browseTrades', 'MarketData.recover', 'MarketData.query', 'MarketData.getProviderConfiguration'],
+    variants: {
+      'TradeViewsAndReporting.browseTrades': ['Open', 'Planned', 'Closed', 'CurrentEvaluation', 'Option', 'AttentionOrder', 'Meter'],
+      'MarketData.recover': ['Provisional'],
+      'MarketData.query': ['Current', 'Provisional'],
+    },
     navigation: true,
     readOnly: true,
   },
@@ -48,9 +53,9 @@ export const ROUTES = [
       'DailyReview.getTrade': ['OwedReflections', 'PlanBaseline', 'RewardRiskNow', 'ReflectionsOwed', 'ExpirationPayoff', 'SettlementDue', 'Replay', 'Odds', 'LastDecisions', 'PlanCall', 'PlanExit', 'ExpirationStanding', 'SessionActions', 'KeyMoments'],
       'DailyReview.save': ['SaveTradeAction', 'ResolveReviewDebt', 'SaveReviewMarks', 'SaveReviewMarksPage', 'MarksFirst', 'PlanRule', 'SettleLater'],
       'MarketData.save': ['RecordInitialManualMark', 'CorrectMark', 'AssertUnavailable', 'WithdrawAcknowledgment', 'Stock', 'Option', 'OverrideManualValuation'],
-      'MarketData.query': ['ResolveFrames', 'ResolveSession', 'Current', 'Review', 'Historical', 'PreviousClose', 'Option'],
+      'MarketData.query': ['ResolveFrames', 'ResolveSession', 'Current', 'Review', 'Historical', 'PreviousClose', 'Option', 'Provisional'],
       // D11 A: the Review opens with the provider's closing Marks fetched.
-      'MarketData.recover': ['Provider'],
+      'MarketData.recover': ['Provider', 'Provisional'],
     },
     navigation: true,
     readOnly: true,
@@ -61,11 +66,12 @@ export const ROUTES = [
     label: 'Trade',
     // D5 P17: Debt status, and answering or declining an owed reflection here (Source Trade Detail).
     // D08P A210, A212: the cockpit's history is the Trade's replay by session, over Market Data's series read.
-    requires: ['TradeViewsAndReporting.getTradeDetail', 'TradeViewsAndReporting.replayTrade', 'MarketData.query', 'Journal.query', 'Journal.save'],
+    requires: ['TradeViewsAndReporting.getTradeDetail', 'TradeViewsAndReporting.replayTrade', 'MarketData.query', 'Journal.query', 'Journal.save', 'MarketData.recover', 'MarketData.getProviderConfiguration'],
     variants: {
       'TradeViewsAndReporting.getTradeDetail': ['Planned', 'Open', 'Closed', 'CurrentEvaluation', 'Debt', 'ExpirationPayoff', 'SettlementDue', 'PlanExit'],
       'TradeViewsAndReporting.replayTrade': ['ConditionStatus', 'Markers', 'PlanComparison', 'Odds', 'SessionActions', 'KeyMoments'],
-      'MarketData.query': ['ReadSeries'],
+      'MarketData.query': ['ReadSeries', 'Current', 'Provisional'],
+      'MarketData.recover': ['Provisional'],
       'Journal.query': ['TradeNarrative', 'OutstandingDebt'],
       'Journal.save': ['ResolveDebt', 'Answer', 'Decline', 'TradeDetailSource'],
     },

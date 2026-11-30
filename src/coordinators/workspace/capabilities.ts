@@ -94,9 +94,11 @@ const OPERATIONS: Readonly<Record<string, readonly string[]>> = {
   // D11 A: OverrideManualValuation replaces a fetched Mark's valuation with a typed price.
   'MarketData.save': ['RecordInitialManualMark', 'CorrectMark', 'AssertUnavailable', 'WithdrawAcknowledgment', 'Stock', 'Option', 'OverrideManualValuation'],
   // D5: frames carry the previous session's close.
-  'MarketData.query': ['ResolveFrames', 'ResolveSession', 'Current', 'Review', 'Historical', 'PreviousClose', 'Option', 'ReadSeries'],
+  // D11 B: Provisional is a Current frame's latest price of a session not yet closed, held in memory.
+  'MarketData.query': ['ResolveFrames', 'ResolveSession', 'Current', 'Review', 'Historical', 'PreviousClose', 'Option', 'ReadSeries', 'Provisional'],
   // D11 A: Provider fetches missing closing Marks and Daily Bars from the configured pricing provider.
-  'MarketData.recover': ['Provider'],
+  // D11 B: Provisional fetches the latest price of each open Instrument during the session.
+  'MarketData.recover': ['Provider', 'Provisional'],
   // D11 A: the Price data page reads and saves the provider configuration (no variants).
   'MarketData.configureProvider': [],
   'MarketData.getProviderConfiguration': [],
