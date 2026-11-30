@@ -20,9 +20,8 @@
     overflow-wrap: normal;
   }
 
-  /* B14-B1: no figure, sign, date or time splits inside itself; the text wraps only at its spaces. */
+  /* B14-B1: no figure, sign, date or time splits inside itself; the text wraps only at its spaces (T11.36-B1: a Today cell's "at 9:59 AM · provisional" wraps too, so the table still fits). */
   .cockpit-drawers table.trades[aria-labelledby='today-marks-heading'] .whole,
-  .cockpit-drawers table.trades[aria-labelledby='today-marks-heading'] td.number > span,
   .cockpit-drawers table.trades[aria-labelledby='today-marks-heading'] td:last-child {
     white-space: nowrap;
   }
@@ -34,6 +33,11 @@
     min-width: 0;
     max-width: none;
     border-right: 0;
+  }
+
+  /* T11.36-B1: the longest word of a provisional cell ("provisional") sets the Today column, so the figures are a little smaller and the table fits 320 px. */
+  .cockpit-drawers table.trades[aria-labelledby='today-marks-heading'] tbody td {
+    font-size: 0.9rem;
   }
 
   .cockpit-drawers table.trades[aria-labelledby='today-marks-heading'] thead th {

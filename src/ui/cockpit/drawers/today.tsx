@@ -75,10 +75,14 @@ export function TodayDrawerView({ marks, notes, stamp, noMarksText, tracksHeadin
                   <tr key={row.label}>
                     <th scope="row">{row.label}</th>
                     <td className="number" aria-label={row.todayName}>
-                      <span>{row.today}</span>
+                      <span>
+                        <Words text={row.today} />
+                      </span>
                     </td>
                     <td className="number" aria-label={row.yesterdayName}>
-                      <span>{row.yesterday}</span>
+                      <span>
+                        <Words text={row.yesterday} />
+                      </span>
                     </td>
                     <td className="number">{row.change}</td>
                   </tr>

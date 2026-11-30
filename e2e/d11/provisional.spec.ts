@@ -1,7 +1,7 @@
 // B11.7 Nothing provisional until a press; after "Get latest prices" the Open list and a Trade page show W157 and provisional figures, a crossed Stop labelled; the button's
 // disabled states; gone after a reload and after completion (AC-MARK-007, AC-UI-002). That nothing is stored is the integration suite's (I11.11).
 import type { Page } from '@playwright/test';
-import { ABC_DEF_D11, CONNECTED, epochOf, expect, forBothWidths, launchD11, openApp, openReview, setCloses, TUESDAY_1000, TUESDAY_1620, TUESDAY_1640 } from './support.ts';
+import { ABC_DEF_D11, CONNECTED, epochOf, expect, forBothWidths, test, launchD11, openApp, openReview, setCloses, TUESDAY_1000, TUESDAY_1620, TUESDAY_1640 } from './support.ts';
 import type { Emulator } from '../../tests/support/marketdata-emulator/server.ts';
 
 const LINE = 'Prices at 9:40 AM · provisional';
@@ -178,3 +178,31 @@ forBothWidths('should show the Mark-based figures again when the session complet
   await expect(page.getByText(OUTSIDE, { exact: true })).toBeVisible();
   await context.close();
 });
+
+// T11.36-B1: on a phone the provisional price and its row label stay inside the Marks box, which does not scroll them away (critic-3 defect 1).
+for (const width of [375, 320]) {
+  test(`should keep the provisional price and its row label in view in the Marks table after Get latest prices at ${width}`, async ({ copySetup, profile, emulator }) => {
+    test.setTimeout(180_000);
+    await copySetup(CONNECTED);
+    closes(emulator);
+    const context = await launchD11(profile, emulator, TUESDAY_1000, { width });
+    const page = await openApp(context);
+    await openList(page);
+    await row(page, 'ABC').getByRole('link', { name: 'ABC', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'ABC', level: 1 })).toBeVisible();
+    quoteAbc(emulator);
+    await button(page).click();
+    const price = page.getByText('$27.50 at 9:40 AM · provisional', { exact: true });
+    await expect(price).toBeVisible();
+    const marks = page.locator('div.table-scroll[aria-label="Marks"]');
+    const label = marks.getByRole('rowheader', { name: 'ABC Mark', exact: true });
+    // Both lie within the box's own width, so nothing is reached by scrolling it.
+    await expect.poll(async () => {
+      const box = await marks.boundingBox();
+      const parts = [await price.boundingBox(), await label.boundingBox()];
+      return !!box && parts.every((part) => !!part && part.x >= box.x - 1 && part.x + part.width <= box.x + box.width + 1);
+    }, { message: 'the price and its row label are inside the Marks box' }).toBe(true);
+    expect(await marks.evaluate((element) => element.scrollLeft)).toBe(0);
+    await context.close();
+  });
+}
