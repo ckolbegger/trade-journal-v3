@@ -15,9 +15,13 @@
 // hold only option-price conditions, keyed on the Trade's place among the option Trades.
 // Version 8 (D8 T8.18): the generator writes the schema-7 backup artifact directly (no longer a snapshot of a live database).
 // Version 9 (D9.5 T95.28-B2): every answered Close Review states its key lesson, which Journal manifest 6 requires.
+// Version 10 (D11 T11.33): the mature dataset is the one a trader has after turning the pricing provider on: the last third of
+// the sessions' stock Marks are provider Marks (source { provider }, ProviderInitial) with a stock Daily Bar each, a few of them
+// overridden by hand (ManualOverride), the provider configuration is enabled (no credential), and decision 146's recipe holds:
+// every Close Review is owed at the sale and then answered, declined or left Outstanding, and no sale's reflection is declined.
 // The marker is a plain string literal: `bench-generate` searches the built bundle for it, and it must change with the version.
-export const BENCH_GENERATOR_MARKER = 'tj-bench-generator-v9';
-export const BENCH_GENERATOR_VERSION = 9;
+export const BENCH_GENERATOR_MARKER = 'tj-bench-generator-v10';
+export const BENCH_GENERATOR_VERSION = 10;
 export const BENCH_SEED = 20211011;
 // The generator's clock starts here and only moves forward with the generated Economic Times.
 // Every simulated session is inside session-policy coverage (decision 51).
@@ -57,7 +61,10 @@ export const BENCH_PROFILE = {
   openTrades: 200,
   instruments: 150,
   missingAsOfInstruments: 10,
+  // Every 100th Mark is revised once: a Manual Mark is corrected, a provider Mark is overridden by hand.
   correctedMarkEvery: 100,
+  // The pricing provider supplies the stock Marks (and Daily Bars) of the last third of the sessions; option Marks stay Manual (A330).
+  providerSessionShare: 1 / 3,
   editedActionEvery: 50,
   institutions: 3,
   accountsPerInstitution: 2,
@@ -101,13 +108,17 @@ export interface BenchCounts {
   readonly institutions: number;
   readonly accounts: number;
   readonly strategies: number;
-  // D4 (T4.30): sessions simulated, Marks (initial Manual revisions), their corrections, the
-  // Instruments the Open Trades hold, and the Daily Trade Review Actions with how many were edited.
+  // D4 (T4.30): sessions simulated, Marks (first revisions, Manual or provider), their later revisions (corrections and
+  // overrides), the Instruments the Open Trades hold, and the Daily Trade Review Actions with how many were edited.
   readonly sessions: number;
   readonly openInstruments: number;
   readonly sharedInstruments: number;
   readonly marks: number;
   readonly markCorrections: number;
+  // D11 (T11.33): of the Marks, those from the provider; the overrides among the later revisions; the stock Daily Bars.
+  readonly providerMarks: number;
+  readonly markOverrides: number;
+  readonly bars: number;
   readonly acknowledgments: number;
   readonly actions: number;
   readonly editedActions: number;

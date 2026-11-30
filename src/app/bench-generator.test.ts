@@ -5,7 +5,7 @@ import { nyseSessionPolicy } from '../domain/session-policy/index.ts';
 import { restoreInNode } from '../../tools/bench/node-restore.ts';
 import { openRowsOf } from '../ui/screens/TradeList.tsx';
 import { BENCH_AS_OF_DATE, BENCH_SEED, BENCH_TIME_ZONE, benchScale } from './bench.ts';
-import { BENCH_ROWS_WRITER, assertFullProfile, countHeld, rowsAreFromGenerator, dispositionsFor, generateBenchArtifact, schedule, viewsOfApp, type BenchCalendar, type GeneratedBench } from './bench-generator.ts';
+import { BENCH_ROWS_WRITER, assertFullProfile, countHeld, rowsAreFromGenerator, closeDispositionsFor, reflectionDispositionsFor, generateBenchArtifact, schedule, viewsOfApp, type BenchCalendar, type GeneratedBench } from './bench-generator.ts';
 import { BENCH_GENERATOR_MARKER, BENCH_GENERATOR_VERSION } from './bench.ts';
 import type { Instrument } from '../domain/instrument/index.ts';
 
@@ -174,11 +174,11 @@ describe('bench generator artifact (D8 P35)', () => {
     expect(lines.filter((line) => line['kind'] === 'sectionEnd').map((line) => line['section'])).toEqual(['workspace', 'catalog', 'marketData', 'trades', 'journal']);
   });
 
-  it('should stamp the artifact with generator version 9', async () => {
+  it('should stamp the artifact with generator version 10', async () => {
     const { artifact } = await smoke();
     const header = linesOf(artifact.parts).map((line) => JSON.parse(line) as Record<string, unknown>)[0]!;
-    expect(BENCH_GENERATOR_VERSION).toBe(9);
-    expect(header['releaseId']).toBe('tj-bench-generator-v9');
+    expect(BENCH_GENERATOR_VERSION).toBe(10);
+    expect(header['releaseId']).toBe('tj-bench-generator-v10');
   });
 });
 
@@ -205,7 +205,9 @@ interface Rec {
   instrumentKey: string;
   resolutionRevision: number;
   effectiveMarkId: string;
-  marks: { intention: string; revisionId: string; supersedes: string }[];
+  marks: { intention: string; revisionId: string; supersedes: string; source: string | { provider: string }; price: string }[];
+  bars: { revisionId: string; open: string; high: string; low: string; close: string; source: { provider: string } }[];
+  effectiveBarId: string | null;
   entryTypeKey: string;
   obligationKey: string;
   anchorTradeId: string;
@@ -275,7 +277,7 @@ describe('bench generator Marks', () => {
     const corrections = observations.filter((o) => o.marks.length > 1);
     expect(corrections).toHaveLength(Math.floor(initial / 100));
     for (const o of corrections) {
-      expect(o.marks.map((m) => m.intention)).toEqual(['InitialManual', 'Correction']);
+      expect(o.marks.map((m) => m.intention)).toEqual(o.bars.length > 0 ? ['ProviderInitial', 'ManualOverride'] : ['InitialManual', 'Correction']);
       expect(o.marks[1]!.supersedes).toBe(o.marks[0]!.revisionId);
       expect(o.effectiveMarkId).toBe(o.marks[1]!.revisionId);
       expect(o.resolutionRevision).toBe(2);
@@ -290,7 +292,75 @@ describe('bench generator Marks', () => {
   });
 });
 
+describe('bench generator provider Marks and Bars (D11 T11.33)', () => {
+  it('should source the last third of the sessions stock Marks from the provider with a Bar each, override a few by hand, keep option Marks Manual and give no Bar to a Manual key', async () => {
+    const { artifact, expected } = await smoke();
+    const observations = recordsOf(artifact.parts, 'observations');
+    const dates = [...new Set(observations.map((o) => o.tradingDate))];
+    const providerFrom = dates[Math.round(dates.length * (2 / 3))]!;
+    const isStock = (key: string) => !/\d/.test(key);
+    const provider = observations.filter((o) => o.marks[0]!.intention === 'ProviderInitial');
+    // Exactly the stock keys of the last third of the sessions.
+    expect(provider.map((o) => o.instrumentKey + o.tradingDate).sort()).toEqual(observations.filter((o) => isStock(o.instrumentKey) && o.tradingDate >= providerFrom).map((o) => o.instrumentKey + o.tradingDate).sort());
+    expect(provider.length).toBeGreaterThan(0);
+    for (const o of provider) {
+      expect(o.marks[0]!.source).toEqual({ provider: 'marketdata-app' });
+      // The Bar's close is the provider Mark's price (A330), and the Bar is the effective one.
+      expect(o.bars).toHaveLength(1);
+      expect(o.effectiveBarId).toBe(o.bars[0]!.revisionId);
+      expect(o.bars[0]!.close).toBe(o.marks[0]!.price);
+      expect(o.bars[0]!.source).toEqual({ provider: 'marketdata-app' });
+      expect(Number(o.bars[0]!.low)).toBeLessThanOrEqual(Number(o.bars[0]!.open));
+      expect(Number(o.bars[0]!.high)).toBeGreaterThanOrEqual(Number(o.bars[0]!.close));
+    }
+    // Every other key has no Bar, and its Marks are Manual: no option has one, and no stock before the provider's first session.
+    for (const o of observations.filter((o) => !provider.includes(o))) {
+      expect(o.bars).toEqual([]);
+      expect(o.effectiveBarId).toBeNull();
+      expect(o.marks.every((m) => m.source === 'Manual')).toBe(true);
+    }
+    const overridden = provider.filter((o) => o.marks.length > 1);
+    expect(overridden.length).toBeGreaterThan(0);
+    expect(overridden.length).toBeLessThan(provider.length / 20);
+    for (const o of overridden) expect(o.marks[1]).toMatchObject({ source: 'Manual', intention: 'ManualOverride', supersedes: o.marks[0]!.revisionId });
+    expect(expected.counts).toMatchObject({ providerMarks: provider.length, markOverrides: overridden.length, bars: provider.length, marks: observations.length });
+  });
+
+  it('should write one enabled provider configuration and no credential anywhere in the artifact', async () => {
+    const { artifact, storeCounts } = await smoke();
+    expect(storeCounts['providerConfig']).toBe(1);
+    const [config] = recordsOf(artifact.parts, 'providerConfig') as unknown as Record<string, unknown>[];
+    expect(config).toMatchObject({ providerId: 'marketdata-app', enabled: true });
+    expect(Object.keys(config!).sort()).toEqual(['enabled', 'providerId', 'revisionId', 'revisionNumber', 'savedAt']);
+  });
+});
+
 describe('bench generator Journal', () => {
+  it('should owe every Close Review at the sale and never decline a sale reflection at capture (decision 146)', async () => {
+    const { artifact, expected } = await smoke();
+    const closes = expected.closeReviewDispositions;
+    expect(closes.complete).toBe(0);
+    expect(closes.declined).toBe(0);
+    const debts = recordsOf(artifact.parts, 'journalDebts').filter((debt) => debt.entryTypeKey === 'entry-type.close-review');
+    expect(debts).toHaveLength(expected.counts.closedTrades);
+    // A sale's reflection declined at capture would be a decline with no Debt, made at the Position Change's own time.
+    const declinedAtCapture = recordsOf(artifact.parts, 'journalDeclines').filter((decline) => decline.entryTypeKey === 'entry-type.position-change-reflection' && decline.settledDebtId === undefined);
+    const trades = recordsOf(artifact.parts, 'trades');
+    const saleFactIds = new Set(
+      trades.flatMap((trade) => {
+        // A sale is a Position Change whose first member is an Expiration or acts opposite to the Trade's first Position Change.
+        type Member = { factId: string; kind: string; versions: { value: { action?: string } }[] };
+        const members = new Map((trade.facts as unknown as Member[]).map((fact) => [fact.factId, fact]));
+        const changes = trade.facts.filter((fact) => fact.kind === 'PositionChange') as unknown as { factId: string; versions: { value: { memberIds: string[] } }[] }[];
+        const first = (change: (typeof changes)[number]) => members.get(change.versions[0]!.value.memberIds[0]!)!;
+        const entryAction = changes.length > 0 ? first(changes[0]!).versions[0]!.value.action : undefined;
+        return changes.filter((change) => first(change).kind === 'Expiration' || first(change).versions[0]!.value.action !== entryAction).map((change) => change.factId);
+      }),
+    );
+    expect(declinedAtCapture.length).toBeGreaterThan(0);
+    expect(declinedAtCapture.filter((decline) => saleFactIds.has((decline as unknown as { origin: { factId: string } }).origin.factId))).toEqual([]);
+  });
+
   it('should answer the required key lesson in every Close Review it writes as answered', async () => {
     const { artifact } = await smoke();
     const closeReviews = recordsOf(artifact.parts, 'journalEntries').filter((entry) => entry.entryTypeKey === 'entry-type.close-review');
@@ -304,8 +374,8 @@ describe('bench generator Journal', () => {
   it('should give every Plan its reflection, every Position Change and Close its outcome by the section 1.4 dispositions, each deferred one a Debt settled, declined or still Outstanding, and every session an Action for each Trade open at its cutoff', async () => {
     const { artifact, expected } = await smoke();
     const plan = smokeSchedule();
-    const reflections = dispositionsFor(plan.positionChanges, BENCH_SEED).counts;
-    const closes = dispositionsFor(plan.closes, BENCH_SEED + 1).counts;
+    const reflections = reflectionDispositionsFor(plan.events.flatMap((event) => (event.kind === 'PositionChange' ? [event.exit] : [])), BENCH_SEED).counts;
+    const closes = closeDispositionsFor(plan.closes, BENCH_SEED + 1).counts;
     const entries = recordsOf(artifact.parts, 'journalEntries');
     const declines = recordsOf(artifact.parts, 'journalDeclines');
     const debts = recordsOf(artifact.parts, 'journalDebts');

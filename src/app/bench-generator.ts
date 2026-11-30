@@ -140,6 +140,8 @@ interface ChangeEvent {
   readonly side: 'Buy' | 'Sell';
   readonly quantities: readonly number[];
   readonly option?: OptionSpec;
+  // A sale: a Position Change that reduces the Position (every exit, partial or terminal, and an Expiration).
+  readonly exit: boolean;
   // An Expiration of the contracts still held, at the close of the contract's last session: the Trade's terminal change.
   readonly expire?: true;
   // The change that closes the whole Position: it carries the Close Review, and (unless an Expiration) the Close Reason.
@@ -199,13 +201,13 @@ export function schedule(days: readonly number[], profile: ReturnType<typeof ben
     session = s;
     const planTime = days[s]! + 13 * 60 * MINUTE + 45 * MINUTE + slot * 5 * MINUTE;
     const planned = plannedQuantity(index);
-    const change = (sessionIndex: number, side: 'Buy' | 'Sell', quantities: readonly number[], terminal: boolean, option?: OptionSpec) => {
+    const change = (sessionIndex: number, side: 'Buy' | 'Sell', quantities: readonly number[], terminal: boolean, exit: boolean, option?: OptionSpec) => {
       if (sessionIndex > days.length - 2) throw new Error(`Trade ${index}: a Position Change in session ${sessionIndex}, after the last but one`);
       // Within regular hours in both UTC offsets, and a different minute for most Trades: up to 300 minutes
       // after 14:30Z, but at least a minute before that session's own close (an early close is at 17:00Z or 18:00Z).
       const minutesToClose = Math.floor((sessionCloses[sessionIndex]! - days[sessionIndex]!) / MINUTE) - (14 * 60 + 30);
       const spread = Math.min(300, minutesToClose - 1);
-      unsorted.push({ kind: 'PositionChange', time: days[sessionIndex]! + (14 * 60 + 30 + (index % spread)) * MINUTE, index, side, quantities, terminal, ...(option && { option }) });
+      unsorted.push({ kind: 'PositionChange', time: days[sessionIndex]! + (14 * 60 + 30 + (index % spread)) * MINUTE, index, side, quantities, terminal, exit, ...(option && { option }) });
     };
     if (isOption(index)) {
       // The option Trade: its kind, Exercise Intent, and (if Closed) how it ends, from its place among the option Trades.
@@ -226,10 +228,10 @@ export function schedule(days: readonly number[], profile: ReturnType<typeof ben
           const x = weekEndFrom(lastEntry + GAPS[index % GAPS.length]! + (partial > 0 ? 1 : 0));
           const option = spec(dateOf(days[Math.min(x, lastDay)]!), true, partial);
           unsorted.push({ kind: 'Plan', time: planTime, index, option });
-          bought.forEach((quantities, j) => change(s + 1 + j, entrySide, quantities, false, option));
-          if (partial > 0) change(lastEntry + 1, exitSide, [partial], false, option);
+          bought.forEach((quantities, j) => change(s + 1 + j, entrySide, quantities, false, false, option));
+          if (partial > 0) change(lastEntry + 1, exitSide, [partial], false, true, option);
           if (x > days.length - 2) throw new Error(`Trade ${index}: an Expiration in session ${x}, after the last but one`);
-          unsorted.push({ kind: 'PositionChange', time: sessionCloses[x]!, index, side: exitSide, quantities: [planned - partial], terminal: true, expire: true, option });
+          unsorted.push({ kind: 'PositionChange', time: sessionCloses[x]!, index, side: exitSide, quantities: [planned - partial], terminal: true, exit: true, expire: true, option });
           expirations++;
           if (partial > 0) expirationsAfterPartialExit++;
         } else {
@@ -239,8 +241,8 @@ export function schedule(days: readonly number[], profile: ReturnType<typeof ben
           // The contract expires at the close of the week of the last exit.
           const option = spec(dateOf(days[Math.min(weekEndFrom(firstExit + sold.length - 1), lastDay)]!));
           unsorted.push({ kind: 'Plan', time: planTime, index, option });
-          bought.forEach((quantities, j) => change(s + 1 + j, entrySide, quantities, false, option));
-          sold.forEach((quantities, j) => change(firstExit + j, exitSide, quantities, j === sold.length - 1, option));
+          bought.forEach((quantities, j) => change(s + 1 + j, entrySide, quantities, false, false, option));
+          sold.forEach((quantities, j) => change(firstExit + j, exitSide, quantities, j === sold.length - 1, true, option));
         }
         continue;
       }
@@ -253,7 +255,7 @@ export function schedule(days: readonly number[], profile: ReturnType<typeof ben
       if (index >= closedTrades + openTrades) continue;
       const open = index - closedTrades;
       const fills = Array.from({ length: PATTERN[open % PATTERN.length]! }, () => PATTERN[fillSequence++ % PATTERN.length]!);
-      splitQuantity((planned * FILL_TENTHS[open % FILL_TENTHS.length]!) / 10, fills).forEach((quantities, j) => change(s + 1 + j, entrySide, quantities, false, option));
+      splitQuantity((planned * FILL_TENTHS[open % FILL_TENTHS.length]!) / 10, fills).forEach((quantities, j) => change(s + 1 + j, entrySide, quantities, false, false, option));
       continue;
     }
     unsorted.push({ kind: 'Plan', time: planTime, index });
@@ -264,13 +266,13 @@ export function schedule(days: readonly number[], profile: ReturnType<typeof ben
       const bought = splitQuantity(planned, entries);
       const sold = splitQuantity(planned, exits);
       const firstExit = s + entries.length + GAPS[index % GAPS.length]!;
-      bought.forEach((quantities, k) => change(s + 1 + k, 'Buy', quantities, false));
-      sold.forEach((quantities, k) => change(firstExit + k, 'Sell', quantities, k === sold.length - 1));
+      bought.forEach((quantities, k) => change(s + 1 + k, 'Buy', quantities, false, false));
+      sold.forEach((quantities, k) => change(firstExit + k, 'Sell', quantities, k === sold.length - 1, true));
       continue;
     }
     const open = index - closedTrades;
     const fills = Array.from({ length: PATTERN[open % PATTERN.length]! }, () => PATTERN[fillSequence++ % PATTERN.length]!);
-    splitQuantity((planned * FILL_TENTHS[open % FILL_TENTHS.length]!) / 10, fills).forEach((quantities, k) => change(s + 1 + k, 'Buy', quantities, false));
+    splitQuantity((planned * FILL_TENTHS[open % FILL_TENTHS.length]!) / 10, fills).forEach((quantities, k) => change(s + 1 + k, 'Buy', quantities, false, false));
   }
   unsorted.sort((a, b) => a.time - b.time);
   let positionChanges = 0;
@@ -311,6 +313,30 @@ export function dispositionsFor(total: number, seed: number): { readonly disposi
     [pool[i], pool[j]] = [pool[j]!, pool[i]!];
   }
   return { dispositions: [...pool, ...Array.from({ length: counts.outstanding }, (): BenchDisposition => 'outstanding')], counts };
+}
+
+const countDispositions = (dispositions: readonly BenchDisposition[]): Record<BenchDisposition, number> => {
+  const counts = Object.fromEntries(Object.keys(BENCH_DISPOSITION_PER_MILLE).map((kind) => [kind, 0])) as Record<BenchDisposition, number>;
+  for (const disposition of dispositions) counts[disposition]++;
+  return counts;
+};
+
+// The Position Change Reflections' dispositions under today's Daily Review rules (decision 146): the section 1.4 split, except
+// that a sale's reflection is never declined at capture (D9.5 refuses it), so a sale the split declines is completed instead.
+// `exits` says, by Position Change number, which changes are sales.
+export function reflectionDispositionsFor(exits: readonly boolean[], seed: number): { readonly dispositions: readonly BenchDisposition[]; readonly counts: Record<BenchDisposition, number> } {
+  const dispositions = dispositionsFor(exits.length, seed).dispositions.map((disposition, n): BenchDisposition => (exits[n] && disposition === 'declined' ? 'complete' : disposition));
+  return { dispositions, counts: countDispositions(dispositions) };
+}
+
+// The Close Reviews' dispositions (decision 146): every Close Review is owed at the sale, then answered, declined or left
+// Outstanding, so one the split completes at the sale is answered, and one it declines at the sale is declined in the Review.
+export function closeDispositionsFor(total: number, seed: number): { readonly dispositions: readonly BenchDisposition[]; readonly counts: Record<BenchDisposition, number> } {
+  const dispositions = dispositionsFor(total, seed).dispositions.map((disposition): BenchDisposition => {
+    if (disposition === 'complete') return 'answered';
+    return disposition === 'declined' ? 'declinedLater' : disposition;
+  });
+  return { dispositions, counts: countDispositions(dispositions) };
 }
 
 // The Position Change Reflection's answers, the same whether given at capture or in the Review.
@@ -453,6 +479,7 @@ interface ChangeRef {
   readonly time: number;
   readonly factId: string;
   readonly terminal: boolean;
+  readonly exit: boolean;
   readonly closeNumber: number | undefined;
 }
 
@@ -611,7 +638,7 @@ function buildTrades(events: readonly (PlanEvent | ChangeEvent)[], profile: Retu
     document.lastActivity = iso(event.time);
     if (!event.expire && build.firstExposure === undefined) build.firstExposure = event.time;
     if (event.terminal) build.terminalTime = event.time;
-    changes[event.number] = { number: event.number, index: i, tradeId: build.tradeId, symbol, time: event.time, factId: change.factId, terminal: event.terminal, closeNumber: event.closeNumber };
+    changes[event.number] = { number: event.number, index: i, tradeId: build.tradeId, symbol, time: event.time, factId: change.factId, terminal: event.terminal, exit: event.exit, closeNumber: event.closeNumber };
   }
   return { builds, changes };
 }
@@ -644,11 +671,19 @@ const bySettlementOrder = (a: { expiration: string; tradeId: string }, b: { expi
 };
 const savedAtOf = (completion: string, last: boolean, full: boolean) => (last && full ? BENCH_AS_OF_INSTANT : iso(Date.parse(completion) + COMPLETION_NOTE));
 
+// The provider the mature Workspace has enabled: its configuration record, with no credential (the key is never stored in a Workspace).
+const PROVIDER_ID = 'marketdata-app';
+const PROVIDER_CONFIG: Row = { revisionId: 'pc-0001', revisionNumber: 1, providerId: PROVIDER_ID, enabled: true, savedAt: BENCH_AS_OF_INSTANT };
+
 // The Marks of every session: each of the 90 stock Instruments, except that the as-of session leaves 10 of them Missing
 // (the disclosed fraction), and the contract of each option Trade held at the session's cutoff (at or before its
-// expiration date). Every 100th Mark is corrected once. Trades on the same contract share its Mark.
+// expiration date). Every 100th Mark is revised once. Trades on the same contract share its Mark.
+// From the provider's first session (the last third of them), a stock's Mark is the provider's (ProviderInitial) with the
+// Daily Bar its close came from (A330); a contract's Mark stays Manual, as an option has no Daily Bar. A revised provider Mark
+// is a ManualOverride; a revised Manual one is a Correction.
 function observationsOf(sessions: readonly BenchSession[], profile: ReturnType<typeof benchScale>, builds: readonly TradeBuild[]) {
   const optionBuilds = builds.filter((build) => build.option !== undefined);
+  const providerFrom = Math.round(sessions.length * (1 - BENCH_PROFILE.providerSessionShare));
   function* rows(visit: (summary: { marked: number; missing: readonly string[] }) => void = () => {}): Generator<Row> {
     let markNumber = 0;
     for (const [n, session] of sessions.entries()) {
@@ -674,32 +709,34 @@ function observationsOf(sessions: readonly BenchSession[], profile: ReturnType<t
         if (skip) continue;
         marked++;
         const id = `mk-${pad(n, 4)}-${pad(position, 3)}`;
-        const initial = { revisionId: `${id}-1`, revisionNumber: 1, price: normalized(cents(price)), source: 'Manual', intention: 'InitialManual', observedAt: savedAt, savedAt };
+        const fromProvider = n >= providerFrom && STOCK_INSTRUMENTS.includes(key);
+        const initial = fromProvider
+          ? { revisionId: `${id}-1`, revisionNumber: 1, price: normalized(cents(price)), source: { provider: PROVIDER_ID }, intention: 'ProviderInitial', observedAt: iso(Date.parse(session.close)), savedAt }
+          : { revisionId: `${id}-1`, revisionNumber: 1, price: normalized(cents(price)), source: 'Manual', intention: 'InitialManual', observedAt: savedAt, savedAt };
+        const bar = { revisionId: `bk-${pad(n, 4)}-${pad(position, 3)}-1`, revisionNumber: 1, open: normalized(cents(price - 25)), high: normalized(cents(price + 100)), low: normalized(cents(price - 100)), close: normalized(cents(price)), source: { provider: PROVIDER_ID }, observedAt: iso(Date.parse(session.close)), savedAt };
         const corrected = ++markNumber % BENCH_PROFILE.correctedMarkEvery === 0;
+        const revision = fromProvider
+          ? { revisionId: `${id}-2`, revisionNumber: 2, price: normalized(cents(price + 1)), source: 'Manual', intention: 'ManualOverride', supersedes: initial.revisionId, observedAt: savedAt, savedAt }
+          : {
+              revisionId: `${id}-2`,
+              revisionNumber: 2,
+              price: normalized(cents(price + 1)),
+              source: 'Manual',
+              intention: 'Correction',
+              reason: 'Keyed the wrong digit from the broker statement.',
+              supersedes: initial.revisionId,
+              correctionFootprint: { key: { instrumentKey: key, tradingDate: session.date }, effectDate: session.date, savedAt, domains: ['Valuation', 'ConditionStatus', 'Replay'], replayInterval: { from: session.date, to: session.date } },
+              observedAt: savedAt,
+              savedAt,
+            };
         made.push({
           instrumentKey: key,
           tradingDate: session.date,
           resolutionRevision: corrected ? 2 : 1,
-          marks: corrected
-            ? [
-                initial,
-                {
-                  revisionId: `${id}-2`,
-                  revisionNumber: 2,
-                  price: normalized(cents(price + 1)),
-                  source: 'Manual',
-                  intention: 'Correction',
-                  reason: 'Keyed the wrong digit from the broker statement.',
-                  supersedes: initial.revisionId,
-                  correctionFootprint: { key: { instrumentKey: key, tradingDate: session.date }, effectDate: session.date, savedAt, domains: ['Valuation', 'ConditionStatus', 'Replay'], replayInterval: { from: session.date, to: session.date } },
-                  observedAt: savedAt,
-                  savedAt,
-                },
-              ]
-            : [initial],
-          effectiveMarkId: corrected ? `${id}-2` : `${id}-1`,
-          bars: [],
-          effectiveBarId: null,
+          marks: corrected ? [initial, revision] : [initial],
+          effectiveMarkId: corrected ? revision.revisionId : initial.revisionId,
+          bars: fromProvider ? [bar] : [],
+          effectiveBarId: fromProvider ? bar.revisionId : null,
           acknowledgments: [],
           effectiveAcknowledgmentId: null,
         });
@@ -795,8 +832,8 @@ function journalOf(args: {
   readonly builds: readonly TradeBuild[];
   readonly changes: readonly ChangeRef[];
   readonly definitions: readonly Row[];
-  readonly reflectionPlan: ReturnType<typeof dispositionsFor>;
-  readonly closePlan: ReturnType<typeof dispositionsFor>;
+  readonly reflectionPlan: ReturnType<typeof reflectionDispositionsFor>;
+  readonly closePlan: ReturnType<typeof closeDispositionsFor>;
 }) {
   const { sessions, profile, builds, changes, definitions } = args;
   const plan = definitionOf(definitions, 'entry-type.plan-reflection');
@@ -1066,7 +1103,7 @@ function tallyOf(seed: ReturnType<typeof seedOf>, reviewDate: string) {
   const closeReasonOf = new Map(seed.catalog.flatMap((row) => (row['kind'] === 'CloseReason' ? [[row['id'] as string, row['label'] as string] as const] : [])));
   const tally = {
     trades: 0, openTrades: 0, plannedTrades: 0, closedTrades: 0, positionChanges: 0, executions: 0,
-    institutions: 0, accounts: 0, strategies: 0, marks: 0, markCorrections: 0, acknowledgments: 0,
+    institutions: 0, accounts: 0, strategies: 0, marks: 0, markCorrections: 0, providerMarks: 0, markOverrides: 0, bars: 0, acknowledgments: 0,
     planReflectionEntries: 0, positionChangeReflectionEntries: 0, positionChangeReflectionDeclines: 0,
     actions: 0, editedActions: 0, debts: 0, debtsSettled: 0, debtsDeclined: 0, debtsOutstanding: 0,
     closeReviewEntries: 0, closeReviewDeclines: 0, closeReviewDebts: 0, closeReviewDebtsSettled: 0, closeReviewDebtsDeclined: 0, closeReviewDebtsOutstanding: 0,
@@ -1092,8 +1129,12 @@ function tallyOf(seed: ReturnType<typeof seedOf>, reviewDate: string) {
         return;
       case 'observations': {
         sessionDates.add(row['tradingDate'] as string);
-        tally.marks += (row['marks'] as { intention: string }[]).filter((mark) => mark.intention === 'InitialManual').length;
-        tally.markCorrections += (row['marks'] as { intention: string }[]).filter((mark) => mark.intention === 'Correction').length;
+        const revisions = row['marks'] as { intention: string }[];
+        tally.marks += revisions.filter((mark) => mark.intention === 'InitialManual' || mark.intention === 'ProviderInitial').length;
+        tally.providerMarks += revisions.filter((mark) => mark.intention === 'ProviderInitial').length;
+        tally.markCorrections += revisions.filter((mark) => mark.intention === 'Correction' || mark.intention === 'ManualOverride').length;
+        tally.markOverrides += revisions.filter((mark) => mark.intention === 'ManualOverride').length;
+        tally.bars += (row['bars'] as unknown[]).length;
         tally.acknowledgments += (row['acknowledgments'] as unknown[]).length;
         return;
       }
@@ -1217,14 +1258,15 @@ export async function generateBenchArtifact(options: { readonly calendar: BenchC
   const tally = tallyOf(seed, reviewDate);
   const { builds, changes } = buildTrades(events, profile, seed.ids);
   const observations = observationsOf(sessions, profile, builds);
-  const reflectionPlan = dispositionsFor(changes.length, BENCH_SEED);
-  const closePlan = dispositionsFor(changes.filter((change) => change.terminal).length, BENCH_SEED + 1);
+  const reflectionPlan = reflectionDispositionsFor(changes.map((change) => change.exit), BENCH_SEED);
+  const closePlan = closeDispositionsFor(changes.filter((change) => change.terminal).length, BENCH_SEED + 1);
   const journal = journalOf({ sessions, profile, builds, changes, definitions: seed.journalDefinitions, reflectionPlan, closePlan });
   // Each store: how many records it holds, and the records in key order. A store's records are made when the snapshot
   // read reaches it, so a mature dataset is never held whole.
   const stores: Readonly<Record<string, { readonly count: number; readonly rows: () => Iterable<Row> }>> = {
     catalog: { count: seed.catalog.length, rows: () => seed.catalog },
     observations: { count: observations.count, rows: observations.rows },
+    providerConfig: { count: 1, rows: () => [PROVIDER_CONFIG] },
     trades: { count: builds.length, rows: () => builds.map((build): Row => ({ ...stored(build) })) },
     journalTypes: { count: seed.journalTypes.length, rows: () => seed.journalTypes },
     journalDefinitions: { count: seed.journalDefinitions.length, rows: () => seed.journalDefinitions },
@@ -1232,9 +1274,7 @@ export async function generateBenchArtifact(options: { readonly calendar: BenchC
     journalDeclines: journal.declines,
     journalDebts: journal.debts,
   };
-  // The generated Workspace configures no provider, so its artifact names no configuration store, as before schema 8 added one.
-  const full = exportLayoutFor(SCHEMA_VERSION)!;
-  const layout = { ...full, stores: full.stores.filter((store) => store !== 'providerConfig') };
+  const layout = exportLayoutFor(SCHEMA_VERSION)!;
   const counts = Object.fromEntries(layout.stores.map((store) => [store, stores[store]!.count]));
   const binding = { databaseName: BENCH_DATABASE, contentRevision: 1 };
   const meta: Row[] = [

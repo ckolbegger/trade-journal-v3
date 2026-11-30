@@ -81,8 +81,12 @@ export interface PricedDataset {
 
 // The bytes the capacity projection (tools/capacity/profile.ts `project`) gives for this dataset's own counts instead of the
 // mature profile's, from one engine's measured per-record bytes. The kinds are the same; the Allowances (Daily Bars, Review
-// Notes, Correction versions) are left out, since the dataset holds none. Position Changes split half entries and half exits
-// and Executions (which exclude Expirations) split 100,000 to 97,000, as the mature profile does.
+// Notes, Correction versions) are left out: the dataset holds no Review Notes or other Correction versions, and its Daily Bars
+// (one per provider stock Mark since generator version 10) have no measured bytes yet, so they sit in the usage and not the
+// projection (a few percent of it). A provider Mark is priced as a Mark. Position Changes split half entries and half exits
+// and Executions (which exclude Expirations) split 100,000 to 97,000, as the mature profile does. Since decision 146 the
+// generator owes every Close Review at the sale, so its Close Reviews are answered, declined or Outstanding and the
+// completed-at-the-sale and declined-at-the-sale counts are zero; they are still priced as answered and declined.
 export function projectForDataset(m: EngineMeasurement, dataset: PricedDataset): number {
   const { counts: c, dispositions: d, closeReviewDispositions: r } = dataset;
   const pcEntries = Math.round(c.positionChanges / 2);
