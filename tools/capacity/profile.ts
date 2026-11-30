@@ -49,6 +49,13 @@ export interface EngineMeasurement {
   readonly bytesPerMark: number;
   readonly bytesPerAcknowledgment: number;
   readonly bytesPerAction: number;
+  // The Bar phase (D11 T11.33-F1): Daily Bars written by Recover through a pricing adapter double, each beside its provider
+  // Mark on a stock key. A Bar's JSON is its record's growth in `bars` and `effectiveBarId`, scaled by the phase's own on-disk
+  // overhead (usage delta / JSON delta of the whole observation records, the provider Marks included).
+  readonly bars: number;
+  readonly barOverheadRatio: number;
+  readonly jsonBytesPerBar: number;
+  readonly bytesPerBar: number;
   // The Debt phase (D5): Position Changes recorded with the Defer disposition, then resolved in Reviews.
   // Each Debt's share is its record with the version chain, its obligation record, and the Entry or
   // decline that settled it, scaled by the phase's own on-disk overhead.
@@ -143,13 +150,14 @@ export const MEASURED = {
   // have no mature count in the profile, so they are measured and recorded but not projected.
   marks: 190_000,
   dailyTradeReviewActions: 126_000,
+  // Replaced the D1 allowance in D11 (T11.33-F1): one Bar per provider stock Mark, at the Mark count.
+  dailyBars: 190_000,
 } as const;
 
 // Kinds that do not exist yet: count × estimated JSON bytes from the planned shape, scaled by the
 // measured overhead ratio. Each schema-changing deliverable replaces its allowance.
 export const ALLOWANCES = [
   { kind: 'Review Notes and Trader Reflections', count: 5_000, jsonBytes: 1_500, until: 'D13', shape: 'free text' },
-  { kind: 'Daily Bars', count: 190_000, jsonBytes: 220, until: 'D11', shape: 'instrument, session, OHLC, volume' },
   { kind: 'Correction versions', count: 4_000, jsonBytes: 700, until: 'D15', shape: 'superseded fact copy and reason' },
 ] as const;
 
@@ -177,7 +185,8 @@ export function project(m: EngineMeasurement): Projection {
     MEASURED.closeReviewDebtsDeclined * m.bytesPerCloseReviewDebtDeclined +
     MEASURED.closeReviewDebtsOutstanding * m.bytesPerCloseReviewDebtOutstanding +
     MEASURED.marks * m.bytesPerMark +
-    MEASURED.dailyTradeReviewActions * m.bytesPerAction;
+    MEASURED.dailyTradeReviewActions * m.bytesPerAction +
+    MEASURED.dailyBars * m.bytesPerBar;
   // A measurement kept from an earlier schema lacks the newer phases' figures and would project NaN.
   if (!Number.isFinite(measured)) {
     throw new Error(`${m.engine} measurement lacks figures the current profile needs (taken at an older schema?); run npm run measure:capacity:reset-basis ${m.engine}`);

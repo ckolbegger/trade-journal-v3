@@ -984,3 +984,34 @@ Generator version 9 to 10 (`BENCH_GENERATOR_VERSION` and the marker `tj-bench-ge
 - `npx vitest run tools/bench src/app/bench-generator.test.ts`: exit 0, 4 files, 57 tests pass.
 - `npm run typecheck`: 0. `npx tsc6 --noEmit`: 0. `npm run lint`: 0 (2 existing warnings in `OwedDebtItem.tsx`). `npm run lint:deps`: 0.
 - `npm run bench:verify-capacity`: 1, the two pre-existing lines above; unchanged from before the task.
+
+*Main-session decisions on T11.33 (its verification, `bench:verify-capacity`, fails until these land; the row stays open):*
+- **T11.33-F1: Daily Bars measured, not allowed for.** `tools/capacity/profile.ts` still prices Daily Bars from the allowance "190,000 × 220 bytes, until D11"; decision 18 says every schema-changing deliverable replaces its allowances with measurements, and T11.6.1 measured no Bars. F1 adds a Bar phase to `measure-page.ts`, removes the allowance row, and runs `measure:capacity:reset-basis` (decision 18; follows an existing decision, no user question). Before any benchmark re-measure, because it changes M.
+- **The benchmark dataset is regenerated in T11.33** (the handoff: the benchmark runs "on T11.33's regenerated dataset"): `bench:generate`, `bench:setup`, `measure:capacity` on port 4175, then `bench:verify-capacity`. `bench/capacity-baseline.json` pins the old artifact's digest, so the growth check needs `measure:capacity:reset-baseline`, which the handoff allows only when the user says so: a question for the user with the figures once measured.
+
+## T11.33
+
+ocr of T11.33 (session 64be25b9): complete, 4 files, no findings. `evidence/D11/ocr/T11.33-948c0839.json`.
+
+## T11.33-F1 — Daily Bars measured in the capacity basis (Standard)
+
+Decision 18: every schema-changing deliverable replaces its allowances with measurements. `tools/capacity/profile.ts` priced Daily Bars as an allowance (190,000 × 220 JSON bytes × the Plan phase's overhead ratio, "until D11"); T11.6.1 measured no Bars. `measure:capacity:reset-baseline` was never run; `bench/capacity-baseline.json` is untouched.
+
+**The Bar phase** (`tools/capacity/measure-page.ts`, `measureBarPhase`, last phase, so no earlier phase's figures depend on it): the provider is enabled with a canary key through `MarketData.configureProvider` (before the usage reading), then one `MarketData.recover` (Review context at the last session) fetches the 200 last sessions of 10 stocks that hold no Mark, through a pricing adapter double that stands in for the network: it has the real Marketdata.app descriptor and provider id (so the stored `source` is the real one) and answers each requested span with one Daily Bar per session (deterministic OHLC, two decimals). Recover saves each Bar together with its provider Mark in one record, so each Bar sits beside its provider Mark: 2,000 Bars in 2,000 records, one Mark each (the phase throws otherwise, and on any diagnostic). A Bar's JSON is its record's growth through `bars` and `effectiveBarId` (the record as stored less the same record with them emptied); the overhead ratio is the phase's own (estimate().usage delta over the JSON delta of all observation records, provider Marks included). `profile.ts`: `EngineMeasurement` gains `bars`, `barOverheadRatio`, `jsonBytesPerBar`, `bytesPerBar`; `MEASURED.dailyBars` 190,000 (the Mark count); the Daily Bars allowance row is removed (two remain: Review Notes and Trader Reflections, Correction versions); `project` adds `dailyBars × bytesPerBar`. Every other phase is unchanged.
+
+**Measured** (chromium): 273.8 JSON bytes per Bar, phase overhead ratio 1.005, **275.05 bytes per Bar** on disk against the 220-byte allowance (which the old projection scaled by the Plan phase's ratio 1.46, so it charged 321 bytes per Bar). The Bar line of M: 190,000 × 275.05 = 52.3 MB, was 61.1 MB as an allowance.
+
+| | before (T11.6.1) | after |
+|---|---|---|
+| projected Workspace bytes (M) | 956,902,345 | 949,534,724 (-0.8%) |
+| required quota (3 × M) | 2,870,707,035 | 2,848,604,172 |
+
+The Bar line is -8.8 MB of the -7.4 MB change; the other phases' figures moved by run-to-run variation in the engine's usage estimate (+1.4 MB net; the option Trade with reflection 3,652 to 3,564 bytes, the Position Change 455 to 461, the Debt answered 3,064 to 3,050).
+
+**Outside the Files line**: the four `tests/integration/d4..d7/capacity-profile.test.ts` fixtures gain the four Bar figures (d4's exact projection now counts 190,000 Bars at 2 bytes and 10,300,000 allowance JSON bytes: 52,220,000; d4's and d6's allowance-list cases no longer list Daily Bars; d4 asserts `MEASURED.dailyBars`); a comment in `tools/bench/restore-checks.ts` (its projection still leaves Bars out: the benchmark dataset's 21,770 Bars are not counted there; a follow-on for the benchmark's own re-measure, with `bench:verify-capacity`, which needs the new M).
+
+**Commands and exit codes**
+- `.claude/scripts/with-browser-lock.sh npm run measure:capacity:reset-basis`: 0 (about 22 minutes; "OK: M 949534724 bytes, required quota 2848604172 bytes"). Port 5175 free before; the measuring script's later lint-only edit (a non-async double method) does not change what it measures.
+- `npm run verify:capacity`: 0 ("required quota 2848604172 = 3 × 949534724, schema 8").
+- `npx vitest run tests/integration/d4..d7/capacity-profile.test.ts tools`: 0 (19 files, 145 tests).
+- `npm run typecheck`: 0. `npx tsc6 --noEmit`: 0. `npm run lint`: 0 (2 existing warnings). `npm run lint:deps`: 0.

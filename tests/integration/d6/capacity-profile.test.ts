@@ -40,6 +40,10 @@ const MEASUREMENT: EngineMeasurement = {
   bytesPerMark: 0,
   bytesPerAcknowledgment: 0,
   bytesPerAction: 0,
+  bars: 0,
+  barOverheadRatio: 0,
+  jsonBytesPerBar: 0,
+  bytesPerBar: 0,
   debtsDeferred: 0,
   debtsAnswered: 0,
   debtsDeclined: 0,
@@ -89,7 +93,7 @@ describe('capacity projection at schema 5', () => {
   });
 
   it('should project the exits and the Close Review outcomes from the measured bytes at their mature counts', () => {
-    // Allowances (Review Notes, Daily Bars, Correction versions) × overhead 0 here are nothing:
+    // Allowances (Review Notes, Correction versions) × overhead 0 here are nothing:
     // 50,000 × 10 + 97,000 × 20 (the other 3,000 exits are Expirations, zero here) + 20,501 × 3 + 4,100 × 4 + 99 × 5.
     expect(project(MEASUREMENT).projectedWorkspaceBytes).toBe(500_000 + 1_940_000 + 61_503 + 16_400 + 495);
   });
@@ -102,6 +106,6 @@ describe('capacity projection at schema 5', () => {
   });
 
   it('should keep no allowance for Close Review outcomes', () => {
-    expect(ALLOWANCES.map((a) => a.kind)).toEqual(['Review Notes and Trader Reflections', 'Daily Bars', 'Correction versions']);
+    expect(ALLOWANCES.map((a) => a.kind)).toEqual(['Review Notes and Trader Reflections', 'Correction versions']);
   });
 });

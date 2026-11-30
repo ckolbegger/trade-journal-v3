@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALLOWANCES, project, type EngineMeasurement } from '../../../tools/capacity/profile.ts';
+import { ALLOWANCES, MEASURED, project, type EngineMeasurement } from '../../../tools/capacity/profile.ts';
 import { NO_CLOSE_PHASE } from '../../support/capacity-close-phase.ts';
 import { NO_OPTION_PHASE } from '../../support/capacity-option-phase.ts';
 
@@ -41,6 +41,10 @@ const MEASUREMENT: EngineMeasurement = {
   bytesPerMark: 5,
   bytesPerAcknowledgment: 7,
   bytesPerAction: 3,
+  bars: 0,
+  barOverheadRatio: 0,
+  jsonBytesPerBar: 0,
+  bytesPerBar: 2,
   debtsDeferred: 0,
   debtsAnswered: 0,
   debtsDeclined: 0,
@@ -63,14 +67,14 @@ describe('capacity projection at schema 3', () => {
     // Measured kinds: 25,000,000 + 12,000 + 500,000 (the 50,000 entry Position Changes; the 50,000 exits are
     // priced from Close phase bytes since D6, zero here) + 2,000,000 (the 100,000 entry Executions, likewise)
     // + 2,400,000 (the 80,000 outcomes at capture; the 20,000 deferred ones are priced from Debt bytes
-    // since D5, zero here) + 190,000 × 5 + 126,000 × 3.
-    // Allowances (Review Notes, Daily Bars, Correction versions; the Close Review outcomes are priced from
-    // Close phase bytes since D6, zero here): 52,100,000 JSON bytes × 2.
-    expect(project(MEASUREMENT).projectedWorkspaceBytes).toBe(135_440_000);
+    // since D5, zero here) + 190,000 × 5 + 126,000 × 3 + 190,000 Daily Bars × 2 (measured since D11).
+    // Allowances (Review Notes, Correction versions; the Close Review outcomes are priced from
+    // Close phase bytes since D6, zero here): 10,300,000 JSON bytes × 2.
+    expect(project(MEASUREMENT).projectedWorkspaceBytes).toBe(52_220_000);
   });
 
-  it('should keep allowances only for the kinds not yet built, Daily Bars among them until D11', () => {
-    expect(ALLOWANCES.map((a) => a.kind)).toEqual(['Review Notes and Trader Reflections', 'Daily Bars', 'Correction versions']);
-    expect(ALLOWANCES.find((a) => a.kind === 'Daily Bars')?.until).toBe('D11');
+  it('should keep allowances only for the kinds not yet built, Daily Bars measured since D11', () => {
+    expect(ALLOWANCES.map((a) => a.kind)).toEqual(['Review Notes and Trader Reflections', 'Correction versions']);
+    expect(MEASURED.dailyBars).toBe(190_000);
   });
 });

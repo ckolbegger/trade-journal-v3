@@ -11,6 +11,8 @@ import { randomIds } from '../../src/app/system.ts';
 import { nyseSessionPolicy } from '../../src/domain/session-policy/index.ts';
 import { fixedClock } from '../../src/domain/time/index.ts';
 import { nodeTestHost } from '../../tests/support/node-test-host.ts';
+import { descriptor as marketdataDescriptor } from '../../src/adapters/pricing/marketdata-app/index.ts';
+import type { ProviderAdapterModule, ProviderObservation } from '../../src/modules/market-data/provider/port.ts';
 
 // NodeTestHost reports 10 GB of quota; the measurement does not depend on this requirement.
 const READINESS_CAPACITY = { projectedWorkspaceBytes: 1, requiredQuotaBytes: 3 };
@@ -887,6 +889,75 @@ async function measureOptionPhase(app: Application, workspace: string, context: 
   };
 }
 
+// Bar phase (D11 T11.33-F1): 10 stocks no Mark yet covers × the last 200 sessions = 2,000 Daily Bars, written by Recover
+// at the last session's Review through a pricing adapter double that answers each gap with candles, as Marketdata.app's
+// adapter does (the double only stands in for the network; the provider id and descriptor are the real adapter's, so the
+// stored `source` is the real one). Each Bar's provider Mark lands in the same record, so a Bar sits beside its provider Mark.
+const BAR_SYMBOLS = ['KO', 'CSCO', 'PFE', 'INTC', 'ORCL', 'ADBE', 'CRM', 'PEP', 'WMT', 'DIS'];
+const BAR_SESSIONS = 200;
+const BAR_CANARY_KEY = 'CANARY-key-capacity-measurement';
+
+const barDouble: ProviderAdapterModule = {
+  descriptor: marketdataDescriptor,
+  create: () => ({
+    descriptor: marketdataDescriptor,
+    fetchClosingObservations: (request) => {
+      const observations: ProviderObservation[] = [];
+      for (const { instrumentKey, span } of request.instruments) {
+        if (span.kind !== 'Closing') continue;
+        const covered = nyseSessionPolicy.sessionsBetween(span.from, span.to);
+        if (!covered.ok) throw new Error('sessions not covered');
+        const s = BAR_SYMBOLS.indexOf(instrumentKey);
+        for (const { date } of covered.value) {
+          const n = observations.length + s * 997;
+          const close = 40 + (s % 160) * 4 + (n % 90) * 0.37;
+          observations.push({
+            kind: 'DailyBar',
+            instrumentKey,
+            tradingDate: date,
+            open: (close - 0.4 + (n % 7) * 0.11).toFixed(2),
+            high: (close + 1.25 + (n % 5) * 0.2).toFixed(2),
+            low: (close - 1.1 - (n % 3) * 0.15).toFixed(2),
+            close: close.toFixed(2),
+          });
+        }
+      }
+      return Promise.resolve({ observations, diagnostics: [] });
+    },
+  }),
+};
+
+async function measureBarPhase(app: Application, workspace: string) {
+  const covered = nyseSessionPolicy.sessionsBetween('2025-11-01', LAST_SESSION);
+  if (!covered.ok) throw new Error('sessions not covered');
+  const sessions = covered.value.map((s) => s.date).slice(-BAR_SESSIONS);
+  const enabled = await app.MarketData.configureProvider({ expectedRevision: 'None', change: { kind: 'Enable', providerId: marketdataDescriptor.providerId, apiKey: BAR_CANARY_KEY } });
+  if (enabled.kind !== 'Saved') throw new Error(`configureProvider: ${enabled.kind}`);
+  await settle();
+
+  const usageBefore = await usage();
+  const observationsBefore = await storeRecords(workspace, 'observations');
+  const recovered = await app.MarketData.recover({
+    context: { kind: 'Review', reviewDate: sessions.at(-1)! },
+    instruments: BAR_SYMBOLS.map((instrumentKey) => ({ instrumentKey, earliestExposure: `${sessions[0]}T14:00:00Z` })),
+  });
+  if (recovered.kind !== 'Recovered' || recovered.diagnostics.length > 0) throw new Error(`recover: ${JSON.stringify(recovered)}`);
+  await settle();
+  const usageAfter = await usage();
+  const observationsAfter = (await storeRecords(workspace, 'observations')) as { instrumentKey: string; bars: unknown[]; marks: { source: unknown }[] }[];
+
+  const fresh = observationsAfter.filter((r) => BAR_SYMBOLS.includes(r.instrumentKey));
+  const bars = fresh.reduce((sum, r) => sum + r.bars.length, 0);
+  if (bars !== BAR_SYMBOLS.length * BAR_SESSIONS || fresh.some((r) => r.bars.length !== 1 || r.marks.length !== 1)) {
+    throw new Error(`${bars} Bars in ${fresh.length} records, expected ${BAR_SYMBOLS.length * BAR_SESSIONS} one to a record, each beside one provider Mark`);
+  }
+  // A Bar's JSON is what its record grows by through `bars` and `effectiveBarId`: the record as stored less the same record with them empty.
+  const barJson = fresh.reduce((sum, r) => sum + jsonBytes([r]) - jsonBytes([{ ...r, bars: [], effectiveBarId: null }]), 0);
+  const barOverheadRatio = (usageAfter - usageBefore) / (jsonBytes(observationsAfter) - jsonBytes(observationsBefore));
+  const jsonBytesPerBar = barJson / bars;
+  return { bars, barOverheadRatio, jsonBytesPerBar, bytesPerBar: jsonBytesPerBar * barOverheadRatio };
+}
+
 async function measure(plans: number, openTrades: number) {
   const testHost = await nodeTestHost(indexedDB);
   const app = await createApplication({
@@ -897,6 +968,7 @@ async function measure(plans: number, openTrades: number) {
     releaseId: testHost.releaseId,
     capacityRequirement: READINESS_CAPACITY,
     locks: createWebLocksLifecycleLock(navigator.locks),
+    pricingAdapters: [barDouble],
   });
   await app.Workspace.initialize({ timeZone: 'America/New_York' });
   const institution = await app.ReferenceCatalog.save({ kind: 'CreateInstitution', label: 'Fidelity' });
@@ -1000,11 +1072,13 @@ async function measure(plans: number, openTrades: number) {
   const debt = await measureDebtPhase(app, workspace, tradeIds, openTrades);
   const close = await measureClosePhase(app, workspace, planContext, pcDefinition.definition.id);
   const option = await measureOptionPhase(app, workspace, planContext, pcDefinition.definition.id);
+  const bar = await measureBarPhase(app, workspace);
   return {
     ...review,
     ...debt,
     ...close,
     ...option,
+    ...bar,
     plans,
     usageBefore: before,
     usageAfter: after,
