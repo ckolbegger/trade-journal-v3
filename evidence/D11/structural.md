@@ -838,3 +838,27 @@ ocr of T11.26-B5 (session 48d9345e): complete, 3 files, no findings. `evidence/D
 **ocr:** T11.26 three Valid findings, bug tasks T11.26-B1, T11.26-B2, T11.26-B3; T11.26-B2's review two Valid findings (second round), bug tasks T11.26-B4, T11.26-B5; T11.26-B1, T11.26-B3, T11.26-B4 and T11.26-B5 no findings.
 
 **Suite runs:** `t11.26-open-latest` (browser-task) at `ccad2219`, all pass (unit 287 / 3495; integration 173 / 438; browser 26 and 31; checks 14 of 14), before the bug tasks. **`t11.26-open-latest-b`** (browser-task), at `b7ba5c39`: unit 287 / 3501 pass; integration 173 / 438 pass; browser 26 and 31 pass; checks 14 of 14 exit 0. `run-complete.sh`: run complete.
+
+## T11.27 — The Trade page: Get latest prices and provisional figures (Standard)
+
+Commit `18f16656`. Five planned cases plus one for the failed re-read screen state. Red by assertion for cases 1, 2, 3, 5; case 4 a first-run pass (shared button; mutation: the press guard stops checking `unavailable`, failed by assertion). **Flagged:** the extra failed re-read case's code was written with case 1's re-read, ahead of its case; first-run pass with a mutation check (`setRereadFailed(false)`, failed by assertion), logged as such. The hook runs at the top of `TradeDetailOf`; the button and W157's line sit in `TradeDetail.tsx` above `<Cockpit>` (`Cockpit.tsx` outside the Files line); keys from `view.positions` plus the Underlying; the re-read is in place (no Loading, an unsaved reflection stays) and resolves true only when taken. Button on an Open page only, not Settlement Due (no test for that exclusion). W178 reads "$53.00 · mark as of Oct 14". New words "Couldn't refresh the page. These are the earlier figures." in `new-words.md`. Browser (decision 143): 20 spec files over the Trade page and its drawers, 126 pass. Note for T11.31: the Trades and Trade page routes don't name `recover`, `query` or `getProviderConfiguration`.
+
+## T11.27
+
+ocr of T11.27 (session b8aa6c3d): complete, 4 files, 1 finding. `evidence/D11/ocr/T11.27-18f16656.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | bug | `TradeDetail.tsx:146` | A press while the first replay is Pending drops its answer; a failed refresh leaves the replay Pending | Valid | bug task T11.27-B1 |
+
+**T11.27-B1.** Finding (ocr, Valid): Pressing Get latest prices while the Trade page's first replay read is still Pending (src/ui/screens/TradeDetail.tsx about line 146) bumps the request counter, so the first read's answer is dropped; reread accepts any Ready page, including one whose replay is Pending, and on failure (Detail not Ready, an exception, or the Moved retries run out) only sets rereadFailed and never replaces the Pending replay, so the Journal and Price History stay Pending with the couldn't-refresh line. Case: "it should finish loading the replay when a refresh pressed during its first read fails".
+
+*T11.27-B1 done:* `78b7357c`. Red by assertion (the Journal drawer still Loading after the failed refresh; an earlier red run was the test's own ambiguous query), then green. When a re-read applied nothing, the page was Pending and the press is still the latest request, the page becomes Ready with no replay, so the drawers show what the Detail holds beside the couldn't-refresh line. Browser: 4 history and states specs, 9 pass.
+
+### T11.27-B1
+
+ocr of T11.27-B1 (session a430b4df): complete, 2 files, no findings. `evidence/D11/ocr/T11.27-B1-78b7357c.json`.
+
+**ocr:** T11.27 one Valid finding, bug task T11.27-B1; T11.27-B1 no findings.
+
+**Suite runs:** `t11.27-trade-latest` (browser-task) at `18f16656`, all pass (unit 288 / 3507; integration 173 / 438; browser 5 and 26; checks 14 of 14), before the bug task. **`t11.27-trade-latest-b`** (browser-task), at `78b7357c`: unit 288 / 3508 pass; integration 173 / 438 pass; browser 5 and 26 pass; checks 14 of 14 exit 0. `run-complete.sh`: run complete.
