@@ -757,7 +757,7 @@ Status, not plan: editing this section is not a plan revision (decision 100, ame
 | T11.26 | Standard | Done | `ccad2219`; B1 `950e2543`; B2 `4bb49513`; B3 `b94277ab`; B4 `2a330916`; B5 `b7ba5c39` |
 | T11.27 | Standard | Done | `18f16656`; B1 `78b7357c` |
 | T11.28 | Full | Done | `520c809e` |
-| T11.29 | Standard | Not started | |
+| T11.29 | Standard | Done | `7da10cb6`; B1 `5c4d54fc` |
 | T11.30 | Standard | Not started | |
 | T11.31 | Standard | Not started | |
 | T11.32 | Full | Not started | |

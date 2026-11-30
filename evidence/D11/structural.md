@@ -874,3 +874,27 @@ ocr of T11.28 (session d3b43114): complete, 1 file, no findings. `evidence/D11/o
 **ocr** (`520c809e`): no findings.
 
 **Suite run `t11.28-replay-bars`** (browser-auto 0d82dd08 chose the task tier), at `520c809e`: unit 288 / 3508 pass; integration 174 / 441 pass; browser 5 and 26 pass; checks 14 of 14 exit 0. `run-complete.sh`: run complete.
+
+## T11.29 — Candles in the Replay chart (Standard)
+
+Commit `7da10cb6`. Five planned cases plus one (the switch hidden on a Trade with no Bar session). Red by assertion for cases 1 to 4; case 5 and the extra case first-run passes with mutation checks failing by assertion (the switch state in a module variable; empty card Bar rows; `hasBars: true`). Candles from the stock instrument's `resolution.bar` (the stock, or the option's Underlying, as the chart draws today), only beside an Available Mark; the price range always includes each Bar's high and low, so the switch rescales nothing; the slider's session keeps its ring on the Mark; hollow body when up, filled when down. The description sits on each session's hit button through `aria-describedby`, only while candles are on (the plot is `role="img"`). The switch state lives in `CorridorPlot`, so it resets each time the Replay opens; 32 px high, 44 px on touch. Unlisted words (the card's "BREN Bar" row and the candle description) added to `new-words.md` by the main session. No fixture has a Bar, so no browser spec shows a candle yet (T11.35). Browser (decision 143): 18 Replay spec files, 86 pass.
+
+## T11.29
+
+ocr of T11.29 (session 7f81a013): complete, 7 files, 1 finding. `evidence/D11/ocr/T11.29-7da10cb6.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| low | test | `candles.test.tsx:50` | Falling and flat candles, wick and body placement, and an unchanged scale on toggling are untested | Valid | bug task T11.29-B1 |
+
+**T11.29-B1.** Finding (ocr, Valid, test): Both Bar fixtures in src/ui/cockpit/replay/candles.test.tsx (about line 50) close above their open and the drawing tests only count elements, so price-strip.tsx's down-candle branch (close >= open ? 'up' : 'down'), the 1px minimum body for a flat Bar, the wick and body y-coordinates, and an unchanged scale when the switch toggles are untested; a wrong falling, flat or misplaced candle would pass. Cases: "it should draw a falling Bar as a filled candle with its wick from high to low and its body from open to close"; "it should give a flat Bar a visible body"; "it should keep every point and candle at the same height when the switch toggles".
+
+*T11.29-B1 done:* `5c4d54fc` (tests only). All three cases first-run passes (the drawing was right), each with a mutation check failing by assertion (the class always `'up'`; `Math.max(0, …)` for the body; the range including the Bar only while candles are on, with a Bar high of 200 so the range moves). `src/ui/cockpit`: 38 files / 483 tests pass; `e2e/d9ar/chart` and `e2e/d9/replay`: 20 pass.
+
+### T11.29-B1
+
+ocr of T11.29-B1 (session 9cd61268): complete, 1 file, no findings. `evidence/D11/ocr/T11.29-B1-5c4d54fc.json`.
+
+**ocr:** T11.29 one Valid test finding, bug task T11.29-B1 (tests only); T11.29-B1 no findings.
+
+**Suite run `t11.29-candles`** (browser-task), at `7da10cb6`: unit 289 / 3514 pass; integration 174 / 441 pass; browser 5 and 26 pass; checks 14 of 14 exit 0. T11.29-B1 changes one unit test file only, so no rerun (as T11.16-F2): its subagent ran `src/ui/cockpit` (483 pass), the two Replay chart specs (20 pass), typecheck and lint. `run-complete.sh`: run complete.
