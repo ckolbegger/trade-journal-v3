@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { optionOpenDetail, type OptionFrames } from '../../../../tests/support/option-detail-fixtures.ts';
 import { OS_S1, OS2_S1 } from '../../../../tests/support/option-trade-fixtures.ts';
 import type { OpenTradeDetail, TradeDetailDebt, TradeDetailView } from '../../../app/types.ts';
+import { instrumentKey } from '../../../domain/instrument/index.ts';
 import { RuntimeContext } from '../../runtime.tsx';
 import { termValue, useFixedClock } from '../../screens/trade-detail/test-support.ts';
 import { NeedsYou } from './needs-you.tsx';
@@ -69,6 +70,15 @@ describe('Needs you (W7)', () => {
     const card = renderCard(os2(WEDNESDAY))!;
     expect(within(card).getAllByRole('alert').map((alert) => alert.textContent)).toEqual(["Stop breached: the option's Mark is $3.70, at or above $3.60"]);
     expect(within(card).queryByText('Nothing needs you now.')).toBeNull();
+  });
+
+  it("should call the price a provisional price, with the W157 label and time, when the crossed condition is valued from one", () => {
+    const view = os2(WEDNESDAY);
+    const leg = view.plan.legs[0]!.instrument;
+    const prices = [{ instrumentKey: instrumentKey(leg), price: '3.70', observedAt: '2026-10-14T13:59:00Z' }];
+    const provisional: OpenTradeDetail = { ...view, current: { ...view.current, provisional: { markValued: [], prices, pricesAt: '2026-10-14T13:59:00Z' } } };
+    const card = renderCard(provisional)!;
+    expect(within(card).getAllByRole('alert').map((alert) => alert.textContent)).toEqual(["Stop breached: the option's price is $3.70 at 9:59 AM · provisional, at or above $3.60"]);
   });
 
   it('should say "First Marks are due once the Mon Oct 12 session ends." before any Marks', () => {

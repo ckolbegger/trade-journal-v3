@@ -1,9 +1,11 @@
 import type { OpenTradeDetail, TradeDetailDebt, TradeDetailView } from '../../../app/types.ts';
+import { instrumentKey } from '../../../domain/instrument/index.ts';
 import { Rational } from '../../../domain/values/index.ts';
 import { instrumentLabel, text, unavailableWords } from '../../calculation-words.ts';
 import { DUE_TEXT } from '../../due-text.ts';
 import { calculation, unavailableLabel } from '../../figures.ts';
 import { decimalMoney, decimalUnderlyingPrice, quantity, shortDate } from '../../format.ts';
+import { provisionalAt } from '../../useLatestPrices.ts';
 import { contractCount, settlementTime } from '../../screens/option-words.ts';
 import { abs } from '../../screens/trade-detail/words.ts';
 import type { ShellProps } from '../placeholder.ts';
@@ -34,8 +36,10 @@ function debtItem(debt: TradeDetailDebt, options: NeedsYouOptions): NeedsYouItem
 
 // "Stop breached: the option's Mark is $3.70, at or above $3.60" / "Target reached: MNO's Mark is 44.60, at or above 44.50": the Mark that crossed
 // the condition, and the condition, in the Conditions card's words.
-function alertItems(view: OpenTradeDetail): NeedsYouItem[] {
+// A condition valued from a Provisional Price names it "price", never a Mark, with W157's time and label: "the option's price is $3.70 at 9:59 AM · provisional".
+function alertItems(view: OpenTradeDetail, timeZone: string): NeedsYouItem[] {
   const { plan } = view;
+  const leg = plan.legs[0]?.instrument;
   const option = plan.legs[0]?.instrument.kind === 'Option';
   return view.current.evaluation.conditions.flatMap((condition): NeedsYouItem[] => {
     const { result } = condition;
@@ -44,7 +48,10 @@ function alertItems(view: OpenTradeDetail): NeedsYouItem[] {
     const structure = option && condition.kind === 'StructureValue';
     const subject = structure ? "the option's" : `${plan.underlying}'s`;
     const shown = option && !structure ? decimalUnderlyingPrice(price) : decimalMoney(price);
-    return [{ kind: 'Alert', id: condition.id, text: `${condition.role} ${result.value.status.toLowerCase()}: ${subject} Mark is ${shown}, ${crossingWords(plan, condition)}` }];
+    const key = structure && leg ? instrumentKey(leg) : plan.underlying;
+    const provisional = view.current.provisional?.prices.find((p) => p.instrumentKey === key);
+    const priced = provisional ? `price is ${shown} ${provisionalAt(provisional.observedAt, timeZone)}` : `Mark is ${shown}`;
+    return [{ kind: 'Alert', id: condition.id, text: `${condition.role} ${result.value.status.toLowerCase()}: ${subject} ${priced}, ${crossingWords(plan, condition)}` }];
   });
 }
 
@@ -103,7 +110,7 @@ export function needsYouProps(view: TradeDetailView, options: NeedsYouOptions): 
   if (!isOpen(view)) return { items: debts };
   // Once the contract is due for settlement its conditions are no longer measured, so the panel stands in for the rest.
   if (view.settlement.length > 0) return { items: [...debts, ...settlementItems(view, options)] };
-  return { items: [...debts, ...alertItems(view), ...noteItems(view), ...markMissingItems(view, options.timeZone)] };
+  return { items: [...debts, ...alertItems(view, options.timeZone), ...noteItems(view), ...markMissingItems(view, options.timeZone)] };
 }
 
 // The shell hands a card its view as `unknown` (ShellProps), since a component may not name `app/types`.
