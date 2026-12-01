@@ -93,8 +93,8 @@ for (const width of [1068, 1280]) {
     emulator.state.setLatestQuote('ABC', { last: '27.50', bid: '27.45', ask: '27.55', updated: epochOf('2026-10-13T13:40:00Z') });
     await page.getByRole('button', { name: 'Get latest prices', exact: true }).click();
     const marks = page.locator('div.table-scroll[aria-label="Marks"]');
-    const change = marks.getByRole('columnheader', { name: 'Change', exact: true });
-    await expect(change).toBeVisible();
+    // The pressed price and its time are what widen the panel; Change was already shown from the earlier Review.
+    await expect(marks.getByText('$27.50 at 9:40 AM · provisional', { exact: true })).toBeVisible();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await expect.poll(() => marks.evaluate((box) => box.scrollWidth - box.clientWidth), { message: 'the Marks box has nothing to scroll to' }).toBeLessThanOrEqual(0);
     const heads = marks.locator('thead th');
