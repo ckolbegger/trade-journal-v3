@@ -1,0 +1,162 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 7 selected item(s).",
+  "summary": {
+    "files_reviewed": 7,
+    "comments": 0,
+    "total_tokens": 67219,
+    "input_tokens": 66832,
+    "output_tokens": 387,
+    "cache_read_tokens": 51968,
+    "elapsed": "18s"
+  },
+  "tool_calls": {
+    "total": 6,
+    "by_tool": {
+      "code_search": 1,
+      "file_read": 5
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "Price formatting and history display with related unit and end-to-end tests",
+      "files": [
+        "e2e/d11/candles.spec.ts",
+        "e2e/d11/override.spec.ts",
+        "e2e/d8p/history.spec.ts",
+        "e2e/d8r/history.spec.ts",
+        "src/ui/cockpit/drawers/price-history.props.test.tsx",
+        "src/ui/cockpit/drawers/price-history.props.ts",
+        "src/ui/format.ts"
+      ]
+    }
+  ],
+  "session_id": "fd277a80-d142-458e-9112-567f375eac16",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "fd277a80-d142-458e-9112-567f375eac16",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "range",
+      "requested_from": "a45ce6f6",
+      "requested_head": "d0f80ebe",
+      "resolved_base": "a45ce6f684f0f4122a5613dd987e1148b1123818",
+      "resolved_head": "d0f80ebed0d514e9417dc6a5419baa1cab689bc7",
+      "exact_range": "a45ce6f684f0f4122a5613dd987e1148b1123818..d0f80ebed0d514e9417dc6a5419baa1cab689bc7",
+      "source_artifact_sha256": "b2b18d55a16e0249453aaf9963e02b650a0110a49527f10cbe171ab3d642cd7f"
+    },
+    "execution": {
+      "ocr_version": "v1.14.6",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "180cecac47551c42380e198c85ee9ce7c0daf9f457dfe128ae8b2e349bc8ed3b",
+          "path": "src/ui/cockpit/drawers/price-history.props.test.tsx",
+          "fingerprint": "b2a21148fb199ebee5c59174b480a1c30a265ef77bf6560131f4864032faa55d"
+        },
+        {
+          "item_id": "29bce824f578be9061c32b142a18a9cde6c0cd0553381ce07b59dd3b516d2f46",
+          "path": "src/ui/cockpit/drawers/price-history.props.ts",
+          "fingerprint": "d9e4398b0a1a4e2b0ec23b27a9c5a19c3278facf2e5e1ef2b886cc143438eb6d"
+        },
+        {
+          "item_id": "2b2329b5d6dbc1c31698b1f20d87ed30432e22456fa90953ca176124bcc70745",
+          "path": "e2e/d11/candles.spec.ts",
+          "fingerprint": "c65d6902a69b3a6748ad6a61a399ae8aebaa9b6245676d534f0ecadb0f9c36c2"
+        },
+        {
+          "item_id": "b1dcb99d54937e0397b4b167aacea4fccf679df46f2ed2acad71246419fb98f6",
+          "path": "e2e/d8p/history.spec.ts",
+          "fingerprint": "daab1dbf9ba3e57d8154259a4e40db8cb6ba1afc655d06cd3c0b3e96372e3bde"
+        },
+        {
+          "item_id": "b71c90762c3cb6fb6f68481ebb631c163c3abe9dab003dcb7395440cd0e0cb2f",
+          "path": "src/ui/format.ts",
+          "fingerprint": "c3ef231ce2330bcf82aa4ae54741c712359394f3ce019f8516df28b8cd783c48"
+        },
+        {
+          "item_id": "c939057b4d07d0244fdf9c3ebe56a0b77c77784af4a06ffee6ea104edf1a42fb",
+          "path": "e2e/d8r/history.spec.ts",
+          "fingerprint": "8a29609a1b83d40aad8fd81e8e938ea818e745eea4528fa336d4413795028af5"
+        },
+        {
+          "item_id": "d21cf242a541bb56a43f151419cd23a0f7e527bf58e401fb22d8134fadd7bd28",
+          "path": "e2e/d11/override.spec.ts",
+          "fingerprint": "0d57a370813746da8406dc03623e645f6a3e1782ea221b6e27e96a6a066dd07e"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "180cecac47551c42380e198c85ee9ce7c0daf9f457dfe128ae8b2e349bc8ed3b",
+          "path": "src/ui/cockpit/drawers/price-history.props.test.tsx",
+          "fingerprint": "b2a21148fb199ebee5c59174b480a1c30a265ef77bf6560131f4864032faa55d"
+        },
+        {
+          "item_id": "29bce824f578be9061c32b142a18a9cde6c0cd0553381ce07b59dd3b516d2f46",
+          "path": "src/ui/cockpit/drawers/price-history.props.ts",
+          "fingerprint": "d9e4398b0a1a4e2b0ec23b27a9c5a19c3278facf2e5e1ef2b886cc143438eb6d"
+        },
+        {
+          "item_id": "2b2329b5d6dbc1c31698b1f20d87ed30432e22456fa90953ca176124bcc70745",
+          "path": "e2e/d11/candles.spec.ts",
+          "fingerprint": "c65d6902a69b3a6748ad6a61a399ae8aebaa9b6245676d534f0ecadb0f9c36c2"
+        },
+        {
+          "item_id": "b1dcb99d54937e0397b4b167aacea4fccf679df46f2ed2acad71246419fb98f6",
+          "path": "e2e/d8p/history.spec.ts",
+          "fingerprint": "daab1dbf9ba3e57d8154259a4e40db8cb6ba1afc655d06cd3c0b3e96372e3bde"
+        },
+        {
+          "item_id": "b71c90762c3cb6fb6f68481ebb631c163c3abe9dab003dcb7395440cd0e0cb2f",
+          "path": "src/ui/format.ts",
+          "fingerprint": "c3ef231ce2330bcf82aa4ae54741c712359394f3ce019f8516df28b8cd783c48"
+        },
+        {
+          "item_id": "c939057b4d07d0244fdf9c3ebe56a0b77c77784af4a06ffee6ea104edf1a42fb",
+          "path": "e2e/d8r/history.spec.ts",
+          "fingerprint": "8a29609a1b83d40aad8fd81e8e938ea818e745eea4528fa336d4413795028af5"
+        },
+        {
+          "item_id": "d21cf242a541bb56a43f151419cd23a0f7e527bf58e401fb22d8134fadd7bd28",
+          "path": "e2e/d11/override.spec.ts",
+          "fingerprint": "0d57a370813746da8406dc03623e645f6a3e1782ea221b6e27e96a6a066dd07e"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "d0d1a6cb79b9220d1018b4f1c10ff422e4008b7b4712ec630e1ca1dbf32bbbe1",
+          "path": "evidence/D11/tdd-log/T11.36-D5.md",
+          "exclude_reason": "user_exclude"
+        },
+        {
+          "item_id": "f26159b986368778e5a7e69edd4f5c68cd8eb88f0835e654eb9c4a840d47dabe",
+          "path": "evidence/D11/tdd-log/T11.36-D6.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 18399
+  }
+}

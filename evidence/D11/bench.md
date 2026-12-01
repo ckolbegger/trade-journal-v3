@@ -20,3 +20,5 @@ Note: the first run's restored usage (277.7 MB, below) and this run's (241.3 MB)
 ## First run (history): failed
 
 At `5a9120c8`, after the T11.36 gate closed. Capacity steps passed (restored usage 277,714,390 = 0.335 × the projection; second Restore peak 0.515 × M; 1.168 × the baseline). `bench:run` exit 1: `compareDueReflections` (`tools/bench-run.ts:283`) waited 60 s for the "Review status" region D9.5 removed, the same failure as D9.5's Q18. Asked of the user as Q8.
+
+Note (2026-12-01): T11.36-D10 (`03bab9cb`) made the projection count the dataset's 21,770 Daily Bars. The ratios above were taken before it, so the usage-to-projection ratio here reads a few percent higher than a run after it would. The benchmark was not rerun.

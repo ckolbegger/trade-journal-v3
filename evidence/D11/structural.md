@@ -1275,3 +1275,41 @@ Held while the user tests on the dev server (both need port 5175).
 *T11.36-D2-B1 and T11.36-D3-B1 done:* `7b496133`, `be71dacd`, test-only (`e2e/d11/layout.spec.ts`). D2-B1: a `wordLines` helper counts the distinct tops of each word's range; the note check and the heading check share it. Red by assertion under a temporary `.latest-prices > span { max-width: 6rem }` (all 3 note cases failed, 4 lines at 375), reverted, green. D3-B1: the check now waits for "$27.50 at 9:40 AM · provisional" in the Marks panel before measuring. A forced `min-width: 40rem` on the last Marks cell turned the overflow check red (409 px at 1280); the timing race itself can't be reproduced by a mutation, recorded as such. All 8 layout cases pass; typecheck and lint pass in the pre-commit hook. The dev server was stopped for the run and restarted after. ocr reviewed both commits together (recorded under D2-B1).
 
 ocr of T11.36-D2-B1 (session 23fb4bf4): complete, 1 file, no findings. `evidence/D11/ocr/T11.36-D2-B1-be71dacd.json`.
+
+### T11.36-D4
+
+The user's D11 tech debt review (2026-12-01) decided 13 fixes, done as T11.36-D4 onward. The user's direction: no full browser suite and no critic until all of them are done; each task runs only its affected spec files, then ocr; one complete cumulative run after the last. Decisions taken along the way: Price data remembers the provider's refusal only until reload (option 3); a gain uses `signedMoney` ("+"), as the Replay and Payoff do.
+
+*T11.36-D4 done (dead code, the user: "always prune dead code"), Full:* `e6263691` the Backup and Price data screens are required in the app shell, both route-filter checks gone (the "no Backup screen" test deleted; four navigation assertions now see Price data); `f0f42ccd` `PriceStrip` removed, `drawStrip`'s `candles` now required (its only caller passes it); `a45ce6f6` the Review route no longer asks for `Provisional` under `MarketData.query` or `recover`, I11.8's Review expectation updated. Typecheck, tsc6, lint:deps, verify:capabilities (26 operations, 13 variant-qualified, 11 routes) pass; affected unit and integration pass; 9 browser spec files, 56 cases pass. `npm run lint` exits 1 on two existing warnings in `OwedDebtItem.tsx` (untouched). Deletions: no mutation check.
+
+ocr of T11.36-D4 (session 91c987bf): complete, 6 files, no findings. `evidence/D11/ocr/T11.36-D4-a45ce6f6.json`.
+
+### T11.36-D5
+
+*T11.36-D5 and T11.36-D6 done, Standard:* `d8bd417a` a Manual Mark's source reads "Manual · saved Oct 14 5:00 PM" (new `savedAtWords` in `src/ui/format.ts`; no existing formatter gave date and time together). It was built only in Price History's `markCell` (title, accessible name, source line); the Marks grid title and the Replay readout word only fetched Marks, and the Mark editor shows "Manual", so those are unchanged. `d0f80ebe` Price History's Trade P&L shows a gain with "+" (`signedMoney`). Red by assertion, then green; 22 cases in `price-history.props.test.tsx`; 131 unit cases across 10 files; browser: d8p/history, d8r/history, d11/candles, d11/override, d9r2/history, d8p/states pass. typecheck, tsc6, lint, lint:deps exit 0. ocr reviewed both (recorded under D5).
+
+*T11.36-D7 and T11.36-D8 done, Standard:* `930fccee` Price data says "Connected · the pricing provider refused this key" (proposed words, for the user's wording review) while the shell holds a refusal in memory (`RuntimeState.keyRefused`, `AppShell`); set when the Review's recovery or Get latest prices gets `Unauthorized`; cleared by saving or removing a key or a later Get latest prices that works (Get latest prices keeps its own words). The Review never clears it (an empty diagnostics list can also mean nothing was asked); only a `Saved` result clears it on Price data. New `e2e/d11/key-refused.spec.ts` (3 cases, 2 widths). One first-run pass, flagged with its mutation in the tdd-log. `35d1bb8d` W171's "Price data" is a link, through the menu's navigation, so unsaved Marks ask "Leave without saving?" (browser case in `review-diagnostics.spec.ts` passed on first run, after the unit case's code). Browser: 8 d11 spec files, 56 passed; review-diagnostics 10, review-fetched 8. Unit 228 pass; typecheck, tsc6, lint:deps, lint exit 0.
+
+*T11.36-D9 and T11.36-D10 done, Light (decision 122): no ocr, no suite run.* `4ba1a89a` B11.5's `not.toContain(KEY)` over the compressed backup removed (`e2e/d11/restore-key.spec.ts`, 2 cases pass). `03bab9cb` `projectForDataset` counts the dataset's Daily Bars at the measured `bytesPerBar` (red: 20649 vs 23569; `tools/bench` 31 tests pass). The benchmark was not rerun: `bench.md`'s recorded ratio predates this change.
+
+ocr of T11.36-D5 (session fd277a80): complete, 7 files, no findings. `evidence/D11/ocr/T11.36-D5-d0f80ebe.json`.
+
+### T11.36-D11
+
+*T11.36-D11 and T11.36-D12 done, Standard (no coordinator or module computation changed):* `8e891e4b` the Trade page's Marks table shows Change against Yesterday's Mark while today's cell is a Provisional Price (e.g. $57.80 vs $53.00: +$4.80), with the table's own `signed(...)` format; a W178 cell (valued from a Mark) keeps "—". `9d0d2ba5` Get latest prices and the W157 line move into the left column, between the identity card and the P&L card (new `CockpitProps.railNotes`): heading, then Get latest prices, then the line, directly above the P&L card. The "Couldn't refresh the page" line is unmoved. Red by assertion, then green; no first-run passes. Browser: layout, provisional, key-refused, d8p/cockpit, d2/cockpit-layout, 32 passed; unit 1499 in `src/ui/screens` and `src/ui/cockpit`.
+
+### T11.36-D fixes: complete cumulative run
+
+The user's direction: one run after all the fixes, none per task. ocr on T11.36-D7, D8 and on D11, D12 was waiting on ocr's usage limit when this ran.
+
+| Suite | Result | Output |
+|---|---|---|
+| Unit | 289 files, 3536 passed | `evidence/D11/suite-runs/T11.36-D-fixes-unit.txt` |
+| Node integration | 178 files, 455 passed | `evidence/D11/suite-runs/T11.36-D-fixes-integration.txt` |
+| Browser full tier, browser-1 | 129 passed (5.8m) | `evidence/D11/suite-runs/T11.36-D-fixes-browser-1.txt` |
+| Browser full tier, browser-2 | 79 passed (4.5m) | `evidence/D11/suite-runs/T11.36-D-fixes-browser-2.txt` |
+| Browser full tier, browser-3 | 55 passed (3.3m) | `evidence/D11/suite-runs/T11.36-D-fixes-browser-3.txt` |
+| Browser full tier, browser-4 | 261 passed, 4 skipped (7.2m) | `evidence/D11/suite-runs/T11.36-D-fixes-browser-4.txt` |
+| Static and verification checks | 14 of 14 exit 0 | `evidence/D11/suite-runs/T11.36-D-fixes-checks.txt` |
+
+Commit `9d0d2ba5`; run complete (`run-complete.sh`). browser-4 at 7.2 minutes is under the 8-minute line, so no browser-5 stage yet.

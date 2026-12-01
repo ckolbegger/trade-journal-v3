@@ -1,0 +1,145 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 6 selected item(s).",
+  "summary": {
+    "files_reviewed": 6,
+    "comments": 0,
+    "total_tokens": 62221,
+    "input_tokens": 61567,
+    "output_tokens": 654,
+    "cache_read_tokens": 39680,
+    "elapsed": "20s"
+  },
+  "tool_calls": {
+    "total": 12,
+    "by_tool": {
+      "code_search": 5,
+      "file_read": 7
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "Application routing, shell, and onboarding integration",
+      "files": [
+        "src/app/routes.ts",
+        "src/ui/AppShell.test.tsx",
+        "src/ui/AppShell.tsx",
+        "src/ui/screens/Onboarding.test.tsx",
+        "tests/integration/d11/capabilities.test.ts"
+      ]
+    },
+    {
+      "label": "Replay price strip UI",
+      "files": [
+        "src/ui/cockpit/replay/price-strip.tsx"
+      ]
+    }
+  ],
+  "session_id": "91c987bf-7e75-46dc-a259-14fa32fa0b59",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "91c987bf-7e75-46dc-a259-14fa32fa0b59",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "range",
+      "requested_from": "b0e6342c",
+      "requested_head": "a45ce6f6",
+      "resolved_base": "b0e6342c62862568e088983fa1a1d6007ab62850",
+      "resolved_head": "a45ce6f684f0f4122a5613dd987e1148b1123818",
+      "exact_range": "b0e6342c62862568e088983fa1a1d6007ab62850..a45ce6f684f0f4122a5613dd987e1148b1123818",
+      "source_artifact_sha256": "c0aeb8bf7d256b2518d3d1d7be03dd5b3a33f0e5c3ee7ece4b1fc935530b2808"
+    },
+    "execution": {
+      "ocr_version": "v1.14.5",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "20e5786cb6ea5a9d3c13b4bbbb2b3d4903d06eb616936313bd038e5e97218b98",
+          "path": "src/ui/AppShell.test.tsx",
+          "fingerprint": "f9656160eecdf081555f79af6a515cc4d32225f90987bcd55395175c9a4ed605"
+        },
+        {
+          "item_id": "5b2a84baeafbe64a024b54d52559eacfc180484f0bef6cd4178526d598342052",
+          "path": "src/ui/cockpit/replay/price-strip.tsx",
+          "fingerprint": "8237afdf5651a81e290829e4ec75076f530ed0522c77fa70b7f5e5e29bcdb043"
+        },
+        {
+          "item_id": "67eb5938199980b12a3a0aa362410d50967ba9b78e4611a3e44c9fb5f111416f",
+          "path": "src/app/routes.ts",
+          "fingerprint": "bf733002b523fe22e6230d7868c611a52b8e87778749d9d2813eefb70e6e9964"
+        },
+        {
+          "item_id": "ab8c815f0884e7a366c46b39a1e5dcb275d15fabae5ea5d185953fc5afded57e",
+          "path": "src/ui/screens/Onboarding.test.tsx",
+          "fingerprint": "ba8f9b10c9f555066ef22be8f9289e6e117fcaefe8a236cbacd92d3a4e03bf0e"
+        },
+        {
+          "item_id": "c7650dca924f202b98d3167911c3b70c5624ed4e47bfdaa734d89d4a807e8b70",
+          "path": "tests/integration/d11/capabilities.test.ts",
+          "fingerprint": "4e770609b369aaceb48715ef37a20a1ec4ca9e02462d770161214b928334cae9"
+        },
+        {
+          "item_id": "ed33075e3c18905cddd7fa82e7df1603fded0e0e6cc89f5b3766cbe422506d90",
+          "path": "src/ui/AppShell.tsx",
+          "fingerprint": "684ae3e2708fac6d61bd2b1d3e84a8580a978008b26d541af1d94f7304f65605"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "20e5786cb6ea5a9d3c13b4bbbb2b3d4903d06eb616936313bd038e5e97218b98",
+          "path": "src/ui/AppShell.test.tsx",
+          "fingerprint": "f9656160eecdf081555f79af6a515cc4d32225f90987bcd55395175c9a4ed605"
+        },
+        {
+          "item_id": "5b2a84baeafbe64a024b54d52559eacfc180484f0bef6cd4178526d598342052",
+          "path": "src/ui/cockpit/replay/price-strip.tsx",
+          "fingerprint": "8237afdf5651a81e290829e4ec75076f530ed0522c77fa70b7f5e5e29bcdb043"
+        },
+        {
+          "item_id": "67eb5938199980b12a3a0aa362410d50967ba9b78e4611a3e44c9fb5f111416f",
+          "path": "src/app/routes.ts",
+          "fingerprint": "bf733002b523fe22e6230d7868c611a52b8e87778749d9d2813eefb70e6e9964"
+        },
+        {
+          "item_id": "ab8c815f0884e7a366c46b39a1e5dcb275d15fabae5ea5d185953fc5afded57e",
+          "path": "src/ui/screens/Onboarding.test.tsx",
+          "fingerprint": "ba8f9b10c9f555066ef22be8f9289e6e117fcaefe8a236cbacd92d3a4e03bf0e"
+        },
+        {
+          "item_id": "c7650dca924f202b98d3167911c3b70c5624ed4e47bfdaa734d89d4a807e8b70",
+          "path": "tests/integration/d11/capabilities.test.ts",
+          "fingerprint": "4e770609b369aaceb48715ef37a20a1ec4ca9e02462d770161214b928334cae9"
+        },
+        {
+          "item_id": "ed33075e3c18905cddd7fa82e7df1603fded0e0e6cc89f5b3766cbe422506d90",
+          "path": "src/ui/AppShell.tsx",
+          "fingerprint": "684ae3e2708fac6d61bd2b1d3e84a8580a978008b26d541af1d94f7304f65605"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": []
+    },
+    "elapsed_ms": 19566
+  }
+}
