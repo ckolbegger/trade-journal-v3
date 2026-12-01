@@ -43,10 +43,12 @@
   min-width: 0;
 }
 
+/* T11.36-D1: the same top line, padding and height as a tab pill: the pill's own margins and padding sat it 4 px low and 3 px tall. */
 .cockpit-tab-row .cockpit-replay-button {
   flex: none;
   min-height: 44px;
-  margin-bottom: 1rem;
+  margin: 0 0 1rem;
+  padding: 0.5rem 1.2rem;
 }
 
 /* A275, wide: the header across the top (above), under it the charts on the left and the readout on the right, everything else across the full width below. Dense packing lets the readout sit beside the charts whatever full-width lines come between them. */
