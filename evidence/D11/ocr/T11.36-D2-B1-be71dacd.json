@@ -1,0 +1,85 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 1 selected item(s).",
+  "summary": {
+    "files_reviewed": 1,
+    "comments": 0,
+    "total_tokens": 19247,
+    "input_tokens": 19145,
+    "output_tokens": 102,
+    "cache_read_tokens": 5632,
+    "elapsed": "9s"
+  },
+  "tool_calls": {
+    "total": 2,
+    "by_tool": {
+      "code_search": 1,
+      "file_read": 1
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "e2e/d11/layout.spec.ts",
+      "files": [
+        "e2e/d11/layout.spec.ts"
+      ]
+    }
+  ],
+  "session_id": "23fb4bf4-2718-44e8-a2b3-aa327977dbcb",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "23fb4bf4-2718-44e8-a2b3-aa327977dbcb",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "range",
+      "requested_from": "2cdd07e1",
+      "requested_head": "be71dacd",
+      "resolved_base": "2cdd07e1523d822b98d1f544402e5ddeb881cc0a",
+      "resolved_head": "be71dacdb9143bbe1c0cbac91025cb30beff7bf2",
+      "exact_range": "2cdd07e1523d822b98d1f544402e5ddeb881cc0a..be71dacdb9143bbe1c0cbac91025cb30beff7bf2",
+      "source_artifact_sha256": "23904816d44ba6dc4418cd7414f4791d2db131f62ccd411cc1b447fd21294047"
+    },
+    "execution": {
+      "ocr_version": "v1.14.5",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "75ba645a0077be836bbb3a98ba031a170de9403c82a77377d4233e6b5795e01d",
+          "path": "e2e/d11/layout.spec.ts",
+          "fingerprint": "82384ba05a87a06d1425e3d94d3d6f6415501356f23cba608c1d3fee73fddcf0"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "75ba645a0077be836bbb3a98ba031a170de9403c82a77377d4233e6b5795e01d",
+          "path": "e2e/d11/layout.spec.ts",
+          "fingerprint": "82384ba05a87a06d1425e3d94d3d6f6415501356f23cba608c1d3fee73fddcf0"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": []
+    },
+    "elapsed_ms": 9499
+  }
+}

@@ -1269,3 +1269,9 @@ ocr on `0c5682de^..3d79744f` (T11.36-D1, D2, D3, recorded under T11.36-D1): two 
 - **T11.36-D2-B1:** `layout.spec.ts:58` counts the note's lines with `getClientRects()` on a flex item, which returns one box, so the "whole beside the button" check can't see wrapping; count lines per word range, as the heading check does.
 - **T11.36-D3-B1:** `layout.spec.ts:81` can measure the Marks width before the pressed price (27.50) and its time arrive, because Change is already visible from the earlier Review; wait for the new price first.
 Held while the user tests on the dev server (both need port 5175).
+
+### T11.36-D2-B1
+
+*T11.36-D2-B1 and T11.36-D3-B1 done:* `7b496133`, `be71dacd`, test-only (`e2e/d11/layout.spec.ts`). D2-B1: a `wordLines` helper counts the distinct tops of each word's range; the note check and the heading check share it. Red by assertion under a temporary `.latest-prices > span { max-width: 6rem }` (all 3 note cases failed, 4 lines at 375), reverted, green. D3-B1: the check now waits for "$27.50 at 9:40 AM · provisional" in the Marks panel before measuring. A forced `min-width: 40rem` on the last Marks cell turned the overflow check red (409 px at 1280); the timing race itself can't be reproduced by a mutation, recorded as such. All 8 layout cases pass; typecheck and lint pass in the pre-commit hook. The dev server was stopped for the run and restarted after. ocr reviewed both commits together (recorded under D2-B1).
+
+ocr of T11.36-D2-B1 (session 23fb4bf4): complete, 1 file, no findings. `evidence/D11/ocr/T11.36-D2-B1-be71dacd.json`.
