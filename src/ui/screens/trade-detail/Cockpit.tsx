@@ -50,6 +50,8 @@ export interface CockpitProps {
   readonly onReplayClose?: () => void;
   // Content placed inside the drawer request's reach, for a test's probe.
   readonly children?: ReactNode;
+  // Set between the identity card and the P&L card: Get latest prices and the provisional line (T11.36-D12).
+  readonly railNotes?: ReactNode;
 }
 
 // What the screen holds of the replay: none (a Planned or incoherent Detail, or a replay that could not be read, so the cockpit shows what the
@@ -59,7 +61,7 @@ export type ReplayRead = { readonly kind: 'None' } | { readonly kind: 'Pending' 
 // The words a drawer shows while its content is still being read (W20): the Detail's own.
 const Loading = () => <p role="status">Loading the Trade…</p>;
 
-export function Cockpit({ facade, view, replay: read, timeZone, onDirtyChange, initialDrawer, initialSession, onSessionChange, replayOpen, onReplayOpen, onReplayClose, children }: CockpitProps) {
+export function Cockpit({ facade, view, replay: read, timeZone, onDirtyChange, initialDrawer, initialSession, onSessionChange, replayOpen, onReplayOpen, onReplayClose, children, railNotes }: CockpitProps) {
   const replay = read.kind === 'Ready' ? read.replay : undefined;
   const pending = read.kind === 'Pending';
   // What the Journal's session cards take as their replay: the replay itself, 'Incoherent' for a Detail whose facts cannot be replayed, or
@@ -208,6 +210,7 @@ export function Cockpit({ facade, view, replay: read, timeZone, onDirtyChange, i
       {'recordedPositionChanges' in view && <IncoherentPanel view={view} timeZone={timeZone} />}
       <section className="cockpit-rail" aria-label="State of play">
         <IdentityCard {...shell} />
+        {railNotes}
         <PnlCard {...replayed} />
         <ConditionsCard {...replayed} />
         <NeedsYou view={owedView} timeZone={timeZone} onReflectNow={reflectNow} />

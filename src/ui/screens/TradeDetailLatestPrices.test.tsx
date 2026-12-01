@@ -101,8 +101,14 @@ describe('provisional figures on the Trade page', () => {
     await ready();
     const line = screen.getAllByText('Prices at 2:15 PM · provisional');
     expect(line).toHaveLength(1);
+    // In the rail: after the page heading and Get latest prices, directly before the P&L card.
     const rail = screen.getByRole('region', { name: 'State of play' });
-    expect(line[0]!.compareDocumentPosition(rail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const before = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    const pnl = within(rail).getByRole('region', { name: 'Trade P&L' });
+    expect(rail.contains(line[0]!)).toBe(true);
+    expect(before(screen.getByRole('heading', { level: 1 }), button())).toBe(true);
+    expect(before(button(), line[0]!)).toBe(true);
+    expect(line[0]!.nextElementSibling).toBe(pnl);
     cleanup();
     tradePage();
     await ready();

@@ -230,10 +230,14 @@ function TradeDetailOf({ facade, timeZone, onDirtyChange }: TradeDetailProps) {
           Back to the Review
         </Link>
       )}
-      {holdsInstruments(state.view) && <LatestPricesButton latest={prices} />}
       {rereadFailed && <p role="status">Couldn't refresh the page. These are the earlier figures.</p>}
-      {provisionalOf(state.view) && <p className="provisional-line">{pricesAtLine(provisionalOf(state.view)!.pricesAt, timeZone)}</p>}
       <Cockpit
+        railNotes={
+          <>
+            {holdsInstruments(state.view) && <LatestPricesButton latest={prices} />}
+            {provisionalOf(state.view) && <p className="provisional-line">{pricesAtLine(provisionalOf(state.view)!.pricesAt, timeZone)}</p>}
+          </>
+        }
         facade={facade}
         view={state.view}
         replay={state.replay}

@@ -153,7 +153,8 @@ describe('Trade Detail: the rail card order (T8P.23-B5)', () => {
     const identity = rail.querySelector('.identity-card');
     // The owed Debt is in Needs you, and the four cards are the rail's only children, in the prototype's order.
     expect(within(needsYou).getByRole('button', { name: 'Reflect now' })).toBeTruthy();
-    expect([...rail.children]).toEqual([identity, pnl, conditions, needsYou]);
+    // Get latest prices (and the provisional line) sit between the identity and P&L cards, and are not cards.
+    expect([...rail.children].filter((child) => !child.matches('.latest-prices, .provisional-line'))).toEqual([identity, pnl, conditions, needsYou]);
   });
 });
 
