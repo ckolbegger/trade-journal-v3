@@ -36,7 +36,7 @@ describe('I11.8 The manifest (AC-CAP-001)', () => {
     const routes: readonly RouteDefinition[] = ROUTES;
     const review = routes.find((r) => r.id === 'review')?.variants;
     expect(review?.['MarketData.save']).toEqual(operations['MarketData.save']);
-    expect(review?.['MarketData.recover']).toEqual(['Provider', 'Provisional']);
+    expect(review?.['MarketData.recover']).toEqual(['Provider']);
     for (const id of ['trades', 'trade-detail']) {
       const route = routes.find((r) => r.id === id);
       expect(route?.requires).toEqual(expect.arrayContaining(['MarketData.recover', 'MarketData.getProviderConfiguration']));
