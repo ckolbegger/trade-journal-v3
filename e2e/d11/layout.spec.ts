@@ -17,6 +17,22 @@ async function openAbc(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'ABC', level: 1 })).toBeVisible();
 }
 
+// The number of lines the words of an element sit on: the distinct tops of each space-separated word.
+const wordLines = (locator: Locator): Promise<number> =>
+  locator.evaluate((element) => {
+    const tops = new Set<number>();
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      for (const match of (node.textContent ?? '').matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(node, match.index);
+        range.setEnd(node, match.index + match[0].length);
+        tops.add(Math.round(range.getBoundingClientRect().top));
+      }
+    }
+    return tops.size;
+  });
+
 const rectOf = async (locator: Locator) => {
   const rect = await locator.evaluate((element) => {
     const { left, top, right, bottom, height } = element.getBoundingClientRect();
@@ -55,7 +71,7 @@ for (const width of WIDTHS) {
     const noteLocator = page.getByText('Available while the market is open.', { exact: true });
     await expect(noteLocator).toBeVisible();
     const note = await rectOf(noteLocator);
-    const lines = await noteLocator.evaluate((element) => new Set([...element.getClientRects()].map((rect) => Math.round(rect.top))).size);
+    const lines = await wordLines(noteLocator);
     const beside = note.left >= button.right - 1 && lines === 1;
     const under = note.top >= button.bottom - 1;
     expect(beside || under, `the note is whole beside the button (left ${note.left} vs button right ${button.right}, ${lines} lines) or whole under it (top ${note.top} vs button bottom ${button.bottom})`).toBe(true);
@@ -87,20 +103,7 @@ for (const width of [1068, 1280]) {
       const head = heads.nth(index);
       const rect = await rectOf(head);
       expect(rect.right, `heading ${index} is inside the box`).toBeLessThanOrEqual(box.right + 1);
-      const lineCount = await head.evaluate((cell) => {
-        // The lines the words sit on: the top of each space-separated word.
-        const tops = new Set<number>();
-        const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
-        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          for (const match of (node.textContent ?? '').matchAll(/\S+/g)) {
-            const range = document.createRange();
-            range.setStart(node, match.index);
-            range.setEnd(node, match.index + match[0].length);
-            tops.add(Math.round(range.getBoundingClientRect().top));
-          }
-        }
-        return tops.size;
-      });
+      const lineCount = await wordLines(head);
       if (index < 2) expect(lineCount, `heading ${index} is on two lines`).toBe(2);
     }
     await context.close();
