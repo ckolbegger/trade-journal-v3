@@ -43,9 +43,9 @@ forBothWidths('should save a price typed over a fetched Mark as an override with
   await expect(detail.heading(reopened, 'ABC')).toBeVisible();
   await openDrawer(reopened, 'Price History');
   const table = reopened.locator('#drawer-panel-price-history table.price-history');
-  const overridden = table.getByRole('cell', { name: '$29.60. Manual · saved 2026-10-13 16:40. H $30.50 L $28.50. Overridden', exact: true });
+  const overridden = table.getByRole('cell', { name: '$29.60. Manual · saved Oct 13 4:40 PM. H $30.50 L $28.50. Overridden', exact: true });
   await expect(overridden).toHaveCount(1);
-  await expect(overridden).toHaveAttribute('title', 'Manual · saved 2026-10-13 16:40. H $30.50 L $28.50. Overridden');
+  await expect(overridden).toHaveAttribute('title', 'Manual · saved Oct 13 4:40 PM. H $30.50 L $28.50. Overridden');
   const fetched = table.getByRole('cell', { name: '$29.00. Pricing provider · close of Oct 12. H $30.00 L $28.00', exact: true });
   await expect(fetched).toHaveAttribute('title', 'Pricing provider · close of Oct 12. H $30.00 L $28.00');
   await later.close();

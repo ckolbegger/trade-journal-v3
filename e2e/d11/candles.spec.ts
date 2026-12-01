@@ -100,8 +100,8 @@ forBothWidths("should carry a Bar session's high and low in Price History's hove
     await expect(label(words)).toHaveAttribute('title', words.slice(words.indexOf('. ') + 2));
   }
   // The typed Mark of the close-only session has no high or low in either; the gap's cell has none to carry.
-  await expect(label('$29.40. Manual · saved 2026-10-13 16:40')).toHaveCount(1);
-  await expect(label('$29.40. Manual · saved 2026-10-13 16:40')).toHaveAttribute('title', 'Manual · saved 2026-10-13 16:40');
+  await expect(label('$29.40. Manual · saved Oct 13 4:40 PM')).toHaveCount(1);
+  await expect(label('$29.40. Manual · saved Oct 13 4:40 PM')).toHaveAttribute('title', 'Manual · saved Oct 13 4:40 PM');
   await expect(table.getByRole('cell', { name: /^\$29\.40.*\bH \$/ })).toHaveCount(0);
   await context.close();
 });

@@ -1,7 +1,7 @@
 import { instrumentKey, type Instrument } from '../../../domain/instrument/index.ts';
 import type { Rational } from '../../../domain/values/index.ts';
 import { acknowledgedUnavailableStatusLabel } from '../../calculation-words.ts';
-import { decimalMoney, closeOfWords, decimalUnderlyingPrice, localTime, money, shortDate } from '../../format.ts';
+import { decimalMoney, closeOfWords, decimalUnderlyingPrice, money, savedAtWords, shortDate } from '../../format.ts';
 import type { PriceHistoryProps } from './price-history.types.ts';
 
 // What this adapter reads of `TradeReplayView` (coordinators/trade-views/replay-view.ts). The UI reaches views only through the
@@ -41,7 +41,7 @@ function markCell(session: Session, instrument: Instrument, optionTrade: boolean
   const format = instrument.kind === 'Stock' && optionTrade ? decimalUnderlyingPrice : decimalMoney;
   const text = format(price);
   // A fetched Mark names the pricing provider and the session it closed (W167); a typed one, Manual and when it was saved (W33).
-  const saved = source !== 'Manual' && observedAt !== undefined ? closeOfWords(observedAt) : `${source} · saved ${localTime(savedAt, timeZone)}`;
+  const saved = source !== 'Manual' && observedAt !== undefined ? closeOfWords(observedAt) : `${source} · saved ${savedAtWords(savedAt, timeZone)}`;
   const note = correctionReason !== undefined ? `Corrected: ${correctionReason}` : overridden && 'Overridden';
   // W179: a Bar session's range after the source, in the cell's own price form.
   const range = bar !== undefined && instrument.kind === 'Stock' && `H ${format(bar.high)} L ${format(bar.low)}`;

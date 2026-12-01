@@ -18,18 +18,18 @@ test.describe('B8R.6 Journal and Price History', () => {
     const trade = await buildOc3(profile, { thursdayHold: true, correctedWednesdayXyz: '57.45' });
     const { context, page } = await openDetailAt(profile, THURSDAY_1800, trade);
 
-    await test.step('Price History (W33): "Manual · saved 2026-10-14 17:00", then "Corrected: <reason>" on the corrected Mark', async () => {
+    await test.step('Price History (W33): "Manual · saved Oct 14 5:00 PM", then "Corrected: <reason>" on the corrected Mark', async () => {
       await openDrawer(page, 'Price History');
       const table = page.locator('#drawer-panel-price-history table.price-history');
       const wednesdayXyz = table.locator('tbody tr').nth(0).locator('td').nth(1);
       await expect(wednesdayXyz).toContainText('57.45');
       await expect(wednesdayXyz).toContainText('Corrected');
-      await expect(wednesdayXyz).toHaveAttribute('title', new RegExp(`^Manual · saved 2026-10-14 17:00\\b.*Corrected: ${CORRECTION_REASON}$`));
-      await expect(table.getByRole('cell', { name: new RegExp(`^57\\.45\\. Manual · saved 2026-10-14 17:00\\b.*Corrected: ${CORRECTION_REASON}$`) })).toHaveCount(1);
+      await expect(wednesdayXyz).toHaveAttribute('title', new RegExp(`^Manual · saved Oct 14 5:00 PM\\b.*Corrected: ${CORRECTION_REASON}$`));
+      await expect(table.getByRole('cell', { name: new RegExp(`^57\\.45\\. Manual · saved Oct 14 5:00 PM\\b.*Corrected: ${CORRECTION_REASON}$`) })).toHaveCount(1);
       // The uncorrected cells carry the provenance alone, and nothing is a tab stop.
       const thursdayXyz = table.locator('tbody tr').nth(0).locator('td').nth(0);
-      await expect(thursdayXyz).toHaveAttribute('title', 'Manual · saved 2026-10-15 17:00');
-      await expect(table.getByRole('cell', { name: '57.90. Manual · saved 2026-10-15 17:00' })).toHaveCount(1);
+      await expect(thursdayXyz).toHaveAttribute('title', 'Manual · saved Oct 15 5:00 PM');
+      await expect(table.getByRole('cell', { name: '57.90. Manual · saved Oct 15 5:00 PM' })).toHaveCount(1);
       await expect(table.locator('tbody td[tabindex]')).toHaveCount(0);
       // Tuesday had no Marks, so its cells have no provenance.
       await expect(table.locator('tbody tr').nth(0).locator('td').nth(2)).not.toHaveAttribute('title');

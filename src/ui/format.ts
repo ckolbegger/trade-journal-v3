@@ -40,6 +40,13 @@ export const quantity = (value: Rational): string => formatDecimal(value, 6).rep
 // An instant as a Workspace-local date and time.
 export const localTime = (instant: string, timeZone: string): string => toWorkspaceLocal(instant, timeZone).replace('T', ' ');
 
+// "Oct 14 5:00 PM": an instant's date and time in the Workspace zone, the style of a fetched Mark's "close of Oct 14" and a provisional price's "at 2:15 PM".
+export function savedAtWords(instant: string, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone }).formatToParts(new Date(instant));
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${part('month')} ${part('day')} ${part('hour')}:${part('minute')} ${part('dayPeriod')}`;
+}
+
 // W167: where a fetched Mark came from, said as "Pricing provider · close of Oct 14" (the Marks grid, Price History, the Replay and the Mark editor).
 // The date is the session's, in the exchange's time zone, whatever the Workspace time zone is.
 export function closeOfWords(observedAt: string): string {

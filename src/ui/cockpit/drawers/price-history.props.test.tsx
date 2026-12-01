@@ -197,12 +197,12 @@ describe('Price History (W9, P99)', () => {
   describe('Price History: Mark provenance (W33)', () => {
     const cells = (container: HTMLElement) => container.querySelectorAll('tbody td');
 
-    it('should give each Mark cell "Manual · saved 2026-10-14 17:00" as hover text and in its accessible name', () => {
+    it('should give each Mark cell "Manual · saved Oct 14 5:00 PM" as hover text and in its accessible name', () => {
       const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([WED]), () => undefined, ZONE)} />);
       const [xyz] = cells(container);
-      expect(xyz?.getAttribute('title')).toBe('Manual · saved 2026-10-14 17:00');
-      expect(xyz?.getAttribute('aria-label')).toBe('57.40. Manual · saved 2026-10-14 17:00');
-      expect(within(container).getByRole('cell', { name: '57.40. Manual · saved 2026-10-14 17:00' })).toBe(xyz);
+      expect(xyz?.getAttribute('title')).toBe('Manual · saved Oct 14 5:00 PM');
+      expect(xyz?.getAttribute('aria-label')).toBe('57.40. Manual · saved Oct 14 5:00 PM');
+      expect(within(container).getByRole('cell', { name: '57.40. Manual · saved Oct 14 5:00 PM' })).toBe(xyz);
       expect(xyz?.hasAttribute('tabindex')).toBe(false);
     });
 
@@ -217,7 +217,7 @@ describe('Price History (W9, P99)', () => {
       const [xyz, call] = cells(container);
       expect(xyz?.getAttribute('title')).toBe('Pricing provider · close of Oct 14');
       expect(xyz?.getAttribute('aria-label')).toBe('57.40. Pricing provider · close of Oct 14');
-      expect(call?.getAttribute('title')).toBe('Manual · saved 2026-10-14 17:00');
+      expect(call?.getAttribute('title')).toBe('Manual · saved Oct 14 5:00 PM');
     });
 
     // T11.30: W179 after the source, in the cell's own price form (no dollar sign on an option Trade's Underlying).
@@ -262,18 +262,18 @@ describe('Price History (W9, P99)', () => {
       const corrected = available(CALL, '2.90', 'Typo in the first entry');
       const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([{ ...WED, marks: [overridden, corrected] }]), () => undefined, ZONE)} />);
       const [xyz, call] = cells(container);
-      expect(xyz?.getAttribute('title')).toBe('Manual · saved 2026-10-14 17:00. Overridden');
-      expect(xyz?.getAttribute('aria-label')).toBe('57.40. Manual · saved 2026-10-14 17:00. Overridden');
-      expect(call?.getAttribute('title')).toBe('Manual · saved 2026-10-14 17:00. Corrected: Typo in the first entry');
+      expect(xyz?.getAttribute('title')).toBe('Manual · saved Oct 14 5:00 PM. Overridden');
+      expect(xyz?.getAttribute('aria-label')).toBe('57.40. Manual · saved Oct 14 5:00 PM. Overridden');
+      expect(call?.getAttribute('title')).toBe('Manual · saved Oct 14 5:00 PM. Corrected: Typo in the first entry');
     });
 
     it('should add Corrected and its reason after the saved time on a corrected Mark', () => {
       const corrected: ReplaySession = { ...WED, marks: [available(STOCK, '57.40', 'Typo in the first entry'), available(CALL, '2.90')] };
       const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([corrected]), () => undefined, ZONE)} />);
       const [xyz, call] = cells(container);
-      expect(xyz?.getAttribute('title')).toBe('Manual · saved 2026-10-14 17:00. Corrected: Typo in the first entry');
-      expect(xyz?.getAttribute('aria-label')).toBe('57.40. Manual · saved 2026-10-14 17:00. Corrected: Typo in the first entry');
-      expect(call?.getAttribute('title')).toBe('Manual · saved 2026-10-14 17:00');
+      expect(xyz?.getAttribute('title')).toBe('Manual · saved Oct 14 5:00 PM. Corrected: Typo in the first entry');
+      expect(xyz?.getAttribute('aria-label')).toBe('57.40. Manual · saved Oct 14 5:00 PM. Corrected: Typo in the first entry');
+      expect(call?.getAttribute('title')).toBe('Manual · saved Oct 14 5:00 PM');
     });
 
     it('should show a visible Corrected marker in a corrected Mark cell, and none in an uncorrected one', () => {
