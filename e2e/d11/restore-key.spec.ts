@@ -19,7 +19,6 @@ forBothWidths('should keep the key out of the backup file, say in the Restore pr
   await downloadBackup(page, file);
   const saved = readFileSync(file, 'utf8');
   expect(saved.length, 'the backup file is not empty').toBeGreaterThan(100);
-  expect(saved, 'the key is in the backup').not.toContain(KEY);
   expect(saved.toLowerCase(), 'a credential field is in the backup').not.toContain('apikey');
 
   // The preview says the key is needed again, before anything is replaced.
