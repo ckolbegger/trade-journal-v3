@@ -1255,3 +1255,17 @@ ocr of T11.36-F2-B1 (session 8e53f443): complete, 3 files, no findings. `evidenc
 The user, testing the app at 1280-ish width on a Trade page (screenshot), asked for three fixes: **T11.36-D1** the Replay pill's alignment with the panel tabs; **T11.36-D2** the "Available while the market is open." note beside "Get latest prices" wraps under the button: either one line beside it, or entirely beneath it, wrapping only within the column; **T11.36-D3** the Marks panel keeps "Today, Mon Nov 30" on one line, so the Change column is cut off: the headings go on two lines so every column shows without scrolling. The dev server on 5175 was stopped for the tasks' browser runs.
 
 *T11.36-D1, D2, D3 done:* `0c5682de`, `a3b10f06`, `3d79744f`; new `e2e/d11/layout.spec.ts`, red by assertion before each fix. D1: the Replay pill takes the tabs' top line, padding and 44 px height (it was 4 px low and 3 px taller). D2: `.latest-prices` is a wrapping flex row, so the note sits whole beside the button or whole under it (shared with the Open list). D3: the Trade list's `min-width: 11.5rem` on a table's second column no longer applies to the Marks table on desktop, and each heading splits at its first ", " onto two lines above 960 px; at 1068 the overflow went from 38 px to 0. 97 browser cases across 14 spec files pass; static checks exit 0.
+
+### T11.36-D1
+
+ocr of T11.36-D1 (session 7ca72f41): complete, 5 files, 2 findings. `evidence/D11/ocr/T11.36-D1-3d79744f.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | test | `e2e/d11/layout.spec.ts:58` | The note's line count uses getClientRects() on a flex item, which returns one box, so a wrapped note still counts as 1 line | Valid | bug task T11.36-D2-B1 |
+| medium | test | `e2e/d11/layout.spec.ts:81` | The Marks-width check can pass before the pressed price and its time are on screen | Valid | bug task T11.36-D3-B1 |
+
+ocr on `0c5682de^..3d79744f` (T11.36-D1, D2, D3, recorded under T11.36-D1): two Valid test findings, production code not flagged.
+- **T11.36-D2-B1:** `layout.spec.ts:58` counts the note's lines with `getClientRects()` on a flex item, which returns one box, so the "whole beside the button" check can't see wrapping; count lines per word range, as the heading check does.
+- **T11.36-D3-B1:** `layout.spec.ts:81` can measure the Marks width before the pressed price (27.50) and its time arrive, because Change is already visible from the earlier Review; wait for the new price first.
+Held while the user tests on the dev server (both need port 5175).

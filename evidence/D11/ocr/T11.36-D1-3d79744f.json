@@ -1,0 +1,149 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 2 finding(s) across 5 selected item(s).",
+  "summary": {
+    "files_reviewed": 5,
+    "comments": 2,
+    "total_tokens": 144945,
+    "input_tokens": 143033,
+    "output_tokens": 1912,
+    "cache_read_tokens": 76544,
+    "elapsed": "1m0s"
+  },
+  "tool_calls": {
+    "total": 22,
+    "by_tool": {
+      "code_comment": 2,
+      "code_search": 6,
+      "file_read": 14
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "e2e/d11/layout.spec.ts",
+      "content": "The note is a direct flex child of `.latest-prices`, so its span is blockified and `element.getClientRects()` returns its box, not one rectangle per rendered text line. Consequently `lines` is 1 even when the note wraps onto multiple lines beside the button, allowing the regression this test targets to pass. Measure text ranges (as the heading test below does) to count actual rendered lines.",
+      "existing_code": "    const lines = await noteLocator.evaluate((element) =\u003e new Set([...element.getClientRects()].map((rect) =\u003e Math.round(rect.top))).size);",
+      "start_line": 58,
+      "end_line": 58,
+      "category": "test",
+      "severity": "medium"
+    },
+    {
+      "path": "e2e/d11/layout.spec.ts",
+      "content": "Wait for the refreshed provisional price to appear before measuring the Marks table. `click()` does not await the asynchronous recovery and reread, and the Change header is already visible before the refresh. The polling assertion can therefore succeed against the old, shorter cells, allowing overflow introduced by the provisional price/timestamp to go undetected. Assert the new price (and/or provisional text) in Marks first, then check its dimensions.",
+      "existing_code": "    await expect(change).toBeVisible();",
+      "start_line": 81,
+      "end_line": 81,
+      "category": "test",
+      "severity": "medium"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Cockpit layout styling and end-to-end coverage",
+      "files": [
+        "e2e/d11/layout.spec.ts",
+        "src/ui/app.css",
+        "src/ui/cockpit/drawers/today.tsx",
+        "src/ui/cockpit/styles/replay-overlay.css",
+        "src/ui/cockpit/styles/today.css"
+      ]
+    }
+  ],
+  "session_id": "7ca72f41-07ae-433a-a71b-e88999ef82c7",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "7ca72f41-07ae-433a-a71b-e88999ef82c7",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "range",
+      "requested_from": "0c5682de^",
+      "requested_head": "3d79744f",
+      "resolved_base": "d1bb664a9a8c921e3c303e42329c94d705b1d7ce",
+      "resolved_head": "3d79744fd71a3e3a76a8afb46c91c1e78b220b94",
+      "exact_range": "d1bb664a9a8c921e3c303e42329c94d705b1d7ce..3d79744fd71a3e3a76a8afb46c91c1e78b220b94",
+      "source_artifact_sha256": "bfb84e062bc6d6930c4bdec72407c091ee5a10f63c670798a8148e2d060d82a8"
+    },
+    "execution": {
+      "ocr_version": "v1.14.5",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "6b740cac6e0d4ba14c688420f3d4574d25d1d42443c6efa603675be675aabae9",
+          "path": "src/ui/cockpit/drawers/today.tsx",
+          "fingerprint": "68b688b618d5bb594a7ae9f405bc6ce5fbd7855241ec1d08705163f042057eb5"
+        },
+        {
+          "item_id": "75ba645a0077be836bbb3a98ba031a170de9403c82a77377d4233e6b5795e01d",
+          "path": "e2e/d11/layout.spec.ts",
+          "fingerprint": "22be91f7fde9b0a4691bf4d0468b5ba8fc03251fef7257a22a7bec57f6fd8d8b"
+        },
+        {
+          "item_id": "8a55dee40da631e4ec3c363419af1061ce615a35ff5518a978527b5cc2756cd2",
+          "path": "src/ui/cockpit/styles/replay-overlay.css",
+          "fingerprint": "880144676cc9bec1b3d8afdabe5056288735d6e8e43d7e91396f3635a3f1e740"
+        },
+        {
+          "item_id": "aa02a05b4881073ca1bb3f85ff78ad8713a1b6996978e8ecdf490c815750997f",
+          "path": "src/ui/app.css",
+          "fingerprint": "ea89fe6926ff691077a11901cd036856ec84e8cc57071eb11dc0073c3bc905cb"
+        },
+        {
+          "item_id": "ea4496d7bca47ad402de8c65e77b207fb14e6a37a91984bf37a2f776af21ea7d",
+          "path": "src/ui/cockpit/styles/today.css",
+          "fingerprint": "db19ea610e7911d48e6365ba2679524786b4f3e74b747288b8ed859d7da05a03"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "6b740cac6e0d4ba14c688420f3d4574d25d1d42443c6efa603675be675aabae9",
+          "path": "src/ui/cockpit/drawers/today.tsx",
+          "fingerprint": "68b688b618d5bb594a7ae9f405bc6ce5fbd7855241ec1d08705163f042057eb5"
+        },
+        {
+          "item_id": "75ba645a0077be836bbb3a98ba031a170de9403c82a77377d4233e6b5795e01d",
+          "path": "e2e/d11/layout.spec.ts",
+          "fingerprint": "22be91f7fde9b0a4691bf4d0468b5ba8fc03251fef7257a22a7bec57f6fd8d8b"
+        },
+        {
+          "item_id": "8a55dee40da631e4ec3c363419af1061ce615a35ff5518a978527b5cc2756cd2",
+          "path": "src/ui/cockpit/styles/replay-overlay.css",
+          "fingerprint": "880144676cc9bec1b3d8afdabe5056288735d6e8e43d7e91396f3635a3f1e740"
+        },
+        {
+          "item_id": "aa02a05b4881073ca1bb3f85ff78ad8713a1b6996978e8ecdf490c815750997f",
+          "path": "src/ui/app.css",
+          "fingerprint": "ea89fe6926ff691077a11901cd036856ec84e8cc57071eb11dc0073c3bc905cb"
+        },
+        {
+          "item_id": "ea4496d7bca47ad402de8c65e77b207fb14e6a37a91984bf37a2f776af21ea7d",
+          "path": "src/ui/cockpit/styles/today.css",
+          "fingerprint": "db19ea610e7911d48e6365ba2679524786b4f3e74b747288b8ed859d7da05a03"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": []
+    },
+    "elapsed_ms": 60485
+  }
+}
