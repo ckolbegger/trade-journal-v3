@@ -46,12 +46,7 @@ import { OnboardingAccount } from "./screens/OnboardingAccount.tsx";
 type Status = Awaited<ReturnType<UiFacade["Workspace"]["getStatus"]>>;
 
 export type RouteId = (typeof ROUTES)[number]["id"];
-// The Backup page is optional until the release that serves backup is composed (D8 T8.11): without
-// its screen the shell offers no Backup destination. The Price data page is optional the same way (D11 T11.16).
-export type Screens = Readonly<Record<Exclude<RouteId, "backup" | "price-data">, ComponentType>> & {
-  readonly backup?: ComponentType;
-  readonly "price-data"?: ComponentType;
-};
+export type Screens = Readonly<Record<RouteId, ComponentType>>;
 
 export interface AppShellProps {
   readonly facade: UiFacade;
@@ -535,8 +530,6 @@ export function AppShell({
   const routes = ROUTES.filter(
     (route) =>
       isRouteInstalled(route, facade.capabilities.operations) &&
-      (route.id !== "backup" || screens.backup !== undefined) &&
-      (route.id !== "price-data" || screens["price-data"] !== undefined) &&
       (launchedWritable || route.readOnly),
   );
   const navigation = routes.filter(
@@ -648,7 +641,7 @@ export function AppShell({
         <main className="content">
           <Routes>
             {routes.map((route) => {
-              const Screen = screens[route.id]!;
+              const Screen = screens[route.id];
               // The entry form stays only where it was open when writing stopped; reaching it afterwards,
               // or by a direct link while not Writable, shows why it is unavailable.
               const element =

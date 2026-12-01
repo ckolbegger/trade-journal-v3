@@ -32,6 +32,7 @@ const screens: Screens = {
   about: () => <p>About screen</p>,
   start: () => <p>Get started</p>,
   backup: () => <p>Backup screen</p>,
+  'price-data': () => <p>Price data screen</p>,
 };
 
 // The release that serves backup and Restore (D8 T8.11 installs these; the real manifest does not yet).
@@ -131,7 +132,7 @@ describe('readiness gate presentation', () => {
     expect(screen.queryByRole('navigation')).toBeNull();
   });
 
-  it('should render Recovery Only with one clear reason, the failed checks, read-only navigation (Trades, Review, Accounts, Backup, About), no New Plan or Add Account control, and the separate-storage explanation (A143)', async () => {
+  it('should render Recovery Only with one clear reason, the failed checks, read-only navigation (Trades, Review, Accounts, Backup, Price data, About), no New Plan or Add Account control, and the separate-storage explanation (A143)', async () => {
     const facade = withBackup(facadeDouble({
       status: {
         kind: 'RecoveryOnly',
@@ -148,7 +149,7 @@ describe('readiness gate presentation', () => {
     expect(await screen.findByRole('heading', { name: /read only: this browser can.t save right now/i })).toBeTruthy();
     expect(screen.getByText(/offline copy is missing or damaged/i)).toBeTruthy();
     const nav = screen.getByRole('navigation', { name: 'Primary' });
-    expect(Array.from(nav.querySelectorAll('a')).map((a) => a.textContent)).toEqual(['Trades', 'Review', 'Accounts', 'Backup', 'About']);
+    expect(Array.from(nav.querySelectorAll('a')).map((a) => a.textContent)).toEqual(['Trades', 'Review', 'Accounts', 'Backup', 'Price data', 'About']);
     expect(screen.queryByRole('button', { name: 'Add Account' })).toBeNull();
     expect(screen.getByText('Accounts (read only)')).toBeTruthy();
     expect(
@@ -159,7 +160,7 @@ describe('readiness gate presentation', () => {
   });
 
   it('should keep the earlier Recovery Only copy when Backup isn\'t installed', async () => {
-    const facade = facadeDouble({
+    const facade = withoutBackup(facadeDouble({
       status: {
         kind: 'RecoveryOnly',
         observedAt: '2026-10-12T14:05:00Z',
@@ -170,8 +171,8 @@ describe('readiness gate presentation', () => {
         binding: { databaseName: 'tj-ws-1', contentRevision: 3 },
         timeZone: 'America/New_York',
       },
-    });
-    renderShell(facade, '/accounts', { backup: undefined });
+    }));
+    renderShell(facade, '/accounts');
     await screen.findByRole('heading', { name: /read only: this browser can.t save right now/i });
     expect(
       screen.getByText(
@@ -218,7 +219,7 @@ describe('readiness gate presentation', () => {
     expect(screen.getByLabelText<HTMLInputElement>('Underlying').value).toBe('XYZ');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Confirm Plan' }).disabled).toBe(true);
     const nav = screen.getByRole('navigation', { name: 'Primary' });
-    expect(Array.from(nav.querySelectorAll('a')).map((a) => a.textContent)).toEqual(['Trades', 'Review', 'Accounts', 'Backup', 'About']);
+    expect(Array.from(nav.querySelectorAll('a')).map((a) => a.textContent)).toEqual(['Trades', 'Review', 'Accounts', 'Backup', 'Price data', 'About']);
   });
 
   it('should show "Updated in another tab: reload when ready", keeping the open form\'s entered values on screen, when the session is superseded by a version change', async () => {
@@ -531,7 +532,7 @@ describe('responsive navigation', () => {
     const limited = withBackup({ ...facade, capabilities: { ...facade.capabilities, operations: withoutConfirm } });
     renderShell(limited);
     const nav = await screen.findByRole('navigation', { name: 'Primary' });
-    expect(Array.from(nav.querySelectorAll('a')).map((a) => a.textContent)).toEqual(['Trades', 'Review', 'Accounts', 'Backup', 'About']);
+    expect(Array.from(nav.querySelectorAll('a')).map((a) => a.textContent)).toEqual(['Trades', 'Review', 'Accounts', 'Backup', 'Price data', 'About']);
   });
 });
 
@@ -549,7 +550,7 @@ describe('primary navigation', () => {
         ['Review', null],
         ['New Plan', null],
         ['Accounts', 'page'],
-        ...(width === 1280 ? [['Backup', null]] : []),
+        ...(width === 1280 ? [['Backup', null], ['Price data', null]] : []),
         ['About', null],
       ]);
       cleanup();
@@ -905,16 +906,6 @@ describe('readiness and protection (A143, A144)', () => {
       }
       cleanup();
     }
-    window.innerWidth = 1024;
-  });
-
-  it('should hide About\'s Backup link and the warning\'s link when no Backup screen is composed', async () => {
-    window.innerWidth = 390;
-    const facade = withBackup(facadeDouble({ status: readyStatus({ protection: 'BestEffort' }) }));
-    renderShell(facade, '/about', { ...aboutScreen(facade), backup: undefined });
-    const warning = await screen.findByRole('region', { name: 'Storage protection' });
-    expect(within(screen.getByRole('article')).queryByRole('link', { name: 'Backup' })).toBeNull();
-    expect(within(warning).queryByRole('link')).toBeNull();
     window.innerWidth = 1024;
   });
 

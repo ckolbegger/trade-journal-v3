@@ -23,6 +23,8 @@ const screens: Screens = {
   accounts: () => null,
   about: () => null,
   start: () => null,
+  backup: () => null,
+  'price-data': () => null,
 };
 
 function renderShell(facade = facadeDouble({ status: readyStatus({ onboarding: 'NeedsInstitutionAndAccount' }) })) {
