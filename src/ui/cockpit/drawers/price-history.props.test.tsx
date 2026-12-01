@@ -47,7 +47,7 @@ describe('Price History (W9, P99)', () => {
       ['Session', 'ThuOct 15', 'WedOct 14', 'MonOct 12'],
       ['XYZ Mark', '57.90', '57.40', '56.00'],
       ['Call Mark', '$3.20', '$2.90', '$2.10'],
-      ['Trade P&L', '$218.05', '$188.05', '$18.70'],
+      ['Trade P&L', '+$218.05', '+$188.05', '+$18.70'],
     ]);
   });
 
@@ -154,7 +154,7 @@ describe('Price History (W9, P99)', () => {
   it('should show an acknowledged session\'s cell as "Acknowledged Unavailable", not "—" named "No Mark" (W78)', () => {
     const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([MON, ACK]), () => undefined, ZONE)} />);
     const newest = within(container.querySelector('tbody') as HTMLElement).getAllByRole('row').map((row) => (row.children[1] as HTMLElement).textContent);
-    expect(newest).toEqual(['Acknowledged Unavailable', 'Acknowledged Unavailable', '$1.00']);
+    expect(newest).toEqual(['Acknowledged Unavailable', 'Acknowledged Unavailable', '+$1.00']);
     expect(within(container).queryAllByRole('img', { name: 'No Mark', hidden: true })).toHaveLength(0);
   });
 
@@ -186,7 +186,7 @@ describe('Price History (W9, P99)', () => {
     expect(container.textContent).not.toContain('without Marks');
     expect(within(container).queryByRole('link', { name: 'Enter Marks in the Review', hidden: true })).toBeNull();
     const tuesday = within(container.querySelector('tbody') as HTMLElement).getAllByRole('row').map((row) => (row.children[1] as HTMLElement).textContent);
-    expect(tuesday).toEqual(['—', '—', '$198.00']);
+    expect(tuesday).toEqual(['—', '—', '+$198.00']);
     expect(within(container).queryAllByRole('img', { name: 'No Mark', hidden: true })).toHaveLength(0);
     // A real gap before the final session still counts, and only that one.
     const gappy = replay([session('2026-10-12', '51.00', '2.10', 100), TUE, flat]);

@@ -1,7 +1,8 @@
 import { instrumentKey, type Instrument } from '../../../domain/instrument/index.ts';
 import type { Rational } from '../../../domain/values/index.ts';
+import { signedMoney } from '../../screens/payoff-text.ts';
 import { acknowledgedUnavailableStatusLabel } from '../../calculation-words.ts';
-import { decimalMoney, closeOfWords, decimalUnderlyingPrice, money, savedAtWords, shortDate } from '../../format.ts';
+import { decimalMoney, closeOfWords, decimalUnderlyingPrice, savedAtWords, shortDate } from '../../format.ts';
 import type { PriceHistoryProps } from './price-history.types.ts';
 
 // What this adapter reads of `TradeReplayView` (coordinators/trade-views/replay-view.ts). The UI reaches views only through the
@@ -52,7 +53,7 @@ function markCell(session: Session, instrument: Instrument, optionTrade: boolean
 function pnlCell(session: Session): Cell {
   if (session.tradePnl.kind !== 'Value') return null;
   const { value } = session.tradePnl;
-  return { text: money(value), ...(value.numerator !== 0n && { tone: value.numerator > 0n ? ('gain' as const) : ('loss' as const) }) };
+  return { text: signedMoney(value), ...(value.numerator !== 0n && { tone: value.numerator > 0n ? ('gain' as const) : ('loss' as const) }) };
 }
 
 // A session whose close held no Position (a Closed Trade's final session) was owed no Mark (A211's Position held).

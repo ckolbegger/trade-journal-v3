@@ -30,7 +30,7 @@ test.describe('B8P.2 Price History and Journal', () => {
       // Section 5's table: Thursday 57.90, 3.20, $218.05; Wednesday 57.40, 2.90, $188.05; Monday 56.00, 2.10, $18.70; Tuesday has no Mark at all.
       await expect(table.locator('tbody tr').nth(0).locator('td')).toHaveText(['57.90', '57.40', '—', '56.00']);
       await expect(table.locator('tbody tr').nth(1).locator('td')).toHaveText(['$3.20', '$2.90', '—', '$2.10']);
-      await expect(table.locator('tbody tr').nth(2).locator('td')).toHaveText(['$218.05', '$188.05', '—', '$18.70']);
+      await expect(table.locator('tbody tr').nth(2).locator('td')).toHaveText(['+$218.05', '+$188.05', '—', '+$18.70']);
       // W33: each Mark cell's hover text and accessible name carry its provenance (Wednesday's Marks were saved at 17:00), and the cells are not tab stops.
       const wednesdayXyz = table.locator('tbody tr').nth(0).locator('td').nth(1);
       await expect(wednesdayXyz).toHaveAttribute('title', 'Manual · saved Oct 14 5:00 PM');
