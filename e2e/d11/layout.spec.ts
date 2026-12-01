@@ -1,6 +1,7 @@
-// T11.36-D1 and D2 (the user's own decision, from testing the Trade page): the Replay pill lines up with the tab pills, and the note beside Get latest prices sits whole beside the button or whole under it.
+// T11.36-D1, D2 and D3 (the user's own decision, from testing the Trade page): the Replay pill lines up with the tab pills, the note beside Get latest prices
+// sits whole beside the button or whole under it, and the Marks panel shows all its columns, each heading on two lines, without scrolling.
 import type { Locator, Page } from '@playwright/test';
-import { CONNECTED, expect, launchD11, openApp, openReview, setCloses, test, TUESDAY_1000, TUESDAY_1620 } from './support.ts';
+import { CONNECTED, epochOf, expect, launchD11, openApp, openReview, setCloses, test, TUESDAY_1000, TUESDAY_1620 } from './support.ts';
 import type { Emulator } from '../../tests/support/marketdata-emulator/server.ts';
 
 // 1068 is the width of the user's screenshot (a sidebar, the 320 px rail and a drawers column of about 480 px).
@@ -41,9 +42,7 @@ for (const width of WIDTHS) {
     expect(replay.height, 'the Replay pill is as tall as a tab').toBeCloseTo(tab.height, 0);
     await context.close();
   });
-}
 
-for (const width of WIDTHS) {
   test(`should keep the note beside Get latest prices whole, beside the button or whole under it, at ${width}`, async ({ copySetup, profile, emulator }) => {
     test.setTimeout(180_000);
     await copySetup(CONNECTED);
@@ -60,6 +59,50 @@ for (const width of WIDTHS) {
     const beside = note.left >= button.right - 1 && lines === 1;
     const under = note.top >= button.bottom - 1;
     expect(beside || under, `the note is whole beside the button (left ${note.left} vs button right ${button.right}, ${lines} lines) or whole under it (top ${note.top} vs button bottom ${button.bottom})`).toBe(true);
+    await context.close();
+  });
+}
+
+for (const width of [1068, 1280]) {
+  test(`should show every Marks column with no scrolling and each heading on two lines at ${width}`, async ({ copySetup, profile, emulator }) => {
+    test.setTimeout(180_000);
+    await copySetup(CONNECTED);
+    closes(emulator);
+    const context = await launchD11(profile, emulator, TUESDAY_1000, { width });
+    const page = await openApp(context);
+    await openReview(page);
+    await expect(page.getByText('All Marks fetched.', { exact: true })).toBeVisible();
+    await page.goto('/');
+    await openAbc(page);
+    emulator.state.setLatestQuote('ABC', { last: '27.50', bid: '27.45', ask: '27.55', updated: epochOf('2026-10-13T13:40:00Z') });
+    await page.getByRole('button', { name: 'Get latest prices', exact: true }).click();
+    const marks = page.locator('div.table-scroll[aria-label="Marks"]');
+    const change = marks.getByRole('columnheader', { name: 'Change', exact: true });
+    await expect(change).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await expect.poll(() => marks.evaluate((box) => box.scrollWidth - box.clientWidth), { message: 'the Marks box has nothing to scroll to' }).toBeLessThanOrEqual(0);
+    const heads = marks.locator('thead th');
+    const box = await rectOf(marks);
+    for (let index = 0; index < 3; index += 1) {
+      const head = heads.nth(index);
+      const rect = await rectOf(head);
+      expect(rect.right, `heading ${index} is inside the box`).toBeLessThanOrEqual(box.right + 1);
+      const lineCount = await head.evaluate((cell) => {
+        // The lines the words sit on: the top of each space-separated word.
+        const tops = new Set<number>();
+        const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          for (const match of (node.textContent ?? '').matchAll(/\S+/g)) {
+            const range = document.createRange();
+            range.setStart(node, match.index);
+            range.setEnd(node, match.index + match[0].length);
+            tops.add(Math.round(range.getBoundingClientRect().top));
+          }
+        }
+        return tops.size;
+      });
+      if (index < 2) expect(lineCount, `heading ${index} is on two lines`).toBe(2);
+    }
     await context.close();
   });
 }

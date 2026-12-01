@@ -12,6 +12,22 @@ const Words = ({ text }: { readonly text: string }) =>
     </Fragment>
   ));
 
+// A column heading of two parts, "Today, Mon Nov 30": on a desktop each part is its own line (today.css); it reads as the one heading, comma and space kept.
+function Heading({ text }: { readonly text: string }) {
+  const at = text.indexOf(', ');
+  if (at < 0) return <Words text={text} />;
+  return (
+    <>
+      <span className="heading-line">
+        <Words text={text.slice(0, at + 1)} />
+      </span>{' '}
+      <span className="heading-line">
+        <Words text={text.slice(at + 2)} />
+      </span>
+    </>
+  );
+}
+
 // The comparison's scroll box, kept at its right end: where the table is wider than a phone, the current date and Change show first and the
 // earlier date is the one reached by scrolling back. It follows a change of size (a turned phone); a reader's own scroll stays.
 function ScrollsToEnd({ label, children }: { readonly label: string; readonly children: ReactNode }) {
@@ -65,7 +81,7 @@ export function TodayDrawerView({ marks, notes, stamp, noMarksText, tracksHeadin
                   <td />
                   {marks.columns.map((column) => (
                     <th key={column} scope="col" className="number">
-                      <Words text={column} />
+                      <Heading text={column} />
                     </th>
                   ))}
                 </tr>

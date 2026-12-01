@@ -53,6 +53,17 @@
   .cockpit-drawers table.trades[aria-labelledby='today-marks-heading'] thead th {
     white-space: normal;
   }
+
+  /* T11.36-D3: the Trade list's 11.5rem minimum for its second column does not apply here, and each heading is two lines: "Today," over "Mon Nov 30", so Change is in view without scrolling. */
+  .cockpit-drawers table.trades[aria-labelledby='today-marks-heading'] th:nth-child(2),
+  .cockpit-drawers table.trades[aria-labelledby='today-marks-heading'] td:nth-child(2) {
+    min-width: 0;
+  }
+
+  .cockpit-drawers table.trades[aria-labelledby='today-marks-heading'] thead .heading-line {
+    display: block;
+    white-space: nowrap;
+  }
 }
 
 /* T8R.7 (A242, W30): a Closed Trade's Today is greyed with the app's muted text colour, which keeps WCAG AA contrast (no opacity). The "Closed"
