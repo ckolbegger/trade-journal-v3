@@ -74,6 +74,7 @@ export interface PricedDataset {
     readonly executions: number;
     readonly marks: number;
     readonly actions: number;
+    readonly bars: number;
   };
   readonly dispositions: Dispositions;
   readonly closeReviewDispositions: Dispositions;
@@ -81,9 +82,8 @@ export interface PricedDataset {
 
 // The bytes the capacity projection (tools/capacity/profile.ts `project`) gives for this dataset's own counts instead of the
 // mature profile's, from one engine's measured per-record bytes. The kinds are the same; the Allowances (Daily Bars, Review
-// Notes, Correction versions) are left out: the dataset holds no Review Notes or other Correction versions, and its Daily Bars
-// (one per provider stock Mark since generator version 10) are measured since T11.33-F1 (bytesPerBar) but are not in this
-// projection yet, so they sit in the usage and not the projection (a few percent of it). A provider Mark is priced as a Mark. Position Changes split half entries and half exits
+// Notes, Correction versions) are left out except the Daily Bars (one per provider stock Mark since generator version 10,
+// priced at bytesPerBar): the dataset holds no Review Notes or other Correction versions. A provider Mark is priced as a Mark. Position Changes split half entries and half exits
 // and Executions (which exclude Expirations) split 100,000 to 97,000, as the mature profile does. Since decision 146 the
 // generator owes every Close Review at the sale, so its Close Reviews are answered, declined or Outstanding and the
 // completed-at-the-sale and declined-at-the-sale counts are zero; they are still priced as answered and declined.
@@ -109,7 +109,8 @@ export function projectForDataset(m: EngineMeasurement, dataset: PricedDataset):
       (r.declined + r.declinedLater) * m.bytesPerCloseReviewDebtDeclined +
       r.outstanding * m.bytesPerCloseReviewDebtOutstanding +
       c.marks * m.bytesPerMark +
-      c.actions * m.bytesPerAction,
+      c.actions * m.bytesPerAction +
+      c.bars * m.bytesPerBar,
   );
 }
 

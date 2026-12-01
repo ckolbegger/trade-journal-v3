@@ -23,6 +23,7 @@ const MEASURED_BYTES = {
   bytesPerCloseReviewDebtOutstanding: 61,
   bytesPerMark: 67,
   bytesPerAction: 71,
+  bytesPerBar: 73,
 } as unknown as EngineMeasurement;
 
 describe('benchmark report', () => {
@@ -47,9 +48,9 @@ describe('benchmark report', () => {
 });
 
 describe('benchmark capacity projection for the dataset counts', () => {
-  it('should price the dataset counts with the measured bytes of each kind', () => {
+  it('should price the dataset counts, Daily Bars included, with the measured bytes of each kind', () => {
     const dataset = {
-      counts: { trades: 100, optionTrades: 30, expirations: 10, institutions: 1, accounts: 2, strategies: 1, positionChanges: 40, executions: 197, marks: 50, actions: 60 },
+      counts: { trades: 100, optionTrades: 30, expirations: 10, institutions: 1, accounts: 2, strategies: 1, positionChanges: 40, executions: 197, marks: 50, actions: 60, bars: 40 },
       dispositions: { complete: 11, declined: 12, answered: 13, declinedLater: 14, outstanding: 15 },
       closeReviewDispositions: { complete: 21, declined: 22, answered: 23, declinedLater: 24, outstanding: 25 },
     };
@@ -57,7 +58,7 @@ describe('benchmark capacity projection for the dataset counts', () => {
       2 * 70 + 3 * 30 + 5 * 10 + 7 * 4 + 11 * 20 + 13 * 20 + 17 * 100 + 19 * 97 +
       (23 * 11 + 29 * 12 + 31 * 13 + 37 * 14 + 41 * 15) +
       (53 * (21 + 23) + 59 * (22 + 24) + 61 * 25) +
-      67 * 50 + 71 * 60;
+      67 * 50 + 71 * 60 + 73 * 40;
     expect(projectForDataset(MEASURED_BYTES, dataset)).toBe(expected);
   });
 });
