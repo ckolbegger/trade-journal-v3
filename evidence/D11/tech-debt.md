@@ -48,3 +48,52 @@ Style-only ocr findings, Doubtful ocr findings that can't happen in the app toda
   - The Marks cell "$27.20 at 10:00 AM · provisional" breaks over three lines at 320, leaving "·" alone.
   - Price History at 320: the Bar session's column is off-screen until scrolled, and its cells aren't focusable (high and low reach touch users only through the cell name).
 - **Critic-5 minor observations:** a press on a single-Instrument Trade with no quote changes nothing and says nothing (A346: unlabelled); the option Open list at 375 cuts the Entry column until the table is scrolled (the page doesn't scroll sideways).
+
+## Review with the user (2026-12-01)
+
+| Item | Decision |
+|---|---|
+| ocr T11.3, `startEmulator` has no `error` path | Dropped |
+| ocr T11.3, `listen(0)` could return 5175 | Dropped |
+| ocr T11.4-B2, a non-numeric time stamp is skipped silently | Dropped |
+| ocr T11.7, migration test does not prove no key copy reached the Workspace | Dropped |
+| ocr T11.8, `getProviderConfiguration` dereferences `deps.pricing!` | Dropped |
+| ocr T11.8-B5, configure race test fallback after 500 turns | Dropped |
+| ocr T11.10, recover filter uses the whole set of asked keys | Dropped |
+| T11.22, the Price data confirmation has no accessible name | Kept: accessibility, fix before a wide release |
+| Critic-1 defect 4, the Replay card's source is a `title` on a non-focusable `div` | Kept: accessibility, fix before a wide release (user rule, 2026-12-01) |
+| Critic-4, Price History at 320: Bar session cells aren't focusable | Kept: accessibility, fix before a wide release (user rule, 2026-12-01) |
+| T11.23 audit, `AppShell.tsx:539` checks for a missing Price data screen | Fix: always prune dead code |
+| T11.36 audit, `PriceStrip` is rendered by nothing | Fix: always prune dead code (user rule, 2026-12-01) |
+| T11.36 audit, the Review route's `Provisional` variants are asked for by nothing | Fix: always prune dead code (user rule, 2026-12-01) |
+| AppShell, the matching check for a missing Backup screen | Fix: always prune dead code (user, 2026-12-01) |
+| Critic-1 defect 2, an overridden Mark's source is missing from the Marks grid's cell title and the Replay's session card | Dropped: "Overridden" belongs only in Price History; the source need not show everywhere a price is used |
+| Critic-1 defect 3, two date formats in one Price History row | Fix: both read "Oct 14 5:00 PM" (Manual · saved Oct 14 5:00 PM) |
+| ocr T11.6.1, a capacity basis reset keeps engines it did not re-measure | Dropped |
+| ocr T11.6.1, nested ternaries in `tools/capacity/measure-page.ts:670-671` | Kept |
+| Critic-2, Price data still says "Connected · key saved" after the provider refused the key | Fix: Price data shows the refusal (wording to approve with the fix) |
+| Critic-2, W171 "Check it on Price data" is plain text | Fix: make "Price data" a link |
+| Critic-2, a Mark with no price from the provider leaves an empty cell with no line above the grid | Kept |
+| Critic-2, a day with an override reopens with the grid expanded | Dropped |
+| Critic-2, the Restore preview counts Marks but not Daily Bars | Dropped |
+| Critic-2 test gap, B11.5's `not.toContain(KEY)` over the gzip backup can't fail | Fix: remove the check (covered by T11.32 and T11.14) |
+| Critic-2, Price data at 320 px, Disabled: blank space above "Not connected…" | Kept: accessibility (320 px reflow), fix before a wide release |
+| Critic-4, at 320 "Daily limit used up. Resets 9:30 AM." wraps beside the button | Kept: accessibility (320 px reflow), fix before a wide release (user rule, 2026-12-01) |
+| Critic-4, the Marks cell "$27.20 at 10:00 AM · provisional" leaves "·" alone at 320 | Kept: accessibility (320 px reflow), fix before a wide release (user rule, 2026-12-01) |
+| Critic-2 (not D11's), Price History's Trade P&L shows "$19.00" with no "+" | Fix: show "+$19.00" |
+| ocr T11.24, `fetchProvisional` gates on the context's `asOf`, not the live clock | Dropped |
+| ocr T11.24, a negative `last` or `mid` would be held as a Provisional Price | Dropped |
+| ocr T11.24, `provisional.test.ts` case 4 reads frames before `recover` | Dropped |
+| T11.33-F1, the benchmark projection leaves Bars out | Fix: include Daily Bars in the projection |
+| Critic-3, W179 shows "$" signs; no word change recorded it | Wording: keep the "$", recorded in word-decisions.md. The screen-reader part ("H", "L" read as letters) Kept: accessibility |
+| Critic-3, candles hard to read at 1280 when the scale runs Stop to Target | Kept |
+| Critic-3, the Replay's hover card leaves out a Bar's high and low | Dropped |
+| Critic-3, the chart caption still says "one Mark per session" | Dropped |
+| Critic-3, no Change figure in the Trade page's Marks table while a price is provisional | Fix: show Change against the last Mark while provisional |
+| Critic-3, provisional figures stay between 16:00 and completion beside "Available while the market is open." | Dropped |
+| Critic-3, at 1280 the Trade page's W157 line sits at the top of the right column, not above the P&L card | Fix: the line directly above the P&L card |
+| Critic-4, "Get latest prices" and the W157 line come before "Back to Trades" and the heading | Fix: after the heading, with the item above (also settles the reading order, an accessibility point) |
+| Critic-3 (not D11's), a Mark called a close: "Mon Oct 12 close", "Stale context: $29.00 from Mon Oct 12 close" | Kept |
+| Critic-3 (not D11's), the option Trade page shows Underlying figures without "$" | Dropped: matches W179 (no "$" on an option Trade's Underlying) |
+| Critic-5, a press on a single-Instrument Trade with no quote changes nothing and says nothing | Kept (with the empty-cell item: word both together) |
+| Critic-5, the option Open list at 375 cuts the Entry column until the table is scrolled | Dropped |
