@@ -250,6 +250,14 @@ html:has(.shell:not([data-layout='wide'])) {
   color: #ffffff;
 }
 
+/* T11.36-D2: the words beside Get latest prices are one unit: whole beside the button when they fit, otherwise whole under it, wrapping only within the column. */
+.latest-prices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.5rem;
+}
+
 /* Actions and fields. */
 .pill {
   display: inline-block;
