@@ -69,6 +69,38 @@ for (const [name, line, missing, script] of [
   });
 }
 
+forBothWidths('should open Price data from the Price data link in the refused-key line, asking first while a typed Mark is unsaved', async (width, { copySetup, profile, emulator }) => {
+  await copySetup(CONNECTED);
+  scriptStocks(emulator);
+  emulator.state.failPath(CANDLES, 401);
+  const context = await launchD11(profile, emulator, TUESDAY_1640, { width });
+  const page = await openApp(context);
+  await openReview(page);
+  const step = marksStepOf(page);
+  await expect(step.getByText(ALL[0]!, { exact: true })).toBeVisible();
+  const link = step.getByRole('link', { name: 'Price data', exact: true });
+  await expect(link).toBeVisible();
+
+  // A typed Mark that is not saved: leaving asks first, and staying keeps the Review and the typed price.
+  const cell = step.getByRole('textbox', { name: 'ABC Mark, Tue Oct 13', exact: true });
+  await cell.fill('29.50');
+  const asked: string[] = [];
+  page.once('dialog', (dialog) => {
+    asked.push(dialog.message());
+    void dialog.dismiss();
+  });
+  await link.click();
+  await expect.poll(() => asked).toEqual(['Leave without saving?']);
+  await expect(cell).toHaveValue('29.50');
+  await expect(page.getByRole('heading', { name: 'Price data', level: 1 })).toHaveCount(0);
+
+  // Leaving anyway opens Price data.
+  page.once('dialog', (dialog) => void dialog.accept());
+  await link.click();
+  await expect(page.getByRole('heading', { name: 'Price data', level: 1 })).toBeVisible();
+  await context.close();
+});
+
 forBothWidths('should say some Marks are not published yet for an option quote stamped before the close, and leave that cell to type', async (width, { copySetup, profile, emulator }) => {
   await copySetup(OPTION_CONNECTED);
   // Mon Oct 12 is stamped after its close (16:00 EDT = 20:00Z); Tue Oct 13 only at 15:00 EDT, before its close.

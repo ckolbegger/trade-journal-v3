@@ -19,6 +19,19 @@ import { draftAt, type DraftValue } from './review-drafts.ts';
 import { SLIP_LIMITS_WORDS, type SlipChoice } from './SlipQuestion.tsx';
 import type { MarkDrafts } from './useMarkDrafts.ts';
 
+// W171 names Price data: those words are the link to the page, which goes through the shell's own link guard when a draft is unsaved (T11.36-D8).
+function withPriceDataLink(words: string, priceDataTo: string | undefined): ReactNode {
+  const at = priceDataTo === undefined ? -1 : words.indexOf('Price data');
+  if (priceDataTo === undefined || at < 0) return words;
+  return (
+    <>
+      {words.slice(0, at)}
+      <Link to={priceDataTo}>Price data</Link>
+      {words.slice(at + 'Price data'.length)}
+    </>
+  );
+}
+
 export type EntryDirty = (id: string, dirty: boolean) => void;
 
 // A Mark entry that reports whether it holds a value under its own id; a saved one tells the card.
@@ -220,7 +233,7 @@ export function SaveFailure({ drafts, onRefresh }: { readonly drafts: MarkDrafts
 // cell's editor keeps the per-key Correct and Withdraw of a Mark.
 export function MarksStep({ facade, held: heldReview, onResult, tradeLine, onEntryDirty, onMarkSaved, markDrafts, outOfDate, reads = 0, onRefresh, go, onFolded }: MarksStepProps) {
   const uid = useId();
-  const { writable, timeZone, setKeyRefused } = useRuntime();
+  const { writable, timeZone, setKeyRefused, priceDataTo } = useRuntime();
   const trades = heldReview.review.families.flatMap((family) => (family.family === 'Trades' ? family.trades.map((trade) => trade.tradeId) : []));
   const marks = stepMarks(heldReview, trades);
   // The earlier sessions as the step opened: a session filled meanwhile stays a column, with its saved Mark, until the page is read again.
@@ -587,7 +600,7 @@ export function MarksStep({ facade, held: heldReview, onResult, tradeLine, onEnt
           </button>
         </div>
       )}
-      {diagnosticLine && <p>{diagnosticLine}</p>}
+      {diagnosticLine && <p>{withPriceDataLink(diagnosticLine, priceDataTo)}</p>}
       <MarksGrid
         model={model}
         reviewDate={reviewDate}

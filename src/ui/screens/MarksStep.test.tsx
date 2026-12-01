@@ -124,9 +124,9 @@ function cardFacade(overview: Ready = review()): UiFacade {
   return facade;
 }
 
-function renderReview(facade: UiFacade, options: { writable?: boolean; onDirtyChange?: (dirty: boolean) => void; at?: string; setKeyRefused?: (refused: boolean) => void } = {}) {
+function renderReview(facade: UiFacade, options: { writable?: boolean; onDirtyChange?: (dirty: boolean) => void; at?: string; setKeyRefused?: (refused: boolean) => void; priceDataTo?: string } = {}) {
   render(
-    <RuntimeContext.Provider value={{ writable: options.writable ?? true, timeZone: 'America/New_York', report: () => undefined, setKeyRefused: options.setKeyRefused }}>
+    <RuntimeContext.Provider value={{ writable: options.writable ?? true, timeZone: 'America/New_York', report: () => undefined, setKeyRefused: options.setKeyRefused, priceDataTo: options.priceDataTo }}>
       <MemoryRouter initialEntries={[options.at ?? '/review']}>
         <ReviewView facade={facade} now={() => '2026-10-12T21:00:00Z'} onDirtyChange={options.onDirtyChange ?? (() => undefined)} />
       </MemoryRouter>
@@ -2577,6 +2577,18 @@ describe('the Marks step with fetched Marks (T11.17)', () => {
     renderReview(cardFacade(fetchedReview({ diagnostics: [{ kind: 'NotConfigured' }] })));
     const step = await marksPanel();
     expect(within(step).queryByText(/pricing provider/)).toBeNull();
+  });
+
+  it('should make Price data in the refused-key line a link to the Price data page, the line reading as before', async () => {
+    renderReview(cardFacade(fetchedReview({ diagnostics: [{ kind: 'Unauthorized' }] })), { priceDataTo: '/price-data' });
+    const step = await marksPanel();
+    const link = within(step).getByRole('link', { name: 'Price data' });
+    expect(link.getAttribute('href')).toBe('/price-data');
+    expect(link.parentElement?.textContent).toBe('The pricing provider refused the API key. Check it on Price data.');
+    cleanup();
+    // Without a Price data page to go to, the words are plain.
+    renderReview(cardFacade(fetchedReview({ diagnostics: [{ kind: 'Unauthorized' }] })));
+    expect(within(await marksPanel()).queryByRole('link', { name: 'Price data' })).toBeNull();
   });
 
   it('should tell the shell the pricing provider refused the key when the Review answered Unauthorized, and only then', async () => {
