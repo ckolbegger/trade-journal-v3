@@ -152,6 +152,22 @@ describe('the Mark each Instrument shows', () => {
     await ready();
     await waitFor(() => expect(todayCell().textContent).toBe('$53.00 · mark as of Oct 14'));
   });
+
+  it('should show Change against the last Mark while today is a Provisional Price, and a dash beside a Mark', async () => {
+    const changeCell = () => todayCell().parentElement!.querySelectorAll('td')[2]!;
+    const facade = tradePage(provisionalDetail());
+    vi.mocked(facade.TradeViewsAndReporting.replayTrade).mockResolvedValue({ kind: 'Ready', view: wednesdayReplay(), binding: BINDING } as never);
+    await ready();
+    await waitFor(() => expect(todayCell().textContent).toBe('$57.80 at 2:15 PM · provisional'));
+    expect(changeCell().textContent).toBe('+$4.80');
+    cleanup();
+
+    const marked = tradePage(provisionalDetail(['XYZ'], '2026-10-14'));
+    vi.mocked(marked.TradeViewsAndReporting.replayTrade).mockResolvedValue({ kind: 'Ready', view: wednesdayReplay(), binding: BINDING } as never);
+    await ready();
+    await waitFor(() => expect(todayCell().textContent).toBe('$53.00 · mark as of Oct 14'));
+    expect(changeCell().textContent).toBe('—');
+  });
 });
 
 describe('the button disabled and its reports', () => {

@@ -1,7 +1,7 @@
 import type { ClosedTradeDetail, OpenTradeDetail, TradeDetailView } from '../../../app/types.ts';
 import { expiredOn, instrumentKey, type Instrument } from '../../../domain/instrument/index.ts';
 import { text, unavailableWords } from '../../calculation-words.ts';
-import type { Rational } from '../../../domain/values/index.ts';
+import { parseDecimal, type Rational } from '../../../domain/values/index.ts';
 import { decimalMoney, decimalUnderlyingPrice, money, shortDate, underlyingPrice } from '../../format.ts';
 import { toWorkspaceLocal } from '../../../domain/time/index.ts';
 import { signed } from '../../figures.ts';
@@ -75,9 +75,18 @@ function marksOf({ replay, timeZone }: TodayInput, view: OpenTradeDetail, option
   const { provisional } = view.current;
   const todayCell = (instrument: Instrument): string => (provisional && provisionalCellOf(view, provisional, instrument, optionTrade, timeZone)) || cell(instrument, today);
   const change = (instrument: Instrument): string => {
+    const format = signed(instrument.kind === 'Option' || !optionTrade ? money : underlyingPrice);
+    // While Today's price is a Provisional Price, Change is against the last Mark (the Yesterday column's), computed from the price shown.
+    const price = provisional?.prices.find((p) => p.instrumentKey === instrumentKey(instrument));
+    if (price) {
+      const last = markOf(yesterday, instrument)?.resolution;
+      const now = parseDecimal(price.price);
+      const before = last?.kind === 'Available' ? parseDecimal(last.mark.price) : undefined;
+      return now.ok && before?.ok ? format(now.value.sub(before.value)) : '—';
+    }
     const against = markOf(today, instrument)?.change;
     if (!against || against.since !== columns?.yesterday) return '—';
-    return signed(instrument.kind === 'Option' || !optionTrade ? money : underlyingPrice)(against.dollars);
+    return format(against.dollars);
   };
   return {
     columns: [todayHeadingOf(columns), columns ? `Yesterday, ${shortDate(columns.yesterday)}` : 'Yesterday', 'Change'],
