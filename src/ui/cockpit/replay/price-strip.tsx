@@ -10,13 +10,9 @@ const TOP = 18;
 const f1 = (n: number): string => String(Math.round(n * 10) / 10);
 
 // The Corridor's price strip (W39): one Mark per revealed session, joined in order, the line broken at a gap.
-export function PriceStrip({ props, width }: { props: ReplayPlotProps; width: number }) {
-  return drawStrip(props, width).svg;
-}
-
 // The strip and what it drew, so the key names only what is on the page.
 // `candles` is the trader's switch (U11): off, every session with a Mark is a point on it.
-export function drawStrip(props: ReplayPlotProps, width: number, candles = true): DrawnChart {
+export function drawStrip(props: ReplayPlotProps, width: number, candles: boolean): DrawnChart {
   const { sessions, anchors, axis } = props;
   const HEIGHT = props.compact ? HEIGHT_PHONE : HEIGHT_FULL;
   const FLOOR = HEIGHT - 20;
