@@ -37,19 +37,19 @@ const sessionAnswer = (request: { readonly context: { readonly asOf: string } })
 const enabled = { state: 'Enabled', revision: 1, providerId: 'p', keySaved: true } as const;
 const recovered = (diagnostics: readonly unknown[] = []) => ({ kind: 'Recovered', frames: [], resolutions: [], gaps: [], manualTasks: [], diagnostics, provisional: [] }) as never;
 
-function openList(items: readonly unknown[], options: { configuration?: unknown; recover?: unknown; writable?: boolean } = {}) {
+function openList(items: readonly unknown[], options: { configuration?: unknown; recover?: unknown; writable?: boolean; setKeyRefused?: (refused: boolean) => void } = {}) {
   const facade = facadeDouble();
   vi.mocked(facade.TradeViewsAndReporting.browseTrades).mockResolvedValue({ kind: 'Ready', view: { items }, binding: {} } as never);
   vi.mocked(facade.MarketData.getProviderConfiguration).mockResolvedValue((options.configuration ?? enabled) as never);
   vi.mocked(facade.MarketData.recover).mockResolvedValue((options.recover ?? recovered()) as never);
   vi.mocked(facade.MarketData.query).mockImplementation(sessionAnswer as never);
-  mount(facade, options.writable ?? true);
+  mount(facade, options.writable ?? true, options.setKeyRefused);
   return facade;
 }
 
-function mount(facade: UiFacade, writable = true) {
+function mount(facade: UiFacade, writable = true, setKeyRefused?: (refused: boolean) => void) {
   render(
-    <RuntimeContext.Provider value={{ writable, timeZone: 'America/New_York', priceDataTo: '/price-data', report: () => undefined }}>
+    <RuntimeContext.Provider value={{ writable, timeZone: 'America/New_York', priceDataTo: '/price-data', report: () => undefined, setKeyRefused }}>
       <MemoryRouter initialEntries={['/']}>
         <TradeList facade={facade} />
       </MemoryRouter>
@@ -284,6 +284,23 @@ describe('after a press', () => {
     expect(within(rowOf('DEF')).queryByText(/mark as of/)).toBeNull();
     // The table as text says it too.
     expect(openRowsOf([marked, priced] as never, 'America/New_York').rows[0]![3]).toBe('+$123.45 · mark as of Nov 27 · provisional');
+  });
+});
+
+describe('a refused key', () => {
+  it('should tell the shell the key was refused when a press is answered Unauthorized, keep saying W176, and clear it when a later press works', async () => {
+    const setKeyRefused = vi.fn();
+    const facade = openList([stock], { setKeyRefused });
+    await ready();
+    const recover = vi.mocked(facade.MarketData.recover);
+    recover.mockImplementationOnce(() => Promise.resolve(recovered([{ kind: 'Unauthorized' }])));
+    fireEvent.click(button());
+    expect(await screen.findByText("Couldn't get prices. Try again later.")).toBeTruthy();
+    expect(setKeyRefused).toHaveBeenLastCalledWith(true);
+    await waitFor(() => expect(button().getAttribute('aria-busy')).toBe('false'));
+    fireEvent.click(button());
+    await waitFor(() => expect(screen.queryByText("Couldn't get prices. Try again later.")).toBeNull());
+    expect(setKeyRefused).toHaveBeenLastCalledWith(false);
   });
 });
 

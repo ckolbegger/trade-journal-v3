@@ -220,7 +220,7 @@ export function SaveFailure({ drafts, onRefresh }: { readonly drafts: MarkDrafts
 // cell's editor keeps the per-key Correct and Withdraw of a Mark.
 export function MarksStep({ facade, held: heldReview, onResult, tradeLine, onEntryDirty, onMarkSaved, markDrafts, outOfDate, reads = 0, onRefresh, go, onFolded }: MarksStepProps) {
   const uid = useId();
-  const { writable, timeZone } = useRuntime();
+  const { writable, timeZone, setKeyRefused } = useRuntime();
   const trades = heldReview.review.families.flatMap((family) => (family.family === 'Trades' ? family.trades.map((trade) => trade.tradeId) : []));
   const marks = stepMarks(heldReview, trades);
   // The earlier sessions as the step opened: a session filled meanwhile stays a column, with its saved Mark, until the page is read again.
@@ -415,6 +415,11 @@ export function MarksStep({ facade, held: heldReview, onResult, tradeLine, onEnt
     section.current?.querySelector<HTMLElement>('td.marks-step-today input')?.focus();
   }, [folded]);
   const diagnosticLine = diagnosticWords(heldReview.review.diagnostics);
+  // Price data says the key was refused until the page is reloaded (T11.36-D7).
+  const keyRefused = heldReview.review.diagnostics?.some(({ kind }) => kind === 'Unauthorized') ?? false;
+  useEffect(() => {
+    if (keyRefused) setKeyRefused?.(true);
+  }, [keyRefused, setKeyRefused]);
   if (marks.today.length === 0 && opened.length === 0) return null;
   if (folded) {
     return (

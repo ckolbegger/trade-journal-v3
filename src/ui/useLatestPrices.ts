@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { UiFacade } from '../app/compose.ts';
+import { useRuntime } from './runtime.tsx';
 
 // "Get latest prices" (D11 U6, A341): one press asks the pricing provider for the latest price of each Instrument, then the screen reads its figures again.
 // The prices are held by Market Data in memory; this keeps only whether a fetch is running and why the button is off.
@@ -80,6 +81,7 @@ const subscribeOnline = (notify: () => void) => {
 };
 
 export function useLatestPrices(facade: UiFacade, keys: readonly string[], reread: () => Promise<boolean>): LatestPrices {
+  const { setKeyRefused } = useRuntime();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | undefined>();
   const [connected, setConnected] = useState<boolean | undefined>();
@@ -154,7 +156,11 @@ export function useLatestPrices(facade: UiFacade, keys: readonly string[], rerea
     const asOf = new Date().toISOString();
     void facade.MarketData.recover({ context: { kind: 'Current', asOf }, instruments: keys.map((instrumentKey) => ({ instrumentKey, earliestExposure: asOf })) })
       .then(
-        (result) => failureOf(result),
+        (result) => {
+          // An answer that got through says whether the key was refused (Price data shows it until the page is reloaded); a request that failed says nothing of the key.
+          if (result.kind === 'Recovered') setKeyRefused?.(result.diagnostics.some((d) => d.kind === 'Unauthorized'));
+          return failureOf(result);
+        },
         (): Failure => 'Unreachable',
       )
       .then((found) => {

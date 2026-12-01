@@ -276,6 +276,8 @@ export function AppShell({
   );
   // The outcome of the trader's one durability request, shared by every screen that shows the card.
   const [durability, setDurability] = useState<Durability | undefined>();
+  // The pricing provider refused the key, as far as any screen was told since this page loaded; Price data says so (memory only).
+  const [keyRefused, setKeyRefused] = useState(false);
   // At most one request at a time: the ref guards calls in the same tick, the state disables the buttons.
   const requestPending = useRef(false);
   const [requesting, setRequesting] = useState(false);
@@ -581,6 +583,8 @@ export function AppShell({
         calendarIconTo: showCalendarIcon ? ABOUT_PATH : undefined,
         backupTo: routes.find((route) => route.id === "backup")?.path,
         priceDataTo: routes.find((route) => route.id === "price-data")?.path,
+        keyRefused,
+        setKeyRefused,
         timeZone: "timeZone" in status ? status.timeZone : undefined,
       }}
     >

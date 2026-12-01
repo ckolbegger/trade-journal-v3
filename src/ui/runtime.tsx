@@ -27,6 +27,9 @@ export interface RuntimeState {
   readonly backupTo?: string;
   // Where the Price data page is, present only while the shell offers that route (D11 U10).
   readonly priceDataTo?: string;
+  // The pricing provider refused the API key, as far as any screen has been told since the page was loaded (memory only, never stored).
+  readonly keyRefused?: boolean;
+  readonly setKeyRefused?: (refused: boolean) => void;
 }
 
 export const RuntimeContext = createContext<RuntimeState>({ writable: false, report: () => undefined });

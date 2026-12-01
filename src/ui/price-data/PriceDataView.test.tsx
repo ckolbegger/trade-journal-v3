@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RuntimeContext } from '../runtime.tsx';
 import { PriceDataView, type PriceDataFacade, type PriceDataProvider } from './PriceDataView.tsx';
@@ -240,5 +241,53 @@ describe('The Price data page', () => {
     expect(facade.configureProvider).toHaveBeenCalledWith({ expectedRevision: 'None', change: { kind: 'Enable', providerId: 'fake-provider', apiKey: 'canary-key-1' } });
     expect(screen.getByLabelText<HTMLInputElement>('API key').value).toBe('');
     expect(facade.getProviderConfiguration).toHaveBeenCalledTimes(1);
+  });
+});
+
+// The shell holds whether the pricing provider refused the key (until a reload); this stands in for it.
+function showRefused(facade: PriceDataFacade, initiallyRefused: boolean) {
+  const held = { refused: initiallyRefused };
+  function Shell() {
+    const [keyRefused, setKeyRefused] = useState(initiallyRefused);
+    held.refused = keyRefused;
+    return (
+      <RuntimeContext.Provider value={{ writable: true, report: () => undefined, keyRefused, setKeyRefused }}>
+        <PriceDataView facade={facade} providers={PROVIDERS} />
+      </RuntimeContext.Provider>
+    );
+  }
+  render(<Shell />);
+  return held;
+}
+
+describe('The Price data page when the pricing provider refused the key', () => {
+  const REFUSED = 'Connected · the pricing provider refused this key';
+
+  it('should say the pricing provider refused the key, with Replace key and Disconnect still offered', async () => {
+    showRefused(fake(ENABLED), true);
+    expect(await screen.findByText(REFUSED)).toBeTruthy();
+    expect(screen.queryByText('Connected · key saved')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Replace key' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Disconnect' })).toBeTruthy();
+  });
+
+  it('should say Connected · key saved again once a new key is saved', async () => {
+    const held = showRefused(fake(ENABLED, [{ kind: 'Saved', view: ENABLED }]), true);
+    await userEvent.type(await screen.findByLabelText('API key'), 'canary-key-4');
+    await userEvent.click(screen.getByRole('button', { name: 'Replace key' }));
+    expect(await screen.findByText('Connected · key saved')).toBeTruthy();
+    expect(held.refused).toBe(false);
+  });
+
+  it('should forget the refusal when the key is removed', async () => {
+    const held = showRefused(fake(ENABLED, [{ kind: 'Saved', view: DISABLED }]), true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Disconnect' }));
+    expect(await screen.findByText('Disconnected. Key removed.')).toBeTruthy();
+    expect(held.refused).toBe(false);
+  });
+
+  it('should say Connected · key saved when the refusal is not held, as after a reload', async () => {
+    showRefused(fake(ENABLED), false);
+    expect(await screen.findByText('Connected · key saved')).toBeTruthy();
   });
 });

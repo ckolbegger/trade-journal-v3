@@ -124,9 +124,9 @@ function cardFacade(overview: Ready = review()): UiFacade {
   return facade;
 }
 
-function renderReview(facade: UiFacade, options: { writable?: boolean; onDirtyChange?: (dirty: boolean) => void; at?: string } = {}) {
+function renderReview(facade: UiFacade, options: { writable?: boolean; onDirtyChange?: (dirty: boolean) => void; at?: string; setKeyRefused?: (refused: boolean) => void } = {}) {
   render(
-    <RuntimeContext.Provider value={{ writable: options.writable ?? true, timeZone: 'America/New_York', report: () => undefined }}>
+    <RuntimeContext.Provider value={{ writable: options.writable ?? true, timeZone: 'America/New_York', report: () => undefined, setKeyRefused: options.setKeyRefused }}>
       <MemoryRouter initialEntries={[options.at ?? '/review']}>
         <ReviewView facade={facade} now={() => '2026-10-12T21:00:00Z'} onDirtyChange={options.onDirtyChange ?? (() => undefined)} />
       </MemoryRouter>
@@ -2577,6 +2577,17 @@ describe('the Marks step with fetched Marks (T11.17)', () => {
     renderReview(cardFacade(fetchedReview({ diagnostics: [{ kind: 'NotConfigured' }] })));
     const step = await marksPanel();
     expect(within(step).queryByText(/pricing provider/)).toBeNull();
+  });
+
+  it('should tell the shell the pricing provider refused the key when the Review answered Unauthorized, and only then', async () => {
+    const setKeyRefused = vi.fn();
+    renderReview(cardFacade(fetchedReview({ diagnostics: [{ kind: 'RateLimited' }] })), { setKeyRefused });
+    await marksPanel();
+    expect(setKeyRefused).not.toHaveBeenCalled();
+    cleanup();
+    renderReview(cardFacade(fetchedReview({ diagnostics: [{ kind: 'Unauthorized' }] })), { setKeyRefused });
+    await marksPanel();
+    expect(setKeyRefused).toHaveBeenCalledWith(true);
   });
 
   it('should save a price typed over a fetched Review Date Mark as an override, saying so while editing and asking no reason', async () => {

@@ -25,13 +25,16 @@ const STATUS = {
   NeedsSetup: 'Needs your API key again',
 } as const;
 
+// Proposed wording for a key the pricing provider refused (D11 tech debt review T11.36-D7): in place of W163 while the refusal stands.
+const KEY_REFUSED = 'Connected · the pricing provider refused this key';
+
 const UNAVAILABLE = "Your journal couldn't be read. Nothing was changed.";
 
 const NOT_APPLIED = { KeySave: 'The key was not saved.', KeyRemoval: 'The key was not removed.' } as const;
 
 // The Price data page: the pricing provider's key is entered here and never shown again (D11 U10, A342).
 export function PriceDataView({ facade, providers }: PriceDataViewProps) {
-  const { writable, report } = useRuntime();
+  const { writable, report, keyRefused, setKeyRefused } = useRuntime();
   const [view, setView] = useState<View | undefined>();
   const [apiKey, setApiKey] = useState('');
   // A confirmation that stands in for the status line until the next press (W172).
@@ -60,6 +63,7 @@ export function PriceDataView({ facade, providers }: PriceDataViewProps) {
     }
     setPressed((count) => count + 1);
     if (result.kind === 'Saved') {
+      setKeyRefused?.(false);
       setView(result.view);
       setApiKey('');
       setNote(change.kind === 'Disable' && result.view.state === 'Disabled' && !result.view.keySaved ? 'Disconnected. Key removed.' : undefined);
@@ -87,7 +91,7 @@ export function PriceDataView({ facade, providers }: PriceDataViewProps) {
       <PageTitle>Price data</PageTitle>
       <section className="card">
         <div className="price-data-result" tabIndex={-1} ref={confirmation}>
-          <p role="status">{note ?? STATUS[view.state]}</p>
+          <p role="status">{note ?? (keyRefused && view.state === 'Enabled' ? KEY_REFUSED : STATUS[view.state])}</p>
           {problem && <p role="alert">{problem}</p>}
         </div>
         {writable && (
