@@ -34,7 +34,7 @@ const NOT_APPLIED = { KeySave: 'The key was not saved.', KeyRemoval: 'The key wa
 
 // The Price data page: the pricing provider's key is entered here and never shown again (D11 U10, A342).
 export function PriceDataView({ facade, providers }: PriceDataViewProps) {
-  const { writable, report, keyRefused, setKeyRefused } = useRuntime();
+  const { writable, report, keyRefused, keyChanged } = useRuntime();
   const [view, setView] = useState<View | undefined>();
   const [apiKey, setApiKey] = useState('');
   // A confirmation that stands in for the status line until the next press (W172).
@@ -63,7 +63,7 @@ export function PriceDataView({ facade, providers }: PriceDataViewProps) {
     }
     setPressed((count) => count + 1);
     if (result.kind === 'Saved') {
-      setKeyRefused?.(false);
+      keyChanged?.();
       setView(result.view);
       setApiKey('');
       setNote(change.kind === 'Disable' && result.view.state === 'Disabled' && !result.view.keySaved ? 'Disconnected. Key removed.' : undefined);

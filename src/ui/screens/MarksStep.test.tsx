@@ -2602,6 +2602,33 @@ describe('the Marks step with fetched Marks (T11.17)', () => {
     expect(setKeyRefused).toHaveBeenCalledWith(true);
   });
 
+  it('should ignore a refusal from a Review asked under an earlier key, and set it from one asked under the current key', async () => {
+    const setKeyRefused = vi.fn();
+    const now = () => '2026-10-12T21:00:00Z';
+    const answer = (generation: number) => (
+      <RuntimeContext.Provider value={{ writable: true, timeZone: 'America/New_York', report: () => undefined, setKeyRefused, keyGeneration: generation }}>
+        <MemoryRouter initialEntries={['/review']}>
+          <ReviewView facade={facade} now={now} onDirtyChange={() => undefined} />
+        </MemoryRouter>
+      </RuntimeContext.Provider>
+    );
+    // The Review is asked under key 0; a new key is saved (key 1) before the answer arrives.
+    const facade = cardFacade();
+    let answerOpen!: (review: Ready) => void;
+    vi.mocked(facade.DailyReview.open).mockReturnValueOnce(new Promise((resolve) => (answerOpen = resolve as (review: Ready) => void)));
+    const { rerender } = render(answer(0));
+    rerender(answer(1));
+    answerOpen(fetchedReview({ diagnostics: [{ kind: 'Unauthorized' }] }));
+    await marksPanel();
+    expect(setKeyRefused).not.toHaveBeenCalled();
+    cleanup();
+    // Asked under key 1 and answered under it: the refusal stands.
+    vi.mocked(facade.DailyReview.open).mockResolvedValue(fetchedReview({ diagnostics: [{ kind: 'Unauthorized' }] }));
+    render(answer(1));
+    await marksPanel();
+    expect(setKeyRefused).toHaveBeenCalledWith(true);
+  });
+
   it('should save a price typed over a fetched Review Date Mark as an override, saying so while editing and asking no reason', async () => {
     const facade = cardFacade(fetchedReview());
     vi.mocked(facade.DailyReview.save).mockResolvedValue(marksSavedResult([{ key: { instrumentKey: 'XYZ', tradingDate: MONDAY }, resolution: available('52.00', 2), resolutionRevision: 2, classification: 'ManualOverride' }]));

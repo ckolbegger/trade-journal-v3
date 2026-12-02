@@ -30,6 +30,10 @@ export interface RuntimeState {
   // The pricing provider refused the API key, as far as any screen has been told since the page was loaded (memory only, never stored).
   readonly keyRefused?: boolean;
   readonly setKeyRefused?: (refused: boolean) => void;
+  // Which key the shell is on: it moves on each time Price data saves or removes a key, so an answer to a request made under an earlier key can be told apart.
+  readonly keyGeneration?: number;
+  // A key was saved or removed on Price data: the refusal of the old key is cleared, and the generation moves on.
+  readonly keyChanged?: () => void;
 }
 
 export const RuntimeContext = createContext<RuntimeState>({ writable: false, report: () => undefined });

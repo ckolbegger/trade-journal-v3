@@ -37,24 +37,28 @@ const sessionAnswer = (request: { readonly context: { readonly asOf: string } })
 const enabled = { state: 'Enabled', revision: 1, providerId: 'p', keySaved: true } as const;
 const recovered = (diagnostics: readonly unknown[] = [], provisional: readonly unknown[] = []) => ({ kind: 'Recovered', frames: [], resolutions: [], gaps: [], manualTasks: [], diagnostics, provisional }) as never;
 
-function openList(items: readonly unknown[], options: { configuration?: unknown; recover?: unknown; writable?: boolean; setKeyRefused?: (refused: boolean) => void } = {}) {
+let saveKey: (generation: number) => void;
+
+function openList(items: readonly unknown[], options: { configuration?: unknown; recover?: unknown; writable?: boolean; setKeyRefused?: (refused: boolean) => void; keyGeneration?: number } = {}) {
   const facade = facadeDouble();
   vi.mocked(facade.TradeViewsAndReporting.browseTrades).mockResolvedValue({ kind: 'Ready', view: { items }, binding: {} } as never);
   vi.mocked(facade.MarketData.getProviderConfiguration).mockResolvedValue((options.configuration ?? enabled) as never);
   vi.mocked(facade.MarketData.recover).mockResolvedValue((options.recover ?? recovered()) as never);
   vi.mocked(facade.MarketData.query).mockImplementation(sessionAnswer as never);
-  mount(facade, options.writable ?? true, options.setKeyRefused);
+  saveKey = mount(facade, options.writable ?? true, options.setKeyRefused, options.keyGeneration);
   return facade;
 }
 
-function mount(facade: UiFacade, writable = true, setKeyRefused?: (refused: boolean) => void) {
-  render(
-    <RuntimeContext.Provider value={{ writable, timeZone: 'America/New_York', priceDataTo: '/price-data', report: () => undefined, setKeyRefused }}>
+function mount(facade: UiFacade, writable = true, setKeyRefused?: (refused: boolean) => void, keyGeneration?: number) {
+  const shown = (generation?: number) => (
+    <RuntimeContext.Provider value={{ writable, timeZone: 'America/New_York', priceDataTo: '/price-data', report: () => undefined, setKeyRefused, keyGeneration: generation }}>
       <MemoryRouter initialEntries={['/']}>
         <TradeList facade={facade} />
       </MemoryRouter>
-    </RuntimeContext.Provider>,
+    </RuntimeContext.Provider>
   );
+  const { rerender } = render(shown(keyGeneration));
+  return (generation: number) => rerender(shown(generation));
 }
 
 const button = () => screen.getByRole('button', { name: 'Get latest prices' });
@@ -303,6 +307,21 @@ describe('a refused key', () => {
     fireEvent.click(button());
     await waitFor(() => expect(screen.queryByText("Couldn't get prices. Try again later.")).toBeNull());
     expect(setKeyRefused).toHaveBeenLastCalledWith(false);
+  });
+
+  it('should ignore a refusal answered to a press made under an earlier key', async () => {
+    const setKeyRefused = vi.fn();
+    const facade = openList([stock], { setKeyRefused, keyGeneration: 0 });
+    await ready();
+    let answer!: (result: never) => void;
+    vi.mocked(facade.MarketData.recover).mockImplementationOnce(() => new Promise((resolve) => (answer = resolve as (result: never) => void)));
+    fireEvent.click(button());
+    await waitFor(() => expect(button().getAttribute('aria-busy')).toBe('true'));
+    // A new key is saved while the press is out.
+    saveKey(1);
+    answer(recovered([{ kind: 'Unauthorized' }]));
+    await waitFor(() => expect(button().getAttribute('aria-busy')).toBe('false'));
+    expect(setKeyRefused).not.toHaveBeenCalled();
   });
 
   it.each([

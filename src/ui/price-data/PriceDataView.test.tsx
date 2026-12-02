@@ -251,7 +251,7 @@ function showRefused(facade: PriceDataFacade, initiallyRefused: boolean) {
     const [keyRefused, setKeyRefused] = useState(initiallyRefused);
     held.refused = keyRefused;
     return (
-      <RuntimeContext.Provider value={{ writable: true, report: () => undefined, keyRefused, setKeyRefused }}>
+      <RuntimeContext.Provider value={{ writable: true, report: () => undefined, keyRefused, keyChanged: () => setKeyRefused(false) }}>
         <PriceDataView facade={facade} providers={PROVIDERS} />
       </RuntimeContext.Provider>
     );
@@ -259,6 +259,24 @@ function showRefused(facade: PriceDataFacade, initiallyRefused: boolean) {
   render(<Shell />);
   return held;
 }
+
+describe('The Price data page when the key changes', () => {
+  it('should tell the shell the key changed when a key is saved, and not when the save is refused', async () => {
+    const keyChanged = vi.fn();
+    const refused: Result = { kind: 'Rejected', issues: [{ field: 'apiKey', code: 'KeyRequired' }] };
+    render(
+      <RuntimeContext.Provider value={{ writable: true, report: () => undefined, keyChanged }}>
+        <PriceDataView facade={fake(DISABLED, [refused, { kind: 'Saved', view: ENABLED }])} providers={PROVIDERS} />
+      </RuntimeContext.Provider>,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Save key' }));
+    await screen.findByRole('alert');
+    expect(keyChanged).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByLabelText('API key'), 'canary-key-2');
+    await userEvent.click(screen.getByRole('button', { name: 'Save key' }));
+    await waitFor(() => expect(keyChanged).toHaveBeenCalledTimes(1));
+  });
+});
 
 describe('The Price data page when the pricing provider refused the key', () => {
   const REFUSED = 'Connected · the pricing provider refused this key';

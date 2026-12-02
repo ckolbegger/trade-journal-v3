@@ -91,7 +91,12 @@ const subscribeOnline = (notify: () => void) => {
 };
 
 export function useLatestPrices(facade: UiFacade, keys: readonly string[], reread: () => Promise<boolean>): LatestPrices {
-  const { setKeyRefused } = useRuntime();
+  const { setKeyRefused, keyGeneration } = useRuntime();
+  // The key the shell is on now: an answer to a press made under an earlier key says nothing of this one.
+  const currentKey = useRef(keyGeneration);
+  useEffect(() => {
+    currentKey.current = keyGeneration;
+  });
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | undefined>();
   const [connected, setConnected] = useState<boolean | undefined>();
@@ -164,10 +169,12 @@ export function useLatestPrices(facade: UiFacade, keys: readonly string[], rerea
     setBusy(true);
     setFailure(undefined);
     const asOf = new Date().toISOString();
+    const startedUnder = keyGeneration;
     void facade.MarketData.recover({ context: { kind: 'Current', asOf }, instruments: keys.map((instrumentKey) => ({ instrumentKey, earliestExposure: asOf })) })
       .then(
         (result) => {
           // Price data shows a refusal until the page is reloaded: an Unauthorized answer sets it, and only an answer that accepted the key clears it.
+          if (currentKey.current !== startedUnder) return failureOf(result);
           if (result.kind === 'Recovered' && result.diagnostics.some((d) => d.kind === 'Unauthorized')) setKeyRefused?.(true);
           else if (providerAccepted(result)) setKeyRefused?.(false);
           return failureOf(result);

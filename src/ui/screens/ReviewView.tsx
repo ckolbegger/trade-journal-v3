@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import type { UiFacade } from '../../app/compose.ts';
 import type { MarketDataPrepareEntry, OpenDailyReviewResult, OwedReflectionsTrade, PostSaveReview, SaveReviewMarksResult, WalkedTrade } from '../../app/types.ts';
@@ -121,6 +121,22 @@ function EmptyReview({ date, focus = 0 }: { readonly date: string; readonly focu
   );
 }
 
+// The key the shell is on, read when a request starts and again when it answers: a refusal answered to a Review asked under an earlier key says nothing of the current one.
+function useKeyNow(): { readonly now: () => number | undefined; readonly current: (result: OpenDailyReviewResult, askedUnder: number | undefined) => OpenDailyReviewResult } {
+  const { keyGeneration } = useRuntime();
+  const live = useRef(keyGeneration);
+  useEffect(() => {
+    live.current = keyGeneration;
+  });
+  return useMemo(
+    () => ({
+      now: () => live.current,
+      current: (result: OpenDailyReviewResult, askedUnder: number | undefined) => (askedUnder === live.current || result.kind !== 'Ready' || !result.diagnostics ? result : { ...result, diagnostics: result.diagnostics.filter(({ kind }) => kind !== 'Unauthorized') }),
+    }),
+    [],
+  );
+}
+
 // An Empty Review as the screen holds it: nothing walked and nothing to complete, with the group of Trades whose reflections are owed (A90).
 const heldEmpty = ({ reviewDate, cutoff, owed, binding }: Extract<OpenDailyReviewResult, { kind: 'Empty' }>): Ready => ({ kind: 'Ready', reviewDate, cutoff, families: [], owed, completion: { kind: 'Complete' }, binding });
 
@@ -128,6 +144,7 @@ const heldEmpty = ({ reviewDate, cutoff, owed, binding }: Extract<OpenDailyRevie
 // group (P20). An Empty Review shows its message in place of the status and the walk.
 function ReadyReview({ facade, now, initial, empty: initiallyEmpty = false, onDirtyChange, onMarkDraftsChange }: { readonly facade: UiFacade; readonly now: () => string; readonly initial: Ready; readonly empty?: boolean; readonly onDirtyChange: (dirty: boolean) => void; readonly onMarkDraftsChange?: (held: boolean) => void }) {
   // The held Review (A171): each result is folded into it; the ref holds the latest, so a read never uses an older binding.
+  const key = useKeyNow();
   const [heldReview, setHeldReview] = useState<Held>({ review: initial, standings: {} });
   // Whether the Review held is an Empty one: a Review read again can be either.
   const [empty, setEmpty] = useState(initiallyEmpty);
@@ -226,9 +243,11 @@ function ReadyReview({ facade, now, initial, empty: initiallyEmpty = false, onDi
     // A read that started before a later result was applied is not shared: it would bring back the older Review.
     if (inFlight.current && inFlightAt.current === applied.current) return inFlight.current;
     inFlightAt.current = applied.current;
+    const askedUnder = key.now();
     const asking = facade.DailyReview.open({ date: { kind: 'LatestCompleted' }, asOf: now() })
       .catch(() => undefined)
-      .then((result) => {
+      .then((opened) => {
+        const result = opened && key.current(opened, askedUnder);
         if (inFlight.current === asking) inFlight.current = undefined;
         return result?.kind === 'Ready' || result?.kind === 'Empty' ? result : undefined;
       });
@@ -669,6 +688,7 @@ function ReadyReview({ facade, now, initial, empty: initiallyEmpty = false, onDi
 // The Daily Review of the latest completed session: its status, then the position cards. Loading,
 // Ready, Empty, and Error stay distinct, so a failure or a wait is never shown as an empty Review.
 export function ReviewView({ facade, now, onDirtyChange, onMarkDraftsChange }: ReviewViewProps) {
+  const key = useKeyNow();
   const [attempt, setAttempt] = useState(0);
   const [settled, setSettled] = useState<{ readonly attempt: number; readonly state: ViewState }>();
   useEffect(() => {
@@ -676,14 +696,18 @@ export function ReviewView({ facade, now, onDirtyChange, onMarkDraftsChange }: R
     const settle = (state: ViewState) => {
       if (current) setSettled({ attempt, state });
     };
+    const askedUnder = key.now();
     facade.DailyReview.open({ date: { kind: 'LatestCompleted' }, asOf: now() }).then(
-      (result) => settle(result.kind === 'Ready' ? { kind: 'Ready', review: result } : result.kind === 'Empty' ? { kind: 'Empty', review: result } : { kind: 'Error' }),
+      (opened) => {
+        const result = key.current(opened, askedUnder);
+        settle(result.kind === 'Ready' ? { kind: 'Ready', review: result } : result.kind === 'Empty' ? { kind: 'Empty', review: result } : { kind: 'Error' });
+      },
       () => settle({ kind: 'Error' }),
     );
     return () => {
       current = false;
     };
-  }, [facade, now, attempt]);
+  }, [facade, now, attempt, key]);
   const state: ViewState = settled?.attempt === attempt ? settled.state : { kind: 'Loading' };
 
   return (
