@@ -1349,3 +1349,19 @@ ocr on B1 and B2 (recorded under B1): one Valid, one Doubtful.
 *T11.36-D7-B3 done* `47b4052d`: the shell holds the key generation in a ref; `RuntimeState.keyGenerationNow` (replacing `keyGeneration`) reads it, and Get latest prices and the Review's open compare the generation they started under with it when the answer arrives; the per-screen refs and their effects are gone (which also closes the Doubtful passive-effect gap). Red then green; browser 36 passed across the four d11 files; unit 1705 in `src/ui`; typecheck, tsc6, lint, lint:deps exit 0.
 
 ocr of T11.36-D7-B3 (session 3653b6ad): complete, 6 files, no findings. `evidence/D11/ocr/T11.36-D7-B3-47b4052d.json`.
+
+### T11.36-D fixes and T11.36-D7-B1, B2, B3: complete cumulative run
+
+The user's direction (2026-12-02): a complete run covering B1, B2, B3 after the earlier run; no critic.
+
+| Suite | Result | Output |
+|---|---|---|
+| Unit | 289 files, 3543 passed | `evidence/D11/suite-runs/T11.36-D7-B3-unit.txt` |
+| Node integration | 178 files, 455 passed | `evidence/D11/suite-runs/T11.36-D7-B3-integration.txt` |
+| Browser full tier, browser-1 | 129 passed (5.9m) | `evidence/D11/suite-runs/T11.36-D7-B3-browser-1.txt` |
+| Browser full tier, browser-2 | 79 passed (4.6m) | `evidence/D11/suite-runs/T11.36-D7-B3-browser-2.txt` |
+| Browser full tier, browser-3 | 55 passed (3.4m) | `evidence/D11/suite-runs/T11.36-D7-B3-browser-3.txt` |
+| Browser full tier, browser-4 | 261 passed, 4 skipped (7.6m) | `evidence/D11/suite-runs/T11.36-D7-B3-browser-4.txt` |
+| Static and verification checks | 14 of 14 exit 0 | `evidence/D11/suite-runs/T11.36-D7-B3-checks.txt` |
+
+Commit `a8ab474a`; run complete (`run-complete.sh evidence/D11 T11.36-D7-B3`). browser-4 at 7.6 minutes is under the 8-minute line, but close to it.
