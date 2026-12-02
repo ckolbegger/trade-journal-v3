@@ -123,17 +123,13 @@ function EmptyReview({ date, focus = 0 }: { readonly date: string; readonly focu
 
 // The key the shell is on, read when a request starts and again when it answers: a refusal answered to a Review asked under an earlier key says nothing of the current one.
 function useKeyNow(): { readonly now: () => number | undefined; readonly current: (result: OpenDailyReviewResult, askedUnder: number | undefined) => OpenDailyReviewResult } {
-  const { keyGeneration } = useRuntime();
-  const live = useRef(keyGeneration);
-  useEffect(() => {
-    live.current = keyGeneration;
-  });
+  const { keyGenerationNow } = useRuntime();
   return useMemo(
     () => ({
-      now: () => live.current,
-      current: (result: OpenDailyReviewResult, askedUnder: number | undefined) => (askedUnder === live.current || result.kind !== 'Ready' || !result.diagnostics ? result : { ...result, diagnostics: result.diagnostics.filter(({ kind }) => kind !== 'Unauthorized') }),
+      now: () => keyGenerationNow?.(),
+      current: (result: OpenDailyReviewResult, askedUnder: number | undefined) => (askedUnder === keyGenerationNow?.() || result.kind !== 'Ready' || !result.diagnostics ? result : { ...result, diagnostics: result.diagnostics.filter(({ kind }) => kind !== 'Unauthorized') }),
     }),
-    [],
+    [keyGenerationNow],
   );
 }
 

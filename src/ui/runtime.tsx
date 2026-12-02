@@ -31,7 +31,7 @@ export interface RuntimeState {
   readonly keyRefused?: boolean;
   readonly setKeyRefused?: (refused: boolean) => void;
   // Which key the shell is on: it moves on each time Price data saves or removes a key, so an answer to a request made under an earlier key can be told apart.
-  readonly keyGeneration?: number;
+  readonly keyGenerationNow?: () => number;
   // A key was saved or removed on Price data: the refusal of the old key is cleared, and the generation moves on.
   readonly keyChanged?: () => void;
 }

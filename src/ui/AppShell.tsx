@@ -279,10 +279,12 @@ export function AppShell({
   // The pricing provider refused the key, as far as any screen was told since this page loaded; Price data says so (memory only).
   const [keyRefused, setKeyRefused] = useState(false);
   // Which key the shell is on: Price data moves it on each time a key is saved or removed, so a refusal answered to a request made under the old key is told apart.
-  const [keyGeneration, setKeyGeneration] = useState(0);
+  // A ref, so a screen that has gone, or one not yet re-rendered, still reads the current key when its answer arrives.
+  const keyGeneration = useRef(0);
+  const keyGenerationNow = useCallback(() => keyGeneration.current, []);
   const keyChanged = () => {
     setKeyRefused(false);
-    setKeyGeneration((generation) => generation + 1);
+    keyGeneration.current += 1;
   };
   // At most one request at a time: the ref guards calls in the same tick, the state disables the buttons.
   const requestPending = useRef(false);
@@ -591,7 +593,7 @@ export function AppShell({
         priceDataTo: routes.find((route) => route.id === "price-data")?.path,
         keyRefused,
         setKeyRefused,
-        keyGeneration,
+        keyGenerationNow,
         keyChanged,
         timeZone: "timeZone" in status ? status.timeZone : undefined,
       }}

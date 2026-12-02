@@ -2605,8 +2605,9 @@ describe('the Marks step with fetched Marks (T11.17)', () => {
   it('should ignore a refusal from a Review asked under an earlier key, and set it from one asked under the current key', async () => {
     const setKeyRefused = vi.fn();
     const now = () => '2026-10-12T21:00:00Z';
-    const answer = (generation: number) => (
-      <RuntimeContext.Provider value={{ writable: true, timeZone: 'America/New_York', report: () => undefined, setKeyRefused, keyGeneration: generation }}>
+    let generation = 0;
+    const answer = () => (
+      <RuntimeContext.Provider value={{ writable: true, timeZone: 'America/New_York', report: () => undefined, setKeyRefused, keyGenerationNow: () => generation }}>
         <MemoryRouter initialEntries={['/review']}>
           <ReviewView facade={facade} now={now} onDirtyChange={() => undefined} />
         </MemoryRouter>
@@ -2616,15 +2617,15 @@ describe('the Marks step with fetched Marks (T11.17)', () => {
     const facade = cardFacade();
     let answerOpen!: (review: Ready) => void;
     vi.mocked(facade.DailyReview.open).mockReturnValueOnce(new Promise((resolve) => (answerOpen = resolve as (review: Ready) => void)));
-    const { rerender } = render(answer(0));
-    rerender(answer(1));
+    render(answer());
+    generation = 1;
     answerOpen(fetchedReview({ diagnostics: [{ kind: 'Unauthorized' }] }));
     await marksPanel();
     expect(setKeyRefused).not.toHaveBeenCalled();
     cleanup();
     // Asked under key 1 and answered under it: the refusal stands.
     vi.mocked(facade.DailyReview.open).mockResolvedValue(fetchedReview({ diagnostics: [{ kind: 'Unauthorized' }] }));
-    render(answer(1));
+    render(answer());
     await marksPanel();
     expect(setKeyRefused).toHaveBeenCalledWith(true);
   });
