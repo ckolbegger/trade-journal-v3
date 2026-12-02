@@ -51,6 +51,16 @@ function failureOf(result: Awaited<ReturnType<UiFacade['MarketData']['recover']>
   return result.diagnostics.some((d) => d.kind === 'RateLimited') ? 'LimitUsed' : undefined;
 }
 
+// Whether the provider answered and accepted the key. Nothing in the result says a call was made, so a recovery counts only when it holds what an answer alone produces:
+// a price it returned, or a diagnostic about its answer. Failing to reach the provider, no setup, and a Workspace that is not Writable prove nothing.
+const ANSWERED = ['RateLimited', 'Partial', 'NoQuote', 'Unsupported'];
+function providerAccepted(result: Awaited<ReturnType<UiFacade['MarketData']['recover']>>): boolean {
+  if (result.kind !== 'Recovered') return false;
+  const kinds = result.diagnostics.map((d) => d.kind);
+  if (kinds.some((kind) => kind === 'Unreachable' || kind === 'Unauthorized' || kind === 'NotConfigured' || kind === 'NeedsSetup' || kind === 'NotWritable')) return false;
+  return (result.provisional?.length ?? 0) > 0 || kinds.some((kind) => ANSWERED.includes(kind));
+}
+
 // A regular session is an exchange day's session from its open until its close (as Market Data fetches only then, A332).
 const inSession = (today: Today, now: number): boolean => today !== 'None' && today.tradingDate === exchangeDateOf(now) && now >= Date.parse(today.openInstant) && now < Date.parse(today.closeInstant);
 
@@ -157,8 +167,9 @@ export function useLatestPrices(facade: UiFacade, keys: readonly string[], rerea
     void facade.MarketData.recover({ context: { kind: 'Current', asOf }, instruments: keys.map((instrumentKey) => ({ instrumentKey, earliestExposure: asOf })) })
       .then(
         (result) => {
-          // An answer that got through says whether the key was refused (Price data shows it until the page is reloaded); a request that failed says nothing of the key.
-          if (result.kind === 'Recovered') setKeyRefused?.(result.diagnostics.some((d) => d.kind === 'Unauthorized'));
+          // Price data shows a refusal until the page is reloaded: an Unauthorized answer sets it, and only an answer that accepted the key clears it.
+          if (result.kind === 'Recovered' && result.diagnostics.some((d) => d.kind === 'Unauthorized')) setKeyRefused?.(true);
+          else if (providerAccepted(result)) setKeyRefused?.(false);
           return failureOf(result);
         },
         (): Failure => 'Unreachable',

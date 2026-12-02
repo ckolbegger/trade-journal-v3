@@ -35,7 +35,7 @@ const sessionAnswer = (request: { readonly context: { readonly asOf: string } })
   return Promise.resolve(date === '2026-10-13' && tuesdayDone ? { kind: 'Session', tradingDate: '2026-10-13', openInstant: '2026-10-13T13:30:00Z', closeInstant: '2026-10-13T20:00:00Z' } : { kind: 'Session', tradingDate: '2026-10-09', openInstant: '2026-10-09T13:30:00Z', closeInstant: '2026-10-09T20:00:00Z' });
 };
 const enabled = { state: 'Enabled', revision: 1, providerId: 'p', keySaved: true } as const;
-const recovered = (diagnostics: readonly unknown[] = []) => ({ kind: 'Recovered', frames: [], resolutions: [], gaps: [], manualTasks: [], diagnostics, provisional: [] }) as never;
+const recovered = (diagnostics: readonly unknown[] = [], provisional: readonly unknown[] = []) => ({ kind: 'Recovered', frames: [], resolutions: [], gaps: [], manualTasks: [], diagnostics, provisional }) as never;
 
 function openList(items: readonly unknown[], options: { configuration?: unknown; recover?: unknown; writable?: boolean; setKeyRefused?: (refused: boolean) => void } = {}) {
   const facade = facadeDouble();
@@ -298,9 +298,26 @@ describe('a refused key', () => {
     expect(await screen.findByText("Couldn't get prices. Try again later.")).toBeTruthy();
     expect(setKeyRefused).toHaveBeenLastCalledWith(true);
     await waitFor(() => expect(button().getAttribute('aria-busy')).toBe('false'));
+    // The provider answered with a price and no refusal: it accepted the key.
+    recover.mockImplementationOnce(() => Promise.resolve(recovered([], [{ instrumentKey: 'ABC', tradingDate: '2026-10-13', price: '1.00', observedAt: AT_1000, providerId: 'p' }])));
     fireEvent.click(button());
     await waitFor(() => expect(screen.queryByText("Couldn't get prices. Try again later.")).toBeNull());
     expect(setKeyRefused).toHaveBeenLastCalledWith(false);
+  });
+
+  it.each([
+    ['the provider could not be reached', [{ kind: 'Unreachable' }]],
+    ['the provider is not set up', [{ kind: 'NeedsSetup' }]],
+    ['nothing was asked of the provider', []],
+  ])('should keep the refusal when a later press got no answer from the provider, as when %s', async (_, diagnostics) => {
+    const setKeyRefused = vi.fn();
+    const facade = openList([stock], { setKeyRefused });
+    await ready();
+    vi.mocked(facade.MarketData.recover).mockImplementationOnce(() => Promise.resolve(recovered(diagnostics)));
+    fireEvent.click(button());
+    await waitFor(() => expect(button().getAttribute('aria-busy')).toBe('true'));
+    await waitFor(() => expect(button().getAttribute('aria-busy')).toBe('false'));
+    expect(setKeyRefused).not.toHaveBeenCalledWith(false);
   });
 });
 
