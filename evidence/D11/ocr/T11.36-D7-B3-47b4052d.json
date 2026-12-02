@@ -1,0 +1,151 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 6 selected item(s).",
+  "summary": {
+    "files_reviewed": 6,
+    "comments": 0,
+    "total_tokens": 55727,
+    "input_tokens": 55010,
+    "output_tokens": 717,
+    "cache_read_tokens": 29440,
+    "elapsed": "19s"
+  },
+  "tool_calls": {
+    "total": 14,
+    "by_tool": {
+      "code_search": 3,
+      "file_read": 9,
+      "file_read_diff": 2
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "Application shell and runtime integration",
+      "files": [
+        "src/ui/AppShell.tsx",
+        "src/ui/runtime.tsx"
+      ]
+    },
+    {
+      "label": "Latest-price behavior and screen coverage",
+      "files": [
+        "src/ui/screens/MarksStep.test.tsx",
+        "src/ui/screens/ReviewView.tsx",
+        "src/ui/screens/TradeListLatestPrices.test.tsx",
+        "src/ui/useLatestPrices.ts"
+      ]
+    }
+  ],
+  "session_id": "3653b6ad-c28e-41e1-83ab-56be76819910",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "3653b6ad-c28e-41e1-83ab-56be76819910",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "47b4052d",
+      "resolved_base": "ca45deecc666b3326ea8dbef17ca7e1cdc2b1809",
+      "resolved_head": "47b4052d1937826e9883bfd6e9503caf5e55480b",
+      "exact_range": "ca45deecc666b3326ea8dbef17ca7e1cdc2b1809..47b4052d1937826e9883bfd6e9503caf5e55480b",
+      "source_artifact_sha256": "a1ec992f25aebcc8230c7c4b8a9dc13e5b8a447a13d48357955946d9cc2f1a5e"
+    },
+    "execution": {
+      "ocr_version": "v1.14.6",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "1728d6fbf13ec180a4f8fea35d8e89f022632ae57123bc93848ff5e96777505c",
+          "path": "src/ui/AppShell.tsx",
+          "fingerprint": "05645daa7e732355cd225859ba3777bd4c56f2eba09919518b430b5718f06b1e"
+        },
+        {
+          "item_id": "1a8b204813f2ba42444221ccf71dd5d66d82adae9a0ef7d191f74dc7f17e40e2",
+          "path": "src/ui/screens/MarksStep.test.tsx",
+          "fingerprint": "07ec480d0c2ddf3b7bbed46ab60cbeb871cc08602a193606f8a4a9b2e2bf70b3"
+        },
+        {
+          "item_id": "283ebefac2c60d6d6998b55d1afd9be604b7deab20c19c170a05cdbec6e41100",
+          "path": "src/ui/screens/TradeListLatestPrices.test.tsx",
+          "fingerprint": "56343f62e791c3bdbeff1d7b485220a9e36289166178870ac86a2fc0939cddb1"
+        },
+        {
+          "item_id": "67c8cc015993669e767b5de712c0acddfac2093780ae942de657a04784ed8024",
+          "path": "src/ui/runtime.tsx",
+          "fingerprint": "4f64d62b93ce10e753907d87b5959939efae9ad3e5d6480480af8694a40bbc59"
+        },
+        {
+          "item_id": "6903a9d0dd0bccd77bdf3134def1dc31529aa0443996868ada464eb5e2c06e4a",
+          "path": "src/ui/screens/ReviewView.tsx",
+          "fingerprint": "fae3e3ce647a2b2fa17d59fffb446bc8f4a45eccb137c85bfd446f4141f8bda1"
+        },
+        {
+          "item_id": "f9fb7eed6e9400ff64882ae35fad73de1aa1800845c0dff130471fab5dbca3f7",
+          "path": "src/ui/useLatestPrices.ts",
+          "fingerprint": "008da75b5da7540928b9af3da1c4c6f3904971af38f8168693fb4726bd8c0714"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "1728d6fbf13ec180a4f8fea35d8e89f022632ae57123bc93848ff5e96777505c",
+          "path": "src/ui/AppShell.tsx",
+          "fingerprint": "05645daa7e732355cd225859ba3777bd4c56f2eba09919518b430b5718f06b1e"
+        },
+        {
+          "item_id": "1a8b204813f2ba42444221ccf71dd5d66d82adae9a0ef7d191f74dc7f17e40e2",
+          "path": "src/ui/screens/MarksStep.test.tsx",
+          "fingerprint": "07ec480d0c2ddf3b7bbed46ab60cbeb871cc08602a193606f8a4a9b2e2bf70b3"
+        },
+        {
+          "item_id": "283ebefac2c60d6d6998b55d1afd9be604b7deab20c19c170a05cdbec6e41100",
+          "path": "src/ui/screens/TradeListLatestPrices.test.tsx",
+          "fingerprint": "56343f62e791c3bdbeff1d7b485220a9e36289166178870ac86a2fc0939cddb1"
+        },
+        {
+          "item_id": "67c8cc015993669e767b5de712c0acddfac2093780ae942de657a04784ed8024",
+          "path": "src/ui/runtime.tsx",
+          "fingerprint": "4f64d62b93ce10e753907d87b5959939efae9ad3e5d6480480af8694a40bbc59"
+        },
+        {
+          "item_id": "6903a9d0dd0bccd77bdf3134def1dc31529aa0443996868ada464eb5e2c06e4a",
+          "path": "src/ui/screens/ReviewView.tsx",
+          "fingerprint": "fae3e3ce647a2b2fa17d59fffb446bc8f4a45eccb137c85bfd446f4141f8bda1"
+        },
+        {
+          "item_id": "f9fb7eed6e9400ff64882ae35fad73de1aa1800845c0dff130471fab5dbca3f7",
+          "path": "src/ui/useLatestPrices.ts",
+          "fingerprint": "008da75b5da7540928b9af3da1c4c6f3904971af38f8168693fb4726bd8c0714"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "2403c5027738fed98aa8c3be85d89081c93b0144159dcf4084545385a0240919",
+          "path": "evidence/D11/tdd-log/T11.36-D7-B3.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 19038
+  }
+}

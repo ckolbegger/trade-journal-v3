@@ -1315,3 +1315,37 @@ The user's direction: one run after all the fixes, none per task. ocr on T11.36-
 | Static and verification checks | 14 of 14 exit 0 | `evidence/D11/suite-runs/T11.36-D-fixes-checks.txt` |
 
 Commit `9d0d2ba5`; run complete (`run-complete.sh`). browser-4 at 7.2 minutes is under the 8-minute line, so no browser-5 stage yet.
+
+### T11.36-D7
+
+ocr of T11.36-D7 (session 4f0fa82a): complete, 10 files, 2 findings. `evidence/D11/ocr/T11.36-D7-35d1bb8d.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | bug | `src/ui/useLatestPrices.ts:161` | Any `Recovered` result clears the refused flag, even when nothing checked the key (an `Unreachable` failure, or a recovery that made no provider call) | Valid | bug task T11.36-D7-B1 |
+| medium | bug | `src/ui/useLatestPrices.ts:161` | A slow request started with the old key can answer `Unauthorized` after a new key is saved and set the flag against the new key | Valid | bug task T11.36-D7-B2 |
+
+ocr on `d0f80ebe..35d1bb8d` (T11.36-D7 and D8, recorded under D7; nothing on D8's link): two Valid findings, each its own bug task.
+- **T11.36-D7-B1:** Get latest prices clears the refusal on any `Recovered` result, so after an `Unauthorized` answer a retry during an outage (`Unreachable`), or a recovery that made no provider call (`NeedsSetup`, `NotWritable`, no open session), shows "Connected · key saved" though nothing checked the key. Cases: it should keep the refusal when the answer is `Unreachable`; it should keep it when no provider call was made; it should clear it when the provider answered without `Unauthorized`.
+- **T11.36-D7-B2:** a request started under the old key can answer `Unauthorized` after a new key is saved, setting the refusal against the new key. Cases: it should ignore a refusal from a request started before the key was saved or removed; it should still set it from a request started under the current key.
+
+### T11.36-D7-B1
+
+ocr of T11.36-D7-B1 (session 3937bfba): complete, 8 files, 2 findings. `evidence/D11/ocr/T11.36-D7-B1-ca45deec.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| high | bug | `src/ui/useLatestPrices.ts:96-99` | The hook's generation ref stops updating once the screen unmounts, so a press pending while the trader goes to Price data and saves a new key still sets the refusal on the new key | Valid | bug task T11.36-D7-B3 |
+| medium | bug | `src/ui/screens/ReviewView.tsx:127-130` | The Review's generation ref updates in a passive effect, so an old-key answer between the commit and the effect flush could be accepted | Doubtful, can't happen today: the key changes only on Price data, a separate route, so no Review is mounted then | tech debt (B3's shared generation read also closes it) |
+
+*T11.36-D7-B1 `030a32cf` and T11.36-D7-B2 `ca45deec` done.* B1: Get latest prices clears the refusal only when the answer carries something only a provider answer produces (a held provisional price, or a RateLimited, Partial, NoQuote or Unsupported diagnostic) and none of Unreachable, Unauthorized, NotConfigured, NeedsSetup, NotWritable; an answer with no diagnostics and no price keeps it. B2: the shell holds `keyGeneration` and gives Price data `keyChanged()` (clears the refusal and bumps it on a Saved save or removal); Get latest prices and the Review's open capture it at the start and ignore a refusal or clear from an earlier one (the Review strips the stale `Unauthorized`, so its W171 line doesn't show either). Red then green; 36 browser cases across key-refused, review-diagnostics, price-data, provisional; unit 1704 in `src/ui`.
+
+ocr on B1 and B2 (recorded under B1): one Valid, one Doubtful.
+- **T11.36-D7-B3:** `useLatestPrices.ts:96-99` reads the generation from a ref an effect refreshes, which stops once the screen unmounts; a press pending while the trader goes to Price data and saves a new key still passes the check and sets the refusal on the new key. Cases: it should ignore a refusal answered after the screen unmounted and a key was saved; read the current generation from the shell at answer time, not a per-screen copy.
+- The Review's passive-effect gap is Doubtful and can't happen today (no Review is mounted while Price data changes the key): to `tech-debt.md`; B3's shared read closes it anyway.
+
+### T11.36-D7-B3
+
+*T11.36-D7-B3 done* `47b4052d`: the shell holds the key generation in a ref; `RuntimeState.keyGenerationNow` (replacing `keyGeneration`) reads it, and Get latest prices and the Review's open compare the generation they started under with it when the answer arrives; the per-screen refs and their effects are gone (which also closes the Doubtful passive-effect gap). Red then green; browser 36 passed across the four d11 files; unit 1705 in `src/ui`; typecheck, tsc6, lint, lint:deps exit 0.
+
+ocr of T11.36-D7-B3 (session 3653b6ad): complete, 6 files, no findings. `evidence/D11/ocr/T11.36-D7-B3-47b4052d.json`.

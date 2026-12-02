@@ -48,6 +48,7 @@ Style-only ocr findings, Doubtful ocr findings that can't happen in the app toda
   - The Marks cell "$27.20 at 10:00 AM · provisional" breaks over three lines at 320, leaving "·" alone.
   - Price History at 320: the Bar session's column is off-screen until scrolled, and its cells aren't focusable (high and low reach touch users only through the cell name).
 - **Critic-5 minor observations:** a press on a single-Instrument Trade with no quote changes nothing and says nothing (A346: unlabelled); the option Open list at 375 cuts the Entry column until the table is scrolled (the page doesn't scroll sideways).
+- **ocr T11.36-D7-B1 (`ca45deec`), Doubtful: the Review's key generation ref updates in a passive effect** (`ReviewView.tsx:127-130`), so an old-key answer between the commit and the flush could pass. The key changes only on Price data, a separate route, so no Review is mounted then.
 
 ## Review with the user (2026-12-01)
 
