@@ -1298,6 +1298,8 @@ ocr of T11.36-D5 (session fd277a80): complete, 7 files, no findings. `evidence/D
 
 *T11.36-D11 and T11.36-D12 done, Standard (no coordinator or module computation changed):* `8e891e4b` the Trade page's Marks table shows Change against Yesterday's Mark while today's cell is a Provisional Price (e.g. $57.80 vs $53.00: +$4.80), with the table's own `signed(...)` format; a W178 cell (valued from a Mark) keeps "—". `9d0d2ba5` Get latest prices and the W157 line move into the left column, between the identity card and the P&L card (new `CockpitProps.railNotes`): heading, then Get latest prices, then the line, directly above the P&L card. The "Couldn't refresh the page" line is unmoved. Red by assertion, then green; no first-run passes. Browser: layout, provisional, key-refused, d8p/cockpit, d2/cockpit-layout, 32 passed; unit 1499 in `src/ui/screens` and `src/ui/cockpit`.
 
+ocr of T11.36-D11 (session 7e2cba25): complete, 6 files, no findings. `evidence/D11/ocr/T11.36-D11-9d0d2ba5.json`.
+
 ### T11.36-D fixes: complete cumulative run
 
 The user's direction: one run after all the fixes, none per task. ocr on T11.36-D7, D8 and on D11, D12 was waiting on ocr's usage limit when this ran.

@@ -1,0 +1,145 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 6 selected item(s).",
+  "summary": {
+    "files_reviewed": 6,
+    "comments": 0,
+    "total_tokens": 42355,
+    "input_tokens": 41873,
+    "output_tokens": 482,
+    "cache_read_tokens": 10240,
+    "elapsed": "16s"
+  },
+  "tool_calls": {
+    "total": 7,
+    "by_tool": {
+      "code_search": 1,
+      "file_read": 6
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "Trade detail cockpit and latest-price behavior",
+      "files": [
+        "src/ui/cockpit/drawers/today.props.ts",
+        "src/ui/screens/TradeDetail.test.tsx",
+        "src/ui/screens/TradeDetail.tsx",
+        "src/ui/screens/TradeDetailLatestPrices.test.tsx",
+        "src/ui/screens/trade-detail/Cockpit.tsx"
+      ]
+    },
+    {
+      "label": "Restore-key end-to-end test cleanup",
+      "files": [
+        "e2e/d11/restore-key.spec.ts"
+      ]
+    }
+  ],
+  "session_id": "7e2cba25-2cce-4af7-84ee-a44894e34d55",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "7e2cba25-2cce-4af7-84ee-a44894e34d55",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "range",
+      "requested_from": "03bab9cb",
+      "requested_head": "9d0d2ba5",
+      "resolved_base": "03bab9cb63c5853d40e9b5966edfb31c756ee325",
+      "resolved_head": "9d0d2ba5bd712ad28c718fb82175c7f0a9399ccf",
+      "exact_range": "03bab9cb63c5853d40e9b5966edfb31c756ee325..9d0d2ba5bd712ad28c718fb82175c7f0a9399ccf",
+      "source_artifact_sha256": "99551637b11286c28a9f7f9de9a6c31a0b3ae19f9de2815fb168883c64bfb147"
+    },
+    "execution": {
+      "ocr_version": "v1.14.6",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "32324d8d19d699137dd8856d63be732aa3ba10038ca0ecf4333d4692941f7dc5",
+          "path": "src/ui/cockpit/drawers/today.props.ts",
+          "fingerprint": "9692215db11ffedeea17847d569b2f5cb53d6c1b882c8f537eec56aa42c17733"
+        },
+        {
+          "item_id": "4bef282ec0dc6c7cd0fa2bf6f5db680b17ce8a78b337af77eba2134fd8d9a3f5",
+          "path": "src/ui/screens/TradeDetail.tsx",
+          "fingerprint": "33b0c9d54a6c48e696afbbec17bfd461ac1bfaa436b3094dd95ed2a3809d23dd"
+        },
+        {
+          "item_id": "52fc9e0f740af4668e49bfd2e1199ec69a0393f16df133159ee993f5599d280c",
+          "path": "src/ui/screens/trade-detail/Cockpit.tsx",
+          "fingerprint": "343e11e282c9cba1c7a3cbda9d009b233bd5c03bc278fe95ce17f3ff0b8fe74d"
+        },
+        {
+          "item_id": "7a6b66edcfdf4d351178b4026545647c2c6148a04069f6f4fb265dbe12a39b41",
+          "path": "src/ui/screens/TradeDetail.test.tsx",
+          "fingerprint": "9d9ccd2530ad2f92bfc525a0353f0a9f85b41ded3fb626bbf52f1b72f30c0195"
+        },
+        {
+          "item_id": "c8387f6580439ce85071b93e1613b377b45f7fd291e3088588242c367b3f47b4",
+          "path": "src/ui/screens/TradeDetailLatestPrices.test.tsx",
+          "fingerprint": "67e192631e92a331c7418f3bf999d8d696ec669d321c427093ecdc514acab2b3"
+        },
+        {
+          "item_id": "f1b9f6dc5b056c8918edd0a4a6dbe68a5c6bfb790f7992ca564624f3f21e47cb",
+          "path": "e2e/d11/restore-key.spec.ts",
+          "fingerprint": "397cdf22c120946e7344a3a6811d15e04318312090b2ece02e317498a2f8a789"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "32324d8d19d699137dd8856d63be732aa3ba10038ca0ecf4333d4692941f7dc5",
+          "path": "src/ui/cockpit/drawers/today.props.ts",
+          "fingerprint": "9692215db11ffedeea17847d569b2f5cb53d6c1b882c8f537eec56aa42c17733"
+        },
+        {
+          "item_id": "4bef282ec0dc6c7cd0fa2bf6f5db680b17ce8a78b337af77eba2134fd8d9a3f5",
+          "path": "src/ui/screens/TradeDetail.tsx",
+          "fingerprint": "33b0c9d54a6c48e696afbbec17bfd461ac1bfaa436b3094dd95ed2a3809d23dd"
+        },
+        {
+          "item_id": "52fc9e0f740af4668e49bfd2e1199ec69a0393f16df133159ee993f5599d280c",
+          "path": "src/ui/screens/trade-detail/Cockpit.tsx",
+          "fingerprint": "343e11e282c9cba1c7a3cbda9d009b233bd5c03bc278fe95ce17f3ff0b8fe74d"
+        },
+        {
+          "item_id": "7a6b66edcfdf4d351178b4026545647c2c6148a04069f6f4fb265dbe12a39b41",
+          "path": "src/ui/screens/TradeDetail.test.tsx",
+          "fingerprint": "9d9ccd2530ad2f92bfc525a0353f0a9f85b41ded3fb626bbf52f1b72f30c0195"
+        },
+        {
+          "item_id": "c8387f6580439ce85071b93e1613b377b45f7fd291e3088588242c367b3f47b4",
+          "path": "src/ui/screens/TradeDetailLatestPrices.test.tsx",
+          "fingerprint": "67e192631e92a331c7418f3bf999d8d696ec669d321c427093ecdc514acab2b3"
+        },
+        {
+          "item_id": "f1b9f6dc5b056c8918edd0a4a6dbe68a5c6bfb790f7992ca564624f3f21e47cb",
+          "path": "e2e/d11/restore-key.spec.ts",
+          "fingerprint": "397cdf22c120946e7344a3a6811d15e04318312090b2ece02e317498a2f8a789"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": []
+    },
+    "elapsed_ms": 15798
+  }
+}
