@@ -175,6 +175,18 @@ describe('PriceTrack pure geometry', () => {
     expect(collapsed.endLabels).toEqual(['—', '—']);
   });
 
+  it('defaults priorMarker label to Prior when priorLabel is null', () => {
+    const defaultPriorLabel = buildPriceTrackGeometry({
+      symbol: 'AXIO',
+      zones: [],
+      entryPrice: null,
+      currentMark: fromDecimalString('52.00'),
+      priorMark: fromDecimalString('51.00'),
+      priorLabel: null,
+    });
+    expect(defaultPriorLabel.priorMarker?.label).toBe('Prior $51.00');
+  });
+
   it('maintains bounded percents, non-negative zone widths, and monotonic axis mapping across random signed prices', () => {
     const centsArb = fc.integer({ min: -50000, max: 50000 });
     const dirArb = fc.constantFrom<'Below' | 'Above'>('Below', 'Above');

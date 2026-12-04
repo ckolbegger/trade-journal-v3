@@ -424,4 +424,61 @@ describe('GaugeMeter pure geometry', () => {
       { numRuns: 150 },
     );
   });
+
+  it('omits unavailable boundary ticks, labels, and arrows when both boundary totals are null', () => {
+    const base = makeStockEvaluation({ mark: '52.00' });
+    const unavailableBounds: AvailableTradeEvaluation = {
+      ...base,
+      atStopTotalPnl: null,
+      atTargetTotalPnl: null,
+    };
+    const noBoundsGeom = buildGaugeGeometry({
+      symbol: 'BREN',
+      evaluation: unavailableBounds,
+      big: true,
+    });
+    expect(noBoundsGeom.ticks.map((t) => t.kind)).toEqual(['zero']);
+    expect(noBoundsGeom.labels).toEqual([]);
+    expect(noBoundsGeom.arrows).toEqual([]);
+    expect(noBoundsGeom.sentence).toBe('BREN P&L +$200.00.');
+  });
+
+  it('renders single available boundary with centered y=48 arrow when only one boundary is null', () => {
+    const base = makeStockEvaluation({ mark: '52.00' });
+    const stopOnlyGeom = buildGaugeGeometry({
+      symbol: 'BREN',
+      evaluation: { ...base, atTargetTotalPnl: null },
+      big: true,
+    });
+    expect(stopOnlyGeom.ticks.map((t) => t.kind)).toEqual(['zero', 'stop']);
+    expect(stopOnlyGeom.labels.map((l) => l.text)).toEqual(['Stop -$250.00']);
+    expect(stopOnlyGeom.arrows).toHaveLength(1);
+    expect(stopOnlyGeom.arrows[0]).toMatchObject({ color: CHART_COLORS.down, cy: 48 });
+
+    const targetOnlyGeom = buildGaugeGeometry({
+      symbol: 'BREN',
+      evaluation: { ...base, atStopTotalPnl: null },
+      big: true,
+    });
+    expect(targetOnlyGeom.ticks.map((t) => t.kind)).toEqual(['zero', 'target']);
+    expect(targetOnlyGeom.labels.map((l) => l.text)).toEqual(['Target +$500.00']);
+    expect(targetOnlyGeom.arrows).toHaveLength(1);
+    expect(targetOnlyGeom.arrows[0]).toMatchObject({ color: CHART_COLORS.up, cy: 48 });
+  });
+
+  it('points both same-side arrows left with Target closer on y=44 when Target is reached', () => {
+    // Target Reached (+$600 vs atTarget +$500, atStop -$250) -> both arrows point left, Target is closer (y=44)
+    const targetExceeded = makeStockEvaluation({ mark: '56.00' });
+    const exceededGeom = buildGaugeGeometry({
+      symbol: 'AXIO',
+      evaluation: targetExceeded,
+      big: true,
+    });
+    expect(exceededGeom.arrows.map((a) => [a.color, a.cy])).toEqual([
+      [CHART_COLORS.down, 53],
+      [CHART_COLORS.up, 44],
+    ]);
+    expect(exceededGeom.arrows[0]?.headPath).toMatch(/l7 -4v8z$/);
+    expect(exceededGeom.arrows[1]?.headPath).toMatch(/l7 -4v8z$/);
+  });
 });
