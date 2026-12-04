@@ -22,7 +22,7 @@ import {
   type TradeInstrumentKind,
 } from '../shared/instrument';
 import type { TradeAnalysisCalendar } from './calendar-port';
-import type { DerivedLongStockState } from './derive';
+import type { DerivedTradeState } from './derive';
 import {
   computeConditionBoundaryTotalPnl,
   isTriggerHit,
@@ -101,7 +101,7 @@ export type MaxRewardResult =
   | { readonly kind: 'Unbounded'; readonly display: 'No cap above' }
   | { readonly kind: 'Unavailable'; readonly reason: string };
 
-export interface AvailableLongStockEvaluation {
+export interface AvailableTradeEvaluation {
   readonly availability: 'Available';
   readonly sessionDate: string;
   readonly currentMark: Rational;
@@ -151,7 +151,7 @@ export interface PartialTradeEvaluationDetails {
   readonly acknowledgedOptionUnavailable: boolean;
 }
 
-export interface UnavailableLongStockEvaluation {
+export interface UnavailableTradeEvaluation {
   readonly availability: 'Unavailable';
   readonly expectedSessionDate: string;
   readonly acknowledgedUnavailable: boolean;
@@ -161,7 +161,7 @@ export interface UnavailableLongStockEvaluation {
    */
   readonly priorContext: {
     readonly asOfSessionDate: string;
-    readonly evaluation: AvailableLongStockEvaluation;
+    readonly evaluation: AvailableTradeEvaluation;
   } | null;
   readonly partial: PartialTradeEvaluationDetails;
 }
@@ -180,16 +180,14 @@ export interface SettlementDueEvaluation {
   readonly targetConditions: readonly PartialConditionEvaluation[];
   readonly priorContext: {
     readonly asOfSessionDate: string;
-    readonly evaluation: AvailableLongStockEvaluation;
+    readonly evaluation: AvailableTradeEvaluation;
   } | null;
 }
 
 export type TradeEvaluation =
-  | AvailableLongStockEvaluation
-  | UnavailableLongStockEvaluation
+  | AvailableTradeEvaluation
+  | UnavailableTradeEvaluation
   | SettlementDueEvaluation;
-
-export type LongStockEvaluation = TradeEvaluation;
 
 export interface EvaluatePlanInput {
   readonly symbol?: string;
@@ -216,7 +214,7 @@ function formatConditionLabel(
 
 function evaluateSingleCondition(params: {
   readonly cond: PlanConditionRecord;
-  readonly derived: DerivedLongStockState;
+  readonly derived: DerivedTradeState;
   readonly plan: EvaluatePlanInput;
   readonly oneR: Rational;
   readonly currentTotalPnl: Rational | null;
@@ -468,7 +466,7 @@ function resolveStopsAndTargetsWithNearest(
 }
 
 function evaluateAtExactMarks(params: {
-  readonly derived: DerivedLongStockState;
+  readonly derived: DerivedTradeState;
   readonly plan: EvaluatePlanInput;
   readonly oneR: Rational;
   readonly underlyingMark: MarkPointInput;
@@ -481,7 +479,7 @@ function evaluateAtExactMarks(params: {
   >;
   readonly expirationSessionsLeft?: number | null;
   readonly expirationCalendarDaysLeft?: number | null;
-}): AvailableLongStockEvaluation {
+}): AvailableTradeEvaluation {
   const {
     derived,
     plan,
@@ -685,7 +683,7 @@ function evaluateAtExactMarks(params: {
 }
 
 export function evaluateTrade(input: {
-  readonly derived: DerivedLongStockState;
+  readonly derived: DerivedTradeState;
   readonly plan: EvaluatePlanInput;
   readonly originalPlannedRisk: SerializedRational;
   readonly expectedSessionDate: string;
@@ -696,7 +694,7 @@ export function evaluateTrade(input: {
   readonly priorOptionMark?: MarkPointInput | null;
   readonly todayUnavailableAcknowledged: boolean;
   readonly todayOptionUnavailableAcknowledged?: boolean;
-  readonly priorDerived?: DerivedLongStockState | null;
+  readonly priorDerived?: DerivedTradeState | null;
   readonly calendar?: Pick<
     TradeAnalysisCalendar,
     'countTradingSessionsBetween' | 'calendarDaysBetween'

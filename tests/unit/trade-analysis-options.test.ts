@@ -10,7 +10,10 @@ import {
 } from '../../src/catalog/reference-catalog';
 import { ExactNumber, fromDecimalString, fromInteger } from '../../src/shared/exact-number';
 import { assessTradePlan } from '../../src/trade-analysis/assess-plan';
-import { assessExitPlanConformance } from '../../src/trade-analysis/conditions';
+import {
+  assessExitPlanConformance,
+  computeConditionBoundaryTotalPnl,
+} from '../../src/trade-analysis/conditions';
 import {
   analyzeTradeAsOfSession,
   buildTradeReplayForSession,
@@ -1343,6 +1346,114 @@ describe('TradeAnalysis single-leg options (D9)', () => {
     expect(ev.targetCondition.explanation).toContain('if BREN is at $112.00 at expiration');
   });
 
+  it('keeps ExpirationIntrinsic boundary Unavailable when contract is null even if frozenLossDollars is populated', () => {
+    const assessed = assessTradePlan({
+      strategyProductKey: 'long-call',
+      symbol: 'BREN',
+      quantity: '1',
+      intendedEntryPrice: '4.00',
+      contractMode: 'Exact',
+      expirationDate: '2026-12-18',
+      strike: '100',
+      underlyingStopPrice: '95.00',
+      underlyingTargetPrice: '112.00',
+    });
+    expect(assessed.status).toBe('Accepted');
+    if (assessed.status !== 'Accepted') return;
+
+    const derived = deriveTradePosition({
+      storedLifecycleState: 'Open',
+      plan: {
+        strategyProductKey: 'long-call',
+        instrumentKind: 'Option',
+        positionSide: 'Long',
+        multiplier: 100,
+        optionContract: null,
+        plannedQuantity: ser('1'),
+        intendedEntryPrice: ser('4.00'),
+        stopPrice: ExactNumber.toJSON(assessed.stopPrice),
+        targetPrice: ExactNumber.toJSON(assessed.targetPrice),
+        planConditions: assessed.conditions,
+      },
+      originalPlannedRisk: ExactNumber.toJSON(assessed.baseline.originalPlannedRisk),
+      executions: [
+        makeExecution({
+          side: 'Buy',
+          quantity: '1',
+          fillPrice: '4.00',
+          fee: '0',
+          economicTime: '2026-11-10T15:00:00.000Z',
+        }),
+      ],
+    });
+
+    const ev = evaluateTrade({
+      derived,
+      plan: {
+        symbol: 'BREN',
+        instrumentKind: 'Option',
+        positionSide: 'Long',
+        optionRight: 'Call',
+        multiplier: 100,
+        optionContract: null,
+        plannedQuantity: ser('1'),
+        stopPrice: ExactNumber.toJSON(assessed.stopPrice),
+        targetPrice: ExactNumber.toJSON(assessed.targetPrice),
+        planConditions: assessed.conditions,
+      },
+      originalPlannedRisk: ExactNumber.toJSON(assessed.baseline.originalPlannedRisk),
+      expectedSessionDate: '2026-11-12',
+      entrySessionDate: '2026-11-10',
+      todayMark: { sessionDate: '2026-11-12', price: ser('101.00') },
+      priorMark: null,
+      todayOptionMark: { sessionDate: '2026-11-12', price: ser('4.50') },
+      priorOptionMark: null,
+      todayUnavailableAcknowledged: false,
+      todayOptionUnavailableAcknowledged: false,
+      calendar: nyseSessionCalendar,
+    });
+
+    expect(ev.availability).toBe('Available');
+    if (ev.availability !== 'Available') return;
+    expect(ev.stopConditions).toEqual([]);
+    expect(ev.targetConditions).toEqual([]);
+
+    expect(assessed.conditions.length).toBe(2);
+    for (const cond of assessed.conditions) {
+      expect(cond.monetaryBasis).toBe('ExpirationIntrinsic');
+      expect(Boolean(cond.frozenLossDollars || cond.frozenRewardDollars)).toBe(true);
+      expect(
+        computeConditionBoundaryTotalPnl({
+          cond,
+          realizedPnl: fromInteger(0),
+          avgEntry: fromDecimalString('4.00'),
+          openQty: fromInteger(1),
+          plannedQty: fromInteger(1),
+          unconsumedFee: fromInteger(0),
+          sideMult: fromInteger(100),
+          contract: null,
+        }),
+      ).toBeNull();
+    }
+
+    const stopCond = assessed.conditions.find((c) => c.role === 'Stop')!;
+    const frozenBoundaryTotal = computeConditionBoundaryTotalPnl({
+      cond: {
+        ...stopCond,
+        monetaryBasis: 'FrozenLossBoundary',
+        frozenLossDollars: ser('180.00'),
+      },
+      realizedPnl: fromInteger(0),
+      avgEntry: fromDecimalString('4.00'),
+      openQty: fromInteger(1),
+      plannedQty: fromInteger(1),
+      unconsumedFee: fromInteger(0),
+      sideMult: fromInteger(100),
+      contract: null,
+    });
+    expect(frozenBoundaryTotal).toEqual(fromDecimalString('-180.00'));
+  });
+
   it('attributes OCC expiration year out-of-range (1999/2100) to expirationDate without emitting a strike error', () => {
     for (const expirationDate of ['1999-12-17', '2100-01-15']) {
       const res = assessTradePlan({
@@ -1484,10 +1595,7 @@ describe('TradeAnalysis single-leg options (D9)', () => {
       expect(point.totalPnl).toEqual(ev.combinedPnl);
       expect(point.stopOverrun).toEqual(ev.stopCondition.overrunDollars);
       expect(computeTradeStanding(ev)).toEqual(point.standing);
-      expect(point.standing.kind).toBe('PastStop');
-      if (point.standing.kind === 'PastStop') {
-        expect(point.standing.overrunR).toBeGreaterThan(0);
-      }
+      expect(point.standing).toEqual({ kind: 'PastStop', overrunR: 0.1644 });
       const sessionAnalysis = analyzeTradeAsOfSession({
         trade: {
           id: 'trd-nvda-past-stop',
@@ -1605,7 +1713,7 @@ describe('TradeAnalysis single-leg options (D9)', () => {
 
       const standing = computeTradeStanding(ev);
       const point = replay.sessions[1]!;
-      expect(standing.kind).toBe('Inside');
+      expect(standing).toEqual({ kind: 'Inside', towards: 'Stop', pct: 51 });
       expect(point.standing).toEqual(standing);
     });
 
@@ -1674,7 +1782,7 @@ describe('TradeAnalysis single-leg options (D9)', () => {
 
       const standing = computeTradeStanding(ev);
       const point = replay.sessions[1]!;
-      expect(standing.kind).toBe('Inside');
+      expect(standing).toEqual({ kind: 'Inside', towards: 'Target', pct: 36 });
       expect(point.standing).toEqual(standing);
     });
 

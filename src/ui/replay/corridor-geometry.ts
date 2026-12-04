@@ -1,5 +1,5 @@
 import { toDecimalString, toMoneyString, type Rational } from '../../shared/exact-number';
-import type { LongStockReplayModel } from '../../trade-analysis/replay';
+import type { TradeReplayModel } from '../../trade-analysis/replay';
 
 export interface SparklinePoint {
   readonly sessionIndex: number;
@@ -256,7 +256,7 @@ function buildOpenLinePath(pts: readonly { readonly x: number; readonly y: numbe
 }
 
 export function buildSparklineGeometry(
-  model: LongStockReplayModel,
+  model: TradeReplayModel,
   width = 200,
   height = 48,
 ): SparklineGeometry {
@@ -334,7 +334,7 @@ export function buildSparklineGeometry(
 }
 
 export function buildCorridorGeometry(
-  model: LongStockReplayModel,
+  model: TradeReplayModel,
   options: { readonly width: number; readonly narrow: boolean; readonly selectedIndex: number },
 ): CorridorGeometry {
   const { width, narrow } = options;

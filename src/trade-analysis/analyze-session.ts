@@ -25,7 +25,7 @@ import type { TradeAnalysisCalendar } from './calendar-port';
 import {
   deriveTradePosition,
   deriveTradePositionAsOfSession,
-  type DerivedLongStockState,
+  type DerivedTradeState,
 } from './derive';
 import {
   computeTradeStanding,
@@ -97,11 +97,24 @@ export function resolveTradeShapeAndContract(
   };
 }
 
+export interface TradePlanAnalysisInput {
+  readonly strategyProductKey: string | null;
+  readonly instrumentKind: TradeInstrumentKind;
+  readonly positionSide: PositionSide;
+  readonly multiplier: 1 | 100;
+  readonly optionContract: OptionContractSpec | null;
+  readonly plannedQuantity: SerializedRational;
+  readonly intendedEntryPrice: SerializedRational;
+  readonly stopPrice: SerializedRational;
+  readonly targetPrice: SerializedRational;
+  readonly planConditions: TradeRecordRow['planConditions'];
+}
+
 export function buildPlanAnalysisInput(
   trade: TradeRecordRow,
   shape: ResolvedTradeShape,
   optionContractOverride?: OptionContractSpec | null,
-) {
+): TradePlanAnalysisInput {
   return {
     strategyProductKey: shape.strategyProductKey,
     instrumentKind: shape.instrumentKind,
@@ -146,8 +159,8 @@ export function resolveSymbolFrame(
 
 export interface TradeSessionAnalysis {
   readonly shape: ResolvedTradeShape;
-  readonly derived: DerivedLongStockState;
-  readonly priorDerived: DerivedLongStockState | null;
+  readonly derived: DerivedTradeState;
+  readonly priorDerived: DerivedTradeState | null;
   readonly entrySessionDate: string | undefined;
   readonly syncPrior: {
     readonly priorUnderlyingMark: MarketMarkRecord | null;
@@ -394,7 +407,7 @@ export function buildTradeReplayForSession(params: {
     positionSide: shape.positionSide,
     multiplier: shape.multiplier,
     optionContract: activeContract,
-    plan: buildPlanAnalysisInput(trade, shape, activeContract ?? trade.optionContract ?? null),
+    plan: buildPlanAnalysisInput(trade, shape, activeContract ?? undefined),
     originalPlannedRisk: trade.baseline.originalPlannedRisk,
     originalPlannedReward: trade.baseline.originalPlannedReward,
     sortedExecutions,
@@ -423,7 +436,7 @@ export function buildTradeReplayForSession(params: {
 export interface RequiredMarkTradeInput {
   readonly trade: TradeRecordRow;
   readonly shape: ResolvedTradeShape;
-  readonly derived: Pick<DerivedLongStockState, 'averageEntryPrice'>;
+  readonly derived: Pick<DerivedTradeState, 'averageEntryPrice'>;
   readonly entrySessionDate?: string;
 }
 

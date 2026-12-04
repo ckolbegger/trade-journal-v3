@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nyseSessionCalendar } from '../../src/market-data/session-calendar';
 import type { TradeRecordRow } from '../../src/persistence/idb';
+import { ExactNumber } from '../../src/shared/exact-number';
+import { assessTradePlan } from '../../src/trade-analysis/assess-plan';
 import { replayTrade } from '../../src/trade-analysis/replay';
 import type { TradeReplayView } from '../../src/trade-views/trade-views';
 import { ReplayOverlay } from '../../src/ui/replay/ReplayOverlay';
@@ -714,5 +716,62 @@ describe('CorridorChart & ReplayOverlay OHLC candlesticks (D10-12)', () => {
       .map((th) => th.textContent);
     expect(closeHeaders).not.toContain('Day Open');
     expect(closeHeaders).not.toContain('Day High');
+  });
+
+  it('renders missing-Mark copy instead of "At the Stop." when Underlying breaches without an Option Mark', () => {
+    const assessed = assessTradePlan({
+      strategyProductKey: 'long-call',
+      symbol: 'NVDA',
+      quantity: '1',
+      intendedEntryPrice: '7.00',
+      contractMode: 'Exact',
+      expirationDate: '2026-12-18',
+      strike: '150',
+      underlyingStopPrice: '140.00',
+      underlyingTargetPrice: '175.00',
+    });
+    expect(assessed.status).toBe('Accepted');
+    if (assessed.status !== 'Accepted') return;
+
+    const optionReplay = replayTrade({
+      tradeId: 'trd-opt-missing-hero',
+      symbol: 'NVDA',
+      instrumentKind: 'Option',
+      positionSide: 'Long',
+      multiplier: 100,
+      optionContract: assessed.optionContract,
+      sessions: ['2026-11-04', '2026-11-05'],
+      reviewDate: '2026-11-05',
+      plan: {
+        strategyProductKey: 'long-call',
+        instrumentKind: 'Option',
+        positionSide: 'Long',
+        multiplier: 100,
+        optionContract: assessed.optionContract,
+        plannedQuantity: ExactNumber.toJSON(assessed.quantity),
+        intendedEntryPrice: ExactNumber.toJSON(assessed.intendedEntryPrice),
+        stopPrice: ExactNumber.toJSON(assessed.stopPrice),
+        targetPrice: ExactNumber.toJSON(assessed.targetPrice),
+        planConditions: assessed.conditions,
+      },
+      originalPlannedRisk: ExactNumber.toJSON(assessed.baseline.originalPlannedRisk),
+      executions: [
+        makeExecution({
+          side: 'Buy',
+          quantity: '1',
+          fillPrice: '7.00',
+          fee: '0',
+          economicTime: '2026-11-04T15:00:00.000Z',
+        }),
+      ],
+      effectiveMarks: [{ sessionDate: '2026-11-05', price: ser('138.00') }],
+      effectiveOptionMarks: [],
+      calendar: nyseSessionCalendar,
+    });
+    const view: TradeReplayView = { ...buildSampleView(), replay: optionReplay };
+    render(<ReplayOverlay view={view} returnLabel="Back to Trade" onClose={vi.fn()} />);
+
+    expect(screen.getByText('A Mark is missing for this session.')).toBeInTheDocument();
+    expect(screen.queryByText('At the Stop.')).not.toBeInTheDocument();
   });
 });

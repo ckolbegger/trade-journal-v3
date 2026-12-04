@@ -5,7 +5,7 @@ import {
 } from '../../journal/journal';
 import { formatOptionContractShort } from '../../shared/instrument';
 import type {
-  LongStockReplayModel,
+  TradeReplayModel,
   ReplayKeyMoment,
   ReplaySessionPoint,
 } from '../../trade-analysis/replay';
@@ -53,37 +53,37 @@ interface ReplayOverlayProps {
 }
 
 function buildHeroLine(session: ReplaySessionPoint): string {
-  if (!session.hasEntered || session.standing.kind === 'NotEntered') {
-    return 'Not entered yet.';
-  }
-  if (session.isClosed || session.standing.kind === 'Closed') {
-    return 'Closed. Nothing held.';
-  }
-  if (session.standing.kind === 'Oversold') {
-    return 'Position oversold (derived integrity block).';
-  }
-  if (session.inProgress || session.standing.kind === 'InProgress') {
-    return "Session still open — waiting for today's close.";
+  switch (session.standing.kind) {
+    case 'NotEntered':
+      return 'Not entered yet.';
+    case 'Closed':
+      return 'Closed. Nothing held.';
+    case 'Oversold':
+      return 'Position oversold (derived integrity block).';
+    case 'InProgress':
+      return "Session still open — waiting for today's close.";
+    default:
+      break;
   }
   if (session.totalPnl === null) {
     return session.unavailableAcknowledged
       ? 'No price for this session (acknowledged Unavailable).'
       : 'A Mark is missing for this session.';
   }
-  if (session.standing.kind === 'PastStop') {
-    return session.stopOverrun && session.stopOverrun.num > 0n
-      ? `Past the Stop by ${session.stopOverrunDisplay}.`
-      : 'At the Stop.';
+  switch (session.standing.kind) {
+    case 'PastStop':
+      return session.stopOverrun && session.stopOverrun.num > 0n
+        ? `Past the Stop by ${session.stopOverrunDisplay}.`
+        : 'At the Stop.';
+    case 'AtTarget':
+      return session.targetOverrun && session.targetOverrun.num > 0n
+        ? `Target reached, ${session.targetOverrunDisplay} past it.`
+        : 'At the Target.';
+    case 'Inside':
+      return `${session.standing.pct}% of the way to the ${session.standing.towards}.`;
+    case 'Unmarked':
+      return '';
   }
-  if (session.standing.kind === 'AtTarget') {
-    return session.targetOverrun && session.targetOverrun.num > 0n
-      ? `Target reached, ${session.targetOverrunDisplay} past it.`
-      : 'At the Target.';
-  }
-  if (session.standing.kind === 'Inside') {
-    return `${session.standing.pct}% of the way to the ${session.standing.towards}.`;
-  }
-  return '';
 }
 
 function formatHeroFallbackFigure(session: ReplaySessionPoint): string {
@@ -94,9 +94,9 @@ function formatHeroFallbackFigure(session: ReplaySessionPoint): string {
 
 function buildStakeSentence(
   session: ReplaySessionPoint,
-  model: LongStockReplayModel,
+  model: TradeReplayModel,
 ): string | null {
-  if (session.isClosed || session.totalPnl === null) {
+  if (session.standing.kind === 'Closed' || session.totalPnl === null) {
     return null;
   }
   if (session.standing.kind === 'PastStop') {

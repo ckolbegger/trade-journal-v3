@@ -1,10 +1,10 @@
 import { useId } from 'react';
 import { toDecimalString, type Rational } from '../../shared/exact-number';
-import type { AvailableLongStockEvaluation } from '../../trade-analysis/evaluate';
+import type { AvailableTradeEvaluation } from '../../trade-analysis/evaluate';
 
 interface GaugeMeterProps {
   readonly symbol: string;
-  readonly evaluation: AvailableLongStockEvaluation | null;
+  readonly evaluation: AvailableTradeEvaluation | null;
   readonly big: boolean;
   readonly hasLotMatches?: boolean;
 }

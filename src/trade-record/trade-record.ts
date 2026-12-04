@@ -13,7 +13,7 @@ import type {
   WriteTxHandle,
 } from '../persistence/idb';
 import { ExactNumber } from '../shared/exact-number';
-import type { DerivedLongStockState } from '../trade-analysis/derive';
+import type { DerivedTradeState } from '../trade-analysis/derive';
 
 export interface TradeRecordAggregate {
   readonly trade: TradeRecordRow;
@@ -87,7 +87,7 @@ export interface TradeRecord {
       readonly positionChange: PositionChangeRecord;
       readonly newExecutions: readonly ExecutionRecord[];
       readonly allExecutionsCount: number;
-      readonly derived: DerivedLongStockState;
+      readonly derived: DerivedTradeState;
       readonly existingLotMatches: readonly LotMatchRecord[];
       readonly existingDeviations: readonly DeviationRecord[];
       readonly closeReasonId?: string;

@@ -41,7 +41,7 @@ import {
 import type { RuntimeNotWritableResult } from '../shared/result';
 import { createTradeRecord, type TradeRecord } from '../trade-record/trade-record';
 import { assessTradePlan } from '../trade-analysis/assess-plan';
-import { deriveTradePosition, type DerivedLongStockState } from '../trade-analysis/derive';
+import { deriveTradePosition, type DerivedTradeState } from '../trade-analysis/derive';
 import {
   diffStopDisciplineDeviationRecords,
   extractReplayReviewActions,
@@ -126,7 +126,7 @@ export type RecordPositionChangeResult =
         readonly trade: TradeRecordRow;
         readonly positionChange: PositionChangeRecord;
         readonly executions: readonly ExecutionRecord[];
-        readonly derived: DerivedLongStockState;
+        readonly derived: DerivedTradeState;
         readonly journalOutcome: PositionChangeJournalOutcome;
         readonly closeReviewDebt?: JournalDebtRecord;
       };

@@ -1,10 +1,10 @@
-import type { LongStockReplayModel } from '../../trade-analysis/replay';
+import type { TradeReplayModel } from '../../trade-analysis/replay';
 import styles from '../shell/AppShell.module.css';
 import rpStyles from './Replay.module.css';
 import { ReplaySparkline } from './ReplaySparkline';
 
 interface ReplayStripProps {
-  readonly model: LongStockReplayModel;
+  readonly model: TradeReplayModel;
   readonly onOpen: (triggerEl: HTMLButtonElement) => void;
 }
 

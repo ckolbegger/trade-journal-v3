@@ -54,6 +54,39 @@ interface StopSessionDerivedSnapshot {
   readonly contract: OptionContractSpec | null;
 }
 
+function emptyStopSnapshot(contract: OptionContractSpec | null): StopSessionDerivedSnapshot {
+  return {
+    open: false,
+    realizedPnl: fromInteger(0),
+    averageEntryPrice: null,
+    openShares: fromInteger(0),
+    unconsumedFee: fromInteger(0),
+    contract,
+  };
+}
+
+function buildStopSnapshotForExecs(params: {
+  readonly execsAsOf: readonly ExecutionRecord[];
+  readonly plan: Parameters<typeof deriveTradePosition>[0]['plan'];
+  readonly originalPlannedRisk?: SerializedRational;
+  readonly contract: OptionContractSpec | null;
+  readonly calendar: Pick<TradeAnalysisCalendar, 'getExchangeDateForInstant'>;
+}): StopSessionDerivedSnapshot {
+  if (params.execsAsOf.length === 0) {
+    return emptyStopSnapshot(params.contract);
+  }
+  const derived = deriveTradePosition({
+    storedLifecycleState: 'Open',
+    plan: params.plan,
+    ...(params.originalPlannedRisk !== undefined
+      ? { originalPlannedRisk: params.originalPlannedRisk }
+      : {}),
+    executions: params.execsAsOf,
+    calendar: params.calendar,
+  });
+  return buildStopSnapshotFromDerived(derived, params.contract);
+}
+
 function buildStopSnapshotFromDerived(
   derived: ReturnType<typeof deriveTradePosition>,
   fallbackContract: OptionContractSpec | null,
@@ -285,23 +318,12 @@ export function reconcileStopDisciplineEpisodes(input: {
       const execsAsOf = sortedExecs.filter(
         (ex) => input.calendar.getExchangeDateForInstant(new Date(ex.economicTime)) <= sessionDate,
       );
-      if (execsAsOf.length === 0) {
-        return {
-          open: false,
-          realizedPnl: fromInteger(0),
-          averageEntryPrice: null,
-          openShares: fromInteger(0),
-          unconsumedFee: fromInteger(0),
-          contract: input.optionContract ?? null,
-        };
-      }
-      const derived = deriveTradePosition({
-        storedLifecycleState: 'Open',
+      return buildStopSnapshotForExecs({
+        execsAsOf,
         plan: dummyPlan,
-        executions: execsAsOf,
+        contract: input.optionContract ?? null,
         calendar: input.calendar,
       });
-      return buildStopSnapshotFromDerived(derived, input.optionContract ?? null);
     },
   });
 }
@@ -589,8 +611,6 @@ export interface TradeReplayInput {
   >;
 }
 
-export type LongStockReplayInput = TradeReplayInput;
-
 export function assembleTradeReplayInput(params: {
   readonly tradeId: string;
   readonly symbol: string;
@@ -661,7 +681,7 @@ export function assembleTradeReplayInput(params: {
   };
 }
 
-export interface LongStockReplayModel {
+export interface TradeReplayModel {
   readonly tradeId: string;
   readonly symbol: string;
   readonly instrumentKind: TradeInstrumentKind;
@@ -694,8 +714,6 @@ export interface LongStockReplayModel {
   readonly missingMarkCount: number;
 }
 
-export type TradeReplayModel = LongStockReplayModel;
-
 function computeBankedPart(realizedPnl: Rational, totalPnl: Rational | null): Rational {
   if (totalPnl === null) return fromInteger(0);
   if (isPositive(realizedPnl) && isPositive(totalPnl)) {
@@ -708,13 +726,13 @@ function computeBankedPart(realizedPnl: Rational, totalPnl: Rational | null): Ra
 }
 
 function buildNowSentence(point: ReplaySessionPoint): string {
-  if (!point.hasEntered || point.standing.kind === 'NotEntered') {
+  if (point.standing.kind === 'NotEntered') {
     return 'Not entered yet.';
   }
   if (point.standing.kind === 'Oversold') {
     return 'Position oversold (derived integrity block).';
   }
-  if (point.inProgress || point.standing.kind === 'InProgress') {
+  if (point.standing.kind === 'InProgress') {
     return "Session still open — waiting for today's close.";
   }
   if (point.totalPnl === null || !point.totalPnlDisplay) {
@@ -1180,14 +1198,7 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
     stopSnapshotByDate.set(
       sessionDate,
       execsAsOf.length === 0
-        ? {
-            open: false,
-            realizedPnl: fromInteger(0),
-            averageEntryPrice: null,
-            openShares: fromInteger(0),
-            unconsumedFee: fromInteger(0),
-            contract: resolvedContract,
-          }
+        ? emptyStopSnapshot(resolvedContract)
         : buildStopSnapshotFromDerived(derived, resolvedContract),
     );
 
@@ -1457,24 +1468,13 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
       const execsAsOf = execsWithDates
         .filter((item) => item.sessionDate <= sessionDate)
         .map((item) => item.exec);
-      if (execsAsOf.length === 0) {
-        return {
-          open: false,
-          realizedPnl: fromInteger(0),
-          averageEntryPrice: null,
-          openShares: fromInteger(0),
-          unconsumedFee: fromInteger(0),
-          contract: resolvedContract,
-        };
-      }
-      const derivedExtra = deriveTradePosition({
-        storedLifecycleState: 'Open',
+      return buildStopSnapshotForExecs({
+        execsAsOf,
         plan: planInput,
         originalPlannedRisk: input.originalPlannedRisk,
-        executions: execsAsOf,
+        contract: resolvedContract,
         calendar: input.calendar,
       });
-      return buildStopSnapshotFromDerived(derivedExtra, resolvedContract);
     },
   });
 

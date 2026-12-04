@@ -1,8 +1,8 @@
-import type { LongStockReplayModel } from '../../trade-analysis/replay';
+import type { TradeReplayModel } from '../../trade-analysis/replay';
 import { buildSparklineGeometry } from './corridor-geometry';
 
 interface ReplaySparklineProps {
-  readonly model: LongStockReplayModel;
+  readonly model: TradeReplayModel;
   readonly width?: number;
   readonly height?: number;
 }

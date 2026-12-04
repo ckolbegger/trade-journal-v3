@@ -12,6 +12,7 @@ import {
   isPositive,
   isZero,
 } from '../../src/shared/exact-number';
+import { deriveTradePosition } from '../../src/trade-analysis/derive';
 import { reconcileStopDisciplineEpisodes, replayTrade } from '../../src/trade-analysis/replay';
 import { buildCorridorGeometry } from '../../src/ui/replay/corridor-geometry';
 import { makeExecution, makeLongStockPlan } from '../helpers/builders';
@@ -419,24 +420,80 @@ describe('TradeAnalysis.replay property-based invariants', () => {
     );
   });
 
-  it('produces identical StopDiscipline episodes between single-pass replayTrade and reconcileStopDisciplineEpisodes', () => {
+  it('produces identical StopDiscipline episodes between single-pass replayTrade and reconcileStopDisciplineEpisodes including cache misses and inProgressSessionDate', () => {
     fc.assert(
-      fc.property(timelineArbitrary, (t) => {
-        const model = buildModel(t);
-        const reconciled = reconcileStopDisciplineEpisodes({
-          tradeId: 'trd-prop',
-          plannedQuantity: t.plan.plannedQuantity,
-          stopPrice: t.plan.stopPrice,
-          executions: t.executions,
-          effectiveMarks: t.effectiveMarks,
-          reviewActions: t.reviewActions.map((a) => ({
-            reviewDate: a.reviewDate,
-            action: a.action,
-          })),
-          calendar: nyseSessionCalendar,
-        });
-        expect(model.stopDisciplineEpisodes).toEqual(reconciled);
-      }),
+      fc.property(
+        timelineArbitrary,
+        fc.option(fc.integer({ min: 0, max: VALID_SESSIONS.length }), { nil: undefined }),
+        fc.option(fc.integer({ min: 500, max: 8000 }), { nil: null }),
+        fc.option(fc.constantFrom<'Hold' | 'Exit'>('Hold', 'Exit'), { nil: null }),
+        (t, inProgressChoice, extraMarkCents, extraAction) => {
+          const inProgressCandidates = [...t.sessions, '2026-11-12'];
+          const inProgressSessionDate =
+            inProgressChoice !== undefined
+              ? inProgressCandidates[inProgressChoice % inProgressCandidates.length]
+              : undefined;
+          const effectiveMarks =
+            extraMarkCents !== null
+              ? [
+                  ...t.effectiveMarks,
+                  {
+                    sessionDate: '2026-11-12',
+                    price: ExactNumber.toJSON(ExactNumber.fromDecimalString(toPriceStr(extraMarkCents))),
+                  },
+                ]
+              : t.effectiveMarks;
+          const reviewActions =
+            extraAction !== null
+              ? [...t.reviewActions, { reviewDate: '2026-11-12', action: extraAction }]
+              : t.reviewActions;
+
+          const model = replayTrade({
+            tradeId: 'trd-prop',
+            symbol: 'AXIO',
+            sessions: t.sessions,
+            inProgressSessionDate,
+            plan: t.plan,
+            originalPlannedRisk: t.oneR,
+            executions: t.executions,
+            effectiveMarks,
+            reviewActions,
+            calendar: nyseSessionCalendar,
+          });
+          const derivedEnd = deriveTradePosition({
+            storedLifecycleState: 'Open',
+            plan: {
+              instrumentKind: 'Stock',
+              positionSide: 'Long',
+              multiplier: 1,
+              ...t.plan,
+            },
+            originalPlannedRisk: t.oneR,
+            executions: t.executions,
+            calendar: nyseSessionCalendar,
+          });
+          const isTradeClosed =
+            derivedEnd.openShares.num === 0n && !derivedEnd.oversold;
+          const excluded = !isTradeClosed ? inProgressSessionDate : undefined;
+          const reconciled = reconcileStopDisciplineEpisodes({
+            tradeId: 'trd-prop',
+            plannedQuantity: t.plan.plannedQuantity,
+            stopPrice: t.plan.stopPrice,
+            executions: t.executions,
+            effectiveMarks: excluded
+              ? effectiveMarks.filter((m) => m.sessionDate !== excluded)
+              : effectiveMarks,
+            reviewActions: reviewActions
+              .filter((a) => !excluded || a.reviewDate !== excluded)
+              .map((a) => ({
+                reviewDate: a.reviewDate,
+                action: a.action,
+              })),
+            calendar: nyseSessionCalendar,
+          });
+          expect(model.stopDisciplineEpisodes).toEqual(reconciled);
+        },
+      ),
       { numRuns: 200 },
     );
   });

@@ -115,7 +115,7 @@ export interface EntryQualityMetrics {
   readonly sizeVsPlannedDisplay: string;
 }
 
-export interface DerivedLongStockState {
+export interface DerivedTradeState {
   readonly instrumentKind: TradeInstrumentKind;
   readonly positionSide: PositionSide;
   readonly multiplier: 1 | 100;
@@ -145,8 +145,6 @@ export interface DerivedLongStockState {
   readonly entryQuality: EntryQualityMetrics | null;
   readonly deviations: readonly DerivedDeviation[];
 }
-
-export type DerivedTradeState = DerivedLongStockState;
 
 function formatUnit(count: Rational, singular: string, plural: string): string {
   return `${formatQuantityString(count)} ${count.num === 1n && count.den === 1n ? singular : plural}`;

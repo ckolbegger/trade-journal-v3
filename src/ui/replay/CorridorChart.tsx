@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { LongStockReplayModel } from '../../trade-analysis/replay';
+import type { TradeReplayModel } from '../../trade-analysis/replay';
 import { buildCorridorGeometry } from './corridor-geometry';
 import rpStyles from './Replay.module.css';
 
@@ -19,7 +19,7 @@ const REF_LINE_STYLE = {
 } as const;
 
 interface CorridorChartProps {
-  readonly model: LongStockReplayModel;
+  readonly model: TradeReplayModel;
   readonly selectedIndex: number;
   readonly onSelectIndex: (index: number) => void;
 }

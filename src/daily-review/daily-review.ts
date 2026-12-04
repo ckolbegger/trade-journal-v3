@@ -73,8 +73,8 @@ import {
   resolveTradeShapeAndContract,
   type TradeSessionAnalysis,
 } from '../trade-analysis/analyze-session';
-import { type DerivedLongStockState } from '../trade-analysis/derive';
-import { type LongStockEvaluation, type TradeStanding } from '../trade-analysis/evaluate';
+import { type DerivedTradeState } from '../trade-analysis/derive';
+import { type TradeEvaluation, type TradeStanding } from '../trade-analysis/evaluate';
 import {
   buildTradePlanVsActual,
   type PlanVsActualSummary,
@@ -82,7 +82,7 @@ import {
 import {
   diffStopDisciplineDeviationRecords,
   extractReplayReviewActions,
-  type LongStockReplayModel,
+  type TradeReplayModel,
 } from '../trade-analysis/replay';
 
 export type DailyReviewCompletionState =
@@ -179,8 +179,8 @@ export interface DailyReviewTradeItem {
   readonly plannedRewardDisplay: string;
   readonly thesis: string;
   readonly invalidation: string;
-  readonly derived: DerivedLongStockState;
-  readonly evaluation: LongStockEvaluation;
+  readonly derived: DerivedTradeState;
+  readonly evaluation: TradeEvaluation;
   readonly standing: TradeStanding;
   readonly isResolvedForToday: boolean;
   readonly strict: boolean;
@@ -207,7 +207,7 @@ export interface DailyReviewTradeItem {
   readonly targetPrice: Rational;
   readonly oneR: Rational;
   readonly planConditions?: readonly PlanConditionRecord[];
-  readonly replay: LongStockReplayModel;
+  readonly replay: TradeReplayModel;
 }
 
 export type DailyReviewCloseReviewState =
@@ -253,7 +253,7 @@ export interface DailyReviewClosedTradeItem {
   readonly realizedPnlDisplay: string;
   readonly realizedRDisplay: string | null;
   readonly integrityBlockedReason: string | null;
-  readonly replay: LongStockReplayModel | null;
+  readonly replay: TradeReplayModel | null;
   readonly planVsActual: PlanVsActualSummary | null;
   readonly closeReview: DailyReviewCloseReviewState;
 }

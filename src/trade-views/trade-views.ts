@@ -50,14 +50,14 @@ import {
 import { createTradeRecord, type TradeRecord } from '../trade-record/trade-record';
 import {
   deriveTradePositionAsOfSession,
-  type DerivedLongStockState,
+  type DerivedTradeState,
 } from '../trade-analysis/derive';
-import type { LongStockEvaluation } from '../trade-analysis/evaluate';
+import type { TradeEvaluation } from '../trade-analysis/evaluate';
 import {
   buildTradePlanVsActual,
   type PlanVsActualSummary,
 } from '../trade-analysis/plan-vs-actual';
-import type { LongStockReplayModel } from '../trade-analysis/replay';
+import type { TradeReplayModel } from '../trade-analysis/replay';
 import { computeOpenPositionPnl } from '../trade-analysis/session-valuation';
 
 export type { PlanVsActualSummary };
@@ -79,7 +79,7 @@ export interface TradeBrowseItem {
   readonly oneRDisplay: string;
   readonly plannedRewardDisplay: string;
   readonly plannedRRDisplay: string;
-  readonly evaluation: LongStockEvaluation | null;
+  readonly evaluation: TradeEvaluation | null;
   readonly realizedPnlDisplay: string | null;
   readonly realizedRDisplay: string | null;
   readonly closeReasonLabel: string | null;
@@ -131,8 +131,8 @@ export interface TradeDetailCockpitViewModel {
   readonly expectedSessionDateShort: string;
   readonly planFact: PlanVersionFactRecord;
   readonly executions: readonly ExecutionRecord[];
-  readonly derived: DerivedLongStockState;
-  readonly evaluation: LongStockEvaluation | null;
+  readonly derived: DerivedTradeState;
+  readonly evaluation: TradeEvaluation | null;
   readonly stopDisciplineDeviations: readonly DeviationRecord[];
   readonly planVsActual: PlanVsActualSummary | null;
   readonly priceHistory: readonly PriceHistoryRow[];
@@ -174,7 +174,7 @@ export interface TradeReplayView {
   readonly terminalDisposition: string | null;
   readonly expectedSessionDate: string;
   readonly expectedSessionDateShort: string;
-  readonly replay: LongStockReplayModel;
+  readonly replay: TradeReplayModel;
 }
 
 export type TradeReplayViewResult =
@@ -454,6 +454,7 @@ export function createTradeViews(options: {
             const sessions = getCompletedSessionsBetween(fromDate, historyEndDate).reverse();
             const sideSign = positionSide === 'Short' ? -1n : 1n;
             const sideMultRat = fromInteger(BigInt(multiplier) * sideSign);
+            const planInput = buildPlanAnalysisInput(trade, analysis.shape);
 
             for (const sessionDate of sessions) {
               const uMrk = uEffectiveMarks.get(sessionDate);
@@ -480,7 +481,7 @@ export function createTradeViews(options: {
 
               const derivedAsOf = deriveTradePositionAsOfSession({
                 storedLifecycleState: trade.lifecycleState,
-                plan: buildPlanAnalysisInput(trade, analysis.shape),
+                plan: planInput,
                 originalPlannedRisk: trade.baseline.originalPlannedRisk,
                 executions: sortedExecs,
                 asOfSessionDate: sessionDate,

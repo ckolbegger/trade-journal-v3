@@ -505,5 +505,48 @@ describe('TradeAnalysis.replay (OHLC Daily Bars — AC-MARK-004)', () => {
     });
 
     expect(model.stopDisciplineEpisodes).toEqual(expected);
+    expect(model.stopDisciplineEpisodes).toHaveLength(1);
+    expect(model.stopDisciplineEpisodes[0]).toMatchObject({
+      episodeFingerprint: 'trd-extra-stop-date::stop::2026-11-02',
+      startSessionDate: '2026-11-02',
+      endSessionDate: '2026-11-04',
+      sessionCount: 3,
+      maxOverrunDollars: fromDecimalString('-120.00'),
+      maxOverrunDisplay: '-$120.00',
+    });
+  });
+
+  it('retains StopDiscipline episode on inProgressSessionDate once the trade is closed', () => {
+    const plan = {
+      instrumentKind: 'Stock' as const,
+      positionSide: 'Long' as const,
+      multiplier: 1 as const,
+      ...makeLongStockPlan(),
+    };
+    const model = replayTrade({
+      tradeId: 'trd-closed-inprog',
+      symbol: 'AXIO',
+      sessions: ['2026-11-02', '2026-11-03'],
+      inProgressSessionDate: '2026-11-02',
+      plan,
+      originalPlannedRisk: ser('300.00'),
+      executions: [
+        makeExecution({ id: 'b1', quantity: '100', fillPrice: '50.00', economicTime: '2026-11-02T14:35:00.000Z' }),
+        makeExecution({ id: 's1', side: 'Sell', quantity: '100', fillPrice: '48.00', economicTime: '2026-11-03T15:00:00.000Z', recordedSequence: 3 }),
+      ],
+      effectiveMarks: [{ sessionDate: '2026-11-02', price: ser('46.00') }],
+      reviewActions: [{ reviewDate: '2026-11-02', action: 'Hold' }],
+      calendar: nyseSessionCalendar,
+    });
+
+    expect(model.isClosed).toBe(true);
+    expect(model.stopDisciplineEpisodes).toHaveLength(1);
+    expect(model.stopDisciplineEpisodes[0]).toMatchObject({
+      episodeFingerprint: 'trd-closed-inprog::stop::2026-11-02',
+      startSessionDate: '2026-11-02',
+      endSessionDate: '2026-11-02',
+      sessionCount: 1,
+      maxOverrunDollars: fromDecimalString('-100.00'),
+    });
   });
 });

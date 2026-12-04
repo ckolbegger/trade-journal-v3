@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { nyseSessionCalendar } from '../../src/market-data/session-calendar';
 import { ExactNumber, fromInteger, mul, sub, toMoneyString } from '../../src/shared/exact-number';
 import { buildOccOptionKey, type OptionContractSpec } from '../../src/shared/instrument';
-import { replayTrade, type LongStockReplayModel } from '../../src/trade-analysis/replay';
+import { replayTrade, type TradeReplayModel } from '../../src/trade-analysis/replay';
 import {
   buildCorridorGeometry,
   buildSparklineGeometry,
@@ -25,7 +25,7 @@ const BREN_CONTRACT: OptionContractSpec = {
   })!,
 };
 
-function buildLongCallReplayModel(): LongStockReplayModel {
+function buildLongCallReplayModel(): TradeReplayModel {
   return replayTrade({
     tradeId: 'trd-bren-opt',
     symbol: 'BREN',

@@ -20,7 +20,7 @@ import {
   computeConditionBoundaryTotalPnl,
   isPlanConditionTriggered,
 } from './conditions';
-import type { AvailableLongStockEvaluation, TradeEvaluation } from './evaluate';
+import type { AvailableTradeEvaluation, TradeEvaluation } from './evaluate';
 
 export type TradeStanding =
   | { readonly kind: 'PastStop'; readonly overrunR: number }
@@ -74,7 +74,7 @@ function toStandingFloat(r: Rational): number {
   return Number(toDecimalString(r, 4));
 }
 
-function computeStandingFromAvailable(evalObj: AvailableLongStockEvaluation | null): TradeStanding {
+function computeStandingFromAvailable(evalObj: AvailableTradeEvaluation | null): TradeStanding {
   if (!evalObj) {
     return { kind: 'Unmarked' };
   }
@@ -230,7 +230,7 @@ export function evaluateOpenCorridorSnapshot(params: {
   readonly unconsumedFee: Rational;
   readonly sideMult: Rational;
   readonly contract: OptionContractSpec | null;
-  readonly oneR?: Rational | null;
+  readonly oneR: Rational;
 }): {
   readonly atStopPnl: Rational;
   readonly atTargetPnl: Rational;
@@ -376,14 +376,14 @@ export function evaluateOpenCorridorSnapshot(params: {
 
     if (anyStopBreached) {
       const overrunR =
-        oneR && isPositive(oneR) && stopOverrun && isPositive(stopOverrun)
-          ? Math.abs(toStandingFloat(div(stopOverrun, oneR)))
+        isPositive(oneR) && stopOverrun && isPositive(stopOverrun)
+          ? toStandingFloat(div(stopOverrun, oneR))
           : 0;
       standing = { kind: 'PastStop', overrunR };
     } else if (anyTargetReached) {
       const overrunR =
-        oneR && isPositive(oneR) && targetOverrun && isPositive(targetOverrun)
-          ? Math.abs(toStandingFloat(div(targetOverrun, oneR)))
+        isPositive(oneR) && targetOverrun && isPositive(targetOverrun)
+          ? toStandingFloat(div(targetOverrun, oneR))
           : 0;
       standing = { kind: 'AtTarget', overrunR };
     } else if (isNegative(openPnl)) {
