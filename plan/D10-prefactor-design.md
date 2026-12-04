@@ -159,7 +159,11 @@ Section 5 is settled.
 
 ## 6. Spec changes
 
-Open. The exact texts go in [D10-prefactor-spec-changes.md](D10-prefactor-spec-changes.md) once agreed.
+The exact text is in [D10-prefactor-spec-changes.md](D10-prefactor-spec-changes.md); nothing is made in `specs/` until it is agreed, and the agreed text is made with plan decision 147.
+
+- **Agreed (the user, 2026-12-04, Q20):** items 1.1 and 1.2 (the Open list's order follows the valuation it shows; 1.2 reworded after the user noted that a row also moves as it nears its Stop or Target, since the order ranks by the share of the planned range travelled), 3.1 (every Change measured from one before; reworded to name the windows: Provisional Prices while the session is in progress, discarded when it completes, then that session's Marks once saved) and 3.2 (the meter while settlement is due and after expiration). ADR 0007: no change.
+- **Confirmed fact (2026-12-04):** from the session's completion (30 minutes after the close) until its Marks are saved (fetched when the Daily Review opens, or entered by hand), the figures show "Mark missing" with the older Mark as context (`market-data.ts:731-737`, `policy.ts:53`, `market-data.ts:1410-1411`). D11's behaviour; the prefactor keeps it.
+- **Pending:** items 2 (Trade Analysis's interface) and 4 (glossary terms).
 
 ## 7. Task order and levels
 
