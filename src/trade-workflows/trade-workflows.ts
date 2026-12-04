@@ -44,7 +44,7 @@ import { assessTradePlan } from '../trade-analysis/assess-plan';
 import { deriveTradePosition, type DerivedLongStockState } from '../trade-analysis/derive';
 import {
   diffStopDisciplineDeviationRecords,
-  extractDailyReviewActions,
+  extractReplayReviewActions,
 } from '../trade-analysis/replay';
 
 export interface ConfirmPlanCommand {
@@ -830,7 +830,7 @@ export function createTradeWorkflows(options: {
           }
           const updatedTrade = stagedFacts.updatedTrade;
 
-          const reviewActions = extractDailyReviewActions(
+          const reviewActions = extractReplayReviewActions(
             tradeJournalEntries,
             DAILY_TRADE_REVIEW_TYPE_ID,
           );

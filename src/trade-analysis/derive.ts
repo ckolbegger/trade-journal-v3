@@ -9,10 +9,12 @@ import {
   cmp,
   div,
   ExactNumber,
+  formatQuantityString,
   fromInteger,
   isPositive,
   isZero,
   mul,
+  neg,
   sub,
   toDecimalString,
   toMoneyString,
@@ -21,7 +23,6 @@ import {
   type SerializedRational,
 } from '../shared/exact-number';
 import {
-  computeOptionIntrinsic,
   formatOptionContractLabel,
   getStrategyShapeMeta,
   type OptionContractSpec,
@@ -29,6 +30,7 @@ import {
   type PositionSide,
   type TradeInstrumentKind,
 } from '../shared/instrument';
+import { computeConditionBoundaryTotalPnl } from './conditions';
 
 export interface DerivedOpenLot {
   readonly executionId: string;
@@ -146,12 +148,8 @@ export interface DerivedLongStockState {
 
 export type DerivedTradeState = DerivedLongStockState;
 
-function formatQty(rat: Rational): string {
-  return rat.den === 1n ? rat.num.toString() : toDecimalString(rat, 4).replace(/\.?0+$/, '');
-}
-
 function formatUnit(count: Rational, singular: string, plural: string): string {
-  return `${formatQty(count)} ${count.num === 1n && count.den === 1n ? singular : plural}`;
+  return `${formatQuantityString(count)} ${count.num === 1n && count.den === 1n ? singular : plural}`;
 }
 
 export function deriveTradePosition(input: {
@@ -314,7 +312,7 @@ export function deriveTradePosition(input: {
         openedAtEconomicTime: lot.economicTime,
         disposedAtEconomicTime: exec.economicTime,
         matchedQuantity: matchedQty,
-        matchedQuantityDisplay: formatQty(matchedQty),
+        matchedQuantityDisplay: formatQuantityString(matchedQty),
         openingPrice: lot.fillPrice,
         openingPriceDisplay: toMoneyString(lot.fillPrice),
         disposalPrice: price,
@@ -348,7 +346,7 @@ export function deriveTradePosition(input: {
       positionChangeId: lot.positionChangeId,
       economicTime: lot.economicTime,
       quantity: lot.remainingQty,
-      quantityDisplay: formatQty(lot.remainingQty),
+      quantityDisplay: formatQuantityString(lot.remainingQty),
       fillPrice: lot.fillPrice,
       fillPriceDisplay: toMoneyString(lot.fillPrice),
       unconsumedOpeningFee: lot.remainingFee,
@@ -381,13 +379,13 @@ export function deriveTradePosition(input: {
   if (cmp(plannedIntentQty, plannedQty) > 0) {
     deviations.push({
       kind: 'EntrySize',
-      message: `Entered ${formatQty(plannedIntentQty)} planned-leg ${unitMeta.unitPlural} vs ${formatQty(plannedQty)} planned.`,
+      message: `Entered ${formatQuantityString(plannedIntentQty)} planned-leg ${unitMeta.unitPlural} vs ${formatQuantityString(plannedQty)} planned.`,
     });
   }
   if (isPositive(unplannedQty)) {
     deviations.push({
       kind: 'UnplannedExposure',
-      message: `Recorded ${formatQty(unplannedQty)} ${unitMeta.unitPlural} marked Explicitly Unplanned.`,
+      message: `Recorded ${formatQuantityString(unplannedQty)} ${unitMeta.unitPlural} marked Explicitly Unplanned.`,
     });
   }
 
@@ -422,37 +420,21 @@ export function deriveTradePosition(input: {
       const stopRisks: Rational[] = [];
       const targetRewards: Rational[] = [];
       for (const c of input.plan.planConditions) {
-        const trigger = ExactNumber.fromJSON(c.triggerPrice);
+        const atBoundaryTotal = computeConditionBoundaryTotalPnl({
+          cond: c,
+          realizedPnl: fromInteger(0),
+          avgEntry,
+          openQty: totalOpenedQty,
+          plannedQty,
+          unconsumedFee: totalOpeningFees,
+          sideMult: sideMultRat,
+          contract: activeOptionContract,
+        });
+        if (atBoundaryTotal === null) continue;
         if (c.role === 'Stop') {
-          let loss: Rational | null = null;
-          if (c.target === 'Option') {
-            loss = sub(fromInteger(0), mul(mul(sub(trigger, avgEntry), totalOpenedQty), sideMultRat));
-          } else if (c.monetaryBasis === 'ExpirationIntrinsic' && activeOptionContract) {
-            const intr = computeOptionIntrinsic(
-              activeOptionContract.right,
-              ExactNumber.fromJSON(activeOptionContract.strike),
-              trigger,
-            );
-            loss = sub(fromInteger(0), mul(mul(sub(intr, avgEntry), totalOpenedQty), sideMultRat));
-          } else if (c.frozenLossDollars) {
-            loss = mul(ExactNumber.fromJSON(c.frozenLossDollars), div(totalOpenedQty, plannedQty));
-          }
-          if (loss) stopRisks.push(add(loss, totalOpeningFees));
+          stopRisks.push(neg(atBoundaryTotal));
         } else {
-          let reward: Rational | null = null;
-          if (c.target === 'Option') {
-            reward = mul(mul(sub(trigger, avgEntry), totalOpenedQty), sideMultRat);
-          } else if (c.monetaryBasis === 'ExpirationIntrinsic' && activeOptionContract) {
-            const intr = computeOptionIntrinsic(
-              activeOptionContract.right,
-              ExactNumber.fromJSON(activeOptionContract.strike),
-              trigger,
-            );
-            reward = mul(mul(sub(intr, avgEntry), totalOpenedQty), sideMultRat);
-          } else if (c.frozenRewardDollars) {
-            reward = mul(ExactNumber.fromJSON(c.frozenRewardDollars), div(totalOpenedQty, plannedQty));
-          }
-          if (reward) targetRewards.push(sub(reward, totalOpeningFees));
+          targetRewards.push(atBoundaryTotal);
         }
       }
       actualInitialRisk =
@@ -501,7 +483,7 @@ export function deriveTradePosition(input: {
       actualInitialRR,
       actualInitialRRDisplay: actualInitialRR ? toRatioString(actualInitialRR) : 'Unavailable',
       sizeVsPlannedRatio,
-      sizeVsPlannedDisplay: `${toDecimalString(pct, 0)}% (${formatQty(totalOpenedQty)} / ${formatQty(plannedQty)})`,
+      sizeVsPlannedDisplay: `${toDecimalString(pct, 0)}% (${formatQuantityString(totalOpenedQty)} / ${formatQuantityString(plannedQty)})`,
     };
   }
 
@@ -544,20 +526,20 @@ export function deriveTradePosition(input: {
             status: 'FullyDisposedPreExpiration',
             preExpirationQuantity: totalDisposedQty,
             expirationSettlementQuantity: fromInteger(0),
-            display: `Fully disposed before expiration: ${formatQty(totalDisposedQty)} before expiration, 0 at expiration`,
+            display: `Fully disposed before expiration: ${formatQuantityString(totalDisposedQty)} before expiration, 0 at expiration`,
           }
         : isZero(preExpirationQty)
           ? {
               status: 'SettledAtExpiration',
               preExpirationQuantity: fromInteger(0),
               expirationSettlementQuantity,
-              display: `Settled at expiration: 0 before expiration, ${formatQty(expirationSettlementQuantity)} at expiration`,
+              display: `Settled at expiration: 0 before expiration, ${formatQuantityString(expirationSettlementQuantity)} at expiration`,
             }
           : {
               status: 'Mixed',
               preExpirationQuantity: preExpirationQty,
               expirationSettlementQuantity,
-              display: `Mixed disposition: ${formatQty(preExpirationQty)} before expiration, ${formatQty(expirationSettlementQuantity)} at expiration`,
+              display: `Mixed disposition: ${formatQuantityString(preExpirationQty)} before expiration, ${formatQuantityString(expirationSettlementQuantity)} at expiration`,
             }
       : { status: 'NotApplicable' };
 
@@ -572,9 +554,9 @@ export function deriveTradePosition(input: {
     lotMatches,
     feeReconciliation,
     openShares,
-    openSharesDisplay: formatQty(openShares),
+    openSharesDisplay: formatQuantityString(openShares),
     totalSoldShares: totalDisposedQty,
-    totalSoldSharesDisplay: formatQty(totalDisposedQty),
+    totalSoldSharesDisplay: formatQuantityString(totalDisposedQty),
     averageEntryPrice,
     averageEntryPriceDisplay: averageEntryPrice ? toMoneyString(averageEntryPrice) : '—',
     totalOpeningFees,

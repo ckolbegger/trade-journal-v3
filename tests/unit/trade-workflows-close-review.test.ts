@@ -335,6 +335,7 @@ describe('TradeWorkflows.recordPositionChange Close Review obligation & PlanVsAc
       realizedRDisplay: '+2.00R',
       realizedPnlPositive: true,
       averageEntryPriceDisplay: '$50.00',
+      derivedOptionDispositionDisplay: null,
       calendar: nyseSessionCalendar,
     });
 

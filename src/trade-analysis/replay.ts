@@ -45,6 +45,169 @@ export interface StopDisciplineEpisode {
   readonly message: string;
 }
 
+interface StopSessionDerivedSnapshot {
+  readonly open: boolean;
+  readonly realizedPnl: Rational;
+  readonly averageEntryPrice: Rational | null;
+  readonly openShares: Rational;
+  readonly unconsumedFee: Rational;
+  readonly contract: OptionContractSpec | null;
+}
+
+function buildStopSnapshotFromDerived(
+  derived: ReturnType<typeof deriveTradePosition>,
+  fallbackContract: OptionContractSpec | null,
+): StopSessionDerivedSnapshot {
+  return {
+    open: isPositive(derived.openShares) && derived.averageEntryPrice !== null,
+    realizedPnl: derived.realizedPnl,
+    averageEntryPrice: derived.averageEntryPrice,
+    openShares: derived.openShares,
+    unconsumedFee: derived.feeReconciliation.openingFeesUnconsumed,
+    contract: derived.activeOptionContract ?? fallbackContract,
+  };
+}
+
+function foldStopDisciplineEpisodes(params: {
+  readonly tradeId: string;
+  readonly instrumentKind: TradeInstrumentKind;
+  readonly sideMult: Rational;
+  readonly stopConds: readonly PlanConditionRecord[];
+  readonly plannedQty: Rational;
+  readonly uMarkByDate: ReadonlyMap<string, { readonly price: SerializedRational }>;
+  readonly oMarkByDate: ReadonlyMap<string, { readonly price: SerializedRational }>;
+  readonly actionByDate: ReadonlyMap<string, 'Hold' | 'Exit'>;
+  readonly getSnapshot: (sessionDate: string) => StopSessionDerivedSnapshot;
+}): readonly StopDisciplineEpisode[] {
+  const {
+    tradeId,
+    instrumentKind,
+    sideMult,
+    stopConds,
+    plannedQty,
+    uMarkByDate,
+    oMarkByDate,
+    actionByDate,
+    getSnapshot,
+  } = params;
+
+  const sortedDates = [
+    ...new Set([...uMarkByDate.keys(), ...oMarkByDate.keys(), ...actionByDate.keys()]),
+  ].sort();
+
+  const episodes: StopDisciplineEpisode[] = [];
+  let activeStart: string | null = null;
+  let activeEnd: string | null = null;
+  let activeCount = 0;
+  let activeMaxOverrun: Rational | null = null;
+  let activeHadBreach = false;
+  let activeHadGap = false;
+
+  const flush = () => {
+    if (activeStart && activeEnd && activeHadBreach) {
+      const hasMeasuredOverrun = activeMaxOverrun !== null;
+      const display = hasMeasuredOverrun
+        ? toMoneyString(activeMaxOverrun!, true)
+        : 'overrun unavailable';
+      const sessionWord = activeCount === 1 ? 'session' : 'sessions';
+      const msg = activeHadGap
+        ? `Held past Stop across ${activeCount} observed ${sessionWord} (${activeStart} to ${activeEnd}, with missing Mark gap, ${hasMeasuredOverrun ? `max overrun ${display}` : display}).`
+        : activeCount === 1
+          ? `Held past Stop on ${activeStart} (${hasMeasuredOverrun ? `overrun ${display}` : display}).`
+          : `Held past Stop for ${activeCount} consecutive sessions (${activeStart} to ${activeEnd}, ${hasMeasuredOverrun ? `max overrun ${display}` : display}).`;
+      episodes.push({
+        episodeFingerprint: `${tradeId}::stop::${activeStart}`,
+        startSessionDate: activeStart,
+        endSessionDate: activeEnd,
+        sessionCount: activeCount,
+        maxOverrunDollars: activeMaxOverrun,
+        maxOverrunDisplay: display,
+        message: msg,
+      });
+    }
+    activeStart = null;
+    activeEnd = null;
+    activeCount = 0;
+    activeMaxOverrun = null;
+    activeHadBreach = false;
+    activeHadGap = false;
+  };
+
+  for (const sessionDate of sortedDates) {
+    const snap = getSnapshot(sessionDate);
+    if (!snap.open || !snap.averageEntryPrice) {
+      flush();
+      continue;
+    }
+
+    const uMark = uMarkByDate.get(sessionDate);
+    const oMark = oMarkByDate.get(sessionDate);
+    const uPrice = uMark ? ExactNumber.fromJSON(uMark.price) : null;
+    const oPrice = oMark ? ExactNumber.fromJSON(oMark.price) : null;
+
+    const { anyBreached, allRelevantKnownAndUnbreached, worstOverrunNeg } =
+      evaluateStopBreachSnapshot({
+        stopConds,
+        instrumentKind,
+        uPrice,
+        oPrice,
+        realizedPnl: snap.realizedPnl,
+        avgEntry: snap.averageEntryPrice,
+        openQty: snap.openShares,
+        plannedQty,
+        unconsumedFee: snap.unconsumedFee,
+        sideMult,
+        contract: snap.contract,
+      });
+
+    if (allRelevantKnownAndUnbreached) {
+      // Price recovered across all Stops: ends any active breach episode
+      flush();
+      continue;
+    }
+
+    const action = actionByDate.get(sessionDate);
+    if (!anyBreached) {
+      if (action === 'Exit') {
+        flush();
+      } else if (activeStart !== null) {
+        activeEnd = sessionDate;
+        activeHadGap = true;
+      }
+      continue;
+    }
+    if (!action) {
+      flush();
+      continue;
+    }
+
+    if (action === 'Hold') {
+      if (!activeStart) {
+        activeStart = sessionDate;
+        activeEnd = sessionDate;
+        activeCount = 1;
+        activeHadBreach = true;
+        activeMaxOverrun = worstOverrunNeg;
+      } else {
+        activeEnd = sessionDate;
+        activeCount += 1;
+        activeHadBreach = true;
+        if (
+          worstOverrunNeg !== null &&
+          (activeMaxOverrun === null || cmp(worstOverrunNeg, activeMaxOverrun) < 0)
+        ) {
+          activeMaxOverrun = worstOverrunNeg;
+        }
+      }
+    } else {
+      flush();
+    }
+  }
+
+  flush();
+  return episodes;
+}
+
 /**
  * Pure TradeAnalysis.replay reconciler for continuous Stop-Discipline episodes (AC-REV-004).
  * Supports both Long Stock and Single-Leg Options (checking independent OR Stops across Underlying & Option Marks).
@@ -109,134 +272,38 @@ export function reconcileStopDisciplineEpisodes(input: {
     planConditions: input.planConditions,
   };
 
-  const sortedDates = [
-    ...new Set([...uMarkByDate.keys(), ...oMarkByDate.keys(), ...actionByDate.keys()]),
-  ].sort();
-
-  const episodes: StopDisciplineEpisode[] = [];
-  let activeStart: string | null = null;
-  let activeEnd: string | null = null;
-  let activeCount = 0;
-  let activeMaxOverrun: Rational | null = null;
-  let activeHadBreach = false;
-  let activeHadGap = false;
-
-  const flush = () => {
-    if (activeStart && activeEnd && activeHadBreach) {
-      const hasMeasuredOverrun = activeMaxOverrun !== null;
-      const display = hasMeasuredOverrun
-        ? toMoneyString(activeMaxOverrun!, true)
-        : 'overrun unavailable';
-      const sessionWord = activeCount === 1 ? 'session' : 'sessions';
-      const msg = activeHadGap
-        ? `Held past Stop across ${activeCount} observed ${sessionWord} (${activeStart} to ${activeEnd}, with missing Mark gap, ${hasMeasuredOverrun ? `max overrun ${display}` : display}).`
-        : activeCount === 1
-          ? `Held past Stop on ${activeStart} (${hasMeasuredOverrun ? `overrun ${display}` : display}).`
-          : `Held past Stop for ${activeCount} consecutive sessions (${activeStart} to ${activeEnd}, ${hasMeasuredOverrun ? `max overrun ${display}` : display}).`;
-      episodes.push({
-        episodeFingerprint: `${input.tradeId}::stop::${activeStart}`,
-        startSessionDate: activeStart,
-        endSessionDate: activeEnd,
-        sessionCount: activeCount,
-        maxOverrunDollars: activeMaxOverrun,
-        maxOverrunDisplay: display,
-        message: msg,
-      });
-    }
-    activeStart = null;
-    activeEnd = null;
-    activeCount = 0;
-    activeMaxOverrun = null;
-    activeHadBreach = false;
-    activeHadGap = false;
-  };
-
-  for (const sessionDate of sortedDates) {
-    const execsAsOf = sortedExecs.filter(
-      (ex) => input.calendar.getExchangeDateForInstant(new Date(ex.economicTime)) <= sessionDate,
-    );
-    if (execsAsOf.length === 0) {
-      flush();
-      continue;
-    }
-
-    const derived = deriveTradePosition({
-      storedLifecycleState: 'Open',
-      plan: dummyPlan,
-      executions: execsAsOf,
-      calendar: input.calendar,
-    });
-    if (!isPositive(derived.openShares) || !derived.averageEntryPrice) {
-      flush();
-      continue;
-    }
-
-    const uMark = uMarkByDate.get(sessionDate);
-    const oMark = oMarkByDate.get(sessionDate);
-    const uPrice = uMark ? ExactNumber.fromJSON(uMark.price) : null;
-    const oPrice = oMark ? ExactNumber.fromJSON(oMark.price) : null;
-
-    const { anyBreached, allRelevantKnownAndUnbreached, worstOverrunNeg } =
-      evaluateStopBreachSnapshot({
-        stopConds,
-        instrumentKind,
-        uPrice,
-        oPrice,
-        realizedPnl: derived.realizedPnl,
-        avgEntry: derived.averageEntryPrice,
-        openQty: derived.openShares,
-        plannedQty: ExactNumber.fromJSON(plannedQuantityJson),
-        unconsumedFee: derived.feeReconciliation.openingFeesUnconsumed,
-        sideMult,
-        contract: derived.activeOptionContract ?? input.optionContract ?? null,
-      });
-
-    if (allRelevantKnownAndUnbreached) {
-      // Price recovered across all Stops: ends any active breach episode
-      flush();
-      continue;
-    }
-
-    const action = actionByDate.get(sessionDate);
-    if (!anyBreached) {
-      if (action === 'Exit') {
-        flush();
-      } else if (activeStart !== null) {
-        activeEnd = sessionDate;
-        activeHadGap = true;
+  return foldStopDisciplineEpisodes({
+    tradeId: input.tradeId,
+    instrumentKind,
+    sideMult,
+    stopConds,
+    plannedQty: ExactNumber.fromJSON(plannedQuantityJson),
+    uMarkByDate,
+    oMarkByDate,
+    actionByDate,
+    getSnapshot: (sessionDate) => {
+      const execsAsOf = sortedExecs.filter(
+        (ex) => input.calendar.getExchangeDateForInstant(new Date(ex.economicTime)) <= sessionDate,
+      );
+      if (execsAsOf.length === 0) {
+        return {
+          open: false,
+          realizedPnl: fromInteger(0),
+          averageEntryPrice: null,
+          openShares: fromInteger(0),
+          unconsumedFee: fromInteger(0),
+          contract: input.optionContract ?? null,
+        };
       }
-      continue;
-    }
-    if (!action) {
-      flush();
-      continue;
-    }
-
-    if (action === 'Hold') {
-      if (!activeStart) {
-        activeStart = sessionDate;
-        activeEnd = sessionDate;
-        activeCount = 1;
-        activeHadBreach = true;
-        activeMaxOverrun = worstOverrunNeg;
-      } else {
-        activeEnd = sessionDate;
-        activeCount += 1;
-        activeHadBreach = true;
-        if (
-          worstOverrunNeg !== null &&
-          (activeMaxOverrun === null || cmp(worstOverrunNeg, activeMaxOverrun) < 0)
-        ) {
-          activeMaxOverrun = worstOverrunNeg;
-        }
-      }
-    } else {
-      flush();
-    }
-  }
-
-  flush();
-  return episodes;
+      const derived = deriveTradePosition({
+        storedLifecycleState: 'Open',
+        plan: dummyPlan,
+        executions: execsAsOf,
+        calendar: input.calendar,
+      });
+      return buildStopSnapshotFromDerived(derived, input.optionContract ?? null);
+    },
+  });
 }
 
 export interface ReplayExtractedReviewAction {
@@ -278,16 +345,6 @@ export function extractReplayReviewActions(
     }
   }
   return result;
-}
-
-export function extractDailyReviewActions(
-  entries: readonly JournalEntryRecord[],
-  entryTypeId: string,
-): readonly { readonly reviewDate: string; readonly action: 'Hold' | 'Exit' }[] {
-  return extractReplayReviewActions(entries, entryTypeId).map(({ reviewDate, action }) => ({
-    reviewDate,
-    action,
-  }));
 }
 
 export function diffStopDisciplineDeviationRecords(input: {
@@ -1072,6 +1129,20 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
     readonly totalPnl: Rational;
   } | null = null;
 
+  const planInput = {
+    strategyProductKey: input.plan.strategyProductKey,
+    instrumentKind,
+    positionSide,
+    multiplier,
+    optionContract: resolvedContract,
+    plannedQuantity: input.plan.plannedQuantity,
+    intendedEntryPrice: input.plan.intendedEntryPrice,
+    stopPrice: input.plan.stopPrice,
+    targetPrice: input.plan.targetPrice,
+    planConditions: input.plan.planConditions,
+  };
+  const stopSnapshotByDate = new Map<string, StopSessionDerivedSnapshot>();
+
   const sessions: ReplaySessionPoint[] = input.sessions.map((sessionDate, index) => {
     const sessionDateShort = input.calendar.formatSessionDateShort(sessionDate);
     const execsAsOf: ExecutionRecord[] = [];
@@ -1101,22 +1172,24 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
 
     const derived = deriveTradePosition({
       storedLifecycleState: 'Open',
-      plan: {
-        strategyProductKey: input.plan.strategyProductKey,
-        instrumentKind,
-        positionSide,
-        multiplier,
-        optionContract: resolvedContract,
-        plannedQuantity: input.plan.plannedQuantity,
-        intendedEntryPrice: input.plan.intendedEntryPrice,
-        stopPrice: input.plan.stopPrice,
-        targetPrice: input.plan.targetPrice,
-        planConditions: input.plan.planConditions,
-      },
+      plan: planInput,
       originalPlannedRisk: input.originalPlannedRisk,
       executions: execsAsOf,
       calendar: input.calendar,
     });
+    stopSnapshotByDate.set(
+      sessionDate,
+      execsAsOf.length === 0
+        ? {
+            open: false,
+            realizedPnl: fromInteger(0),
+            averageEntryPrice: null,
+            openShares: fromInteger(0),
+            unconsumedFee: fromInteger(0),
+            contract: resolvedContract,
+          }
+        : buildStopSnapshotFromDerived(derived, resolvedContract),
+    );
 
     const hasEntered = execsAsOf.length > 0;
     const isOversold = hasEntered && derived.oversold;
@@ -1358,29 +1431,51 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
   });
 
   const excludedInProgress = !tradeIsClosed ? input.inProgressSessionDate : undefined;
-  const stopDisciplineEpisodes = reconcileStopDisciplineEpisodes({
+  const stopUMarks = excludedInProgress
+    ? new Map([...uMarkByDate].filter(([d]) => d !== excludedInProgress))
+    : uMarkByDate;
+  const stopOMarks = excludedInProgress
+    ? new Map([...oMarkByDate].filter(([d]) => d !== excludedInProgress))
+    : oMarkByDate;
+  const stopActions = new Map(
+    sortedReviewActions
+      .filter((a) => !excludedInProgress || a.reviewDate !== excludedInProgress)
+      .map((a) => [a.reviewDate, a.action] as const),
+  );
+  const stopDisciplineEpisodes = foldStopDisciplineEpisodes({
     tradeId: input.tradeId,
     instrumentKind,
-    positionSide,
-    multiplier,
-    optionContract: resolvedContract,
-    plannedQuantity: input.plan.plannedQuantity,
-    stopPrice: input.plan.stopPrice,
-    planConditions: input.plan.planConditions,
-    executions: sortedExecs,
-    effectiveMarks: excludedInProgress
-      ? input.effectiveMarks.filter((m) => m.sessionDate !== excludedInProgress)
-      : input.effectiveMarks,
-    effectiveOptionMarks: excludedInProgress
-      ? input.effectiveOptionMarks?.filter((m) => m.sessionDate !== excludedInProgress)
-      : input.effectiveOptionMarks,
-    reviewActions: sortedReviewActions
-      .filter((a) => !excludedInProgress || a.reviewDate !== excludedInProgress)
-      .map((a) => ({
-        reviewDate: a.reviewDate,
-        action: a.action,
-      })),
-    calendar: input.calendar,
+    sideMult,
+    stopConds,
+    plannedQty,
+    uMarkByDate: stopUMarks,
+    oMarkByDate: stopOMarks,
+    actionByDate: stopActions,
+    getSnapshot: (sessionDate) => {
+      const cached = stopSnapshotByDate.get(sessionDate);
+      if (cached) return cached;
+      const execsAsOf = execsWithDates
+        .filter((item) => item.sessionDate <= sessionDate)
+        .map((item) => item.exec);
+      if (execsAsOf.length === 0) {
+        return {
+          open: false,
+          realizedPnl: fromInteger(0),
+          averageEntryPrice: null,
+          openShares: fromInteger(0),
+          unconsumedFee: fromInteger(0),
+          contract: resolvedContract,
+        };
+      }
+      const derivedExtra = deriveTradePosition({
+        storedLifecycleState: 'Open',
+        plan: planInput,
+        originalPlannedRisk: input.originalPlannedRisk,
+        executions: execsAsOf,
+        calendar: input.calendar,
+      });
+      return buildStopSnapshotFromDerived(derivedExtra, resolvedContract);
+    },
   });
 
   const strikePrice = resolvedContract ? ExactNumber.fromJSON(resolvedContract.strike) : null;

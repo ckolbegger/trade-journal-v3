@@ -2,36 +2,26 @@ import { describe, expect, it } from 'vitest';
 import { deriveTradePosition } from '../../src/trade-analysis/derive';
 import { evaluateTrade } from '../../src/trade-analysis/evaluate';
 import { ExactNumber, fromDecimalString } from '../../src/shared/exact-number';
+import { makeExecution, makeLongStockPlan, ser } from '../helpers/builders';
 
 const plan = {
   instrumentKind: 'Stock' as const,
   positionSide: 'Long' as const,
   multiplier: 1 as const,
-  plannedQuantity: ExactNumber.toJSON(fromDecimalString('100')),
-  intendedEntryPrice: ExactNumber.toJSON(fromDecimalString('50.00')),
-  stopPrice: ExactNumber.toJSON(fromDecimalString('47.50')),
-  targetPrice: ExactNumber.toJSON(fromDecimalString('56.00')),
+  ...makeLongStockPlan({ stopPrice: '47.50' }),
 };
 
-const oneR = ExactNumber.toJSON(fromDecimalString('250.00'));
+const oneR = ser('250.00');
 
 const derived = deriveTradePosition({
   storedLifecycleState: 'Open',
   plan,
   executions: [
-    {
-      id: 'exec-1',
-      tradeId: 'trd-1',
-      positionChangeId: 'pc-1',
-      side: 'Buy',
-      quantity: ExactNumber.toJSON(fromDecimalString('100')),
-      fillPrice: ExactNumber.toJSON(fromDecimalString('50.10')),
-      fee: ExactNumber.toJSON(fromDecimalString('1.00')),
-      plannedLegIntent: 'PlannedLeg',
+    makeExecution({
+      fillPrice: '50.10',
+      fee: '1.00',
       economicTime: '2026-11-04T15:00:00.000Z',
-      recordedSequence: 2,
-      recordedAt: '2026-11-04T15:00:00.000Z',
-    },
+    }),
   ],
 });
 

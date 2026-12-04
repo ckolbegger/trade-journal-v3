@@ -81,7 +81,7 @@ import {
 } from '../trade-analysis/plan-vs-actual';
 import {
   diffStopDisciplineDeviationRecords,
-  extractDailyReviewActions,
+  extractReplayReviewActions,
   type LongStockReplayModel,
 } from '../trade-analysis/replay';
 
@@ -1903,7 +1903,7 @@ export function createDailyReview(options: {
             });
 
             // AC-REV-004: Atomic Stop-Discipline episode reconciliation against bound Marks & Actions
-            const allDtrsAfterSave = extractDailyReviewActions(
+            const allDtrsAfterSave = extractReplayReviewActions(
               tradeEntries
                 .filter((x) => x.entryTypeId === DAILY_TRADE_REVIEW_TYPE_ID && x.id !== entryId)
                 .concat(entry),

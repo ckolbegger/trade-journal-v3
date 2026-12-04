@@ -14,7 +14,6 @@ import { assessExitPlanConformance } from '../../src/trade-analysis/conditions';
 import {
   analyzeTradeAsOfSession,
   buildTradeReplayForSession,
-  groupEffectiveMarksBySymbol,
   resolveRequiredMarkTargets,
   resolveTradeShapeAndContract,
 } from '../../src/trade-analysis/analyze-session';
@@ -27,6 +26,7 @@ import { computeTradeStanding, evaluateTrade } from '../../src/trade-analysis/ev
 import { buildTradePlanVsActual } from '../../src/trade-analysis/plan-vs-actual';
 import { reconcileStopDisciplineEpisodes, replayTrade } from '../../src/trade-analysis/replay';
 import {
+  groupMarksBySymbol,
   makeExecution,
   makeMark,
   makeReviewActionEntry,
@@ -591,6 +591,7 @@ describe('TradeAnalysis single-leg options (D9)', () => {
       realizedRDisplay: '+0.29R',
       realizedPnlPositive: true,
       averageEntryPriceDisplay: '$0.94',
+      derivedOptionDispositionDisplay: null,
       calendar: nyseSessionCalendar,
     });
     expect(pva.plannedEntrySummary).toContain('6 contracts');
@@ -1211,6 +1212,7 @@ describe('TradeAnalysis single-leg options (D9)', () => {
       realizedRDisplay: '+2.00R',
       realizedPnlPositive: true,
       averageEntryPriceDisplay: '$3.00',
+      derivedOptionDispositionDisplay: 'Fully disposed before expiration: 2 before expiration, 0 at expiration',
       calendar: nyseSessionCalendar,
     });
     expect(pva.plannedEntrySummary).toBe('2 contracts at $3.00 (Monthly >= 30 DTE; ATM Put)');
@@ -1259,6 +1261,7 @@ describe('TradeAnalysis single-leg options (D9)', () => {
       realizedRDisplay: '+1.00R',
       realizedPnlPositive: true,
       averageEntryPriceDisplay: '$3.00',
+      derivedOptionDispositionDisplay: 'Fully disposed before expiration: 2 before expiration, 0 at expiration',
       calendar: nyseSessionCalendar,
     });
     expect(exactPva.plannedEntrySummary).toContain('CORV 18 Dec 2026 $80 Put');
@@ -1918,6 +1921,7 @@ describe('TradeAnalysis single-leg options (D9)', () => {
         realizedRDisplay: '+3.00R',
         realizedPnlPositive: true,
         averageEntryPriceDisplay: '$100.00',
+        derivedOptionDispositionDisplay: null,
         calendar: {
           getExchangeDateForInstant: (dt) => dt.toISOString().slice(0, 10),
           formatSessionDateShort: (ymd) => `CAL(${ymd})`,
@@ -1978,7 +1982,7 @@ describe('TradeAnalysis single-leg options (D9)', () => {
         recordedSequence: 2,
       });
 
-      const marksBySymbol = groupEffectiveMarksBySymbol([
+      const marksBySymbol = groupMarksBySymbol([
         makeMark({ symbol: 'CORV', sessionDate: '2026-11-05', price: '85.00', effective: true }),
       ]);
       const res = analyzeTradeAsOfSession({
@@ -2094,7 +2098,7 @@ describe('TradeAnalysis single-leg options (D9)', () => {
           optionContract: contract,
         }),
       ];
-      const marksBySymbol = groupEffectiveMarksBySymbol([
+      const marksBySymbol = groupMarksBySymbol([
         makeMark({ symbol: 'NVDA', sessionDate: '2026-11-05', price: '155.00', effective: true }),
         makeMark({ symbol: contract.occKey, sessionDate: '2026-11-05', price: '11.00', effective: true }),
       ]);
@@ -2179,7 +2183,7 @@ describe('TradeAnalysis single-leg options (D9)', () => {
           optionContract: contract,
         }),
       ];
-      const marksBySymbol = groupEffectiveMarksBySymbol([
+      const marksBySymbol = groupMarksBySymbol([
         makeMark({ symbol: 'NVDA', sessionDate: '2026-11-05', price: '160.00', effective: true }),
         makeMark({ symbol: contract.occKey, sessionDate: '2026-11-05', price: '15.00', effective: true }),
         // 2026-11-06 has only underlying Mark (no option Mark) -> prior synchronized is 2026-11-05 (2 open contracts!)
@@ -2489,7 +2493,7 @@ describe('TradeAnalysis single-leg options (D9)', () => {
         intendedEntryPrice: ser('142.00'),
       });
 
-      const marksBySymbol = groupEffectiveMarksBySymbol([]);
+      const marksBySymbol = groupMarksBySymbol([]);
       const targets = resolveRequiredMarkTargets({
         openTrades: [
           // Put Option first to prove Stock fallbackEntry ($142.00) still promotes onto NVDA!
@@ -3420,6 +3424,7 @@ describe('TradeAnalysis single-leg options (D9)', () => {
         realizedRDisplay: '+1.00R',
         realizedPnlPositive: true,
         averageEntryPriceDisplay: '$3.00',
+        derivedOptionDispositionDisplay: 'Fully disposed before expiration: 1 before expiration, 0 at expiration',
         calendar: nyseSessionCalendar,
       });
       expect(pva.stopFirstReachedShort).toBe('Thu, Nov 12');

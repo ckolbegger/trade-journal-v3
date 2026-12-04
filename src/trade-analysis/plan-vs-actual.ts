@@ -1,11 +1,8 @@
 import type { ExecutionRecord, MarketMarkRecord, TradeRecordRow } from '../persistence/idb';
 import type { TradeAnalysisCalendar } from './calendar-port';
 import {
-  add,
   ExactNumber,
   formatQuantityString,
-  fromInteger,
-  isZero,
   toMoneyString,
 } from '../shared/exact-number';
 import { formatOptionContractLabel } from '../shared/instrument';
@@ -88,7 +85,7 @@ export function buildTradePlanVsActual(params: {
   readonly realizedRDisplay: string | null;
   readonly realizedPnlPositive: boolean;
   readonly averageEntryPriceDisplay: string;
-  readonly derivedOptionDispositionDisplay?: string | null;
+  readonly derivedOptionDispositionDisplay: string | null;
   readonly calendar: Pick<
     TradeAnalysisCalendar,
     'getExchangeDateForInstant' | 'formatSessionDateShort'
@@ -192,31 +189,9 @@ export function buildTradePlanVsActual(params: {
   const fallbackStop = toMoneyString(ExactNumber.fromJSON(trade.stopPrice));
   const fallbackTarget = toMoneyString(ExactNumber.fromJSON(trade.targetPrice));
 
-  let optionDispositionTimingDisplay: string | null = null;
-  if (isOption && trade.lifecycleState === 'Closed') {
-    if (params.derivedOptionDispositionDisplay) {
-      optionDispositionTimingDisplay = params.derivedOptionDispositionDisplay;
-    } else {
-      let preExp = fromInteger(0);
-      let atExp = fromInteger(0);
-      for (const ex of closeExecs) {
-        const q = ExactNumber.fromJSON(ex.quantity);
-        const exDate = calendar.getExchangeDateForInstant(new Date(ex.economicTime));
-        if (executedContract && exDate >= executedContract.expirationDate) {
-          atExp = add(atExp, q);
-        } else {
-          preExp = add(preExp, q);
-        }
-      }
-      if (isZero(atExp)) {
-        optionDispositionTimingDisplay = `Fully disposed before expiration: ${formatQuantityString(preExp)} before expiration, 0 at expiration`;
-      } else if (isZero(preExp)) {
-        optionDispositionTimingDisplay = `Settled at expiration: 0 before expiration, ${formatQuantityString(atExp)} at expiration`;
-      } else {
-        optionDispositionTimingDisplay = `Mixed disposition: ${formatQuantityString(preExp)} before expiration, ${formatQuantityString(atExp)} at expiration`;
-      }
-    }
-  }
+  const optionDispositionTimingDisplay = isOption && trade.lifecycleState === 'Closed'
+    ? params.derivedOptionDispositionDisplay
+    : null;
 
   return {
     plannedEntrySummary,

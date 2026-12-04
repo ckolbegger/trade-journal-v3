@@ -12,7 +12,7 @@ import {
   isPositive,
   isZero,
 } from '../../src/shared/exact-number';
-import { replayTrade } from '../../src/trade-analysis/replay';
+import { reconcileStopDisciplineEpisodes, replayTrade } from '../../src/trade-analysis/replay';
 import { buildCorridorGeometry } from '../../src/ui/replay/corridor-geometry';
 import { makeExecution, makeLongStockPlan } from '../helpers/builders';
 
@@ -416,6 +416,28 @@ describe('TradeAnalysis.replay property-based invariants', () => {
         },
       ),
       { numRuns: 150 },
+    );
+  });
+
+  it('produces identical StopDiscipline episodes between single-pass replayTrade and reconcileStopDisciplineEpisodes', () => {
+    fc.assert(
+      fc.property(timelineArbitrary, (t) => {
+        const model = buildModel(t);
+        const reconciled = reconcileStopDisciplineEpisodes({
+          tradeId: 'trd-prop',
+          plannedQuantity: t.plan.plannedQuantity,
+          stopPrice: t.plan.stopPrice,
+          executions: t.executions,
+          effectiveMarks: t.effectiveMarks,
+          reviewActions: t.reviewActions.map((a) => ({
+            reviewDate: a.reviewDate,
+            action: a.action,
+          })),
+          calendar: nyseSessionCalendar,
+        });
+        expect(model.stopDisciplineEpisodes).toEqual(reconciled);
+      }),
+      { numRuns: 200 },
     );
   });
 });

@@ -97,17 +97,26 @@ export function resolveTradeShapeAndContract(
   };
 }
 
-export function groupEffectiveMarksBySymbol(
-  allMarks: readonly MarketMarkRecord[],
-): Map<string, MarketMarkRecord[]> {
-  const map = new Map<string, MarketMarkRecord[]>();
-  for (const m of allMarks) {
-    if (!m.effective) continue;
-    const list = map.get(m.symbol) ?? [];
-    list.push(m);
-    map.set(m.symbol, list);
-  }
-  return map;
+export function buildPlanAnalysisInput(
+  trade: TradeRecordRow,
+  shape: ResolvedTradeShape,
+  optionContractOverride?: OptionContractSpec | null,
+) {
+  return {
+    strategyProductKey: shape.strategyProductKey,
+    instrumentKind: shape.instrumentKind,
+    positionSide: shape.positionSide,
+    multiplier: shape.multiplier,
+    optionContract:
+      optionContractOverride !== undefined
+        ? optionContractOverride
+        : (trade.optionContract ?? null),
+    plannedQuantity: trade.plannedQuantity,
+    intendedEntryPrice: trade.intendedEntryPrice,
+    stopPrice: trade.stopPrice,
+    targetPrice: trade.targetPrice,
+    planConditions: trade.planConditions,
+  };
 }
 
 export interface SymbolMarkFrame {
@@ -180,20 +189,10 @@ export function analyzeTradeAsOfSession(params: {
 
   const shape = resolveTradeShapeAndContract(trade, strategy, sortedExecutions);
   const storedLifecycleState = params.storedLifecycleStateOverride ?? trade.lifecycleState;
+  const planInput = buildPlanAnalysisInput(trade, shape);
   const derived = deriveTradePosition({
     storedLifecycleState,
-    plan: {
-      strategyProductKey: shape.strategyProductKey,
-      instrumentKind: shape.instrumentKind,
-      positionSide: shape.positionSide,
-      multiplier: shape.multiplier,
-      optionContract: trade.optionContract ?? null,
-      plannedQuantity: trade.plannedQuantity,
-      intendedEntryPrice: trade.intendedEntryPrice,
-      stopPrice: trade.stopPrice,
-      targetPrice: trade.targetPrice,
-      planConditions: trade.planConditions,
-    },
+    plan: planInput,
     originalPlannedRisk: trade.baseline.originalPlannedRisk,
     executions: sortedExecutions,
     calendar,
@@ -233,18 +232,7 @@ export function analyzeTradeAsOfSession(params: {
   const priorDerived = syncPrior.priorUnderlyingMark
     ? deriveTradePositionAsOfSession({
         storedLifecycleState,
-        plan: {
-          strategyProductKey: shape.strategyProductKey,
-          instrumentKind: shape.instrumentKind,
-          positionSide: shape.positionSide,
-          multiplier: shape.multiplier,
-          optionContract: trade.optionContract ?? null,
-          plannedQuantity: trade.plannedQuantity,
-          intendedEntryPrice: trade.intendedEntryPrice,
-          stopPrice: trade.stopPrice,
-          targetPrice: trade.targetPrice,
-          planConditions: trade.planConditions,
-        },
+        plan: planInput,
         originalPlannedRisk: trade.baseline.originalPlannedRisk,
         executions: sortedExecutions,
         asOfSessionDate: syncPrior.priorUnderlyingMark.sessionDate,
@@ -406,18 +394,7 @@ export function buildTradeReplayForSession(params: {
     positionSide: shape.positionSide,
     multiplier: shape.multiplier,
     optionContract: activeContract,
-    plan: {
-      strategyProductKey: shape.strategyProductKey,
-      instrumentKind: shape.instrumentKind,
-      positionSide: shape.positionSide,
-      multiplier: shape.multiplier,
-      optionContract: activeContract ?? trade.optionContract ?? null,
-      plannedQuantity: trade.plannedQuantity,
-      intendedEntryPrice: trade.intendedEntryPrice,
-      stopPrice: trade.stopPrice,
-      targetPrice: trade.targetPrice,
-      planConditions: trade.planConditions,
-    },
+    plan: buildPlanAnalysisInput(trade, shape, activeContract ?? trade.optionContract ?? null),
     originalPlannedRisk: trade.baseline.originalPlannedRisk,
     originalPlannedReward: trade.baseline.originalPlannedReward,
     sortedExecutions,

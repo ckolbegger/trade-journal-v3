@@ -42,6 +42,7 @@ import {
 } from '../shared/instrument';
 import {
   analyzeTradeAsOfSession,
+  buildPlanAnalysisInput,
   buildTradeReplayForSession,
   resolveRequiredMarkTargets,
   resolveTradeShapeAndContract,
@@ -479,18 +480,7 @@ export function createTradeViews(options: {
 
               const derivedAsOf = deriveTradePositionAsOfSession({
                 storedLifecycleState: trade.lifecycleState,
-                plan: {
-                  strategyProductKey: strategy?.productKey ?? null,
-                  instrumentKind,
-                  positionSide,
-                  multiplier,
-                  optionContract: trade.optionContract ?? null,
-                  plannedQuantity: trade.plannedQuantity,
-                  intendedEntryPrice: trade.intendedEntryPrice,
-                  stopPrice: trade.stopPrice,
-                  targetPrice: trade.targetPrice,
-                  planConditions: trade.planConditions,
-                },
+                plan: buildPlanAnalysisInput(trade, analysis.shape),
                 originalPlannedRisk: trade.baseline.originalPlannedRisk,
                 executions: sortedExecs,
                 asOfSessionDate: sessionDate,

@@ -184,3 +184,16 @@ export function makeTradeRow(overrides: Partial<TradeRecordRow> = {}): TradeReco
       : {}),
   };
 }
+
+export function groupMarksBySymbol(
+  allMarks: readonly MarketMarkRecord[],
+): Map<string, MarketMarkRecord[]> {
+  const map = new Map<string, MarketMarkRecord[]>();
+  for (const m of allMarks) {
+    if (!m.effective) continue;
+    const list = map.get(m.symbol) ?? [];
+    list.push(m);
+    map.set(m.symbol, list);
+  }
+  return map;
+}

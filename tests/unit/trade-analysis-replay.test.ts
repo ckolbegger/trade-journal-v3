@@ -10,21 +10,13 @@ import { makeExecution, makeLongStockPlan, ser } from '../helpers/builders';
 
 describe('TradeAnalysis.replay (Continuous Stop-Discipline Episodes — AC-REV-004)', () => {
   it('groups consecutive Holds past Stop into ONE continuous episode with zero daily duplicates, splits separate episodes on recovery, and shrinks/voids on Exit', () => {
-    const stopPrice = ExactNumber.toJSON(fromDecimalString('47.00'));
+    const stopPrice = ser('47.00');
     const execs = [
-      {
+      makeExecution({
         id: 'b1',
         tradeId: 'trd-axio',
-        positionChangeId: 'pc-1',
-        side: 'Buy' as const,
-        quantity: ExactNumber.toJSON(fromDecimalString('100')),
-        fillPrice: ExactNumber.toJSON(fromDecimalString('50.00')),
-        fee: ExactNumber.toJSON(fromDecimalString('0.00')),
-        plannedLegIntent: 'PlannedLeg' as const,
-        economicTime: '2026-11-02T15:00:00.000Z',
-        recordedSequence: 2,
         recordedAt: '2026-11-02T15:00:05.000Z',
-      },
+      }),
     ];
 
     const marks = [
@@ -467,5 +459,51 @@ describe('TradeAnalysis.replay (OHLC Daily Bars — AC-MARK-004)', () => {
     expect(model.sessions[0]?.bar?.close).toEqual(fromDecimalString('52.50'));
     expect(model.sessions[0]?.optionMark).toEqual(fromDecimalString('5.10'));
     expect(model.sessions[0]?.optionMarkDisplay).toBe('$5.10');
+  });
+
+  it('evaluates extra mark/action dates outside sessions identically to reconcileStopDisciplineEpisodes', () => {
+    const plan = {
+      instrumentKind: 'Stock' as const,
+      positionSide: 'Long' as const,
+      multiplier: 1 as const,
+      ...makeLongStockPlan(),
+    };
+    const executions = [
+      makeExecution({ id: 'b1', quantity: '100', fillPrice: '50.00', economicTime: '2026-11-02T15:00:00.000Z' }),
+      makeExecution({ id: 's1', side: 'Sell', quantity: '40', fillPrice: '46.50', economicTime: '2026-11-03T16:00:00.000Z', recordedSequence: 3 }),
+    ];
+    const effectiveMarks = [
+      { sessionDate: '2026-11-02', price: ser('46.00') },
+      { sessionDate: '2026-11-03', price: ser('45.50') },
+      { sessionDate: '2026-11-04', price: ser('45.00') },
+    ];
+    const reviewActions = [
+      { reviewDate: '2026-11-02', action: 'Hold' as const },
+      { reviewDate: '2026-11-03', action: 'Hold' as const },
+      { reviewDate: '2026-11-04', action: 'Hold' as const },
+    ];
+
+    const model = replayTrade({
+      tradeId: 'trd-extra-stop-date',
+      symbol: 'AXIO',
+      sessions: ['2026-11-02', '2026-11-03'],
+      plan,
+      originalPlannedRisk: ser('300.00'),
+      executions,
+      effectiveMarks,
+      reviewActions,
+      calendar: nyseSessionCalendar,
+    });
+    const expected = reconcileStopDisciplineEpisodes({
+      tradeId: 'trd-extra-stop-date',
+      plannedQuantity: plan.plannedQuantity,
+      stopPrice: plan.stopPrice,
+      executions,
+      effectiveMarks,
+      reviewActions,
+      calendar: nyseSessionCalendar,
+    });
+
+    expect(model.stopDisciplineEpisodes).toEqual(expected);
   });
 });

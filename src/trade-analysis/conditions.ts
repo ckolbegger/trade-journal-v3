@@ -107,7 +107,11 @@ export function computeConditionBoundaryTotalPnl(params: {
     const open = sub(mul(mul(sub(intr, avgEntry), openQty), sideMult), unconsumedFee);
     return add(realizedPnl, open);
   }
-  if (cond.monetaryBasis === 'FrozenLossBoundary') {
+  if (
+    cond.monetaryBasis === 'FrozenLossBoundary' ||
+    cond.frozenLossDollars ||
+    cond.frozenRewardDollars
+  ) {
     const ratio = isPositive(plannedQty) ? div(openQty, plannedQty) : fromInteger(1);
     if (cond.role === 'Stop' && cond.frozenLossDollars) {
       return sub(realizedPnl, add(mul(ExactNumber.fromJSON(cond.frozenLossDollars), ratio), unconsumedFee));
