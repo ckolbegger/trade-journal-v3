@@ -1,6 +1,6 @@
 # The D10 prefactor: proposed spec text changes
 
-**Agreed except item 3.2.** Items 1 and 3 agreed by the user on 2026-12-04 (Q20), item 2 (Q21), item 4 (Q22); item 3.2 reworded after Q25, pending. Started 2026-12-03 on `claude-opus-5.5` during the D10 prefactor's design session ([D10-prefactor-design.md](D10-prefactor-design.md)). Each item gives the text as it stands ("Now") and the proposed text ("Proposed"). Nothing here is made in `specs/` until the user agrees the exact text; the agreed text is made with the plan decision that records the design (147 at the time of writing).
+**Agreed.** Items 1 and 3 agreed by the user on 2026-12-04 (Q20; item 3.2 reworded after Q25 and agreed with Q26), item 2 (Q21), items 4.2 and 4.3 (Q22); item 4.1 dropped (Q27). Made in `specs/` with plan decision 147. Started 2026-12-03 on `claude-opus-5.5` during the D10 prefactor's design session ([D10-prefactor-design.md](D10-prefactor-design.md)). Each item gives the text as it stands ("Now") and the proposed text ("Proposed"). Nothing here is made in `specs/` until the user agrees the exact text; the agreed text is made with the plan decision that records the design (147 at the time of writing).
 
 ## 1. The Open list's order follows the latest prices
 
@@ -165,7 +165,7 @@ Carries out: design record, sections 2.1 and 5.3.
 
 Now: no text (the paragraph ends as quoted in item 3.1).
 
-Reworded after Q25 to name the Daily Review card; pending the user's agreement, a paragraph added after item 3.1's:
+Agreed (the user, 2026-12-04, Q20; reworded after Q25 to name the Daily Review card, agreed with Q26), a paragraph added after item 3.1's:
 
 > While an option is due for settlement, Trade Detail, the Open list and the Daily Review card all show the meter. From the day after expiration until the settlement is recorded, each holds the expiration session's reading, labelled with that date, while the P&L reads Settlement Due; if that session had no Marks, it holds that state (plan decision 147).
 
@@ -177,7 +177,7 @@ From the design record, sections 3.2, 3.5 and 3.7. Each item agreed by the user,
 
 ### 4.1 Instrument Position (line 57)
 
-**Conflict found 2026-12-04, after agreement:** decision 69's glossary rule ("may add entries … but never change or remove one"), kept by decision 125 ("no entry changes"; "lifting the glossary rule" rejected), forbids changing this row. Open: Q27.
+**Dropped (the user, 2026-12-04, Q27 option (a)).** Decision 69's glossary rule ("may add entries … but never change or remove one"), kept by decision 125, forbids changing this row, and the row stays true: a spread or a Covered Call is several Instrument Positions, one per exact Instrument, tied together by the Plan's Planned Legs. The link to the Planned Legs, the expiration and the contract status are stated once, in Trade Analysis's interface (item 2.1). Not made.
 
 Now:
 
