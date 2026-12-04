@@ -170,7 +170,32 @@ Section 6 is settled.
 
 ## 7. Task order and levels
 
-Open.
+**Proposed (Q23).** The drafting session sets the task IDs, sizes and exact verification; this fixes the order and each group's level (decision 122: Full for calculations, data and fixtures; Standard for screens that show values worked out elsewhere; Light for tools, wording and tests only).
+
+1. **Trade Analysis, what a Trade holds (section 3), in this order.**
+   - `derive` returns the Planned Legs and the linked Positions (an option Position with its expiration and contract status); `IncoherentFacts` carries the Planned Legs (sections 3.2, 3.3). Full.
+   - `derive`'s lifecycle answers: the nearest expiration, holds a stock position, holds an option position, the Watched Instruments (sections 3.4, 3.5). Full.
+   - `derive` builds the Trade Summary; `domain/trade-summary.ts` goes (section 3.7). Full.
+   - The readers move to `derive`'s answer, one task per area: Trade Views (with `executionWhat` from Lot matching), Daily Review, Journal Debt's owed summaries and reflections, Workspace's restore, Trade Workflows and the receipts, then the UI props (section 3.6). Full for the coordinator tasks, which regenerate the fixture snapshots under section 3.8's rule; Standard for the UI props task.
+   - The lint rule, once no read remains (section 3.9). Light.
+2. **Trade Analysis, `evaluate` (section 4).**
+   - `evaluate` takes one observation per required Instrument, a Provisional Price as its own kind, and reports each Instrument's price and source (sections 4.1, 4.2). Full.
+   - Its callers give it those observations: `valueTrade` stops picking frames (the synthesized frames and `unreadObservations` go), the Replay takes its Estimates contract from the held option Position, Daily Review's `figuresOf` goes. Full.
+3. **Valuation (section 5).**
+   - `valueTrade` returns `current` and `marks`; `ProvisionalValuation` goes; the views read them by name (section 5.1). Full.
+   - The meter built once; the dead guards and the wrong comment go (section 5.2). Full.
+   - The Change built once, with no subtraction left in UI props (section 5.3). Full.
+   - The screens read each price from its per-Instrument entry (section 5.4). Standard.
+4. **The changes on screen, each its own task with a failing test first, after the deepening.**
+   - The P&L card's since line while provisional, and every Change measured from the session just before (sections 2.1, 5.3; Q1, Q19). Full.
+   - The Open list's order follows the valuation it shows (section 2.2; Q2), with `provisional.test.ts` and D11's A347 checks. Full.
+   - Trade Detail shows the meter while settlement is due (section 5.2; Q17). Full.
+   - The meter holds the expiration session's reading (section 5.2; Q18), with the read count confirmed. Full.
+5. **The gate.** The unused-code audit, then the full tier by `suite-runner`. Then the benchmark against D11's (section 1).
+
+Size: the drafting guide asks for a split above 25 tasks; this order fits under it. If the drafted graph goes over, the split falls between groups 2 and 3 (Trade Analysis deepened, Valuation not yet), a coherent state with nothing changed on screen.
+
+Open: Q23 (this order and these levels); then whether the gate has a critic.
 
 ## 8. Inventory
 
