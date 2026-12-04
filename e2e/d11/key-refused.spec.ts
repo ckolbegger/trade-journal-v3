@@ -5,7 +5,7 @@ import type { Emulator } from '../../tests/support/marketdata-emulator/server.ts
 
 const CANDLES = '/v1/stocks/candles/';
 const QUOTES = '/v1/stocks/quotes/';
-const REFUSED = 'Connected · the pricing provider refused this key';
+const REFUSED = 'Key saved · the pricing provider refused it';
 const SAVED = 'Connected · key saved';
 const W171 = 'The pricing provider refused the API key. Check it on Price data.';
 const SECOND_KEY = 'CANARY-key-d11-browser-refused-7f3a';

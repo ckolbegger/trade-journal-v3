@@ -18,3 +18,5 @@ Words a task chose that the approved list (W157 to W180) does not hold. Offline 
 |---|---|---|
 | Price data, the status while the pricing provider has refused the key (until reload) | "Connected · the pricing provider refused this key" (in place of "Connected · key saved") | T11.36-D7 |
 | Trade page Marks table, Change while today's price is provisional | the table's existing signed figure, e.g. "+$4.80" (no new words) | T11.36-D11 |
+
+Reviewed with the user on 2026-12-03: every word above is decided; the outcomes are in `word-decisions.md`.

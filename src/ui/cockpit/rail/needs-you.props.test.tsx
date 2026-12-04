@@ -78,7 +78,7 @@ describe('Needs you (W7)', () => {
     const prices = [{ instrumentKey: instrumentKey(leg), price: '3.70', observedAt: '2026-10-14T13:59:00Z' }];
     const provisional: OpenTradeDetail = { ...view, current: { ...view.current, provisional: { markValued: [], prices, pricesAt: '2026-10-14T13:59:00Z' } } };
     const card = renderCard(provisional)!;
-    expect(within(card).getAllByRole('alert').map((alert) => alert.textContent)).toEqual(["Stop breached: the option's price is $3.70 at 9:59 AM · provisional, at or above $3.60"]);
+    expect(within(card).getAllByRole('alert').map((alert) => alert.textContent)).toEqual(["Stop breached: the option's provisional price is $3.70 at 9:59 AM, at or above $3.60"]);
   });
 
   it('should say "First Marks are due once the Mon Oct 12 session ends." before any Marks', () => {

@@ -20,9 +20,14 @@ export interface LatestPrices {
 
 // W157's words after a price or "Prices": the time of the price, in the Workspace time zone as "at 2:15 PM · provisional".
 export function provisionalAt(observedAt: string, timeZone: string | undefined): string {
+  return `${priceAt(observedAt, timeZone)} · provisional`;
+}
+
+// A price's time alone: "at 9:59 AM".
+export function priceAt(observedAt: string, timeZone: string | undefined): string {
   const parts = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: timeZone ?? 'UTC' }).formatToParts(new Date(observedAt));
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
-  return `at ${part('hour')}:${part('minute')} ${part('dayPeriod')} · provisional`;
+  return `at ${part('hour')}:${part('minute')} ${part('dayPeriod')}`;
 }
 
 // W157's line: the time of the oldest price.

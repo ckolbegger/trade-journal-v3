@@ -279,7 +279,7 @@ describe('The Price data page when the key changes', () => {
 });
 
 describe('The Price data page when the pricing provider refused the key', () => {
-  const REFUSED = 'Connected · the pricing provider refused this key';
+  const REFUSED = 'Key saved · the pricing provider refused it';
 
   it('should say the pricing provider refused the key, with Replace key and Disconnect still offered', async () => {
     showRefused(fake(ENABLED), true);

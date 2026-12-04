@@ -82,7 +82,7 @@ forBothWidths('should show nothing provisional until Get latest prices is presse
   expect(asked(emulator)).toHaveLength(2);
   expect(asked(emulator)[1]!.query.symbols).toBe('ABC');
   await expect(page.getByText('$27.50 at 9:40 AM · provisional', { exact: true })).toBeVisible();
-  await expect(page.getByText("Stop breached: ABC's price is $27.50 at 9:40 AM · provisional, at or below $28.00", { exact: true })).toBeVisible();
+  await expect(page.getByText("Stop breached: ABC's provisional price is $27.50 at 9:40 AM, at or below $28.00", { exact: true })).toBeVisible();
   await expect(page.getByText('−$251.00', { exact: true }).first()).toBeVisible();
   await expect(button(page)).toBeFocused();
 

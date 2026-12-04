@@ -25,8 +25,8 @@ const STATUS = {
   NeedsSetup: 'Needs your API key again',
 } as const;
 
-// Proposed wording for a key the pricing provider refused (D11 tech debt review T11.36-D7): in place of W163 while the refusal stands.
-const KEY_REFUSED = 'Connected · the pricing provider refused this key';
+// A key the pricing provider refused (T11.36-D7; the user's D11 wording review): in place of W163 while the refusal stands.
+const KEY_REFUSED = 'Key saved · the pricing provider refused it';
 
 const UNAVAILABLE = "Your journal couldn't be read. Nothing was changed.";
 

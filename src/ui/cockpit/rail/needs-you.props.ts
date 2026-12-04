@@ -5,7 +5,7 @@ import { instrumentLabel, text, unavailableWords } from '../../calculation-words
 import { DUE_TEXT } from '../../due-text.ts';
 import { calculation, unavailableLabel } from '../../figures.ts';
 import { decimalMoney, decimalUnderlyingPrice, quantity, shortDate } from '../../format.ts';
-import { provisionalAt } from '../../useLatestPrices.ts';
+import { priceAt } from '../../useLatestPrices.ts';
 import { contractCount, settlementTime } from '../../screens/option-words.ts';
 import { abs } from '../../screens/trade-detail/words.ts';
 import type { ShellProps } from '../placeholder.ts';
@@ -36,7 +36,7 @@ function debtItem(debt: TradeDetailDebt, options: NeedsYouOptions): NeedsYouItem
 
 // "Stop breached: the option's Mark is $3.70, at or above $3.60" / "Target reached: MNO's Mark is 44.60, at or above 44.50": the Mark that crossed
 // the condition, and the condition, in the Conditions card's words.
-// A condition valued from a Provisional Price names it "price", never a Mark, with W157's time and label: "the option's price is $3.70 at 9:59 AM · provisional".
+// A condition valued from a Provisional Price names it a provisional price, never a Mark, with its time: "the option's provisional price is $3.70 at 9:59 AM".
 function alertItems(view: OpenTradeDetail, timeZone: string): NeedsYouItem[] {
   const { plan } = view;
   const leg = plan.legs[0]?.instrument;
@@ -50,7 +50,7 @@ function alertItems(view: OpenTradeDetail, timeZone: string): NeedsYouItem[] {
     const shown = option && !structure ? decimalUnderlyingPrice(price) : decimalMoney(price);
     const key = structure && leg ? instrumentKey(leg) : plan.underlying;
     const provisional = view.current.provisional?.prices.find((p) => p.instrumentKey === key);
-    const priced = provisional ? `price is ${shown} ${provisionalAt(provisional.observedAt, timeZone)}` : `Mark is ${shown}`;
+    const priced = provisional ? `provisional price is ${shown} ${priceAt(provisional.observedAt, timeZone)}` : `Mark is ${shown}`;
     return [{ kind: 'Alert', id: condition.id, text: `${condition.role} ${result.value.status.toLowerCase()}: ${subject} ${priced}, ${crossingWords(plan, condition)}` }];
   });
 }
