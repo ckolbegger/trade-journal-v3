@@ -31,6 +31,8 @@ import {
   isUsTradingDay,
   nyseSessionCalendar,
 } from '../market-data/session-calendar';
+import type { PersistenceSeam } from '../persistence/idb';
+import type { Clock } from '../shared/clock';
 import type {
   DeviationRecord,
   ExecutionRecord,
@@ -38,10 +40,8 @@ import type {
   JournalDeclineRecord,
   JournalEntryRecord,
   MarketMarkRecord,
-  PersistenceSeam,
   TradeRecordRow,
-} from '../persistence/idb';
-import type { Clock } from '../shared/clock';
+} from '../shared/domain-records';
 import {
   add,
   ExactNumber,
@@ -52,6 +52,7 @@ import {
   toMoneyString,
   type Rational,
 } from '../shared/exact-number';
+import { generateId } from '../shared/id';
 import {
   formatOptionContractLabel,
   type OptionContractSpec,
@@ -367,13 +368,6 @@ export interface DailyReview {
   getTrade(tradeId: string, reviewDate?: string): Promise<DailyReviewTradeItem | null>;
   getDebt(debtId: string): Promise<DailyReviewDebtItem | null>;
   save(command: DailyReviewSaveCommand): Promise<DailyReviewSaveResult>;
-}
-
-function genId(prefix: string): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return `${prefix}_${crypto.randomUUID()}`;
-  }
-  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
 function computeActionReasonRequirements(params: {
@@ -1887,7 +1881,7 @@ export function createDailyReview(options: {
               defs.find((d) => d.entryTypeId === DAILY_TRADE_REVIEW_TYPE_ID) ??
               buildDailyTradeReviewDefinition(now);
 
-            const entryId = existingEntry?.id ?? genId('jrn');
+            const entryId = existingEntry?.id ?? generateId('jrn');
             const entry = journal.stageDailyReviewOutcomeInTx(tx, {
               entryId,
               tradeId: trade.id,
@@ -1932,7 +1926,7 @@ export function createDailyReview(options: {
               calendar: nyseSessionCalendar,
               existingDeviations: existingDevs,
               nowIso: now,
-              generateId: genId,
+              generateId,
             });
             tradeRecord.stageStopDisciplineDeviationsInTx(tx, devWrites);
 
@@ -2009,7 +2003,7 @@ export function createDailyReview(options: {
               debt,
               outcome: { kind: 'Decline', declineReason: command.declineReason },
               nowIso: now,
-              generateId: genId,
+              generateId,
             });
             if (staged.kind !== 'Declined') {
               throw new Error('Expected Declined outcome when staging debt decline.');
@@ -2051,7 +2045,7 @@ export function createDailyReview(options: {
                 keyLesson: check.keyLesson,
               },
               nowIso: now,
-              generateId: genId,
+              generateId,
             });
             if (staged.kind !== 'Settled') {
               throw new Error('Expected Settled outcome when staging Close Review settlement.');
@@ -2096,7 +2090,7 @@ export function createDailyReview(options: {
               note: check.note,
             },
             nowIso: now,
-            generateId: genId,
+            generateId,
           });
           if (staged.kind !== 'Settled') {
             throw new Error(

@@ -8,7 +8,7 @@ import {
   type PrimaryEmotion,
 } from '../../journal/journal';
 import { getExchangeDateForInstant } from '../../market-data/session-calendar';
-import type { EntryDefinitionRecord, PlannedLegIntent } from '../../persistence/idb';
+import type { EntryDefinitionRecord, PlannedLegIntent } from '../../shared/domain-records';
 import type { Clock } from '../../shared/clock';
 import {
   buildValidatedOptionContractSpec,

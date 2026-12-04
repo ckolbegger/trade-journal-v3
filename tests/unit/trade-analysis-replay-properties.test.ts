@@ -1,7 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { nyseSessionCalendar } from '../../src/market-data/session-calendar';
-import type { ExecutionRecord } from '../../src/persistence/idb';
+import type { ExecutionRecord } from '../../src/shared/domain-records';
 import {
   abs,
   add,

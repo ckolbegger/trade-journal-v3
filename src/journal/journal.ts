@@ -3,16 +3,18 @@ import {
   getNextTradingDate,
 } from '../market-data/session-calendar';
 import type {
-  EntryDefinitionRecord,
-  JournalDebtRecord,
-  JournalDeclineRecord,
-  JournalEntryRecord,
-  JournalMetaRecord,
   PersistenceSeam,
   ReadTxHandle,
   WriteTxHandle,
 } from '../persistence/idb';
 import type { Clock } from '../shared/clock';
+import type {
+  EntryDefinitionRecord,
+  JournalDebtRecord,
+  JournalDeclineRecord,
+  JournalEntryRecord,
+  JournalMetaRecord,
+} from '../shared/domain-records';
 import type { RuntimeNotWritableResult } from '../shared/result';
 
 export const JOURNAL_SEED_MANIFEST_VERSION = 5 as const;

@@ -19,16 +19,18 @@ import {
   SCHEMA_VERSION_V7,
   SCHEMA_VERSION_V8,
   SCHEMA_VERSION_V9,
-  type AccountRecord,
-  type CatalogMetaRecord,
-  type CloseReasonRecord,
-  type EntryDefinitionRecord,
-  type InstitutionRecord,
-  type JournalMetaRecord,
   type PersistenceSeam,
-  type StrategyRecord,
-  type WorkspaceMetaRecord,
 } from '../persistence/idb';
+import type {
+  AccountRecord,
+  CatalogMetaRecord,
+  CloseReasonRecord,
+  EntryDefinitionRecord,
+  InstitutionRecord,
+  JournalMetaRecord,
+  StrategyRecord,
+  WorkspaceMetaRecord,
+} from '../shared/domain-records';
 import {
   migrateWorkspaceV1ToV2,
   migrateWorkspaceV2ToV3,

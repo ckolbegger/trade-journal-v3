@@ -1,17 +1,19 @@
 import type {
+  PersistenceSeam,
+  ReadTxHandle,
+  WriteTxHandle,
+} from '../persistence/idb';
+import type {
   DeviationRecord,
   ExecutionRecord,
   LotMatchRecord,
-  PersistenceSeam,
   PlanVersionFactRecord,
   PositionChangeRecord,
-  ReadTxHandle,
   TradeAnalysisInputProjection,
   TradeFactRecord,
   TradeLifecycleState,
   TradeRecordRow,
-  WriteTxHandle,
-} from '../persistence/idb';
+} from '../shared/domain-records';
 import { ExactNumber } from '../shared/exact-number';
 import type { DerivedTradeState } from '../trade-analysis/derive';
 

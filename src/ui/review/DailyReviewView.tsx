@@ -30,7 +30,7 @@ import {
   type OptionIntrinsicSuggestion,
 } from '../../market-data/market-data';
 import { formatSessionDateShort } from '../../market-data/session-calendar';
-import type { CloseReasonRecord } from '../../persistence/idb';
+import type { CloseReasonRecord } from '../../shared/domain-records';
 import type { Clock } from '../../shared/clock';
 import {
   ExactNumber,

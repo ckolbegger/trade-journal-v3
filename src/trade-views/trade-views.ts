@@ -9,18 +9,18 @@ import {
   getLatestCompletedSessionDate,
   nyseSessionCalendar,
 } from '../market-data/session-calendar';
+import type { PersistenceSeam } from '../persistence/idb';
+import type { Clock } from '../shared/clock';
 import type {
   DeviationRecord,
   ExecutionRecord,
   JournalDebtRecord,
   JournalDeclineRecord,
   JournalEntryRecord,
-  PersistenceSeam,
   PlanVersionFactRecord,
   TradeLifecycleState,
   TradeRecordRow,
-} from '../persistence/idb';
-import type { Clock } from '../shared/clock';
+} from '../shared/domain-records';
 import { systemClock } from '../shared/clock';
 import {
   add,

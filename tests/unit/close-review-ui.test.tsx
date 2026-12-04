@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CLOSE_REVIEW_TYPE_ID } from '../../src/journal/journal';
 import { nyseSessionCalendar } from '../../src/market-data/session-calendar';
-import type { TradeRecordRow } from '../../src/persistence/idb';
+import type { TradeRecordRow } from '../../src/shared/domain-records';
 import { replayTrade } from '../../src/trade-analysis/replay';
 import type { TradeReplayView } from '../../src/trade-views/trade-views';
 import { getKeyMomentId, ReplayOverlay } from '../../src/ui/replay/ReplayOverlay';

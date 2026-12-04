@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { formatSessionDateShort } from '../../market-data/session-calendar';
-import type { TradeLifecycleState } from '../../persistence/idb';
+import type { TradeLifecycleState } from '../../shared/domain-records';
 import type { TradeBrowseItem, TradeViewsAndReporting } from '../../trade-views/trade-views';
 import styles from '../shell/AppShell.module.css';
 

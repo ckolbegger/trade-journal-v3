@@ -4,7 +4,7 @@ import type {
   MarketMarkRecord,
   TradeLifecycleState,
   TradeRecordRow,
-} from '../persistence/idb';
+} from '../shared/domain-records';
 import {
   ExactNumber,
   formatMarkRaw,

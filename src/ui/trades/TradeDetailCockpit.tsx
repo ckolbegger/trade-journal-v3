@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReferenceCatalog } from '../../catalog/reference-catalog';
 import { CLOSE_REVIEW_TYPE_ID, type Journal } from '../../journal/journal';
 import { formatSessionDateShort } from '../../market-data/session-calendar';
-import type { CloseReasonRecord } from '../../persistence/idb';
+import type { CloseReasonRecord } from '../../shared/domain-records';
 import type { Clock } from '../../shared/clock';
 import {
   ExactNumber,

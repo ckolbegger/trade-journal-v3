@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { ReferenceCatalog } from '../../catalog/reference-catalog';
-import type { AccountRecord, InstitutionRecord } from '../../persistence/idb';
+import type { AccountRecord, InstitutionRecord } from '../../shared/domain-records';
 import type { OnboardingState } from '../../workspace/workspace';
 import styles from '../shell/AppShell.module.css';
 

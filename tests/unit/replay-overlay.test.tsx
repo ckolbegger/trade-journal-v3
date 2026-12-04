@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nyseSessionCalendar } from '../../src/market-data/session-calendar';
-import type { TradeRecordRow } from '../../src/persistence/idb';
+import type { TradeRecordRow } from '../../src/shared/domain-records';
 import { ExactNumber } from '../../src/shared/exact-number';
 import { assessTradePlan } from '../../src/trade-analysis/assess-plan';
 import { replayTrade } from '../../src/trade-analysis/replay';

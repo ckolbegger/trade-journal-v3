@@ -1,4 +1,4 @@
-import type { DeviationRecord, ExecutionRecord, JournalEntryRecord } from '../persistence/idb';
+import type { DeviationRecord, ExecutionRecord, JournalEntryRecord } from '../shared/domain-records';
 import type { TradeAnalysisCalendar } from './calendar-port';
 import {
   add,

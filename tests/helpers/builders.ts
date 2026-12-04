@@ -10,7 +10,7 @@ import type {
   MarketMarkRecord,
   PlannedLegIntent,
   TradeRecordRow,
-} from '../../src/persistence/idb';
+} from '../../src/shared/domain-records';
 import type { OptionContractSpec } from '../../src/shared/instrument';
 import {
   ExactNumber,

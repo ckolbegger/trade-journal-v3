@@ -1,14 +1,14 @@
+import type { PersistenceSeam, ReadTxHandle } from '../persistence/idb';
+import type { Clock } from '../shared/clock';
 import type {
   AccountRecord,
   CatalogHistoryEntry,
   CatalogMetaRecord,
   CloseReasonRecord,
   InstitutionRecord,
-  PersistenceSeam,
-  ReadTxHandle,
   StrategyRecord,
-} from '../persistence/idb';
-import type { Clock } from '../shared/clock';
+} from '../shared/domain-records';
+import { generateId } from '../shared/id';
 import type { RuntimeNotWritableResult } from '../shared/result';
 
 export const CATALOG_SEED_MANIFEST_VERSION = 4 as const;
@@ -241,13 +241,6 @@ function cleanLabel(raw: string): string {
 
 function normalizeLabel(raw: string): string {
   return cleanLabel(raw).toLowerCase();
-}
-
-function generateId(prefix: 'inst' | 'acct'): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return `${prefix}_${crypto.randomUUID()}`;
-  }
-  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
 function sortByLabelThenId<T extends { currentLabel: string; id: string }>(items: T[]): T[] {

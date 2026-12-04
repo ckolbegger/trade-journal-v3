@@ -1,4 +1,4 @@
-import type { ExecutionRecord, MarketMarkRecord, TradeRecordRow } from '../persistence/idb';
+import type { ExecutionRecord, MarketMarkRecord, TradeRecordRow } from '../shared/domain-records';
 import type { TradeAnalysisCalendar } from './calendar-port';
 import {
   ExactNumber,

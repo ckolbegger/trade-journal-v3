@@ -11,7 +11,7 @@ import type {
   EntryDefinitionRecord,
   InstitutionRecord,
   StrategyRecord,
-} from '../../persistence/idb';
+} from '../../shared/domain-records';
 import type { Clock } from '../../shared/clock';
 import {
   ExactNumber,

@@ -1,14 +1,13 @@
+import type { PersistenceSeam, ReadTxHandle } from '../persistence/idb';
+import type { LocalSecretStore } from '../persistence/local-secrets';
+import type { Clock } from '../shared/clock';
 import type {
   MarketAcknowledgmentRecord,
   MarketBarRecord,
   MarketMarkRecord,
   MarketMetaRecord,
   MarketProviderConfigRecord,
-  PersistenceSeam,
-  ReadTxHandle,
-} from '../persistence/idb';
-import type { LocalSecretStore } from '../persistence/local-secrets';
-import type { Clock } from '../shared/clock';
+} from '../shared/domain-records';
 import {
   abs,
   cmp,
@@ -28,7 +27,8 @@ import {
   tryFromDecimalString,
   type Rational,
 } from '../shared/exact-number';
-import { isOccOptionKey } from '../shared/instrument';
+import { generateId } from '../shared/id';
+import { isOccOptionKey, isValidYmdDate } from '../shared/instrument';
 import type { RuntimeNotWritableResult } from '../shared/result';
 import type {
   PricingProvider,
@@ -253,21 +253,6 @@ export interface MarketData {
 
 function normalizeSymbol(raw: string): string {
   return raw.trim().toUpperCase();
-}
-
-function isValidYmd(ymd: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return false;
-  const [y, m, d] = ymd.split('-').map(Number);
-  if (!y || !m || !d) return false;
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() + 1 === m && dt.getUTCDate() === d;
-}
-
-function genId(prefix: string): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return `${prefix}_${crypto.randomUUID()}`;
-  }
-  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
 /**
@@ -611,7 +596,7 @@ function validateManualMarkEntry(
   if (!symbol) {
     return { ok: false, symbol, sessionDate, message: 'Symbol is required.' };
   }
-  if (!isValidYmd(sessionDate)) {
+  if (!isValidYmdDate(sessionDate)) {
     return {
       ok: false,
       symbol,
@@ -1127,7 +1112,7 @@ export function createMarketData(options: {
       const earliestBySym = new Map<string, { kind: 'Stock' | 'Option'; earliest: string }>();
       for (const inst of request.instruments) {
         const sym = normalizeSymbol(inst.symbol);
-        if (!sym || !isValidYmd(inst.earliestRelevantDate) || inst.earliestRelevantDate > request.reviewDate) {
+        if (!sym || !isValidYmdDate(inst.earliestRelevantDate) || inst.earliestRelevantDate > request.reviewDate) {
           continue;
         }
         const prev = earliestBySym.get(sym);
@@ -1294,7 +1279,7 @@ export function createMarketData(options: {
               }
             }
             const newBar: MarketBarRecord = {
-              id: genId('bar'),
+              id: generateId('bar'),
               symbol: sym,
               sessionDate: b.sessionDate,
               open: ExactNumber.toJSON(openR),
@@ -1354,7 +1339,7 @@ export function createMarketData(options: {
             }
 
             const newMark: MarketMarkRecord = {
-              id: genId('mrk'),
+              id: generateId('mrk'),
               symbol: m.symbol,
               sessionDate: m.sessionDate,
               price: ExactNumber.toJSON(m.price),
@@ -1504,7 +1489,7 @@ export function createMarketData(options: {
                 }
               }
               const newMark: MarketMarkRecord = {
-                id: genId('mrk'),
+                id: generateId('mrk'),
                 symbol: entry.symbol,
                 sessionDate: entry.sessionDate,
                 price: ExactNumber.toJSON(entry.parsedPrice),
@@ -1542,7 +1527,7 @@ export function createMarketData(options: {
       if (!symbol) {
         return { status: 'Rejected', message: 'Symbol is required.' };
       }
-      if (!isValidYmd(command.sessionDate)) {
+      if (!isValidYmdDate(command.sessionDate)) {
         return { status: 'Rejected', message: 'Session date must be a valid YYYY-MM-DD date.' };
       }
       if (!isUsTradingDay(command.sessionDate)) {
@@ -1618,7 +1603,7 @@ export function createMarketData(options: {
             }
 
             const newMark: MarketMarkRecord = {
-              id: genId('mrk'),
+              id: generateId('mrk'),
               symbol,
               sessionDate: command.sessionDate,
               price: ExactNumber.toJSON(parsedPrice),
@@ -1656,7 +1641,7 @@ export function createMarketData(options: {
               }
             }
             const ack: MarketAcknowledgmentRecord = {
-              id: genId('ack'),
+              id: generateId('ack'),
               symbol,
               sessionDate: command.sessionDate,
               status: 'Active',

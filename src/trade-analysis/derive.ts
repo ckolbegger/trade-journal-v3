@@ -2,7 +2,7 @@ import type {
   ExecutionRecord,
   PlannedLegIntent,
   TradeLifecycleState,
-} from '../persistence/idb';
+} from '../shared/domain-records';
 import type { TradeAnalysisCalendar } from './calendar-port';
 import {
   add,

@@ -18,8 +18,8 @@ import {
   SCHEMA_VERSION_V8,
   SCHEMA_VERSION_V9,
   WORKSPACE_DB_PREFIX,
-  type WorkspaceMetaRecord,
 } from './idb';
+import type { WorkspaceMetaRecord } from '../shared/domain-records';
 
 export type MigrationResult =
   | {

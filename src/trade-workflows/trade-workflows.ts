@@ -18,20 +18,21 @@ import {
   getExchangeDateForInstant,
   nyseSessionCalendar,
 } from '../market-data/session-calendar';
+import type { PersistenceSeam } from '../persistence/idb';
+import type { Clock } from '../shared/clock';
 import type {
   ExecutionRecord,
   JournalDebtRecord,
   JournalDeclineRecord,
   JournalEntryRecord,
-  PersistenceSeam,
   PlannedLegIntent,
   PlanVersionFactRecord,
   PositionChangeRecord,
   SerializedPlanBaseline,
   TradeRecordRow,
-} from '../persistence/idb';
-import type { Clock } from '../shared/clock';
+} from '../shared/domain-records';
 import { ExactNumber, isNegative, isPositive, tryFromDecimalString } from '../shared/exact-number';
+import { generateId } from '../shared/id';
 import {
   buildValidatedOptionContractSpec,
   getStrategyShapeMeta,
@@ -147,13 +148,6 @@ export interface TradeWorkflows {
   recordPositionChange(command: RecordPositionChangeCommand): Promise<RecordPositionChangeResult>;
 }
 
-function genId(prefix: string): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return `${prefix}_${crypto.randomUUID()}`;
-  }
-  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-}
-
 export function createTradeWorkflows(options: {
   readonly persistence: PersistenceSeam;
   readonly clock: Clock;
@@ -265,9 +259,9 @@ export function createTradeWorkflows(options: {
           }
 
           const now = clock.nowIso();
-          const tradeId = genId('trd');
-          const planFactId = genId('fact');
-          const entryId = genId('jrn');
+          const tradeId = generateId('trd');
+          const planFactId = generateId('fact');
+          const entryId = generateId('jrn');
 
           const serializedBaseline: SerializedPlanBaseline = {
             riskPerShare: ExactNumber.toJSON(planAssessment.baseline.riskPerShare),
@@ -692,11 +686,11 @@ export function createTradeWorkflows(options: {
 
           const now = clock.nowIso();
           const nextFactRevision = trade.factRevision + 1;
-          const positionChangeId = genId('pc');
+          const positionChangeId = generateId('pc');
           let seq = existingExecs.length + 2;
 
           const newExecRecords: ExecutionRecord[] = parsedExecs.map((p) => ({
-            id: genId('exec'),
+            id: generateId('exec'),
             tradeId: trade.id,
             positionChangeId,
             side: p.side,
@@ -819,7 +813,7 @@ export function createTradeWorkflows(options: {
             closedAt:
               derived.derivedLifecycleState === 'Closed' ? latestDisposalTime : undefined,
             nowIso: now,
-            generateId: genId,
+            generateId,
           });
           if (!stagedFacts.ok) {
             return {
@@ -869,7 +863,7 @@ export function createTradeWorkflows(options: {
             reviewActions,
             existingDeviations: existingDevs,
             nowIso: now,
-            generateId: genId,
+            generateId,
             calendar: nyseSessionCalendar,
           });
           tradeRecord.stageStopDisciplineDeviationsInTx(tx, stopDevWrites);
@@ -898,7 +892,7 @@ export function createTradeWorkflows(options: {
                         reason: command.reflection.reason,
                       },
               nowIso: now,
-              generateId: genId,
+              generateId,
             });
 
           const closeReviewDebt =
@@ -909,7 +903,7 @@ export function createTradeWorkflows(options: {
                   closeReviewDefinition: closeReviewDef,
                   closedAtIso: latestDisposalTime,
                   nowIso: now,
-                  generateId: genId,
+                  generateId,
                 })
               : undefined;
 
