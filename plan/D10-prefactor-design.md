@@ -29,7 +29,28 @@ The user settled these on 2026-12-03 (the handoff's section 4); they are not reo
 
 ## 3. Trade Analysis: what a Trade holds
 
-Open.
+### 3.1 Scope: which single-Leg shortcuts go
+
+**Settled (the user, 2026-12-03, Q3 option (a)).** Besides every read of the Plan's Legs outside Trade Analysis (section 1, point 3), the prefactor removes:
+- **"Is this an option Trade?" flags** (about 15 places: `today.props.ts`'s `optionTrade` threaded through six functions, `plan-risk.props.ts`, `LotMatchesTable.tsx`'s `option` prop, `price-history.props.ts`, `journal.props.ts`, `conditions.props.ts`'s `isOption`);
+- **one expiration per Trade** (the Review card's `DailyTradeReview.expiration`, Trade Detail's `ContractExpiration` from the Plan's first Leg, `OwedTradeSummary.optionSide`; the `TradeSummary` union keeps decision 48's variants);
+- **Valuation's own picks** (`value-trade.ts`'s primary frame and `positions[0]`, `attention.ts`'s `positions[0]` multiplier), through sections 4 and 5.
+
+**Left to D10, listed here as its work:** one due settlement (`settlement[0]` in `daily-review.ts:990`, `TradeList.tsx:380`, `ReviewCard.tsx:268`, `ExpirationForm.tsx:130,161`, `rail/pnl.props.ts:54`, `rail/needs-you.props.ts:80`, `drawers/position.props.ts:26`, `drawers/plan-risk.props.ts:84`); one Instrument in the Replay, the charts and measures (`positions[0]` in `action-words.ts:34`, `replay/session-words.props.ts:50,72`, `replay/readout.props.ts:147`, `replay/day-words.props.ts:20`, `PlanCheck.tsx:52`, `ActionForm.tsx:355`; `instruments` picks in `replay/plot.props.ts`, `replay/since-line.props.ts`, `replay/readout.props.ts:173`, `MarksGrid.tsx:161`, `drawers/price-history.props.ts:74`, `drawers/journal.props.ts:143`; `PositionChangeReceipt.tsx:60`; `trade-workflows/sale-measure.ts:55,65`). These are layouts for several contracts at once; they need D10's screen design and wording, their data are already lists, and no Trade can hold two contracts before D10 to test them. Rejected: all four groups (designs D10's screens before D10, and changes screens in a refactor); only the Plan's Legs (leaves about 20 whole-Trade picks for D10).
+
+### 3.2 The shape: two linked lists
+
+**Settled (the user, 2026-12-03, Q4 option (a)).** The answer keeps the Plan's intent and what is held as two lists, linked:
+- **Planned Legs**, the Plan's intent, frozen at confirmation, in the Strategy's role order: Planned Leg id, role (its `StrategyRole`: side and Stock, Call or Put), exact Instrument, side, planned quantity (unsigned), intended entry, and its Planned Leg Fulfillment (today's `legFulfillment`, folded in).
+- **Instrument Positions**, what is held, one per Instrument traded (today's `positions`): Instrument, signed quantity, open Lots; they gain the ids of the Planned Legs their Executions served (none for exposure no Planned Leg asked for: assignment stock, D10's `ExplicitlyUnplanned` hedge), and an option Position gains its expiration date and contract status (today's `contractStatuses`, folded in).
+
+Worked examples: a short put today (Planned Leg A, Short Put, XYZ Dec 19 $45 Put, 1 @ $1.50; Position −1 serving A, Live); a Covered Call in D10 (A Long Stock 100 @ $50.00, B Short Call 1 @ $1.20; stock +100 serving A, call −1 serving B); the put assigned (the put at 0 serving A; stock +100 serving no Planned Leg). "1 of 2 contracts open" reads a Planned Leg's planned quantity against the Positions serving it; "what expires when" reads the Positions. Rejected: one list of Legs, each with a planned and a held part, plus a list for unplanned exposure (a held Position does not always belong to exactly one Planned Leg). The names follow the glossary (Planned Leg, Instrument Position); "Actual Leg" is avoided.
+
+### 3.3 Where it lives: on `derive`'s result
+
+**Settled (the user, 2026-12-03, Q5 option (a)).** `DerivedTradeState` carries both lists. `IncoherentFacts` (the other case of `DerivationResult`, facts that can't be replayed) carries the Planned Legs too, since the Plan's intent does not depend on replaying the facts; an incoherent row and Detail keep showing the Plan. Workspace Restore's repair lines take the Planned Legs from the `derive` Restore already runs (`prepareRestore`'s validation), and Daily Review's `reflectionsOf` runs after its `derive`. No operation is added to Trade Analysis's interface. Rejected: a separate operation for the Plan's intent (two calls per caller, and a Plan could be paired with the wrong derivation).
+
+Open: the rest of this section.
 
 **Facts gathered for this section (2026-12-03).**
 - A `derive` result is already in hand at almost every raw Leg read: every post-commit result carries `postCommit.derivation` beside `postCommit.trade` (Plan confirmation and every Position Change, Exits and Expirations included); `derive` runs for Planned Trades (no facts gives `expectedLifecycle: 'Planned'`); Trade Views and Daily Review hold `derived` or `valuation.state` beside `analysis` at each read. Exceptions: Workspace Restore's repair lines (`restore.ts:617`, the staged document; `prepareRestore` derived each Trade but keeps only findings), Daily Review's `reflectionsOf` (the derive happens just after it), and an incoherent Trade (facts can't be replayed: no `DerivedTradeState`, yet its list item and Detail show the Plan's planned quantity and Legs).
