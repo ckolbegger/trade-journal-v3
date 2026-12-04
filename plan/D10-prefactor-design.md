@@ -72,6 +72,16 @@ The user added (2026-12-03): domain answers to "does this Trade hold a stock pos
 
 **Settled (the user, 2026-12-03, Q11 option (a)).** The Trade Summary (decision 48) becomes part of `derive`'s answer, built by the lifecycle rule of sections 3.4 and 3.5: Planned, the planned quantity at the intended entry; Open, what is held at the open Lots' average price; Closed, what was traded at its average entry price. `domain/trade-summary.ts` goes (`plannedLongStockSummary`, `plannedTradeSummary`, `closedLongStockSummary`, `openTradeSummary`, `openLongStockSummary`, and Trade Views' `plannedSummaryOf` and `closedSummaryOf`), and its type moves into Trade Analysis. The Strategy label of D10's `Structure` form still comes from the Catalog, added by Trade Views (Trade Analysis owns no labels). Rejected: keeping `trade-summary.ts` fed by `derive`'s answer (a pass-through the deletion test removes).
 
+### 3.8 Tests that read a removed field (found 2026-12-03)
+
+Removing the raw Legs from `TradeDetailView` (section 3.6) and giving the Replay's Plan column the Planned Leg type conflict with section 1, point 6 (integration tests unchanged):
+- **Fixture views.** Each of the 18 `tests/fixtures/*/expected-views.json` freezes every Detail's `plan.legs` and the Replay's `planColumn.terms.legs`. `compareSnapshot` (`tools/fixtures/snapshot-compare.ts:9-20`) passes an added field and fails a removed or renamed one, so `verify:fixtures` and `d7s/migration.test.ts:41`, `d8/round-trip.test.ts:113`, `d8r/restore.test.ts:31`, `d8/blocked.test.ts:60` fail until the snapshots are regenerated through the app's own code. No `dump.json` or backup changes.
+- **Integration reads.** Picking a Planned Leg id or Instrument for the next command: `d2/query-count.test.ts:32`, `d2/support.ts:121`, `d4/query-count.test.ts:90`, `d5/query-count.test.ts:44,94`, `d5r/query-count.test.ts:47,96`, `support/replay-series-stack.ts:48`, `support/review-fixture.ts:115`, `support/closed-trade-review-fixture.ts:106`. The id used to build an expected value: `d2/scale-in.test.ts:39,45`, `d6/shortfall.test.ts:56,119`, `d7/entry-window.test.ts:98`. Assertions on the Legs: `d1/confirm-plan.test.ts:29`, `d7/lifecycle.test.ts:32,111`, `d9ar/plan-comparison.test.ts:27`, `d9ar/final.test.ts:62`. Test doubles building a Detail view from the record: `support/option-detail-fixtures.ts:85,101,182`, `support/open-detail-fixtures.ts:73`.
+- **Browser tests** read no view fields (only rendered text, styles and stored records), so they stay unchanged.
+- **Precedent:** the D7 prefactor's A185 and decision 78 (edit only the expected shapes, in the task that changes the producer, every value kept, old and new shapes listed; `expected-views.json` regenerated); decisions 103, 117 and 127 recorded such edits and snapshot diffs in the evidence.
+
+Open: Q12.
+
 Open: the rest of this section.
 
 **Facts gathered for this section (2026-12-03).**
