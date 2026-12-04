@@ -195,7 +195,7 @@ Section 6 is settled.
 
 Size: the drafting guide asks for a split above 25 tasks; this order fits under it. If the drafted graph goes over, the split falls between groups 2 and 3 (Trade Analysis deepened, Valuation not yet), a coherent state with nothing changed on screen.
 
-Open: whether the gate has a critic (Q24).
+**Settled (the user, 2026-12-04, Q24 option (a)): the gate has a browser critic,** after the full tier. Its brief names the four changes on screen (group 4) with the times they depend on (during the session, after the completion, the day after expiration, once the settlement is recorded), and asks it to confirm that groups 1, 2 and 3 left every other screen as it was. Rejected: no critic.
 
 ### 7.1 Replace, don't layer: each task removes what it replaces (the user, 2026-12-04, with Q23)
 
