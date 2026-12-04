@@ -11,7 +11,7 @@ The user settled these on 2026-12-03 (the handoff's section 4); they are not reo
 3. One source for reading Legs, no exceptions: after the prefactor nothing outside Trade Analysis reads the raw Plan's Legs, enforced by a lint rule. Writing a Plan is not reading it; this record settles the rule's exact scope.
 4. Two deepenings, in order: Trade Analysis (what a Trade holds, then `evaluate` choosing its Instruments), then Valuation (`valueTrade` stops picking frames, then current figures with their source).
 5. Shaped for several Legs, built for today's: stock and single-option Trades only. Spread behaviour stays in D10.
-6. Each task deletes the code it replaces and that code's tests in the same commit and reports the change in test count; integration and browser tests stay unchanged (a change to one is a stop-and-ask); the benchmark runs after the gate; a critic is optional.
+6. Each task deletes the code it replaces and that code's tests in the same commit and reports the change in test count; integration and browser tests stay unchanged (a change to one is a stop-and-ask), except as section 3.8 allows for a removed or renamed field; the benchmark runs after the gate; a critic is optional.
 
 ## 2. Two possible mismatches on screen
 
@@ -80,7 +80,7 @@ Removing the raw Legs from `TradeDetailView` (section 3.6) and giving the Replay
 - **Browser tests** read no view fields (only rendered text, styles and stored records), so they stay unchanged.
 - **Precedent:** the D7 prefactor's A185 and decision 78 (edit only the expected shapes, in the task that changes the producer, every value kept, old and new shapes listed; `expected-views.json` regenerated); decisions 103, 117 and 127 recorded such edits and snapshot diffs in the evidence.
 
-Open: Q12.
+**Settled (the user, 2026-12-03, Q12 option (a)): the D7 prefactor's rule (A185, decision 78), for the whole prefactor.** The task that removes or renames a view or result field edits only the integration tests' reads of that field and their expected shapes, in the same commit; every value and every assertion's meaning stays the same (`d5/query-count.test.ts:44` reads the same Planned Leg id from the Planned Legs, and its sale and checks are unchanged). The affected `expected-views.json` snapshots are regenerated through the app's own code. The evidence lists the old and new shapes and the snapshot diff. Any other change to an integration test is still a stop-and-ask; browser tests stay unchanged. Durable compatibility: none (every `dump.json` and backup byte-identical). Section 1, point 6 is amended accordingly. Rejected: keeping the old fields beside the new answer (layering; the raw Legs stay within the screens' reach); stopping at each edit.
 
 Open: the rest of this section.
 
