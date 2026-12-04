@@ -135,7 +135,7 @@ Rejected: one evaluation per call with the caller asking for a mode (Detail and 
 
 **Design (proposed with Q17):** one meter function inside Valuation, from `current` against a "before": while provisional, `marks` (already in hand); on Marks alone, the previous completed session's Mark-based evaluation that the caller already holds (the Open list's session-before valuation, `trade-views.ts:1009`; Detail's Replay `sessions.at(-2)`), so no request is added. The dead guards and the wrong comment go. `conditions.props.ts:105` reads the one meter.
 
-Open: Q17 (the meter for a contract due for settlement).
+**Settled (the user, 2026-12-03, Q17 option (b)): a meter on both screens while a contract is due for settlement.** "I think I want the meter even after expiration, so the trader learns what meter looks like a trade that will lose." Trade Detail gains the meter beside the Settlement Due panel (today `trade-views.ts:467` drops it); the Open row keeps its meter. A change on screen, so its own task in the breakdown, after the meter is built once. Rejected: no meter once a contract is due (Detail's rule today). Worked example: short 2 MNO Nov 20 $45 Puts at $1.25, Stop MNO $42, Target MNO $50; Friday after the close, Marks put $0.00 and MNO $46.00: "P&L +$248.70, past the Target by $0.00. Stop −$351.30, Target +$248.70." on both screens. From the next day the evaluation's current figures are `Unavailable(SettlementDue)`, and the meter's "now" reads "Settlement Due: MNO Nov 20 $45 Put". Open: Q18 (what the meter's "now" shows from the day after expiration).
 
 Open: the rest of this section.
 
