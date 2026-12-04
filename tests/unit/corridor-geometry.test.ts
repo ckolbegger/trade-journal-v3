@@ -723,4 +723,43 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
     expect(geom.selectedPriceLabel).not.toBeNull();
     expect(geom.selectedPriceLabel!.y).toBeLessThan(candle.wickY1);
   });
+
+  it('ignores orphaned DailyBar high/low on sessions where mark is null when scaling price axis', () => {
+    const baseModel = replayTrade({
+      tradeId: 'trd-orphan-bar',
+      symbol: 'AXIO',
+      sessions: ['2026-11-02', '2026-11-03'],
+      reviewDate: '2026-11-03',
+      plan: makeLongStockPlan(),
+      originalPlannedRisk: ser('300.00'),
+      executions: [makeExecution()],
+      effectiveMarks: [{ sessionDate: '2026-11-02', price: ser('51.00') }],
+      calendar: nyseSessionCalendar,
+    });
+    const baseline = buildCorridorGeometry(baseModel, { width: 720, narrow: false, selectedIndex: 0 });
+    const withOrphanBar = {
+      ...baseModel,
+      sessions: baseModel.sessions.map((s, idx) =>
+        idx === 1
+          ? {
+              ...s,
+              mark: null,
+              bar: {
+                open: fromDecimalString('250.00'),
+                high: fromDecimalString('500.00'),
+                low: fromDecimalString('1.00'),
+                close: fromDecimalString('250.00'),
+                openDisplay: '$250.00',
+                highDisplay: '$500.00',
+                lowDisplay: '$1.00',
+                closeDisplay: '$250.00',
+                tone: 'flat' as const,
+              },
+            }
+          : s,
+      ),
+    };
+    const geom = buildCorridorGeometry(withOrphanBar, { width: 720, narrow: false, selectedIndex: 0 });
+    expect(geom.priceTicks).toEqual(baseline.priceTicks);
+  });
 });

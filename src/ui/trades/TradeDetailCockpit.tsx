@@ -9,7 +9,7 @@ import {
   formatQuantityString,
   toMoneyString,
 } from '../../shared/exact-number';
-import { formatOptionContractLabel } from '../../shared/instrument';
+import { formatOptionContractLabel, type PlanConditionRecord } from '../../shared/instrument';
 import type {
   TradeDetailCockpitViewModel,
   TradeViewsAndReporting,
@@ -18,8 +18,17 @@ import type { TradeWorkflows } from '../../trade-workflows/trade-workflows';
 import styles from '../shell/AppShell.module.css';
 import cockpitStyles from './Cockpit.module.css';
 import { PriceTrack } from './PriceTrack';
+import type { PriceTrackZoneInput } from './price-track-geometry';
 import { RecordEntryPanel } from './RecordEntryPanel';
 import { RecordExitPanel } from './RecordExitPanel';
+
+function conditionToZone(cond: PlanConditionRecord): PriceTrackZoneInput {
+  return {
+    kind: cond.role === 'Stop' ? 'stop' : 'target',
+    boundary: ExactNumber.fromJSON(cond.triggerPrice),
+    direction: cond.direction === 'AtOrAbove' ? 'Above' : 'Below',
+  };
+}
 
 export type CockpitDrawer = 'today' | 'position' | 'plan' | 'history' | 'journal';
 
@@ -1048,34 +1057,25 @@ export function TradeDetailCockpit({
                             detail.activeOptionContract) && (
                             <PriceTrack
                               symbol={trade.symbol}
-                              stopPrice={
-                                underlyingStopCond
-                                  ? ExactNumber.fromJSON(underlyingStopCond.triggerPrice)
-                                  : null
-                              }
-                              targetPrice={
-                                underlyingTargetCond
-                                  ? ExactNumber.fromJSON(underlyingTargetCond.triggerPrice)
-                                  : null
-                              }
-                              strikePrice={
+                              zones={[
+                                ...(underlyingStopCond ? [conditionToZone(underlyingStopCond)] : []),
+                                ...(underlyingTargetCond
+                                  ? [conditionToZone(underlyingTargetCond)]
+                                  : []),
+                              ]}
+                              referenceTicks={
                                 detail.activeOptionContract
-                                  ? ExactNumber.fromJSON(detail.activeOptionContract.strike)
-                                  : null
+                                  ? [
+                                      {
+                                        label: 'Strike',
+                                        price: ExactNumber.fromJSON(
+                                          detail.activeOptionContract.strike,
+                                        ),
+                                      },
+                                    ]
+                                  : []
                               }
-                              entryPrice={
-                                detail.activeOptionContract
-                                  ? ExactNumber.fromJSON(detail.activeOptionContract.strike)
-                                  : liveEval.currentMark
-                              }
-                              hideEntry
-                              inverted={
-                                underlyingStopCond
-                                  ? underlyingStopCond.direction === 'AtOrAbove'
-                                  : underlyingTargetCond
-                                    ? underlyingTargetCond.direction === 'AtOrBelow'
-                                    : detail.optionRight === 'Put' && !isShortOption
-                              }
+                              entryPrice={null}
                               currentMark={liveEval.currentMark}
                               priorMark={liveEval.priorMark}
                               priorLabel={
@@ -1088,18 +1088,11 @@ export function TradeDetailCockpit({
                           {liveEval.currentOptionMark && (
                             <PriceTrack
                               symbol={contractLabel ?? `${trade.symbol} Option`}
-                              stopPrice={
-                                optionStopCond
-                                  ? ExactNumber.fromJSON(optionStopCond.triggerPrice)
-                                  : null
-                              }
-                              targetPrice={
-                                optionTargetCond
-                                  ? ExactNumber.fromJSON(optionTargetCond.triggerPrice)
-                                  : null
-                              }
+                              zones={[
+                                ...(optionStopCond ? [conditionToZone(optionStopCond)] : []),
+                                ...(optionTargetCond ? [conditionToZone(optionTargetCond)] : []),
+                              ]}
                               entryPrice={derived.averageEntryPrice}
-                              inverted={isShortOption}
                               currentMark={liveEval.currentOptionMark}
                               priorMark={liveEval.priorOptionMark}
                               priorLabel={
@@ -1113,8 +1106,18 @@ export function TradeDetailCockpit({
                       ) : (
                         <PriceTrack
                           symbol={trade.symbol}
-                          stopPrice={ExactNumber.fromJSON(trade.stopPrice)}
-                          targetPrice={ExactNumber.fromJSON(trade.targetPrice)}
+                          zones={[
+                            {
+                              kind: 'stop',
+                              boundary: ExactNumber.fromJSON(trade.stopPrice),
+                              direction: detail.positionSide === 'Short' ? 'Above' : 'Below',
+                            },
+                            {
+                              kind: 'target',
+                              boundary: ExactNumber.fromJSON(trade.targetPrice),
+                              direction: detail.positionSide === 'Short' ? 'Below' : 'Above',
+                            },
+                          ]}
                           entryPrice={derived.averageEntryPrice}
                           currentMark={liveEval.currentMark}
                           priorMark={liveEval.priorMark}

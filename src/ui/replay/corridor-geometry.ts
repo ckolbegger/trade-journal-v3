@@ -431,9 +431,11 @@ export function buildCorridorGeometry(
     : [stopPriceNum, targetPriceNum, entryPriceNum];
 
   for (const s of model.sessions) {
-    if (s.mark !== null) priceVals.push(toNum(s.mark));
-    if (s.bar !== null) {
-      priceVals.push(toNum(s.bar.high), toNum(s.bar.low));
+    if (s.mark !== null) {
+      priceVals.push(toNum(s.mark));
+      if (s.bar !== null) {
+        priceVals.push(toNum(s.bar.high), toNum(s.bar.low));
+      }
     }
     if (!isOption) {
       for (const ex of s.executionsToday) {
@@ -655,49 +657,21 @@ export function buildCorridorGeometry(
     pick: (s: (typeof liveSessions)[number]) => number,
     planVal: number,
   ): [number, number][][] => {
-    const segs: [number, number][][] = [];
+    const planSeg: [number, number][] = [
+      [left, planVal],
+      [left + slotWidth, planVal],
+    ];
     if (liveGroups.length === 0) {
-      const seg: [number, number][] = [
-        [left, planVal],
-        [left + slotWidth, planVal],
-      ];
-      return [seg];
+      return [planSeg];
     }
-    const firstGrp = liveGroups[0]!;
-    if (firstGrp[0]!.index === 0) {
-      const pts: [number, number][] = [
-        [left, planVal],
-        [left + slotWidth, planVal],
-      ];
-      for (const s of firstGrp) {
-        const val = pick(s);
-        pts.push([xAt(s.index) - slotWidth / 2, val], [xAt(s.index) + slotWidth / 2, val]);
-      }
-      if (liveGroups.length === 1 && endsLiveContiguous) {
-        const lastPt = pts[pts.length - 1]!;
-        if (plotRight - lastPt[0] > 0.05) pts.push([plotRight, lastPt[1]]);
-      }
-      segs.push(pts);
-    } else {
-      segs.push([
-        [left, planVal],
-        [left + slotWidth, planVal],
-      ]);
-      const pts: [number, number][] = [];
-      for (const s of firstGrp) {
-        const val = pick(s);
-        pts.push([xAt(s.index) - slotWidth / 2, val], [xAt(s.index) + slotWidth / 2, val]);
-      }
-      if (liveGroups.length === 1 && endsLiveContiguous) {
-        const lastPt = pts[pts.length - 1]!;
-        if (plotRight - lastPt[0] > 0.05) pts.push([plotRight, lastPt[1]]);
-      }
-      segs.push(pts);
+    const segs: [number, number][][] = [];
+    const startsWithPlanAttached = liveGroups[0]![0]!.index === 0;
+    if (!startsWithPlanAttached) {
+      segs.push(planSeg);
     }
-
-    for (let g = 1; g < liveGroups.length; g += 1) {
+    for (let g = 0; g < liveGroups.length; g += 1) {
       const grp = liveGroups[g]!;
-      const pts: [number, number][] = [];
+      const pts: [number, number][] = g === 0 && startsWithPlanAttached ? [...planSeg] : [];
       for (const s of grp) {
         const val = pick(s);
         pts.push([xAt(s.index) - slotWidth / 2, val], [xAt(s.index) + slotWidth / 2, val]);

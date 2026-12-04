@@ -123,24 +123,27 @@ describe('Single-Leg Options UI components', () => {
     expect(screen.queryByLabelText('Exercise Intent')).not.toBeInTheDocument();
   });
 
-  it('PriceTrack renders normal, inverted short-option zones, Strike edge, and optional hideEntry', () => {
+  it('PriceTrack renders directional zones, Strike referenceTick, and null entryPrice without inverted or hideEntry props', () => {
     const { container } = render(
       <div>
         <PriceTrack
           symbol="BREN"
-          stopPrice={fromDecimalString('96.00')}
-          targetPrice={fromDecimalString('112.00')}
-          strikePrice={fromDecimalString('100.00')}
-          entryPrice={fromDecimalString('100.00')}
-          hideEntry
+          zones={[
+            { kind: 'stop', boundary: fromDecimalString('96.00'), direction: 'Below' },
+            { kind: 'target', boundary: fromDecimalString('112.00'), direction: 'Above' },
+          ]}
+          referenceTicks={[{ label: 'Strike', price: fromDecimalString('100.00') }]}
+          entryPrice={null}
           currentMark={fromDecimalString('103.60')}
           priorMark={fromDecimalString('102.00')}
           priorLabel="Nov 3"
         />
         <PriceTrack
           symbol="DALE Put ($57.50)"
-          stopPrice={fromDecimalString('4.20')}
-          targetPrice={fromDecimalString('0.80')}
+          zones={[
+            { kind: 'stop', boundary: fromDecimalString('4.20'), direction: 'Above' },
+            { kind: 'target', boundary: fromDecimalString('0.80'), direction: 'Below' },
+          ]}
           entryPrice={fromDecimalString('2.10')}
           currentMark={fromDecimalString('1.50')}
           priorMark={null}
@@ -155,8 +158,9 @@ describe('Single-Leg Options UI components', () => {
 
     const shortPutTrack = screen.getByLabelText('DALE Put ($57.50) Stop and Target price track');
     const children = within(shortPutTrack).getByText('Target $0.80').parentElement!.textContent;
-    // Target on left before Stop on inverted track
     expect(children!.indexOf('Target $0.80')).toBeLessThan(children!.indexOf('Stop $4.20'));
+    const shortStopZone = shortPutTrack.querySelector('[class*="zoneStop"]') as HTMLElement;
+    expect(shortStopZone.style.right).toBe('0%');
     expect(container.querySelectorAll('[title*="Strike"]').length).toBe(1);
   });
 
@@ -1265,14 +1269,15 @@ describe('Single-Leg Options UI components', () => {
       expect(onDirtyChange).toHaveBeenLastCalledWith(true);
     });
 
-    it('PriceTrack excludes hidden placeholder entryPrice from axis bounds when hideEntry is true', () => {
+    it('PriceTrack omits entry marker and excludes it from axis bounds when entryPrice is null', () => {
       const { container } = render(
         <PriceTrack
           symbol="NVDA"
-          stopPrice={fromDecimalString('140.00')}
-          targetPrice={fromDecimalString('160.00')}
-          entryPrice={fromDecimalString('1000.00')}
-          hideEntry
+          zones={[
+            { kind: 'stop', boundary: fromDecimalString('140.00'), direction: 'Below' },
+            { kind: 'target', boundary: fromDecimalString('160.00'), direction: 'Above' },
+          ]}
+          entryPrice={null}
           currentMark={fromDecimalString('150.00')}
           priorMark={null}
           priorLabel={null}
@@ -1281,9 +1286,11 @@ describe('Single-Leg Options UI components', () => {
 
       const targetEdge = container.querySelector('[class*="edgeTarget"]') as HTMLElement;
       expect(parseFloat(targetEdge.style.left)).toBeGreaterThan(80);
+      expect(container.querySelector('[class*="mkEntry"]')).toBeNull();
+      expect(screen.queryByText(/Avg/)).not.toBeInTheDocument();
     });
 
-    it('TradeDetailCockpit derives Underlying PriceTrack inverted from condition direction rather than Put && !isShortOption alone', async () => {
+    it('TradeDetailCockpit derives Underlying PriceTrack zone direction directly from condition direction', async () => {
       const h = await createTestJournalHarness('2026-11-02T22:00:00.000Z');
       const conf = await h.workflows.confirmPlan({
         accountId: h.accountId,
@@ -1354,8 +1361,87 @@ describe('Single-Leg Options UI components', () => {
 
       fireEvent.click(await screen.findByRole('tab', { name: 'Today' }));
       const underlyingTrack = await screen.findByLabelText('DALE Stop and Target price track');
+      const stopZone = underlyingTrack.querySelector('[class*="zoneStop"]') as HTMLElement;
+      const targetZone = underlyingTrack.querySelector('[class*="zoneTarget"]') as HTMLElement;
+      expect(stopZone.style.right).toBe('0%');
+      expect(stopZone.style.borderRadius).toBe('0 999px 999px 0');
+      expect(targetZone.style.right).toBe('0%');
+      expect(targetZone.style.borderRadius).toBe('0 999px 999px 0');
       const text = within(underlyingTrack).getByText('Target $62.00').parentElement!.textContent ?? '';
-      expect(text.indexOf('Target $62.00')).toBeLessThan(text.indexOf('Stop $55.00'));
+      expect(text.indexOf('Stop $55.00')).toBeLessThan(text.indexOf('Target $62.00'));
+    });
+
+    it('TradeDetailCockpit sets Stop Above and Target Below for Short stock PriceTrack', async () => {
+      const h = await createTestJournalHarness('2026-11-02T22:00:00.000Z');
+      const conf = await h.workflows.confirmPlan({
+        accountId: h.accountId,
+        strategyId: h.strategyId,
+        symbol: 'AXIO',
+        quantity: '10',
+        intendedEntryPrice: '50.00',
+        stopPrice: '45.00',
+        targetPrice: '55.00',
+        economicTime: '2026-11-02T15:00:00.000Z',
+        planReflection: {
+          definitionId: h.planDefId,
+          definitionRevision: h.planDefRev,
+          thesis: 'Short stock track test',
+          invalidation: 'Stop check',
+        },
+      });
+      if (conf.status !== 'Confirmed') throw new Error('confirm failed');
+      const tradeId = conf.postCommit.trade.id;
+      await h.workflows.recordPositionChange({
+        tradeId,
+        expectedFactRevision: 1,
+        economicTime: '2026-11-02T15:30:00.000Z',
+        executions: [
+          { side: 'Buy', quantity: '10', fillPrice: '50.00', fee: '0', plannedLegIntent: 'PlannedLeg' },
+        ],
+        reflection: { kind: 'Defer' },
+      });
+      await h.marketData.save({ kind: 'SaveManualMark', symbol: 'AXIO', sessionDate: '2026-11-02', price: '49.00', intent: 'Initial' });
+
+      const realDetail = (await h.views.getTradeDetail(tradeId))!;
+      const shortStockDetail = {
+        ...realDetail,
+        instrumentKind: 'Stock' as const,
+        positionSide: 'Short' as const,
+        activeOptionContract: null,
+        trade: {
+          ...realDetail.trade,
+          instrumentKind: 'Stock' as const,
+          positionSide: 'Short' as const,
+          stopPrice: ser('55.00'),
+          targetPrice: ser('45.00'),
+        },
+      };
+      vi.spyOn(h.views, 'getTradeDetail').mockResolvedValueOnce(shortStockDetail);
+
+      render(
+        <TradeDetailCockpit
+          tradeId={tradeId}
+          views={h.views}
+          catalog={h.catalog}
+          journal={h.journal}
+          workflows={h.workflows}
+          clock={h.clock}
+          writable
+          refreshKey={0}
+          onBack={vi.fn()}
+          onGoToReview={vi.fn()}
+          onTradeMutated={vi.fn()}
+          onOpenReplay={vi.fn()}
+          onDirtyChange={vi.fn()}
+        />,
+      );
+
+      fireEvent.click(await screen.findByRole('tab', { name: 'Today' }));
+      const stockTrack = await screen.findByLabelText('AXIO Stop and Target price track');
+      const stopZone = stockTrack.querySelector('[class*="zoneStop"]') as HTMLElement;
+      const targetZone = stockTrack.querySelector('[class*="zoneTarget"]') as HTMLElement;
+      expect(stopZone.style.right).toBe('0%');
+      expect(targetZone.style.left).toBe('0%');
     });
 
     it('NewPlanView marks form dirty when contractMode or exerciseIntent changes', async () => {
