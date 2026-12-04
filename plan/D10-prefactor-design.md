@@ -1,0 +1,473 @@
+# The D10 prefactor: design record
+
+Started 2026-12-03 on `claude-opus-5.5` at `8495ebe9` (the design handoff, on top of `acc25e5c`, tag `claude-opus-5.5-d11`). Handoff: [D10-prefactor-design-handoff.md](D10-prefactor-design-handoff.md). This record is written section by section as each point is settled with the user. A section is agreed only when it says "Settled".
+
+## 1. Settled before this session
+
+The user settled these on 2026-12-03 (the handoff's section 4); they are not reopened here.
+
+1. A prefactor runs before D10's breakdown, from tag `claude-opus-5.5-d11`; D10's breakdown is drafted against the new modules.
+2. The Trade Record / Trade Analysis split stays (ADR 0001, ADR 0003). Trade Record owns the stored facts and the commits; Positions, and any interpretation of the Plan's Legs, belong to Trade Analysis.
+3. One source for reading Legs, no exceptions: after the prefactor nothing outside Trade Analysis reads the raw Plan's Legs, enforced by a lint rule. Writing a Plan is not reading it; this record settles the rule's exact scope.
+4. Two deepenings, in order: Trade Analysis (what a Trade holds, then `evaluate` choosing its Instruments), then Valuation (`valueTrade` stops picking frames, then current figures with their source).
+5. Shaped for several Legs, built for today's: stock and single-option Trades only. Spread behaviour stays in D10.
+6. Each task deletes the code it replaces and that code's tests in the same commit and reports the change in test count; integration and browser tests stay unchanged (a change to one is a stop-and-ask); the benchmark runs after the gate; a critic is optional.
+
+## 2. Two possible mismatches on screen
+
+### 2.1 The P&L card's "since" line
+
+**Found (confirmed by a temporary test, deleted).** Trade Detail's P&L card (`src/ui/cockpit/rail/pnl.props.ts`, `openProps`) takes its headline from `view.current.evaluation.currentMarkedPnl`, which `trade-views.ts` (about line 924) fills from the provisional valuation whenever a Provisional Price is held. Its "since" line comes from the Replay's newest completed session (`replay.sessions.at(-1).change`, Mark minus Mark) and never looks at `view.current.provisional`. Example (Trade O-C3): on Marks, "$188.05" over "+$169.35 since Mon Oct 12" agree (Monday $18.70). On Thursday at 10:15 with Provisional Prices, "$250.00" sits over the same "+$169.35 since Mon Oct 12", so the trader reads Monday as $80.65, where the true gain since Monday is $231.30. Neither string says provisional; only the "Prices at … · provisional" line above the card does. The line came from D8P (A211, W3, T8P.22), before Provisional Prices; D11 gave the Marks table's Change the provisional treatment (T11.36-D11) but not this line. `specs/design/ui-contract.md` says a provisional figure "replaces the Mark-based figure rather than standing beside it".
+
+Decision: open.
+
+### 2.2 The Open list's Needs you order
+
+**Found (confirmed by a temporary test, deleted).** The Open list has no "Needs you" group; the only effect is the row order ("In the Review's order"). `browseTrades` (`trade-views.ts`, about line 1020) builds each row's figures, badges and meter from `valuation.provisional?.evaluation` but passes the Mark-based `valuation.evaluation` to `attentionOf`, and `byAttentionOrder` sorts on that. Example: two Trades, Long 100 @ $50.00, Stop 47.50, Target 56.00; Monday's Marks XYZ 48.00 and ABC 52.00; a Provisional Price puts ABC at 47.00. XYZ's row ("P&L −$201.00 · −0.80R") sits above ABC's ("P&L −$301.00 · −1.20R · provisional Stop breached"). **This is specified:** `specs/design/trade-views-and-reporting.md` ("The Open list keeps its attention order at the current Expected Mark Date"), decision 144 ("the Open list keeps its attention order"), and D11's A347 ("so rows don't move when prices arrive. A row whose Stop or Target is crossed at a Provisional Price shows it, labelled, where it stands"), checked by `provisional.test.ts` ("should keep the Open list attention order from the Mark-based valuation"). Changing it is a spec change amending A347, decision 144's wording and the Trade Views sentence.
+
+Decision: open.
+
+## 3. Trade Analysis: what a Trade holds
+
+Open.
+
+## 4. Trade Analysis: `evaluate` chooses its Instruments
+
+Open.
+
+## 5. Valuation: current figures with their source
+
+Open.
+
+## 6. Spec changes
+
+Open. The exact texts go in [D10-prefactor-spec-changes.md](D10-prefactor-spec-changes.md) once agreed.
+
+## 7. Task order and levels
+
+Open.
+
+## 8. Inventory
+
+Taken by subagents at `8495ebe9` (code identical to `acc25e5c`), before the first design question.
+
+### Leg reads
+
+The scope is `src/`, leaving out `src/domain/trade-analysis/**` and the test files. Test files follow these conventions: `*.test.ts(x)`, the `tests/` and `e2e/` directories, and test support (`*test-support*.ts`, `conformance.fixture.ts`, `tests/support/*-fixtures.ts`, and the Trade Analysis reference and option-trade fixtures). `src/ui/cockpit/replay/view-doubles.props.ts` has no `.test` in its name, but no product file imports it, so it was treated as test support.
+
+The "Plan source" column says where the Legs come from:
+- **R**: the raw Plan (`TradeAnalysisRecord.plan.legs`).
+- **V**: the raw Legs passed through whole as `TradeDetailView.plan.legs`.
+- **T**: Trade Analysis's own replay output (`ReplayPlanTerms.legs`, through `TradeReplayView.planColumn`). This is not the raw Plan, but it still reads `[0]`.
+- **C**: a copy of raw Leg fields made by a coordinator (`OwedTradeSummary.plan`, `OwedReflection.legs`).
+- **O**: an owner or writer.
+
+#### Reconciliation
+
+- `legs\[0\]`: **38 lines in 18 files**, which matches the earlier count. `rg -o` finds 40 occurrences, because `daily-review.ts:357` and `pnl.props.ts:67` each hold two. Of the 38, **6 are T** (`replay-strip.ts:15`, `PlanBox.tsx:16`, `action-words.ts:15,35,45`, `readout.props.ts:171`), so 32 read the raw Plan or its view pass-through.
+- `\.legs\b`: **56 lines in 25 files**, which matches the earlier "every form" count, so that was the regex used. It differs from the true set in three ways:
+  - **Two false positives.** These are spreads, not property reads: `bench-generator.ts:1168` (`...legs`, a list of Instruments built from PlannedLeg facts) and `trade-record.ts:601` (`...legs.map`, Trade Record building candidate facts).
+  - **8 of the 56 are T** (the 6 above plus `PlanBox.tsx:24` and `readout.props.ts:177`).
+  - **It misses reads through a bare identifier or a type index.** These are:
+    - `trade-summary.ts:43,44,55-57`
+    - `strategy/index.ts:27-28`
+    - `record-position-change.ts:449,454`
+    - `trade-record.ts:75,85,96,596,598`
+    - `execution-line.ts:13`
+    - `trade-detail/Position.tsx:48,61,111,130`
+    - `daily-review.ts:899`
+    - `trade-detail/words.ts:20`
+    - `PlanCheck.tsx:9`
+    - `plan-risk.props.ts:20`
+    - `conditions.props.ts:24`
+    - `trade-views.ts:245`
+    - `bench-generator.ts:1147,1171,1174`
+
+  A broader sweep (`\.legs\b`, plus `legs` as a bare identifier in an object literal or destructuring) gives 64 lines in 27 files, but it also catches noise (a DOM ref in `NowBox.tsx:61,65,118`). The table below holds 76 rows (some rows span lines). Every line from both regexes is covered; a script checked this.
+- **Outside `src/`, not product code** (`tools/`): `fixtures-freeze.ts:199,355,465`, `fixtures/freeze-seed6.ts:128`, `capacity/measure-page.ts:313,546,801,1029`. These read `plan.legs[0]!.factId` to build `ServesPlannedLeg` intents. `tools/fixture-views.test.ts:83-84` is a test. The prototypes under `prototypes/` have their own `t.legs` model and are unrelated.
+- **Plans passed whole into Trade Analysis**, which is not a Leg read: `settlement.ts:13` and `trade-workflows.ts:156` (`expirationPayoff({ plan })`), and `trade-workflows.ts:96` (`assessPlan({ plan: command.plan })`).
+
+#### Counts by what the read asks (non-owner rows, primary category)
+
+| asks | rows |
+|---|---|
+| (a) Plan intent: side, quantity, intended entry, planned contract | 23 |
+| (b) what is held | 3 |
+| (c) which Instrument a figure follows | 4 |
+| (d) an expiration | 1 (plus `bench-generator`, an owner row) |
+| (e) wording: side words, "Mark"/"Marks", contracts or shares, Opened/Closed | 31 |
+| (f) other: is it an option Trade, pass-through, validation, types | 7 |
+| owner or writer rows | 7 |
+
+By source: R 27, V 30, T 8, C 4, O 7. **35 non-owner rows have no existing Trade Analysis answer ("none").**
+
+#### Domain
+| `file:line` | snippet | asks | served by | Plan source |
+|---|---|---|---|---|
+| `domain/trade-summary.ts:43` | `quantity: legs.map((l) => decimal(l.quantity)).reduce(...)` | a | none (intended quantity) | R |
+| `domain/trade-summary.ts:44` | `price: decimal(legs[0]!.intendedEntry)` | a | `ReplayPlanLeg` (`TradeReplayView.planColumn.terms.legs`, from `replay()`) only; none in `DerivedTradeState`/`PlanAssessment`/`PlanBaseline` | R |
+| `domain/trade-summary.ts:55` | `const first = legs[0]!` | a | `ReplayPlanLeg` (`TradeReplayView.planColumn.terms.legs`, from `replay()`) only; none in `DerivedTradeState`/`PlanAssessment`/`PlanBaseline` | R |
+| `domain/trade-summary.ts:56` | `if (first.instrument.kind !== 'Option') return plannedLongStockSummary(legs)` | f (is this an option Trade) | `ExpirationPayoffs.planned` NotApplicable(`NoOptionExpirationAnchor`) — indirect | R |
+| `domain/trade-summary.ts:57` | `optionSummary(first.instrument, first.side, magnitude(sum of legs quantity))` | a | `ReplayPlanLeg` (`TradeReplayView.planColumn.terms.legs`, from `replay()`) only; none in `DerivedTradeState`/`PlanAssessment`/`PlanBaseline` | R |
+| `domain/strategy/index.ts:27-28` | `legs.length === shape.roles.length && legs.every(...)` | f (shape check) | `assessPlan` (`PlanIssue` `StrategyShapeMismatch`) at confirm; none for a stored Plan | O |
+
+#### Coordinators
+| `file:line` | snippet | asks | served by | Plan source |
+|---|---|---|---|---|
+| `coordinators/trade-views/trade-views.ts:245` | `readonly legs: TradeAnalysisRecord['plan']['legs']` | f (view type re-exposes raw Legs) | n/a | V |
+| `coordinators/trade-views/trade-views.ts:474` | `const instrument = analysis.plan.legs[0]!.instrument (optionContractOf)` | d (contract for the "Expires/Expired" line) | `DerivedTradeState.contractStatuses[].instrument.expiration` (held option, needs `valuationDate`); none for a Planned or Closed Trade | R |
+| `coordinators/trade-views/trade-views.ts:487` | `plannedTradeSummary(analysis.plan.legs)` | a | `ReplayPlanLeg` (`TradeReplayView.planColumn.terms.legs`, from `replay()`) only; none in `DerivedTradeState`/`PlanAssessment`/`PlanBaseline` | R |
+| `coordinators/trade-views/trade-views.ts:491` | `openTradeSummary(analysis.plan.legs[0]!.instrument, derived)` | b (held; Plan contract picks option vs stock summary) | `DerivedTradeState.positions` (instrument, signed quantity) | R |
+| `coordinators/trade-views/trade-views.ts:497` | `const side = analysis.plan.legs[0]!.side (which fills count as entered)` | a (planned side) | none (`ExtremesWeight` Main only flags a short option) | R |
+| `coordinators/trade-views/trade-views.ts:564` | `plannedQuantity: sum(analysis.plan.legs.map(...quantity))` | a | none (`EntryQualityFigures.sizeRatio` is a ratio only) | R |
+| `coordinators/trade-views/trade-views.ts:616` | `plannedQuantity: sum(analysis.plan.legs.map(...quantity)) (incoherent item)` | a | none | R |
+| `coordinators/trade-views/trade-views.ts:709` | `analysis.plan.legs[0]!.instrument.kind === 'Option' ? { optionDispositionTiming } : {}` | f (is this an option Trade) | `DerivedTradeState.optionDispositionTiming` (NotApplicable `NoOptionExpirationAnchor` for stock-only) | R |
+| `coordinators/trade-views/trade-views.ts:865` | `legs: plan.legs (into TradeDetailView.plan)` | f (passes raw Legs to the UI whole) | n/a | V |
+| `coordinators/daily-review/daily-review.ts:338` | `openTradeSummary(analysis.plan.legs[0]!.instrument, derivation)` | b | `DerivedTradeState.positions` (instrument, signed quantity) | R |
+| `coordinators/daily-review/daily-review.ts:348` | `openTradeSummary(analysis.plan.legs[0]!.instrument, state) (owedSummary Open)` | b | `DerivedTradeState.positions` (instrument, signed quantity) | R |
+| `coordinators/daily-review/daily-review.ts:351` | `const leg = analysis.plan.legs[0]! → OwedTradeSummary.plan {side, instrument, quantity, intendedEntry}` | a | `ReplayPlanLeg` (`TradeReplayView.planColumn.terms.legs`, from `replay()`) only; none in `DerivedTradeState`/`PlanAssessment`/`PlanBaseline` | R |
+| `coordinators/daily-review/daily-review.ts:357` | `legs[0].instrument.kind === 'Option' && { optionSide: legs[0].side }` | e (words a Closed card's disposition: sale vs buyback) | none | R |
+| `coordinators/daily-review/daily-review.ts:378` | `const contract = analysis.plan.legs[0]!.instrument (picks stock frame vs underlyingFrame)` | c | `TradeEvaluation.observation.instrument` / `DerivedTradeState.observationRequirements[].instrument` | R |
+| `coordinators/daily-review/daily-review.ts:882` | `analysis.plan.legs.map(({ factId, side }) => ...) → OwedReflection.legs` | e ("Buy to open/close") | none (`LegFulfillment` is id + status only) | R |
+| `coordinators/daily-review/daily-review.ts:899` | `legs, (OwedReflection.legs)` | e | none | C |
+| `coordinators/daily-review/replay-strip.ts:15` | `replay.planColumn?.terms.legs[0]?.side !== 'Short'` | a (planned side) | already Trade Analysis output (`ReplayPlanLeg`) | T |
+| `coordinators/trade-workflows/record-position-change.ts:447` | `const legs = prepared.beforeAnalysisInput!.plan.legs` | f (validation) | none | R |
+| `coordinators/trade-workflows/record-position-change.ts:449` | `legs.find((l) => l.factId === m.intent.plannedLegId) → instrumentKey` | a (which contract the served Planned Leg names) | none | R |
+| `coordinators/trade-workflows/record-position-change.ts:454` | `!legs.some((l) => instrumentKey(l.instrument) === instrumentKey(expirationMember.instrument))` | a (is the expired contract a planned one) | none (`positions` would answer "held", not "planned") | R |
+| `coordinators/workspace/restore.ts:617` | `plannedTradeSummary(analysisInputOf(document).plan.legs)` | a (Restore repair line's Trade summary) | `ReplayPlanLeg` (`TradeReplayView.planColumn.terms.legs`, from `replay()`) only; none in `DerivedTradeState`/`PlanAssessment`/`PlanBaseline` | R |
+
+#### Modules and app (owners)
+| `file:line` | snippet | asks | served by | Plan source |
+|---|---|---|---|---|
+| `modules/trade-record/section.ts:141` | `matchesShape(record.plan.legs, shape)` | f (stored-shape check) | none for a stored Plan | O |
+| `modules/trade-record/trade-record.ts:75,85,96` | `legs.push({ factId, ...effective(fact) }); plan: { ...plan!, legs, ... }` | f (builds TradeAnalysisRecord.plan from facts) | n/a (owner) | O |
+| `modules/trade-record/trade-record.ts:596,598,601` | `const { legs, ... } = change.plan; legs.length === 0; ...legs.map(... kind: 'PlannedLeg' ...)` | f (builds candidate facts) | n/a (owner) | O |
+| `app/bench-generator.ts:1147` | `doc.facts.flatMap((fact) => fact.kind === 'PlannedLeg' ? [effective(fact).instrument] : [])` | b (counts held contracts by assuming planned = held) | n/a (bench tally over stored documents) | O |
+| `app/bench-generator.ts:1168` | `openHeld.push(...legs) (spread; 'legs' is an Instrument list)` | f | n/a | O |
+| `app/bench-generator.ts:1171,1174-1175` | `if (leg.kind === 'Option') openContracts.add(...); leg.expiration === reviewDate` | d | n/a | O |
+
+#### UI
+| `file:line` | snippet | asks | served by | Plan source |
+|---|---|---|---|---|
+| `ui/screens/confirmed-detail.ts:22` | `legs: trade.plan.legs (into PlannedTradeDetail)` | f (pass-through) | n/a | V |
+| `ui/screens/confirmed-detail.ts:29` | `summary: plannedTradeSummary(trade.plan.legs)` | a | `ReplayPlanLeg` (`TradeReplayView.planColumn.terms.legs`, from `replay()`) only; none in `DerivedTradeState`/`PlanAssessment`/`PlanBaseline` | R |
+| `ui/screens/PositionChangeFormBody.tsx:314` | `const leg = view.plan.legs[0]! (option, side, action words, leg.factId and leg.instrument into the command)` | a (contract and plannedLegId the fill serves) + e | none | V |
+| `ui/screens/PositionChangeReceipt.tsx:93` | `executionWhat(e, postCommit.trade.plan.legs, timeZone)` | e | none | R |
+| `ui/screens/ExitReceipt.tsx:71` | `const leg = trade.plan.legs[0]; option; optionSide` | e (closedViaOption words) | none | R |
+| `ui/screens/ExitReceipt.tsx:88` | `executionWhat(e, trade.plan.legs, timeZone)` | e | none | R |
+| `ui/screens/ExpirationReceipt.tsx:34` | `const side = trade.plan.legs[0]!.side → closedViaOption(side, ...)` | e | none | R |
+| `ui/screens/ReviewReflections.tsx:86` | `executionWhat(e, reflection.legs ?? [], timeZone)` | e | none | C |
+| `ui/screens/execution-line.ts:13` | `legs.find((leg) => leg.factId === execution.intent.plannedLegId)?.side` | e ("Buy to open"/"Sell to close") | none | C |
+| `ui/screens/trade-detail/Position.tsx:48,61,111,130` | `legs prop → executionWhat(e, legs, timeZone)` | e | none | V |
+| `ui/screens/trade-detail/Banner.tsx:23` | `view.plan.legs[0]?.instrument.kind === 'Option' (contracts vs shares)` | e | none | V |
+| `ui/screens/trade-detail/words.ts:20,24` | `type PlannedLeg = ...['plan']['legs'][number]; legText(leg)` | e (a Planned Leg in words) | none | V |
+| `ui/screens/PlanCheck.tsx:9,16,20-23` | `type Leg = TradeDetailView['plan']['legs'][number]; noun(), clauseOf() (leg from PositionChangeFormBody:603)` | e | none | V |
+| `ui/screens/action-words.ts:15` | `const leg = terms?.legs[0] → conditionClause` | e | already Trade Analysis output (`ReplayPlanLeg`) | T |
+| `ui/screens/action-words.ts:35` | `const leg = replay?.planColumn?.terms.legs[0] (count words when no session)` | a | already Trade Analysis output (`ReplayPlanLeg`) | T |
+| `ui/screens/action-words.ts:45` | `replay?.planColumn?.terms.legs[0]?.side === 'Short' ("buy back" vs "sell")` | e | already Trade Analysis output (`ReplayPlanLeg`) | T |
+| `ui/screens/PlanBox.tsx:16` | `const leg = column?.terms.legs[0] → conditionClause` | e | already Trade Analysis output (`ReplayPlanLeg`) | T |
+| `ui/screens/PlanBox.tsx:24` | `column.terms.legs.map((l, i) => Entry rows)` | a | already Trade Analysis output (`ReplayPlanLeg`) | T |
+| `ui/cockpit/replay/readout.props.ts:171` | `const leg = plan?.terms.legs[0] → conditionWords` | e | already Trade Analysis output (`ReplayPlanLeg`) | T |
+| `ui/cockpit/replay/readout.props.ts:177` | `plan.terms.legs.map((l) => 'Entry: ${legWords(l)} ...')` | a | already Trade Analysis output (`ReplayPlanLeg`) | T |
+| `ui/cockpit/rail/identity.props.ts:27` | `const leg = view.plan.legs[0]; contract → "Strike X" line` | c (which contract) | `positions[].instrument` while held; `ReplayPlanLeg` (`TradeReplayView.planColumn.terms.legs`, from `replay()`) only; none in `DerivedTradeState`/`PlanAssessment`/`PlanBaseline` | V |
+| `ui/cockpit/rail/pnl.props.ts:31` | `const leg = view.plan.legs[0] → "1 of 2 contracts open" / "N of M shares open"` | a (intended quantity) + e | none | V |
+| `ui/cockpit/rail/pnl.props.ts:43` | `legs[0]?.instrument.kind === 'Option' ? 'Marks' : 'Mark'` | e | none | V |
+| `ui/cockpit/rail/pnl.props.ts:67` | `option ? view.plan.legs[0].side : undefined → closedViaOption` | e | none | V |
+| `ui/cockpit/rail/conditions.props.ts:21` | `isOption(plan): plan.legs[0]?.instrument.kind === 'Option' (subject, price format, 'Marks')` | e | none | V |
+| `ui/cockpit/rail/conditions.props.ts:24` | `stockDirection(role, side: Plan['legs'][number]['side'])` | e | none | V |
+| `ui/cockpit/rail/conditions.props.ts:28` | `const leg = plan.legs[0] → crossing direction from right + side` | e | `ReplayPlanLeg` (`TradeReplayView.planColumn.terms.legs`, from `replay()`) only; none in `DerivedTradeState`/`PlanAssessment`/`PlanBaseline` | V |
+| `ui/cockpit/rail/needs-you.props.ts:42` | `const leg = plan.legs[0]?.instrument → instrumentKey for the Provisional Price lookup` | c | `TradeEvaluation.observation.instrument` / `DerivedTradeState.observationRequirements[].instrument`; `positions` | V |
+| `ui/cockpit/rail/needs-you.props.ts:43` | `option = plan.legs[0]?.instrument.kind === 'Option' ("the option's", price format)` | e | none | V |
+| `ui/cockpit/drawers/today.props.ts:220` | `const leg = view.plan.legs[0] → track side and option Mark/now marker` | c + e | `DerivedTradeState.positions` (instrument, signed quantity) / `TradeEvaluation.observation.instrument` / `DerivedTradeState.observationRequirements[].instrument` | V |
+| `ui/cockpit/drawers/today.props.ts:307` | `optionTrade = view.plan.legs[0]?.instrument.kind === 'Option' (threaded to marksOf, markCellOf, provisionalCellOf, closedMarksOf, tracksOf)` | e (price format, heading) | none | V |
+| `ui/cockpit/drawers/position.props.ts:16` | `legs: view.plan.legs → ExecutionsSection` | e | none | V |
+| `ui/cockpit/drawers/position.props.ts:64` | `option: view.plan.legs[0]?.instrument.kind === 'Option' (Opened/Closed vs Bought/Sold headings)` | e | none | V |
+| `ui/cockpit/drawers/position.props.ts:77` | `legs: view.plan.legs → ExecutionsSection` | e | none | V |
+| `ui/cockpit/drawers/plan-risk.props.ts:20` | `type Leg = TradeDetailView['plan']['legs'][number]` | f (type) | n/a | V |
+| `ui/cockpit/drawers/plan-risk.props.ts:36` | `const leg = view.plan.legs[0] → Contract, Leg, Intended entry, Stop/Target lines` | a | `ReplayPlanLeg` (`TradeReplayView.planColumn.terms.legs`, from `replay()`) only; none in `DerivedTradeState`/`PlanAssessment`/`PlanBaseline` | V |
+| `ui/cockpit/drawers/plan-risk.props.ts:54` | `leg Long option ? 'the call expires worthless' : 'X goes to zero'` | e | `TradeEvaluation.extremes` (partial: Main = short option) | V |
+| `ui/cockpit/drawers/plan-risk.props.ts:73` | `option = leg?.instrument.kind === 'Option' (price format, 'Marks', value-at-expiration column)` | e | none | V |
+| `ui/cockpit/drawers/plan-risk.props.ts:130` | `optionTrade (New lots: contracts vs shares)` | e | none | V |
+| `ui/cockpit/drawers/plan-risk.props.ts:159` | `planned = view.plan.legs[0]?.quantity ("0 of N entered")` | a | none | V |
+| `ui/cockpit/drawers/plan-risk.props.ts:194` | `optionLeg (Deviation units)` | e | none | V |
+| `ui/cockpit/drawers/plan-risk.props.ts:208` | `view.plan.legs.find((l) => l.factId === f.plannedLegId) → legText label` | a (label for a Planned Leg) | `LegFulfillment.plannedLegId` (id only); label none | V |
+| `ui/screens/closed-card.ts:15,39,48` | `summary.plan.{side, instrument} → howEnded, planResultRows` | a + e | copy of the raw Plan's first Leg (OwedTradeSummary.plan) | C |
+
+#### Other single-Leg assumptions (not reads of Plan Legs)
+
+These pick one Position, Instrument or contract from Trade Analysis or Trade Views output, or carry a single `option` flag or a single `expiration`.
+
+- **`positions[0]` / single-position picks**:
+  - `coordinators/valuation/attention.ts:92` (multiplier of `positions[0]`)
+  - `coordinators/valuation/value-trade.ts:107` (`positions[0]?.instrument`, falling back to the Plan's underlying) and `:69` (`contract ?? required[0] ?? expired`, one primary frame)
+  - `daily-review.ts:980` (`positions.find(option && openLots)`, which feeds the card's single `expiration`)
+  - `ui/screens/PlanCheck.tsx:52` and `ActionForm.tsx:355` (`planExit.positions[0]`)
+  - `action-words.ts:34`
+  - `replay/session-words.props.ts:50,72`
+  - `replay/readout.props.ts:147`
+  - `replay/day-words.props.ts:20`
+  - `trade-workflows/sale-measure.ts:55,65` (`first.instrument`: the first member's instrument)
+- **`instruments.find/some` picking "the" option**:
+  - `replay/plot.props.ts:20-21,47,55`
+  - `replay/since-line.props.ts:25,42,46` (`instruments[0]`)
+  - `replay/readout.props.ts:173`
+  - `MarksGrid.tsx:161`
+  - `drawers/price-history.props.ts:74`
+  - `drawers/journal.props.ts:143` (sessions' Marks)
+  - `PositionChangeReceipt.tsx:60` (`saved.executions[0]`)
+- **`settlement[0]` (one due contract)**:
+  - `daily-review.ts:990`
+  - `TradeList.tsx:380`
+  - `ReviewCard.tsx:268`
+  - `ExpirationForm.tsx:130,161`
+  - `rail/pnl.props.ts:54`
+  - `rail/needs-you.props.ts:80`
+  - `drawers/position.props.ts:26`
+  - `drawers/plan-risk.props.ts:84`
+- **`optionTrade`/`option` flags threaded through functions**:
+  - `today.props.ts`: `priceTextOf`, `marksOf`, `provisionalCellOf`, `markCellOf`, `closedMarksOf`, `tracksOf`, all from line 307
+  - `plan-risk.props.ts:130,194`
+  - `LotMatchesTable.tsx:35` (`option` prop, from `position.props.ts:64`)
+  - `price-history.props.ts:31,42`
+  - `journal.props.ts:144`
+  - `conditions.props.ts` `isOption` (lines 36, 45, 57)
+- **A single `expiration` on a card or summary**:
+  - `DailyTradeReview.expiration` (`daily-review/types.ts:394`, built at `daily-review.ts:980-981,1031`)
+  - `ContractExpiration` (`trade-views.ts:257`, `expirationLineOf` at `:479` from the Plan's `legs[0]`, used at `:717,897,935` and `trade-workflows.ts:46-48`)
+  - The Option variant of `TradeSummary` (`domain/trade-summary.ts:19`, one contract's `expiration/strike/right`)
+  - `OwedTradeSummary.optionSide` (one side)
+- **The summary's direction used as the side**: `now-box.props.ts:130` (`summary.kind === 'Option'` → `{ right, side: summary.direction }`).
+- **The domain API forces a Leg read at callers**: `openTradeSummary(instrument, derived)` (`trade-summary.ts:73`) takes the Plan's first Instrument only to choose option or stock; the held quantity comes from `positions`.
+
+#### Reader, writer or owner
+
+| site | role | note |
+|---|---|---|
+| `modules/trade-record/section.ts:141` (`matchesShape(record.plan.legs, shape)`) | **owner** | Trade Record checks the shape of its own stored facts (decision 88) through `domain/strategy` `matchesShape`. The same function is used by `assessPlan` inside Trade Analysis. |
+| `modules/trade-record/trade-record.ts:75-96` (`analysisInputOf`) | **owner** | Builds `TradeAnalysisRecord.plan.legs` from PlannedLeg facts. |
+| `modules/trade-record/trade-record.ts:596-601` (`prepareChange`) | **owner** (writer of facts) | Turns `ConfirmPlanChange.plan.legs` into candidate `PlannedLeg` facts. |
+| `modules/trade-record/restore.ts:66`, `records.ts:15,99` | **owner** | The PlannedLeg schema and its type. |
+| `coordinators/trade-workflows/trade-workflows.ts:96-124` (`confirmPlan`) | **writer** | Passes `assessment.plan` (Trade Analysis's normalized `PlanInput`) into the command; reads no Legs itself. |
+| `ui/screens/PlanForm.tsx:230` | **writer** | Builds `plan: { legs: [leg] }` for `confirmPlan`. |
+| `coordinators/trade-workflows/record-position-change.ts:447-454` | **reader** | Reads the stored Plan's Legs to check that each Execution's instrument is the served Planned Leg's, and that an Expiration names a planned contract (`OtherInstrument` is not installed until D10). |
+| `coordinators/workspace/restore.ts:617` (`plannedTradeSummary`) | **reader** | Reads the stored Plan, after `analysisInputOf`, to word a repair line. |
+| `ui/screens/PositionChangeReceipt.tsx:93` | **reader** | Passes `postCommit.trade.plan.legs` (a raw `TradeAnalysisRecord`) to `executionWhat`. |
+| `ui/screens/ReviewReflections.tsx:86` | **reader of a copy** | `reflection.legs` is `OwedReflection.legs`, which `daily-review.ts:882` copied as `{factId, side}`; it goes to `executionWhat` for "to open/close". |
+| `ui/screens/confirmed-detail.ts:22,29` | **reader** | Copies `postCommit.trade.plan.legs` into a `PlannedTradeDetail` and calls `plannedTradeSummary`. |
+| `ui/screens/PositionChangeFormBody.tsx:314,397-398` | **reader and writer** | Reads `view.plan.legs[0]`, then puts `leg.factId` (as `plannedLegId`) and `leg.instrument` into the Position Change command. |
+| `app/bench-generator.ts:568,593` | **writer** | Builds Plan and PlannedLeg facts directly as a `TradeDocument`, bypassing `confirmPlan`. `TradeBuild.legs` (`:511,593`) is written but never read. |
+| `app/bench-generator.ts:1147-1175` | **owner-level reader of facts, not a Plan** | Its "legs" is the Instrument list of a stored document's `PlannedLeg` facts (`effective(fact).instrument`), not a `TradeAnalysisRecord.plan`. `:1168` is a spread of that list. It treats planned contracts as held contracts when it tallies the bench. |
+| `tools/fixtures-freeze.ts`, `tools/capacity/measure-page.ts`, `tools/fixtures/freeze-seed6.ts` | **readers (tooling)** | `plan.legs[0]!.factId` gives the `plannedLegId` for scripted commands. |
+
+#### Shapes
+
+- **Planned Leg**:
+  - `PlannedLegInput` (`trade-analysis/plan.ts:9`): `{ side: 'Long'|'Short'; instrument: StockInstrument|OptionInstrument; quantity: string; intendedEntry: string }`. A short leg's `quantity` is stored signed (negative), as `PlanForm.tsx:218` and `closed-card.ts:43` show.
+  - Stored and read as `TradeAnalysisRecord.plan.legs: (PlannedLegInput & { factId })[]` (`derive.ts:66`).
+  - `PlanInput` = `{ underlying, legs, stops, targets, exerciseIntent? }`.
+  - `OptionInstrument` = `{ kind:'Option', symbol, root, expiration, strike, right, multiplier }`.
+- **`DerivedTradeState`** (`derive.ts:363`): `kind:'Derived', tradeId, factRevision, expectedLifecycle, agreement, facts (Executions + positionChangeId), positions, lotMatches, lotMatchResults, realizedToDate, exposureStart, terminalTime, terminalDisposition, optionDispositionTiming, realizedR, observationRequirements, valuationDate?, contractStatuses, fees {incurredOpening, incurred}, netCost, baseline: PlanBaseline, extremes: 'Main'|'Remote', entryResolution, entryQuality, legFulfillment, deviations, findings, reconciliation?`. It carries no Plan Legs, side, intended quantity or planned contract.
+  - `positions[]` = `InstrumentPosition { instrument; quantity: Rational (signed); openLots: OpenLot[] {openingExecutionId, quantity, price, unconsumedOpeningFee} }`, one per Instrument traded.
+  - `contractStatuses[]` = `{ instrument: OptionInstrument; status: 'Live'|'DueToday'|'PastExpiration' }`, one per option Position with remaining quantity at `valuationDate`; none without a date.
+  - `observationRequirements[]` = `{ instrument; valuationDate; earliestRelevance }`, one per Instrument with remaining quantity.
+  - `legFulfillment[]` = `{ plannedLegId; fulfillment: 'Unfilled'|'PartiallyFilled'|'FilledAsPlanned'|'FilledWithDeviation' }`.
+  - `extremes`: Main when the Plan holds a short option leg (A268).
+  - `optionDispositionTiming`: NotApplicable `NoOptionExpirationAnchor` for a stock-only Trade.
+- **`PlanAssessment`** (`plan.ts:92`): either `Rejected { issues: PlanIssue[] }` or `Accepted { baseline: PlanBaseline; plan: PlanInput (normalized, with its legs); plannedPayoff }`. Its only Leg-bearing field is `plan.legs`. It exists only at confirm time and is not stored.
+- **`PlanBaseline`** (`plan.ts:53`): `{ originalPlannedRisk, originalPlannedReward, rewardRiskRatio, oneR, stopBasis: ConditionBasis[], targetBasis: ConditionBasis[] }`. It has **no Leg fields**. `ConditionBasis` = `{ condition, distance, valueAtExpiration? }`.
+- **Other Trade Analysis outputs that carry Leg facts**:
+  - `ReplayPlan.terms: ReplayPlanTerms { legs: ReplayPlanLeg[] {instrument, side, quantity: Rational (unsigned), entryPrice}; conditions: ReplayPlanCondition[] {role, priceOf: 'Underlying'|'Option', price, pnlIfHit} }` (`replay-series.ts:93-129`), through `TradeReplayView.planColumn`.
+  - `ExpirationPayoffs.planned`: NotApplicable `NoOptionExpirationAnchor` for a Plan with no option.
+  - `TradeEvaluation.settlement[]` `{instrument, quantity, expiration, status}`, plus `observation.instrument` and `extremes?`.
+  - `PayoffPlan.legs` is an input type, not an output.
+- **`OwedTradeSummary`** (`daily-review/types.ts:443`): either `Open { position?: TradeSummary; entryResolution }` or `Closed { realizedPnl, realizedR, terminalDisposition, optionSide?, closeReason?, closeReviewOutcome?, terminalTime?, plan, fills[], expirations[] }`.
+  - `Closed.plan` = `{ side, instrument, quantity, intendedEntry, stops[{kind, price}], targets[{kind, price}], plannedReward, plannedR }`. This is a copy of `legs[0]` plus the conditions and the baseline's `originalPlannedReward`/`rewardRiskRatio`.
+  - It is built by `owedSummary()` (`daily-review.ts:346-374`), which reads `legs[0]` at :348, :351 and :357 (twice), and is called at :947.
+- **The Open card's `expiration`** (`DailyTradeReview.expiration?: { date: string; sessionsLeft?: number }`, `types.ts:394`): built at `daily-review.ts:980-981,1031`.
+  - `contract` = the first `valuation.state.positions` entry that is an option with open lots.
+  - `sessionsLeft` = `read.sessionDatesBetween(dayAfter(reviewDate), contract.expiration)` when the calendar covers it and the contract is not due.
+  - It is read in `now-box.props.ts:113-118`.
+  - It is a different field from Trade Detail's `ContractExpiration { status: 'Expires'|'Expired', date, days? }`, which comes from the Plan's `legs[0]` (`trade-views.ts:474-482`).
+
+### Frame choice
+
+All line numbers are at commit 8495ebe9 (working tree unchanged in `src/`). "Primary" means the Instrument passed as `frame`.
+
+#### Reconciliation of the call count
+
+The earlier count holds: **6 production calls of Trade Analysis's `evaluate(` in 3 files**. `rg "\bevaluate\(" src` (tests excluded) also matches `src/delivery/readiness.ts:206` and `:210`, but that is a local `evaluate()` (readiness polling), not Trade Analysis's. Line numbers match the earlier count:
+
+| # | Call | Enclosing function | Frame source |
+|---|---|---|---|
+| 1 | `src/coordinators/valuation/value-trade.ts:130` | `valueTrade` (open path) | `observationsOf` (line 63) |
+| 2 | `src/coordinators/valuation/value-trade.ts:122` | `valueTrade` (Closed path) | `unreadObservations` (line 106) |
+| 3 | `src/coordinators/valuation/value-trade.ts:98` | `provisionalOf` (line 87) | the frames `observationsOf` read |
+| 4 | `src/coordinators/valuation/dated-line.ts:55` | `datedLineOf` (line 37), reached only from `datedLineFor` (`value-trade.ts:139`, called at :131) | `read.frame` plus a historical Underlying frame |
+| 5 | `src/domain/trade-analysis/replay-series.ts:464` | `evaluationOf` (line 458), stock branch | `frameFor` over the session's frames |
+| 6 | `src/domain/trade-analysis/replay-series.ts:465` | `evaluationOf`, option branch | `frameFor` twice |
+
+`datedLineOf` has no other production caller; `evaluationOf` is called only from `replay` (`replay-series.ts:201`).
+
+#### Product paths
+
+`valueTrade` callers (production):
+
+- Trade Detail: `src/coordinators/trade-views/trade-views.ts:853` (`{ provisional: { asOf } }`, dated line on) and `:466` `meterOf` (no options).
+- Open list: `trade-views.ts:1003` (`{ provisional: { asOf } }`) and `:1009` for the session before (`{ factsAtClose, skipDatedLine }`).
+- Daily Review: `src/coordinators/daily-review/daily-review.ts:448` (open, `{ factsAtClose, skipDatedLine, withGaps }`), `:449` (session before), `:972` (one Trade's card, `{ factsAtClose }`, dated line on), `:1128` (Plan call on save, `{ factsAtClose, skipDatedLine }`).
+- Sale measure (recording a sale): `src/coordinators/trade-workflows/sale-measure.ts:64` (no options).
+
+So calls 1 and 2 are reached by all of these; call 3 only by Trade Detail (:853) and Open list (:1003); call 4 by every `valueTrade` call without `skipDatedLine` and with a read frame: Trade Detail :853 and :466, Daily Review :972, sale measure :64.
+
+`replay` (calls 5 and 6) is reached only through `assembleReplay` (`src/coordinators/replay/assemble-replay.ts:179`), whose callers are: Trade Detail's Replay (`trade-views.ts:962`), Trade Detail's held-past check (`trade-views.ts:941`), Daily Review cards (`daily-review.ts:570`, `:935`, `:986`), and the sale measure (`sale-measure.ts:22`).
+
+#### Call 1: `valueTrade` open path, `observationsOf` (value-trade.ts:63 to 82)
+
+Step by step:
+
+1. `required` = `state.observationRequirements.map(r => r.instrument)`. `derive` lists, per Position with non-zero quantity and not PastExpiration, the Instrument and (for an option) its Underlying stock (`derive.ts:677` to 694).
+2. `contract` = first `Option` in `required`.
+3. `expired` = first `contractStatuses` entry with status `PastExpiration`.
+4. `primary = contract ?? required[0] ?? expired`.
+5. No primary (no Position with quantity) → `unreadObservations` (see call 2).
+6. `underlying` = `{ kind: 'Stock', symbol: primary.symbol }` when primary is an Option, else none.
+7. `!session.covered` → `unreadObservations` (checked after step 5, so it applies only when a primary exists).
+8. `required.length === 0` (only a PastExpiration contract is held): no read; `frame` and `underlyingFrame` are synthesized `Missing` ObservationFrames at `session.tradingDate` / `session.closeInstant!`. No `read` is returned.
+9. Otherwise one `session.frames(...)` read of every required key; `frame` = the primary's MarkFrame, `underlyingFrame` = the Underlying's (both via `observationFrame`); `read` keeps the raw MarkFrames.
+
+Then `evaluate({ state, frame, underlyingFrame?, nextSessionDate? })` (line 130). `valueTrade` spreads `read` into its result, so `TradeValuation.frame` / `.underlyingFrame` are the primary's and Underlying's MarkFrames.
+
+Edge cases:
+- No Position: no read; frames come from `unreadObservations` (shape `UncoveredObservation`, even when the session is covered), so `evaluation.coverage` is `NotCovered` and Mark-dependent figures are `NotApplicable(NoRemainingPosition)`.
+- Contract past expiration: requirements drop the contract and its Underlying, so primary is the expired contract (step 4), and step 8 gives Missing frames for both without a read; `evaluate` answers `Unavailable(SettlementDue)`. No `read`, so no dated line and no provisional valuation. If the session is not covered, step 7 wins.
+- Outside session-policy coverage: `unreadObservations`; everything `SessionPolicyNotCovered`.
+- Several Instruments: the first Option in requirement order wins; a stock Position held beside it is not the primary (and is then "foreign" inside `evaluate`, below).
+- Provisional Prices: ignored here; the frames' Marks are used. Provisional is call 3.
+- `nextSessionDate` is passed only here.
+
+#### Call 2: `valueTrade` Closed path, `unreadObservations` (value-trade.ts:106 to 110, call at :122)
+
+Taken when `storedLifecycle === 'Closed'` and `expectedLifecycle === 'Closed'`; `state` is re-derived at the terminal date (`terminalTime.slice(0,10)`), and no session is read.
+
+Rule: `instrument = state.positions[0]?.instrument ?? { kind: 'Stock', symbol: analysis.plan.underlying }`; `frame = { instrument, date: state.valuationDate }` (an `UncoveredObservation`); when that instrument is an Option, `underlyingFrame = { instrument: Stock(instrument.symbol), date }`.
+
+Edge cases: `positions[0]` is the first Position derived (open or not), not the first held; with no Position at all it falls back to the Plan's Underlying stock even for an option Plan. The same function also serves call 1's "no Position" and "not covered" cases. Coverage is always reported `NotCovered` from these frames.
+
+#### Call 3: `provisionalOf` (value-trade.ts:87 to 102, call at :98)
+
+Only when `options.provisional` is set and call 1 produced a `read`. Frames: the same two MarkFrames call 1 read (`read.frame`, `read.underlyingFrame`), no new choice. Returns undefined when no frame carries `provisional` or `session.exchangeDate` is undefined. State is re-derived at `session.exchangeDate` (no cutoff). Each frame is re-dated: `tradingDate = exchangeDate`, `closeInstant = asOf`, and its resolution replaced by `Available` with `revisionId: 'provisional', revisionNumber: 0, price: provisional.price` when it has a Provisional Price; otherwise it keeps its Mark resolution (`markValued` lists those keys). Not reached for: no Position, outside coverage, past expiration, Closed Trades.
+
+#### Call 4: `datedLineOf` (dated-line.ts:37 to 56; `datedLineFor` value-trade.ts:139 to 146)
+
+Frame: `read.frame` (call 1's primary MarkFrame). `datedLineFor`: when its Instrument is a Stock, no Underlying; when an Option, `datedCloseOf` gives the dated close's date and `session.historicalFrames(date, [contract.symbol])` supplies the Underlying frame; no frame there → no dated line. In `datedLineOf`, the dated close is `evaluation.staleContext`'s close, else the frame's own close when its Mark is Available and `evaluation.atEntry` is set. State is re-derived at that close (`cutoff` = close, `valuationDate` = its date); no Lots open then → none. `datedFrame` = the primary at that close with `Available` from that Mark (stock instrument rebuilt as `{ kind: 'Stock', symbol: frame.instrumentKey }`); Underlying frame re-stamped with `closeInstant: source.closeInstant`; throws if the Underlying frame's date differs.
+
+Edge cases: no `read` (no Position, uncovered, past expiration, Closed) → no dated line; `skipDatedLine` → none; Provisional Prices never used.
+
+#### Calls 5 and 6: Replay `evaluationOf` (replay-series.ts:458 to 467)
+
+Per session (one per completed session, `replay-series.ts:196`), `state = derive({ cutoff: session.closeInstant, valuationDate: session.tradingDate })`, then:
+
+1. `held` = first Position with open Lots.
+2. `instrument = held ?? state.positions[0]?.instrument ?? record.plan.legs[0]!.instrument`.
+3. `frame = frameFor(instrument, session)`: the session's frame for that key, else a synthesized `Missing` frame at the session's date and close.
+4. Stock → `evaluate({ state, frame })` (no Underlying). Option → `underlyingFrame = frameFor({ kind: 'Stock', symbol: record.plan.underlying }, session)`.
+
+Edge cases: no Position held → `held` undefined and the Trade P&L is `realizedToDate` (line 203), though `evaluate` is still called. Past expiration: `derive` at the session date gives `PastExpiration` → `SettlementDue`; the lifetime is cut at the expiration session by `settlementExpirationOf` (assemble-replay.ts:59, 177). Coverage: sessions are the Market Data series' own dates, so no `UncoveredObservation` is ever passed. Provisional Prices: never; frames are series Marks only. `nextSessionDate` is never passed.
+
+#### Where the rules disagree
+
+| Question | Call 1 (open) | Call 2 (Closed / unread) | Replay (5, 6) |
+|---|---|---|---|
+| Source of the primary | `observationRequirements`: first Option, else first required, else first PastExpiration contract | `positions[0]`, else Plan's Underlying stock | first held Position, else `positions[0]`, else `plan.legs[0]` |
+| With an Option and stock both held | the Option | `positions[0]` (order of derive) | first held (order of derive) |
+| No Position at all, option Plan | via call 2: Underlying **stock** | Underlying **stock** | `plan.legs[0]` = the **contract** |
+| Underlying's symbol | `primary.symbol` | `instrument.symbol` | `record.plan.underlying` |
+| Missing frame | synthesized only when nothing is required (past expiration) | never a frame (UncoveredObservation) | synthesized per Instrument when the series has no point |
+| Past expiration | expired contract + Missing frames, no read | not applicable | contract frame from series, `SettlementDue` |
+| Coverage reported when nothing held | `NotCovered` (from unread observations) | `NotCovered` | from the session frame (Available/Missing/…) |
+
+Calls 3 and 4 make no choice of their own; they reuse call 1's `read.frame`. `dated-line.ts` decides "is there an Underlying" from the frame's Instrument kind; `daily-review.ts:381` and `trade-views.ts:473` decide from `plan.legs[0]`.
+
+#### `TradeEvaluationInput` (evaluate.ts:82 to 89)
+
+| Field | Type | Doc comment |
+|---|---|---|
+| `state` | `DerivedTradeState` | none |
+| `frame` | `ObservationFrame \| UncoveredObservation` | "For an option Trade `frame` is the contract's and `underlyingFrame` is the Underlying's (A110)." |
+| `underlyingFrame?` | `ObservationFrame \| UncoveredObservation` | (same comment) |
+| `nextSessionDate?` | `string` | "A243: the session after the read session's trading date, when covered; it sets `AwaitingClose.due`." |
+
+`ObservationFrame` (line 19): `instrument`, `tradingDate`, `closeInstant`, `resolution` (`Available{mark: MarkEvidence}` / `Missing{stale?}` / `AcknowledgedUnavailable{stale?}`). `UncoveredObservation` (line 31): `instrument`, `date` only.
+
+#### Inside `evaluate` (evaluate.ts:271 to 613)
+
+From `frame`:
+- `date` (= `frame.tradingDate` or `.date`); throws if it differs from `state.valuationDate` (line 278).
+- `covered` (whether it has a resolution) → `coverage` (`NotCovered` when uncovered), `SessionPolicyNotCovered` reasons.
+- multiplier fallback when no Position (line 285).
+- `foreign`: a Position with open Lots whose key differs from `frame.instrument` → its figures are `Unavailable(MarkMissing)` naming that Position's Instrument, coverage `Missing`, and all Lots are at entry.
+- `openedAfterClose` (Lots after `frame.closeInstant`) → `AwaitingClose`; `latestExactClose` (this frame's or its stale context's close) → `atEntry`.
+- `usableMark` → `marketValue`, `remainingOpenPnl`, `currentMarkedPnl` and `InPlanR`, `worstCaseOngoingRisk`, `maximumIncrementalReward` (Put), stock conditions and option `StructureValue` conditions (evidence `instrument: frame.instrument`), `standing` (via P&L), `observation`, `staleContext`.
+
+From `underlyingFrame` (lines 359 to 387), used only when an Option Position exists (`option` = first Option among `state.positions`):
+- `underlyingMark` (only if its key equals `Stock(option.symbol)`, its date equals `date`, and its `closeInstant` equals `frame`'s; else "underlyingForeign" → `MarkMissing` for the Underlying).
+- Option `UnderlyingPrice` conditions: `result` needs both the contract's usable Mark and the Underlying's Mark (`markedWithUnderlying`); `underlyingReading` when only the contract's Mark is absent; evidence names the Underlying.
+- `expirationValueAtUnderlyingClose`.
+- Indirectly: `ongoingRiskToStop`, `incrementalRewardToTarget` (minimum over conditions) and their `InPlanR`, `rewardRiskNow`, `rewardRiskOdds`, `standing`.
+- For a stock Trade the Underlying frame is not read.
+
+From neither (facts only): `openQuantity`, `openCost`, `unconsumedOpeningFees`, `realizedToDate`, `incurredFees`, `outcomes`, `planBaseline`, `oneR`, `planOdds`, `entryQuality`, `extremes`, `settlement`.
+
+`contractStatuses`: read by `contractStatusOf` (line 281): `pastExpiration` (first Option among Positions, with Lots, status `PastExpiration`) → every current figure `Unavailable(SettlementDue)`; each `settlement` item is `NotYetDue` when `Live`, else `Due`. `observationRequirements`: **not read inside `evaluate`** (only in `observationsOf` and Daily Review's `observationNeeds`).
+
+#### `TradeEvaluation` (evaluate.ts:154 to 219): which Instrument a figure used
+
+Top-level fields: `kind`, `valuationDate`, `coverage`, `openQuantity`, `openCost`, `unconsumedOpeningFees`, `marketValue`, `remainingOpenPnl`, `realizedToDate`, `currentMarkedPnl`, `currentMarkedPnlInPlanR`, `incurredFees`, `ongoingRiskToStop`, `worstCaseOngoingRisk`, `incrementalRewardToTarget`, `rewardRiskNow`, `conditions`, `expirationValueAtUnderlyingClose`, `settlement`, `observation`, `deviations`, `ongoingRiskToStopInPlanR`, `worstCaseOngoingRiskInPlanR`, `incrementalRewardToTargetInPlanR`, `maximumIncrementalReward`, `maximumIncrementalRewardInPlanR`, `planBaseline`, `oneR`, `entryQuality`, `coveredSubtotal`, `atEntry`, `staleContext?`, `outcomes?`, `standing?`, `rewardRiskOdds?`, `planOdds?`, `extremes?`.
+
+Name an Instrument:
+- `observation.instrument` / `.tradingDate` / `.mark`: always `frame.instrument` (the primary as passed, even when foreign); `mark` is the primary's usable Mark or null. Nothing equivalent for the Underlying.
+- `conditions[].result.value.evidence` (`instrument`, `date`, `mark`): `frame.instrument` for stock and `StructureValue` conditions, the Underlying for option `UnderlyingPrice` conditions; `conditions[].underlyingReading.evidence` likewise.
+- `Unavailable` results carry `instrument` and `date` (`MarkMissing`, `AcknowledgedUnavailable`, `SessionPolicyNotCovered`, `SettlementDue` with `expiration`), naming the primary, the foreign Position, or the Underlying.
+- `settlement[].instrument` (from Positions, not frames).
+
+Do not name an Instrument:
+- `coverage`: one value, the primary's only (no per-Instrument coverage; `coveredSubtotal` is always `null`).
+- `staleContext`: the primary's stale Mark, no Instrument field.
+- `expirationValueAtUnderlyingClose`: `underlyingPrice` but no Instrument or revision.
+- Every Value figure (`marketValue`, P&L, risk/reward, `standing`, `outcomes`, odds, `atEntry`): no Instrument or Mark evidence.
+- No top-level underlying Mark or underlying coverage.
+
+#### Downstream in `trade-views.ts`
+
+Trade Detail, open form (lines 915 to 930), from `valueTrade`'s result:
+- `mark` = `markProvenance(valuation.frame)` (line 919; helper at 790: the MarkFrame's Available mark's source, revision, price, savedAt, correctionReason; undefined when no frame or not Available).
+- `underlyingMark` = `markProvenance(valuation.underlyingFrame)` (line 920).
+- `underlyingMarkResolution` = `valuation.underlyingFrame.resolution` when present (line 921).
+- `coverage` = `[{ instrument: evaluation.observation.instrument, coverage: evaluation.coverage }]` (line 922): one entry.
+- `expectedMarkOf(session, frame)` (line 506): `markResolution` = `frame.resolution` (primary) when covered.
+- `evaluation` = `valuation.provisional?.evaluation ?? evaluation`; `mark`, `underlyingMark`, coverage stay Mark-based.
+- `closes` for Debt status = `closesOf(frame)`, else a separate Underlying read (line 933).
+- Closed form (line 909): coverage from `closedEvaluation.observation.instrument`.
+
+Open list (line 1022): `expectedMarkOf(session, valuation.frame)` and the provisional or Mark-based evaluation; no `mark`/`underlyingMark`.
+
+Daily Review `figuresOf` (`daily-review.ts:377` to 388): `contract = analysis.plan.legs[0]!.instrument`; shows `valuation.frame` for a stock Plan, `valuation.underlyingFrame` for an option Plan; throws if a stock Plan has no frame.
+
+`optionContractOf` (trade-views.ts:473): `analysis.plan.legs[0]!.instrument` when it is an Option, else undefined. Used by `expirationLineOf` (479, the "Expires/Expired" line) and `closedSummaryOf` (494). `openSummaryOf` (490) and line 709 also read `plan.legs[0]!` directly.
+
+#### Replay's needs per session
+
+- Inputs: `ReplaySessionInput` = `tradingDate`, `closeInstant`, `frames: ObservationFrame[]` (one per Instrument; Available, Missing or AcknowledgedUnavailable; never carried forward).
+- Instruments: `replayInstruments` (assemble-replay.ts:13): every Instrument any Position Change's Executions or settlements name, plus each option's Underlying stock (Underlyings first). Each is read once as a Market Data series (`session.series`, assemble-replay.ts:176) from the first exposure's date to the read session's date; the first Instrument's series names the sessions; missing points become Missing frames (`replaySessions`, line 75).
+- Uses: `marks` = every frame (`markOf`, per-Instrument change since last Available Mark); `evaluationOf` picks the primary as above; figures, `planCall`, `crossings` come from that one evaluation.
+- Estimates (`estimableOf` line 239, `estimatesFor` line 261, `replay-estimates.ts`): Instrument is `record.plan.legs[0]` (not the evaluated one), counted only on sessions where it is held. Stock: Share Equivalent = shares (exact), Implied Volatility and Mark Change Split NotApplicable. Option: per session `EstimateSession` = `{ date, days, underlying, mark }` with `underlying` = the Underlying stock's Available Mark (`Stock(instrument.symbol)`) and `mark` = the contract's; Implied Volatility, Share Equivalent and Mark Change Split all need **both** Marks (`marksOf` returns null unless both); the Split also needs the earlier session's both Marks and Implied Volatility, and reports the contract's own Mark change when the Underlying's is missing.
+
+#### `valueTrade` return type (value-trade.ts:30 to 51) and callers
+
+`TradeValuation` =
+- `{ kind: 'Valued', state: DerivedTradeState, evaluation: TradeEvaluation, settlement: SettlementItem[] (with settlementTime), gaps: HistoricalGaps[], frame?: MarkFrame, underlyingFrame?: MarkFrame, datedLine?: DatedLine { tradingDate, evaluation }, provisional?: ProvisionalValuation }`
+- `| { kind: 'Unavailable', reason: 'FactsIncoherent', findings: IncoherentFact[] }`
+
+`ProvisionalValuation` (line 21): `evaluation: TradeEvaluation`, `markValued: string[]` (Instrument keys valued from their latest Mark), `prices: { instrumentKey, price, observedAt }[]`, `pricesAt: string` (oldest `observedAt`).
+
+Callers: listed under "Product paths" (trade-views.ts:466, :853, :1003, :1009; daily-review.ts:448, :449, :972, :1128; sale-measure.ts:64). Readers of `.frame`/`.underlyingFrame` outside Valuation: `trade-views.ts:915`, `:1022`, `daily-review.ts:381`.
