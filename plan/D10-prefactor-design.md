@@ -149,7 +149,13 @@ They split in three cases: (1) the session before has no figure (a missing Mark)
 
 **Proposed (with Q19).** Valuation returns, beside `current` and `marks`, one "before" for the Trade and for each Instrument, and the Changes measured from it. The since line, the Marks table's Change cells and the meter's tick on Detail and the Open list all read it; no UI props subtract or choose. While provisional the before is `marks` (section 2.1). A session where nothing was held counts at its realized P&L (the Replay's rule), so the Open list and Detail agree in case (2). The Daily Review keeps its own rules. **Settled (the user, 2026-12-04, Q19 option (a)): the before is always the session just before.** On Marks alone, the before is the completed session just before the newest one; while provisional, it is `marks`, the newest completed session. When the before has no figure for the Trade, there is no since line and no meter tick; when it has no Mark for an Instrument, that Instrument's Change is "—". Worked example: 100 MNO bought at $40; Tue Mark $42 (+$200), no Mark Wed, Thu Mark $45 (+$500): on Thursday the P&L card shows "$500.00" with no since line (today "+$300.00 since Tue Oct 13"), no tick, and "—" in the Marks table; all three return the next day. This settles section 2.1's open edge (provisional, newest session without a figure: no since line). No read is added. A change on screen in case (1) and case (2), so its own task in the breakdown, after the Change is built once. Rejected: (b), the last session that had a figure for the P&L card and the meter.
 
-Open: the rest of this section.
+### 5.4 What the screens read (settled by sections 2.2, 4.2, 5.1, 5.2 and 5.3; no question needed)
+
+- The attention order's inputs: the Open list reads `current` (section 2.2); the Daily Review reads `marks` and never asks for Provisional Prices.
+- Each price a screen names comes from section 4.2's per-Instrument entry; the `provisional.prices.find(…instrumentKey…)` lookups in `today.props.ts` (twice), `needs-you.props.ts` and `TradeList.tsx` (`markNote`, `provisionalWord`) become reads of that entry. The screens that read `current.evaluation` today (`position.props.ts`, `payoff.props.ts`, `plan-risk.props.ts`, `needs-you.props.ts`, `pnl.props.ts`) read `current` by name and show what they show now.
+- The Mark-only consumers listed above read `marks` by name. A Provisional Price is still never recorded, bound or used by a Review (A346, AC-MARK-007).
+
+Section 5 is settled.
 
 ## 6. Spec changes
 
