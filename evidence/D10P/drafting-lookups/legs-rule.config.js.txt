@@ -1,0 +1,20 @@
+// THROWAWAY: the D10 prefactor's legs rule (design record section 3.9), for a lookup only.
+import tsParser from '/Users/ckolbegger/src/trade-journal-v3/worktrees/claude-opus-5.5/node_modules/@typescript-eslint/parser/dist/index.js';
+const message = 'plan-legs: read the Plan through Trade Analysis (derive / evaluate), never .legs outside it.';
+export const planLegsSelectors = [
+  { selector: "MemberExpression[computed=false][property.name='legs']", message: message + ' [' + "MemberExpression[computed=false][property.name='legs']" + ']' },
+  { selector: "MemberExpression[computed=true][property.value='legs']", message: message + ' [' + "MemberExpression[computed=true][property.value='legs']" + ']' },
+  { selector: "ObjectPattern > Property[key.name='legs']", message: message + ' [' + "ObjectPattern > Property[key.name='legs']" + ']' },
+  { selector: "ObjectPattern > Property[key.value='legs']", message: message + ' [' + "ObjectPattern > Property[key.value='legs']" + ']' },
+  { selector: "TSIndexedAccessType[indexType.literal.value='legs']", message: message + ' [' + "TSIndexedAccessType[indexType.literal.value='legs']" + ']' },
+];
+export default [
+  {
+    basePath: '/Users/ckolbegger/src/trade-journal-v3/worktrees/claude-opus-5.5',
+    files: ['src/**/*.{ts,tsx}', 'tools/**/*.{ts,tsx}'],
+    ignores: ['src/domain/trade-analysis/**', 'src/modules/trade-record/**', '**/*.test.ts', '**/*.test.tsx', 'tests/**', 'e2e/**', 'tools/dep-fixtures/**'],
+    languageOptions: { parser: tsParser, parserOptions: { ecmaFeatures: { jsx: true } } },
+    linterOptions: { reportUnusedDisableDirectives: 'off', noInlineConfig: true },
+    rules: { 'no-restricted-syntax': ['error', ...planLegsSelectors] },
+  },
+];
