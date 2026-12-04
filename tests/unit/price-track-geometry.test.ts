@@ -251,4 +251,60 @@ describe('PriceTrack pure geometry', () => {
       { numRuns: 150 },
     );
   });
+
+  it('drops Avg label below track when entry and now are within 28% axis separation (AXIO and BREN Call cases)', () => {
+    const axioGeom = buildPriceTrackGeometry({
+      symbol: 'AXIO',
+      zones: [
+        { kind: 'stop', boundary: fromDecimalString('47.00'), direction: 'Below' },
+        { kind: 'target', boundary: fromDecimalString('56.00'), direction: 'Above' },
+      ],
+      entryPrice: fromDecimalString('50.00'),
+      currentMark: fromDecimalString('52.00'),
+      priorMark: null,
+      priorLabel: null,
+    });
+    expect(axioGeom.entryMarker?.placeBelow).toBe(true);
+
+    const brenCallGeom = buildPriceTrackGeometry({
+      symbol: 'BREN 18 Dec 2026 $100 Call',
+      zones: [
+        { kind: 'stop', boundary: fromDecimalString('2.00'), direction: 'Below' },
+        { kind: 'target', boundary: fromDecimalString('6.50'), direction: 'Above' },
+      ],
+      entryPrice: fromDecimalString('3.40'),
+      currentMark: fromDecimalString('4.20'),
+      priorMark: null,
+      priorLabel: null,
+    });
+    expect(brenCallGeom.entryMarker?.placeBelow).toBe(true);
+  });
+
+  it('keeps Avg label above track when entry and now are separated by at least 28% or when prior sits closer to entry than now', () => {
+    const wideGeom = buildPriceTrackGeometry({
+      symbol: 'AXIO',
+      zones: [
+        { kind: 'stop', boundary: fromDecimalString('47.00'), direction: 'Below' },
+        { kind: 'target', boundary: fromDecimalString('56.00'), direction: 'Above' },
+      ],
+      entryPrice: fromDecimalString('48.00'),
+      currentMark: fromDecimalString('55.00'),
+      priorMark: null,
+      priorLabel: null,
+    });
+    expect(wideGeom.entryMarker?.placeBelow).toBe(false);
+
+    const priorCloserGeom = buildPriceTrackGeometry({
+      symbol: 'AXIO',
+      zones: [
+        { kind: 'stop', boundary: fromDecimalString('47.00'), direction: 'Below' },
+        { kind: 'target', boundary: fromDecimalString('56.00'), direction: 'Above' },
+      ],
+      entryPrice: fromDecimalString('50.00'),
+      currentMark: fromDecimalString('52.00'),
+      priorMark: fromDecimalString('50.20'),
+      priorLabel: 'Prior',
+    });
+    expect(priorCloserGeom.entryMarker?.placeBelow).toBe(false);
+  });
 });

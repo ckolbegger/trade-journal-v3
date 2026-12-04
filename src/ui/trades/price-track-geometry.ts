@@ -55,6 +55,8 @@ function clampPct(val: number): number {
   return Math.max(0, Math.min(100, val));
 }
 
+const ENTRY_BELOW_THRESHOLD_PCT = 28;
+
 export interface PriceTrackGeometryParams {
   readonly symbol: string;
   readonly zones: readonly PriceTrackZoneInput[];
@@ -134,6 +136,11 @@ export function buildPriceTrackGeometry(
   const nowPct = pct(now);
   const entryPct = entry !== null ? pct(entry) : null;
   const prevPct = prev !== null ? pct(prev) : null;
+  const entryNearNow =
+    entryPct !== null && Math.abs(nowPct - entryPct) < ENTRY_BELOW_THRESHOLD_PCT;
+  const placeEntryBelow =
+    entryNearNow &&
+    (prevPct === null || Math.abs(entryPct - prevPct) >= Math.abs(nowPct - entryPct));
 
   const labeledItems: { readonly price: number; readonly text: string }[] = [
     ...zones.map((z) => ({
@@ -166,7 +173,7 @@ export function buildPriceTrackGeometry(
         ? {
             leftPct: entryPct,
             label: `Avg ${toMoneyString(entryPrice)}`,
-            placeBelow: Math.abs(nowPct - entryPct) < 12,
+            placeBelow: placeEntryBelow,
           }
         : null,
     priorMarker:
