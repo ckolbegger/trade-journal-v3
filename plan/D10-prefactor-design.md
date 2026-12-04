@@ -115,7 +115,17 @@ Section 4 is settled.
 - The Change: T11.36-D11's per-Instrument provisional Change is computed in the UI (`today.props.ts:77-89`); the since line and the Mark-based Changes come from the Replay (coordinator); the meter's direction from `meter.ts:48`; the Review's `dayChangeOf` (`daily-review.ts:146,725,802`).
 - Bug history (`evidence/D11/structural.md`): T11.25-B1 (Detail hid a Trade opened today's provisional figures, `firstMarksDue` from Marks), T11.36-B2 (Needs you said "Mark is $27.50" for a Provisional Price), T11.36-B3 (Detail's meter at "50% of the way to the Stop" from Marks beside a provisional Stop-breached −$251), T11.36-B5 ("Mark missing" named the open session), T11.36-B6 (the page line took the oldest price time; rows lacked "provisional").
 
-Open.
+### 5.1 Two named evaluations; Valuation does the choosing
+
+**Settled (the user, 2026-12-03, Q16 option (a)).** `valueTrade` returns two named evaluations and does every "provisional or Marks?" choice itself:
+- **`current`**: what the screens show now: from Provisional Prices when the trader has asked for them and the session is open, otherwise from Marks; each Instrument's entry says which price it used (section 4.2).
+- **`marks`**: the Marks of the last completed session (the Expected Mark Date). Everything that must never use a Provisional Price reads it by name: the Daily Review, the Plan Call, the Plan Exit check saved with an Action, settlement, a sale's measure; it is also the base of the Change. Without Provisional Prices the two are the same evaluation.
+- Built once inside Valuation from these: the meter, the attention order's inputs (`current` on the Open list, section 2.2), and the Change.
+- Views and screens only read: no "provisional, else Marks" choice outside Valuation. `ProvisionalValuation` (`evaluation`, `markValued`, `prices`, `pricesAt`) goes; its per-Instrument facts are section 4.2's entries.
+
+Rejected: one evaluation per call with the caller asking for a mode (Detail and the Open list need both and would combine answers again).
+
+Open: the rest of this section.
 
 ## 6. Spec changes
 
