@@ -125,6 +125,18 @@ Section 4 is settled.
 
 Rejected: one evaluation per call with the caller asking for a mode (Detail and the Open list need both and would combine answers again).
 
+### 5.2 The meter, built once
+
+**Facts (checked 2026-12-03 with a temporary test, deleted).**
+- The Open list's provisional meter cannot throw: `evaluate` always sets `outcomes` and `standing` (`evaluate.ts:570-597`; optional only in the type, `:210,212`), even for a contract due for settlement (`:532-540`, `:560`). The guards in `provisionalMeterOf` (`trade-views.ts:601-602`) and `meterOf` (`:467`, its outcomes/standing part) are dead, and the comment at `:600` is wrong.
+- On Marks alone, Detail's meter and the Open row's meter render the same words: `meterProps` passes only the earlier P&L, its date and the direction (`meter.props.ts:33`; words in `meter.tsx:27,39-41`, "Up from / Down from / Level with {P&L} on {date}."). Only the Review reads the earlier zone (`review-attention.ts:26-27`).
+- **A difference:** for a contract due for settlement, Detail has no meter (`trade-views.ts:467` drops it), while the Open row builds one (`:1020`).
+- Reads: on Marks alone, Detail's meter is built in `replayTrade` from the Replay's previous session, which carries its full Mark-based evaluation (`replay-series.ts:222,438`), at no extra request. Reading the session before inside `getTradeDetail` would add one `observations.getAll` and one `meta.get`, breaking the pinned counts (`d7/query-count.test.ts:141`, `d8p/replay-query-count.test.ts:18,22`).
+
+**Design (proposed with Q17):** one meter function inside Valuation, from `current` against a "before": while provisional, `marks` (already in hand); on Marks alone, the previous completed session's Mark-based evaluation that the caller already holds (the Open list's session-before valuation, `trade-views.ts:1009`; Detail's Replay `sessions.at(-2)`), so no request is added. The dead guards and the wrong comment go. `conditions.props.ts:105` reads the one meter.
+
+Open: Q17 (the meter for a contract due for settlement).
+
 Open: the rest of this section.
 
 ## 6. Spec changes
