@@ -62,6 +62,16 @@ The user asked (2026-12-03) to consider showing only the nearest expiration rath
 
 The user added (2026-12-03): domain answers to "does this Trade hold a stock position" and "does this Trade hold an option position", for presentation decisions. **Settled (the user, 2026-12-03, Q9 option (a)): by lifecycle, the rule of section 3.4.** "Holds a stock position" and "holds an option position" are answered from the Planned Legs for a Planned Trade, from what is held now for an Open Trade, and from what it held over its life for a Closed Trade. A short put: Planned and Open answer option yes, stock no; after assignment (100 shares, no put) stock yes, option no, so the screens present the stock it now is; Closed after the shares are sold, both yes. Rejected: ever planned or held (keeps option wording after assignment); held now only (Planned and Closed Trades learn nothing).
 
+### 3.6 The views pass `derive`'s answer through
+
+**Settled (the user, 2026-12-03, Q10 option (a)).** Every view and every save result carries `derive`'s answer unchanged, in one shape: Planned Legs, Instrument Positions, watched Instruments, the nearest expiration, holds stock / holds option. The raw Legs (`TradeDetailView.plan.legs`, `trade-views.ts:245,865`), the first-Leg copies (`OwedTradeSummary.plan`'s side, Instrument, quantity and intended entry; `optionSide`; `OwedReflection.legs`) and the receipts' reads of `postCommit.trade.plan.legs` go; receipts read `postCommit.derivation`. Each Execution on a view says whether it opened or closed exposure, from `derive`'s Lot matching, so "Buy to open" / "Sell to close" (`execution-line.ts` `executionWhat`) needs no Planned Leg lookup; for today's Trades the words are the same, and D10's unplanned hedge (no Planned Leg, so today's lookup words a bought hedge "Buy to close") reads "Buy to open". Trade Workflows' check that an Execution's Instrument is its served Planned Leg's (`record-position-change.ts:447-454`) reads the Planned Legs from `beforeDerived`, or from `IncoherentFacts` (section 3.3). Rejected: views translating the answer into fields made for each screen (shallow fields D10 would extend view by view).
+
+**Consequence (one source):** the Replay's Plan column (`ReplayPlanTerms.legs`, `ReplayPlanLeg`: Instrument, side, unsigned quantity, entry price) uses the same Planned Leg type rather than a second copy of the Plan's intent.
+
+### 3.7 `derive` builds the Trade Summary
+
+**Settled (the user, 2026-12-03, Q11 option (a)).** The Trade Summary (decision 48) becomes part of `derive`'s answer, built by the lifecycle rule of sections 3.4 and 3.5: Planned, the planned quantity at the intended entry; Open, what is held at the open Lots' average price; Closed, what was traded at its average entry price. `domain/trade-summary.ts` goes (`plannedLongStockSummary`, `plannedTradeSummary`, `closedLongStockSummary`, `openTradeSummary`, `openLongStockSummary`, and Trade Views' `plannedSummaryOf` and `closedSummaryOf`), and its type moves into Trade Analysis. The Strategy label of D10's `Structure` form still comes from the Catalog, added by Trade Views (Trade Analysis owns no labels). Rejected: keeping `trade-summary.ts` fed by `derive`'s answer (a pass-through the deletion test removes).
+
 Open: the rest of this section.
 
 **Facts gathered for this section (2026-12-03).**
