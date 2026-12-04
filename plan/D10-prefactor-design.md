@@ -170,7 +170,7 @@ Section 6 is settled.
 
 ## 7. Task order and levels
 
-**Proposed (Q23).** The drafting session sets the task IDs, sizes and exact verification; this fixes the order and each group's level (decision 122: Full for calculations, data and fixtures; Standard for screens that show values worked out elsewhere; Light for tools, wording and tests only).
+**Settled (the user, 2026-12-04, Q23): this order and these levels.** The drafting session sets the task IDs, sizes and exact verification; this fixes the order and each group's level (decision 122: Full for calculations, data and fixtures; Standard for screens that show values worked out elsewhere; Light for tools, wording and tests only).
 
 1. **Trade Analysis, what a Trade holds (section 3), in this order.**
    - `derive` returns the Planned Legs and the linked Positions (an option Position with its expiration and contract status); `IncoherentFacts` carries the Planned Legs (sections 3.2, 3.3). Full.
@@ -195,7 +195,17 @@ Section 6 is settled.
 
 Size: the drafting guide asks for a split above 25 tasks; this order fits under it. If the drafted graph goes over, the split falls between groups 2 and 3 (Trade Analysis deepened, Valuation not yet), a coherent state with nothing changed on screen.
 
-Open: Q23 (this order and these levels); then whether the gate has a critic.
+Open: whether the gate has a critic (Q24).
+
+### 7.1 Replace, don't layer: each task removes what it replaces (the user, 2026-12-04, with Q23)
+
+"I want to make sure the refactor cleans up old code that is no longer used after the refactor, and also gets rid of the tests for that code." Section 1's "replace, don't layer" made concrete for the breakdown:
+
+- **The old code goes in the same task that replaces it.** Each task deletes the types, fields, functions, files, props and imports its replacement makes unused; no old path stays behind a flag, a fallback, an adapter or a deprecated alias, and no field is kept "for now" for a later task. The known removals, each assigned to its task by the drafting session: `domain/trade-summary.ts`; `TradeDetailView.plan.legs`, `OwedTradeSummary.plan`'s copies and `optionSide`, `OwedReflection.legs`, the receipts' `postCommit.trade.plan.legs`; `DailyTradeReview.expiration`, Detail's `ContractExpiration`, the single-expiration helpers they replace; `executionWhat`'s Leg lookup; the `optionTrade` flag threaded through `today.props.ts`; the evaluation's `observation`, `coverage` and `staleContext`, Detail's `mark`, `underlyingMark`, `underlyingMarkResolution` and `coverage`; the synthesized frames, `unreadObservations` and the `revisionId: 'provisional'` disguise; Daily Review's `figuresOf` choice; `ProvisionalValuation` and every "provisional, else Marks" merge; `provisionalMeterOf`, the Open list's inline meter and `replayTrade`'s second `valueTrade`; the dead guards and the wrong comment (section 5.2); the Change's subtraction and checks in `today.props.ts`; the `provisional.prices.find` lookups (section 5.4).
+- **Their tests go with them.** Unit cases of removed code are deleted in the same task (the deepening guide: tests at the deepened interface replace them). Before deleting, the task's evidence lists each removed case against the case at the new interface that covers its behaviour; a behaviour with no covering case first gets one there, which must go red under a mutation. Integration and browser tests cross interfaces that stay and are kept, apart from section 3.8's rule.
+- **Each task proves its removals.** Its exact verification includes a grep for the names it removes, which prints nothing (as T7SP.7 and T7SP.18 did).
+- **The gate's unused-code audit is the final sweep.** Anything it finds that this prefactor made unused, wherever it is, is removed by a follow-on task (Full, deletions only, with its tests) before the gate's full run; it does not go to `tech-debt.md`. This overrides the audit's rule that older code goes to tech debt, because here the old code is what the prefactor replaces. Only code already unused at `claude-opus-5.5-d11` goes to `tech-debt.md`.
+
 
 ## 8. Inventory
 
