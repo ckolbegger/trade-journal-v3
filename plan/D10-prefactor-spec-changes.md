@@ -177,6 +177,8 @@ From the design record, sections 3.2, 3.5 and 3.7. Each item agreed by the user,
 
 ### 4.1 Instrument Position (line 57)
 
+**Conflict found 2026-12-04, after agreement:** decision 69's glossary rule ("may add entries … but never change or remove one"), kept by decision 125 ("no entry changes"; "lifting the glossary rule" rejected), forbids changing this row. Open: Q27.
+
 Now:
 
 > | **Instrument Position** | The derived signed net quantity and open Lots for one exact Instrument within a Trade. | Actual Leg, Execution |
