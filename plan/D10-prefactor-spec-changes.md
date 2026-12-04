@@ -1,6 +1,6 @@
 # The D10 prefactor: proposed spec text changes
 
-**Agreed.** Items 1 and 3 agreed by the user on 2026-12-04 (Q20), item 2 (Q21), item 4 (Q22). Started 2026-12-03 on `claude-opus-5.5` during the D10 prefactor's design session ([D10-prefactor-design.md](D10-prefactor-design.md)). Each item gives the text as it stands ("Now") and the proposed text ("Proposed"). Nothing here is made in `specs/` until the user agrees the exact text; the agreed text is made with the plan decision that records the design (147 at the time of writing).
+**Agreed except item 3.2.** Items 1 and 3 agreed by the user on 2026-12-04 (Q20), item 2 (Q21), item 4 (Q22); item 3.2 reworded after Q25, pending. Started 2026-12-03 on `claude-opus-5.5` during the D10 prefactor's design session ([D10-prefactor-design.md](D10-prefactor-design.md)). Each item gives the text as it stands ("Now") and the proposed text ("Proposed"). Nothing here is made in `specs/` until the user agrees the exact text; the agreed text is made with the plan decision that records the design (147 at the time of writing).
 
 ## 1. The Open list's order follows the latest prices
 
@@ -165,11 +165,11 @@ Carries out: design record, sections 2.1 and 5.3.
 
 Now: no text (the paragraph ends as quoted in item 3.1).
 
-Agreed (the user, 2026-12-04, Q20), a paragraph added after item 3.1's:
+Reworded after Q25 to name the Daily Review card; pending the user's agreement, a paragraph added after item 3.1's:
 
-> While an option is due for settlement, Trade Detail and the Open list both show the meter. From the day after expiration until the settlement is recorded, the meter holds the expiration session's reading, labelled with that date, while the P&L reads Settlement Due; if that session had no Marks, it holds that state (plan decision 147).
+> While an option is due for settlement, Trade Detail, the Open list and the Daily Review card all show the meter. From the day after expiration until the settlement is recorded, each holds the expiration session's reading, labelled with that date, while the P&L reads Settlement Due; if that session had no Marks, it holds that state (plan decision 147).
 
-Carries out: design record, section 5.2 (the user's answers to Q17 and Q18).
+Carries out: design record, section 5.2 (the user's answers to Q17, Q18 and Q25).
 
 ## 4. Glossary (`specs/glossary.md`)
 
