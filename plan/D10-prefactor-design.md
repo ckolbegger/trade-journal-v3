@@ -2,6 +2,8 @@
 
 Started 2026-12-03 on `claude-opus-5.5` at `8495ebe9` (the design handoff, on top of `acc25e5c`, tag `claude-opus-5.5-d11`). Handoff: [D10-prefactor-design-handoff.md](D10-prefactor-design-handoff.md). This record is written section by section as each point is settled with the user. A section is agreed only when it says "Settled".
 
+**Agreed by the user on 2026-12-04 (Q26): plan decision 147, revision 140, tag `claude-opus-5.5-plan-r140`.** The breakdown is drafted next, from [D10-prefactor-drafting-handoff.md](D10-prefactor-drafting-handoff.md).
+
 ## 1. Settled before this session
 
 The user settled these on 2026-12-03 (the handoff's section 4); they are not reopened here.

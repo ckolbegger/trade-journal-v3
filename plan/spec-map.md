@@ -49,41 +49,46 @@ This table is the source of truth. After changing a tag or class here, regenerat
 - **Grew in place:** S003 (the README's exclusions), S048 (AC-MARK-005), S085 (ADR 0007, now 13 lines), S091 (Daily Review's `open`), S121, S122, S124, S125 and S127 (Market Data), S131 (the overview's modules), S167 (Trade Analysis's `evaluate`), S189 (`getTradeDetail`), S212 (the UI contract's numbers and graphs), S243 (traceability's supersessions) and S251 (the glossary's market observations).
 - All 266 entries' line ranges and character counts were checked against `specs/` by script. The reading lists and the table below were regenerated.
 
+**Revision 140** (2026-12-04, the D10 prefactor's design, decision 147) amended three specs in place. No tag changed (the D10 prefactor's breakdown retags).
+- **Lines moved:** `trade-analysis.md` gained five lines in S164 (Trade Analysis's shared values, `DerivedTradeState`) and two in S166 (`derive`), so S165 moved down five and S167 through S173 moved down seven. `trade-views-and-reporting.md` gained four lines in S189 (`getTradeDetail`), so S190 through S194 moved down four. `glossary.md` gained the terms Watched Instrument and Trade Summary in S247, so S248 through S256 moved down two.
+- **Grew:** S164 (1,015 to 1,386), S166 (2,251 to 2,878), S167 (`evaluate`, 1,875 to 2,822), S172 (staged evaluation, 622 to 640), S188 (`browseTrades`, 1,103 to 1,226), S189 (2,054 to 3,552) and S247 (the glossary's planning and trading facts, 4,430 to 5,038).
+- All 266 entries' line ranges and character counts were checked against `specs/` by script. The reading lists and the table below were regenerated.
+
 ## Reading cost per deliverable
 
-Characters of spec text a session reads (core plus tagged), and an estimate in tokens at about 2.4 characters per token. All of `specs/` is 338,558 bytes (every `.md` file, as of 2026-11-28).
+Characters of spec text a session reads (core plus tagged), and an estimate in tokens at about 2.4 characters per token. All of `specs/` is 342,750 bytes (every `.md` file, as of 2026-12-04).
 
 | Deliverable | Core | Tagged (non-core) | Total characters | ≈ Tokens |
 |---|---|---|---|---|
-| D1 | 157,723 | 44,595 | 202,318 | 84K |
-| D2 | 157,723 | 51,943 | 209,666 | 87K |
-| D4 | 157,723 | 73,882 | 231,605 | 97K |
-| D5 | 157,723 | 74,473 | 232,196 | 97K |
-| D6 | 157,723 | 79,668 | 237,391 | 99K |
-| D7 | 157,723 | 81,318 | 239,041 | 100K |
-| D8 | 157,723 | 62,558 | 220,281 | 92K |
-| D9 | 157,723 | 28,257 | 185,980 | 77K |
-| D9.5 | 157,723 | 60,257 | 217,980 | 91K |
-| D10 (provisional) | 157,723 | 48,081 | 205,804 | 86K |
-| D11 | 157,723 | 34,904 | 192,627 | 80K |
-| D12 (provisional) | 157,723 | 39,204 | 196,927 | 82K |
-| D13 (provisional) | 157,723 | 31,064 | 188,787 | 79K |
-| D14 (provisional) | 157,723 | 17,120 | 174,843 | 73K |
-| D15 (provisional) | 157,723 | 35,716 | 193,439 | 81K |
-| D16 (provisional) | 157,723 | 19,153 | 176,876 | 74K |
-| D17 (provisional) | 157,723 | 27,170 | 184,893 | 77K |
-| D18 (provisional) | 157,723 | 8,307 | 166,030 | 69K |
-| D19 (provisional) | 157,723 | 12,485 | 170,208 | 71K |
-| D20 (provisional) | 157,723 | 52,018 | 209,741 | 87K |
-| D21 (provisional) | 157,723 | 45,752 | 203,475 | 85K |
-| D22 (provisional) | 157,723 | 30,051 | 187,774 | 78K |
-| D23 (provisional) | 157,723 | 7,514 | 165,237 | 69K |
-| D24 (provisional) | 157,723 | 17,656 | 175,379 | 73K |
-| D25 (provisional) | 157,723 | 16,696 | 174,419 | 73K |
-| D26 (provisional) | 157,723 | 11,080 | 168,803 | 70K |
-| D27 (provisional) | 157,723 | 20,227 | 177,950 | 74K |
-| D28 (provisional) | 157,723 | 6,314 | 164,037 | 68K |
-| RC (provisional) | 157,723 | 5,112 | 162,835 | 68K |
+| D1 | 158,702 | 46,861 | 205,563 | 86K |
+| D2 | 158,702 | 54,209 | 212,911 | 89K |
+| D4 | 158,702 | 77,095 | 235,797 | 98K |
+| D5 | 158,702 | 77,686 | 236,388 | 98K |
+| D6 | 158,702 | 82,881 | 241,583 | 101K |
+| D7 | 158,702 | 84,531 | 243,233 | 101K |
+| D8 | 158,702 | 64,806 | 223,508 | 93K |
+| D9 | 158,702 | 29,345 | 188,047 | 78K |
+| D9.5 | 158,702 | 62,825 | 221,527 | 92K |
+| D10 (provisional) | 158,702 | 51,153 | 209,855 | 87K |
+| D11 | 158,702 | 37,472 | 196,174 | 82K |
+| D12 (provisional) | 158,702 | 41,649 | 200,351 | 83K |
+| D13 (provisional) | 158,702 | 32,562 | 191,264 | 80K |
+| D14 (provisional) | 158,702 | 17,870 | 176,572 | 74K |
+| D15 (provisional) | 158,702 | 37,841 | 196,543 | 82K |
+| D16 (provisional) | 158,702 | 20,118 | 178,820 | 75K |
+| D17 (provisional) | 158,702 | 29,615 | 188,317 | 78K |
+| D18 (provisional) | 158,702 | 8,307 | 167,009 | 70K |
+| D19 (provisional) | 158,702 | 12,485 | 171,187 | 71K |
+| D20 (provisional) | 158,702 | 54,143 | 212,845 | 89K |
+| D21 (provisional) | 158,702 | 47,250 | 205,952 | 86K |
+| D22 (provisional) | 158,702 | 30,174 | 188,876 | 79K |
+| D23 (provisional) | 158,702 | 7,514 | 166,216 | 69K |
+| D24 (provisional) | 158,702 | 18,283 | 176,985 | 74K |
+| D25 (provisional) | 158,702 | 16,696 | 175,398 | 73K |
+| D26 (provisional) | 158,702 | 11,080 | 169,782 | 71K |
+| D27 (provisional) | 158,702 | 20,227 | 178,929 | 75K |
+| D28 (provisional) | 158,702 | 6,314 | 165,016 | 69K |
+| RC (provisional) | 158,702 | 5,112 | 163,814 | 68K |
 
 ## Entries
 
@@ -362,16 +367,16 @@ Characters of spec text a session reads (core plus tagged), and an estimate in t
 | ID | Lines | Section | Chars | Class | D1–D8 | D9–D28 (provisional) | Summary |
 |---|---|---|---|---|---|---|---|
 | S163 | 3–20 | Contract | 1,450 | core — Module contract/purpose section. | D1, D2, D4, D5, D6, D7, D8 | D9, D10, D12, D14, D15, D17, D20, D21, D24 | Trade Analysis contract: pure per-Trade interpretation authority; six operations; no public formula toolkit. |
-| S164 | 21–48 | Shared values | 1,015 | core — Shared result vocabulary used by every calculating and displaying deliverable. | D1, D2, D4, D6, D7, D8 | D9, D10, D16 | CalculationResult states, FactOrder, DerivedTradeState contents; no substitution of fabricated values. |
-| S165 | 51–58 | Operation contracts › `assessPlan` | 1,109 | tagged | D1, D2, D4, D7 | D10, D20, D21 | assessPlan: Plan validation, Plan Baseline and 1R, option underlying-price Stop monetary boundary, typed rejection. |
-| S166 | 59–72 | Operation contracts › `derive` | 2,251 | tagged | D1, D2, D4, D5, D6, D7, D8 | D10, D14, D15, D20, D24 | derive: replay effective facts, Positions, Lots, fees, lifecycle, Entry window, leg fulfillment, Scaling, Disposition Timing; contract status at a valuation date (decision 101). |
-| S167 | 73–88 | Operation contracts › `evaluate` | 1,875 | tagged | D4, D5, D6, D7 | D9, D9.5, D10, D11, D12, D16, D17 | evaluate: valuation, ongoing risk/reward, condition status, Overrun, independent P&L components and coverage. |
-| S168 | 89–94 | Operation contracts › `expirationPayoff` | 866 | tagged | D1, D7, D8 | D9.5, D10 | expirationPayoff: Planned and Current piecewise payoff, zero sets, extrema; Not Applicable and multi-expiration Unavailable. |
-| S169 | 95–100 | Operation contracts › `replay` | 1,273 | tagged | D4, D5 | D9, D9.5, D10, D12, D17 | replay: per-frame corrected tracks with gaps; Stop Discipline episodes and stable fingerprints. |
-| S170 | 101–104 | Operation contracts › `assessChange` | 390 | tagged |  | D15, D18, D19, D20, D21 | assessChange: validates before/candidate records, returns reconciliation and Correction Footprint; never writes. |
-| S171 | 105–118 | Normative analytical rules | 2,200 | tagged | D1, D2, D4, D6, D7, D8 | D9.5, D10, D12, D14, D17, D20, D21 | Normative rules: Execution ownership, FIFO, lot-aware fees, settlement basis, lifecycle, 1R, Deviation categories. |
-| S172 | 119–135 | Staged evaluation | 622 | tagged | D1, D2, D4, D5, D6, D7 | D9, D16 | Staged evaluation data dependency: derive, obtain one observation frame, evaluate, expirationPayoff. |
-| S173 | 136–140 | Failures and integrity | 704 | core — Module failures section. | D1, D2, D4, D5, D6, D7, D8 | D10, D20 | Typed rejections versus calculation states; callers never convert either into a plausible number. |
+| S164 | 21–53 | Shared values | 1,386 | core — Shared result vocabulary used by every calculating and displaying deliverable. | D1, D2, D4, D6, D7, D8 | D9, D10, D16 | CalculationResult states, FactOrder, DerivedTradeState contents; no substitution of fabricated values. |
+| S165 | 56–63 | Operation contracts › `assessPlan` | 1,109 | tagged | D1, D2, D4, D7 | D10, D20, D21 | assessPlan: Plan validation, Plan Baseline and 1R, option underlying-price Stop monetary boundary, typed rejection. |
+| S166 | 64–79 | Operation contracts › `derive` | 2,878 | tagged | D1, D2, D4, D5, D6, D7, D8 | D10, D14, D15, D20, D24 | derive: replay effective facts, Positions, Lots, fees, lifecycle, Entry window, leg fulfillment, Scaling, Disposition Timing; contract status at a valuation date (decision 101). |
+| S167 | 80–95 | Operation contracts › `evaluate` | 2,822 | tagged | D4, D5, D6, D7 | D9, D9.5, D10, D11, D12, D16, D17 | evaluate: valuation, ongoing risk/reward, condition status, Overrun, independent P&L components and coverage. |
+| S168 | 96–101 | Operation contracts › `expirationPayoff` | 866 | tagged | D1, D7, D8 | D9.5, D10 | expirationPayoff: Planned and Current piecewise payoff, zero sets, extrema; Not Applicable and multi-expiration Unavailable. |
+| S169 | 102–107 | Operation contracts › `replay` | 1,273 | tagged | D4, D5 | D9, D9.5, D10, D12, D17 | replay: per-frame corrected tracks with gaps; Stop Discipline episodes and stable fingerprints. |
+| S170 | 108–111 | Operation contracts › `assessChange` | 390 | tagged |  | D15, D18, D19, D20, D21 | assessChange: validates before/candidate records, returns reconciliation and Correction Footprint; never writes. |
+| S171 | 112–125 | Normative analytical rules | 2,200 | tagged | D1, D2, D4, D6, D7, D8 | D9.5, D10, D12, D14, D17, D20, D21 | Normative rules: Execution ownership, FIFO, lot-aware fees, settlement basis, lifecycle, 1R, Deviation categories. |
+| S172 | 126–142 | Staged evaluation | 640 | tagged | D1, D2, D4, D5, D6, D7 | D9, D16 | Staged evaluation data dependency: derive, obtain one observation frame, evaluate, expirationPayoff. |
+| S173 | 143–147 | Failures and integrity | 704 | core — Module failures section. | D1, D2, D4, D5, D6, D7, D8 | D10, D20 | Typed rejections versus calculation states; callers never convert either into a plausible number. |
 
 ### `specs/design/trade-record.md`
 
@@ -396,13 +401,13 @@ Characters of spec text a session reads (core plus tagged), and an estimate in t
 |---|---|---|---|---|---|---|---|
 | S186 | 3–17 | Contract | 1,139 | core — Module contract/purpose section. | D1, D2, D4, D5, D6, D7, D8 | D9, D16, D19, D22, D24, D25, D27 | Trade Views and Reporting contract: cross-module read boundary, five operations, ReadViewResult states and bindings. |
 | S187 | 18–23 | Labels and navigation | 622 | core — Label and navigation rules apply to every read view and report. | D1, D2, D4, D5, D6, D7 | D16, D22, D23, D24 | Current versus at-time label lenses, inactive status, stable contributor navigation in every view. |
-| S188 | 24–36 | `browseTrades` | 1,103 | tagged | D1, D2, D4, D5, D6, D7, D8 | D9, D9.5, D11, D14, D22 | browseTrades filters, Institution expansion, page-only derivation, lifecycle-specific list item contents. |
-| S189 | 37–67 | `getTradeDetail` | 2,054 | tagged | D1, D2, D4, D5, D6, D7, D8 | D9.5, D10, D11, D12, D13, D15, D17, D20, D21 | getTradeDetail contents and assembly sequence; derive once; reads never repair or record. |
-| S190 | 68–92 | `replayTrade` | 1,267 | tagged |  | D9, D9.5, D10, D11, D12, D15, D17 | replayTrade: automatically derived lifetime, markers, candles, points, gaps; no user range or interpolation. |
-| S191 | 93–96 | `runReport` | 436 | tagged |  | D16, D22, D24, D25, D27 | runReport: four families; coordinator exhausts population, derives data, delegates meaning to Performance Analysis. |
-| S192 | 97–135 | `runReport` › Report Periods | 1,854 | tagged |  | D16, D24, D25, D27 | Report Period presets and calendar resolution in Workspace time zone; one breakdown; report assembly sequence. |
-| S193 | 136–160 | `previewMarkChange` | 1,492 | tagged |  | D19 | previewMarkChange: nonmutating impact preview of a Manual Mark change with exact Save precondition. |
-| S194 | 161–170 | Invariants | 659 | core — Module invariants section. | D1, D2, D4, D5, D6, D7, D8 | D9, D16 | Read invariants: coherent snapshot, UI-independent interfaces, gaps survive, no Insights or saved reports. |
+| S188 | 24–36 | `browseTrades` | 1,226 | tagged | D1, D2, D4, D5, D6, D7, D8 | D9, D9.5, D11, D14, D22 | browseTrades filters, Institution expansion, page-only derivation, lifecycle-specific list item contents. |
+| S189 | 37–71 | `getTradeDetail` | 3,552 | tagged | D1, D2, D4, D5, D6, D7, D8 | D9.5, D10, D11, D12, D13, D15, D17, D20, D21 | getTradeDetail contents and assembly sequence; derive once; reads never repair or record. |
+| S190 | 72–96 | `replayTrade` | 1,267 | tagged |  | D9, D9.5, D10, D11, D12, D15, D17 | replayTrade: automatically derived lifetime, markers, candles, points, gaps; no user range or interpolation. |
+| S191 | 97–100 | `runReport` | 436 | tagged |  | D16, D22, D24, D25, D27 | runReport: four families; coordinator exhausts population, derives data, delegates meaning to Performance Analysis. |
+| S192 | 101–139 | `runReport` › Report Periods | 1,854 | tagged |  | D16, D24, D25, D27 | Report Period presets and calendar resolution in Workspace time zone; one breakdown; report assembly sequence. |
+| S193 | 140–164 | `previewMarkChange` | 1,492 | tagged |  | D19 | previewMarkChange: nonmutating impact preview of a Manual Mark change with exact Save precondition. |
+| S194 | 165–174 | Invariants | 659 | core — Module invariants section. | D1, D2, D4, D5, D6, D7, D8 | D9, D16 | Read invariants: coherent snapshot, UI-independent interfaces, gaps survive, no Insights or saved reports. |
 
 ### `specs/design/trade-workflows.md`
 
@@ -490,16 +495,16 @@ Characters of spec text a session reads (core plus tagged), and an estimate in t
 | S244 | 1–4 | (opening) | 232 | core — The glossary is core. | D1, D2, D4, D5, D6, D7, D8 | D9, D10, D11, D12, D13, D14, D15, D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D27, D28 | Glossary is normative; capitalized terms canonical; UI short labels only when unambiguous. |
 | S245 | 5–27 | Workspace and reference language | 4,294 | core — The glossary is core. | D1, D2, D4, D5, D6, D7, D8 | D9, D10, D11, D12, D13, D14, D15, D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D27, D28, RC | Terms: Workspace, PWA, Offline Release Inventory, Runtime Readiness, RuntimeNotWritable, Recovery Only, Integrity Blocked, receipt, references. |
 | S246 | 28–40 | Fact and history language | 1,222 | core — The glossary is core. | D1, D2, D4, D5, D6, D7, D8 | D9, D10, D11, D12, D13, D14, D15, D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D27, D28 | Terms: Economic Time, Recorded Sequence, Save Time, Effective Fact, Stable Identity, Revision; ordering rules. |
-| S247 | 41–70 | Planning and trading facts | 4,430 | core — The glossary is core. | D1, D2, D4, D5, D6, D7, D8 | D9, D10, D11, D12, D13, D14, D15, D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D27, D28 | Terms: Trade, Plan, Planned Leg, Position Change, Execution, settlements, Roll, Lots, Deviation, Lifecycle, Disposition, Settlement Due. |
-| S248 | 71–81 | Planning and trading facts › Lifecycle meanings | 776 | core — The glossary is core. | D1, D2, D4, D5, D6, D7, D8 | D9, D10, D11, D12, D13, D14, D15, D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D27, D28 | Lifecycle meanings Planned/Open/Closed/Abandoned; Abandonment eligibility; Terminal Disposition applicability. |
-| S249 | 82–92 | Planning and trading facts › Deviation taxonomy | 607 | core — The glossary is core. | D2, D4, D5, D6, D7, D8 | D10, D12, D15, D17, D18, D20, D21, D25 | Fixed Deviation types: Planned-Leg Terms, Entry Size, Unplanned Exposure, Stop Discipline; non-Deviation facts. |
-| S250 | 93–120 | Journal language | 3,865 | core — The glossary is core. | D1, D2, D4, D5, D6, D7, D8 | D9, D10, D11, D12, D13, D14, D15, D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D27, D28 | Terms: Journal, Entry, Entry Type/Definition, Prompt, Option, Anchor, Source, Edit, Addendum, Void, Debt, Due Classification (decision 69), Decline, Action; seven types. |
-| S251 | 121–147 | Market observations and valuation | 4,449 | core — The glossary is core. | D2, D4, D5, D6, D7, D8 | D9, D10, D11, D12, D15, D16, D17, D19, D20, D21, D24, D25 | Terms: Mark, Manual Mark, Daily Bar, Expected Mark Date/Status, acknowledgment, Stale, Calculation Result, valuation, payoff sets. |
-| S252 | 148–184 | Risk, reward, and outcome language | 3,560 | core — The glossary is core. | D1, D2, D4, D5, D6, D7 | D9, D10, D12, D16, D17, D20, D21, D24, D25 | Terms: Plan Baseline, 1R, original and ongoing risk/reward, Overrun, Entry Quality, Realized R; OR conditions; compact labels. |
-| S253 | 185–203 | Review and reporting language | 2,487 | core — The glossary is core. | D4, D5, D6, D7 | D11, D12, D13, D15, D16, D20, D21, D22, D23, D24, D25, D27 | Terms: Daily Review, Review Date/Cutoff, Report Period presets, Break Down By dimensions, Coverage, Future Insights, Plan Exit, Plan Call, Settle Later. |
-| S254 | 204–216 | Key relationships and invariants | 1,316 | core — The glossary is core. | D1, D2, D4, D5, D6, D7, D8 | D9, D10, D11, D12, D13, D14, D15, D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D27, D28 | Key relationships and invariants among Trade, Account, Plan, Position Change, Execution, Lots, Entries, Marks, Review. |
-| S255 | 217–230 | Example dialogue | 850 | core — The glossary is core. | D2, D5, D6, D7 | D10, D20 | Example dialogue: fills in one Position Change, explicit Expiration without Close Reason, deferral as Debt. |
-| S256 | 231–240 | Flagged ambiguities and canonical resolutions | 964 | core — The glossary is core. | D1, D2, D4, D5, D6, D7, D8 | D9, D10, D11, D12, D13, D14, D15, D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D27, D28 | Canonical resolutions for Position, Fill, Actual Leg, Closed via, Idea Source, Unavailable, Review complete, Insight. |
+| S247 | 41–72 | Planning and trading facts | 5,038 | core — The glossary is core. | D1, D2, D4, D5, D6, D7, D8 | D9, D10, D11, D12, D13, D14, D15, D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D27, D28 | Terms: Trade, Plan, Planned Leg, Position Change, Execution, settlements, Roll, Lots, Deviation, Lifecycle, Disposition, Settlement Due. |
+| S248 | 73–83 | Planning and trading facts › Lifecycle meanings | 776 | core — The glossary is core. | D1, D2, D4, D5, D6, D7, D8 | D9, D10, D11, D12, D13, D14, D15, D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D27, D28 | Lifecycle meanings Planned/Open/Closed/Abandoned; Abandonment eligibility; Terminal Disposition applicability. |
+| S249 | 84–94 | Planning and trading facts › Deviation taxonomy | 607 | core — The glossary is core. | D2, D4, D5, D6, D7, D8 | D10, D12, D15, D17, D18, D20, D21, D25 | Fixed Deviation types: Planned-Leg Terms, Entry Size, Unplanned Exposure, Stop Discipline; non-Deviation facts. |
+| S250 | 95–122 | Journal language | 3,865 | core — The glossary is core. | D1, D2, D4, D5, D6, D7, D8 | D9, D10, D11, D12, D13, D14, D15, D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D27, D28 | Terms: Journal, Entry, Entry Type/Definition, Prompt, Option, Anchor, Source, Edit, Addendum, Void, Debt, Due Classification (decision 69), Decline, Action; seven types. |
+| S251 | 123–149 | Market observations and valuation | 4,449 | core — The glossary is core. | D2, D4, D5, D6, D7, D8 | D9, D10, D11, D12, D15, D16, D17, D19, D20, D21, D24, D25 | Terms: Mark, Manual Mark, Daily Bar, Expected Mark Date/Status, acknowledgment, Stale, Calculation Result, valuation, payoff sets. |
+| S252 | 150–186 | Risk, reward, and outcome language | 3,560 | core — The glossary is core. | D1, D2, D4, D5, D6, D7 | D9, D10, D12, D16, D17, D20, D21, D24, D25 | Terms: Plan Baseline, 1R, original and ongoing risk/reward, Overrun, Entry Quality, Realized R; OR conditions; compact labels. |
+| S253 | 187–205 | Review and reporting language | 2,487 | core — The glossary is core. | D4, D5, D6, D7 | D11, D12, D13, D15, D16, D20, D21, D22, D23, D24, D25, D27 | Terms: Daily Review, Review Date/Cutoff, Report Period presets, Break Down By dimensions, Coverage, Future Insights, Plan Exit, Plan Call, Settle Later. |
+| S254 | 206–218 | Key relationships and invariants | 1,316 | core — The glossary is core. | D1, D2, D4, D5, D6, D7, D8 | D9, D10, D11, D12, D13, D14, D15, D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D27, D28 | Key relationships and invariants among Trade, Account, Plan, Position Change, Execution, Lots, Entries, Marks, Review. |
+| S255 | 219–232 | Example dialogue | 850 | core — The glossary is core. | D2, D5, D6, D7 | D10, D20 | Example dialogue: fills in one Position Change, explicit Expiration without Close Reason, deferral as Debt. |
+| S256 | 233–242 | Flagged ambiguities and canonical resolutions | 964 | core — The glossary is core. | D1, D2, D4, D5, D6, D7, D8 | D9, D10, D11, D12, D13, D14, D15, D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D27, D28 | Canonical resolutions for Position, Fill, Actual Leg, Closed via, Idea Source, Unavailable, Review complete, Insight. |
 
 ### `specs/reference/ui-screenshots/index.md`
 

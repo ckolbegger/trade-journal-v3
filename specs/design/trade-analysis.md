@@ -33,7 +33,12 @@ DerivedTradeState =
   TradeId and source FactRevision
   analysis cutoff
   effective ordered facts
-  Instrument Positions and open Lots
+  Planned Legs, in the Strategy's role order, each with its Planned Leg Fulfillment
+  Instrument Positions and open Lots, each with the Planned Legs it serves;
+    an option Position also with its expiration date and contract status
+  watched Instruments: each Instrument held now or before, and each option's Underlying
+  nearest expiration, holds a stock position, holds an option position
+  Trade Summary
   expected FIFO Lot Matches and allocated fees
   realized result and remaining opening fees
   expected Lifecycle State and agreement status
@@ -64,6 +69,8 @@ It derives Position, open Lots, FIFO Lot Matches, fee treatment, realized P&L, e
 
 Given a valuation date, it gives each open option position's contract status at that date: `Live` before the expiration date, `DueToday` on it, `PastExpiration` after it. Its exact observation requirements follow that status, and `evaluate` reads the status rather than comparing dates (plan decision 101, 2026-11-10).
 
+Each answer that depends on the lifecycle is read the same way: a Planned Trade from its Planned Legs, an Open Trade from what it holds now, a Closed Trade from what it held. This gives the nearest expiration, when there is one (for a Closed Trade, the last date an Expiration disposed of contracts; none when Executions alone closed it), whether the Trade holds a stock position and an option position, and the Trade Summary. Later expiration dates stay on each option Position. Days or sessions left are counted by the caller. When the facts can't be replayed, the result still carries the Planned Legs (plan decision 147).
+
 Planned Leg fulfillment is independently `Unfilled`, `PartiallyFilled`, `FilledAsPlanned`, `FilledWithDeviation`, `NotEntered`, or `NotVerifiable`. Not Entered applies to an untouched leg when a partially executed Trade ends. A mismatch is deterministic only when retained selection evidence can reproduce it; absent evidence yields Not Verifiable rather than assumed conformance or Deviation.
 
 The Entry window begins with the first Position Change that establishes exposure. It ends when every Planned Leg/quantity is entered or explicitly Not Entered, or immediately before the first exposure-reducing Position Change, whichever occurs first. Entry Quality aggregates opening Executions and allocated fees only inside that window.
@@ -72,7 +79,7 @@ For a Closed Trade, Entry/Exit Scaling counts decision-level Position Changes—
 
 ### `evaluate`
 
-Accepts one `DerivedTradeState`, an exact observation frame, and any required historical condition evidence. It returns:
+Accepts one `DerivedTradeState`, one observation for each Instrument in its exact observation requirements, and any required historical condition evidence. Each observation is a Mark, a missing Mark, an acknowledged unavailability, or outside session-policy coverage. Each figure is worked from its own Instrument's observation: a Position's value from its Instrument, a structure-value condition from the contract, an Underlying-price condition from the Underlying. There is no primary Instrument. A call that gives no observation at all for a required Instrument is refused; observations beyond the requirements are ignored (plan decision 147). It returns:
 
 - dated Mark-to-Market Valuation with per-Instrument coverage;
 - Ongoing Risk to each effective Stop, Worst-Case Ongoing Risk, Incremental Reward, and Plan-R conversions;
@@ -80,9 +87,9 @@ Accepts one `DerivedTradeState`, an exact observation frame, and any required hi
 - Overrun when price or structure value has crossed a Stop without flattening the applicable Position;
 - the Trade's result at its headline Stop, at its headline Target, at its structural worst case and at its structural maximum, and where the marked result stands between them (plan decision 117, 2026-11-17);
 - the No-Edge Odds from here and the Plan's own, and whether the structural extremes are the Trade's main risk (plan decision 118);
-- Mark-dependent Deviation occurrences and the observation binding used.
+- Mark-dependent Deviation occurrences and the observation binding used: for each Instrument it was given, held (with the Planned Legs it serves) or watched only as an Underlying, and the price used with its source: a Mark (its session, source and revision), a Provisional Price (its time), or why there is none, with the latest older Mark as context when there is one (plan decision 147).
 
-Current calculations use only remaining open exposure, effective Management Revisions, and eligible exact-date Marks. A stale observation is context, not valuation evidence. A caller may instead supply a frame of Provisional Prices for the session in progress; the result is a provisional evaluation by the same rules. An Instrument with no Provisional Price takes its latest eligible Mark in that frame, and only an Instrument with neither is Missing. The caller labels the result provisional and never records it (plan decision 144). Underlying-price and structure-value conditions remain independently visible even when a headline nearest boundary is available.
+Current calculations use only remaining open exposure, effective Management Revisions, and eligible exact-date Marks. A stale observation is context, not valuation evidence. For the session in progress a caller may instead give an Instrument its Provisional Price, as its own kind of observation and never as a Mark; an Instrument with none is given its latest eligible Mark, and only an Instrument with neither is Missing. The result is a provisional evaluation by the same rules, and each Instrument's entry names its price's source. The caller labels the result provisional and never records it (plan decisions 144 and 147). Underlying-price and structure-value conditions remain independently visible even when a headline nearest boundary is available.
 
 Realized-to-date P&L, each remaining Instrument component, the remaining-open total, Current Marked Trade P&L, and incurred fees are independently returned. A total is Unavailable if any required component lacks exact evidence, while valid components and an explicitly labelled covered subtotal remain visible.
 
@@ -124,7 +131,7 @@ sequenceDiagram
     participant TA as Trade Analysis
     C->>TA: derive(record snapshot and economic cutoff)
     TA-->>C: DerivedTradeState and exact observation requirements
-    C->>C: Obtain one snapshot-bound observation frame
+    C->>C: Obtain one snapshot-bound observation per required Instrument
     C->>TA: evaluate(state and observation evidence)
     TA-->>C: Valuation, risk, condition status, deviations, and coverage
     C->>TA: expirationPayoff(state)

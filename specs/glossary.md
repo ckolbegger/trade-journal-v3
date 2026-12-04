@@ -55,6 +55,8 @@ Facts with equal Economic Time are ordered by Recorded Sequence. Correcting an e
 | **Roll** | One Position Change that closes or reduces predecessor exposure, confirms a successor Plan, records successor Executions, and creates typed lineage. | Transfer, Plan edit |
 | **Position** | Current exposure derived by replaying effective position-changing facts. | Trade, Plan, stored status |
 | **Instrument Position** | The derived signed net quantity and open Lots for one exact Instrument within a Trade. | Actual Leg, Execution |
+| **Watched Instrument** | An Instrument a Trade is valued or worded by: each Instrument it holds or held, and each option's Underlying. It is held, an Underlying only, or both, as a Covered Call's stock is. Added by plan decision 147. | Primary Instrument, Trade kind |
+| **Trade Summary** | The derived one-line account of a Trade, read by lifecycle: a Planned Trade's planned quantity at its intended entry, an Open Trade's holding at its open Lots' average price, a Closed Trade's traded quantity at its average entry price. Named by plan decision 48; added here by plan decision 147. | Position label |
 | **Open Lot** | The unmatched portion of one position-increasing fact together with its basis and unconsumed opening fee. | Position row, fill balance |
 | **Lot Match** | A stable link joining opening and disposing facts for a matched quantity under a named matching policy. | Stored P&L, copied basis |
 | **Management Revision** | An immutable fact that prospectively changes effective Stops, Targets, structure, thesis, or related management from an economic time. | Plan overwrite, journal edit |
