@@ -94,7 +94,13 @@ Section 3 is settled.
 
 ## 4. Trade Analysis: `evaluate` chooses its Instruments
 
-Open.
+### 4.1 One observation per required Instrument; no primary
+
+**Settled (the user, 2026-12-03, Q14 option (a)).** `TradeEvaluationInput` takes, beside `state` (and `nextSessionDate`), one observation for each Instrument in `state.observationRequirements` (`derive`'s existing "exact observation requirements": every Instrument with open quantity, not past expiration, plus each option's Underlying), each naming its Instrument: a Mark, a missing Mark, an acknowledged unavailability, or outside session-policy coverage. The `frame` / `underlyingFrame` pair goes. Inside `evaluate` each figure follows its own Instrument: a Position's market value and P&L from its own Instrument's observation, a structure-value condition from the contract's, an Underlying-price condition from the Underlying's. There is no primary, and the "foreign Position" branch goes. An Instrument on the list with no observation is a programming error that `evaluate` refuses, as it refuses a frame whose date differs from the valuation date; observations beyond the list are ignored, so the Replay can pass a session's every frame. With nothing held, or only a contract past expiration, the list is empty and no Missing frames are made up (`value-trade.ts`'s synthesized frames and `unreadObservations` go). This removes the three rules of the inventory's "Where the rules disagree": `observationsOf`, `unreadObservations` and the Replay's `evaluationOf` stop choosing; `provisionalOf` and `datedLineOf` pass the same list re-dated. For today's Trades every figure is the same: the primary the callers picked is the only held Instrument. Worked example: a long call with an Underlying-price Stop (XYZ below $48) and an option-price Target ($3.00), Marks call $1.35 and XYZ $52.10: the call's P&L and the Target from the call's Mark, the Stop from XYZ's. A Covered Call's held stock, also the call's Underlying, needs no special case. Rejected: more named slots (held Marks, Underlying Marks), which keeps the callers sorting Instruments into roles.
+
+**Consequence (inside Trade Analysis):** the Replay's Estimates take their contract from the option Position held that session rather than `record.plan.legs[0]`; for today's Trades it is the same contract. Multi-contract Estimates stay D10's (section 3.1).
+
+Open: the rest of this section.
 
 ## 5. Valuation: current figures with their source
 
