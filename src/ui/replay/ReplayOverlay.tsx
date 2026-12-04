@@ -10,6 +10,7 @@ import type {
   ReplaySessionPoint,
 } from '../../trade-analysis/replay';
 import type { TradeReplayView } from '../../trade-views/trade-views';
+import { CHART_COLORS } from '../charts/chart-tokens';
 import styles from '../shell/AppShell.module.css';
 import { CorridorChart } from './CorridorChart';
 import rpStyles from './Replay.module.css';
@@ -595,21 +596,21 @@ export function ReplayOverlay({
             <div className={rpStyles.legend}>
               <span className={rpStyles.legendItem}>
                 <svg width="16" height="11" viewBox="0 0 16 11" aria-hidden="true">
-                  <rect x="1" y="1" width="14" height="9" fill="#c2e2c9" />
-                  <path d="M1 1H15" stroke="#1d6b34" strokeWidth="2" />
+                  <rect x="1" y="1" width="14" height="9" fill={CHART_COLORS.upTint} />
+                  <path d="M1 1H15" stroke={CHART_COLORS.up} strokeWidth="2" />
                 </svg>
                 Open profit
               </span>
               <span className={rpStyles.legendItem}>
                 <svg width="16" height="11" viewBox="0 0 16 11" aria-hidden="true">
-                  <rect x="1" y="1" width="14" height="9" fill="#f2c6c0" />
-                  <path d="M1 10H15" stroke="#a3261b" strokeWidth="2" />
+                  <rect x="1" y="1" width="14" height="9" fill={CHART_COLORS.downTint} />
+                  <path d="M1 10H15" stroke={CHART_COLORS.down} strokeWidth="2" />
                 </svg>
                 Open loss
               </span>
               <span className={rpStyles.legendItem}>
                 <svg width="16" height="11" viewBox="0 0 16 11" aria-hidden="true">
-                  <rect x="1" y="1" width="14" height="9" fill="#1d6b34" />
+                  <rect x="1" y="1" width="14" height="9" fill={CHART_COLORS.up} />
                 </svg>
                 Banked
               </span>
@@ -617,23 +618,30 @@ export function ReplayOverlay({
                 <svg width="16" height="11" viewBox="0 0 16 11" aria-hidden="true">
                   <defs>
                     <pattern id={`leg-hat-${uid}`} width="5" height="5" patternUnits="userSpaceOnUse">
-                      <rect width="5" height="5" fill="#f2c6c0" />
-                      <path d="M0 0L5 5M5 0L0 5" stroke="#a3261b" strokeWidth="1.1" />
+                      <rect width="5" height="5" fill={CHART_COLORS.downTint} />
+                      <path d="M0 0L5 5M5 0L0 5" stroke={CHART_COLORS.down} strokeWidth="1.1" />
                     </pattern>
                   </defs>
-                  <rect x="1" y="1" width="14" height="9" fill={`url(#leg-hat-${uid})`} stroke="#a3261b" />
+                  <rect
+                    x="1"
+                    y="1"
+                    width="14"
+                    height="9"
+                    fill={`url(#leg-hat-${uid})`}
+                    stroke={CHART_COLORS.down}
+                  />
                 </svg>
                 Overrun past line
               </span>
               <span className={rpStyles.legendItem}>
                 <svg width="18" height="11" viewBox="0 0 18 11" aria-hidden="true">
-                  <path d="M0 5.5H18" stroke="#a3261b" strokeWidth="1.5" strokeDasharray="5 3" />
+                  <path d="M0 5.5H18" stroke={CHART_COLORS.down} strokeWidth="1.5" strokeDasharray="5 3" />
                 </svg>
                 Stop rail
               </span>
               <span className={rpStyles.legendItem}>
                 <svg width="18" height="11" viewBox="0 0 18 11" aria-hidden="true">
-                  <path d="M0 5.5H18" stroke="#1d6b34" strokeWidth="1.5" strokeDasharray="2 3" />
+                  <path d="M0 5.5H18" stroke={CHART_COLORS.up} strokeWidth="1.5" strokeDasharray="2 3" />
                 </svg>
                 Target rail
               </span>
@@ -641,8 +649,8 @@ export function ReplayOverlay({
               {hasAnyBar && (
                 <span className={rpStyles.legendItem}>
                   <svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true">
-                    <line x1="7" y1="0.5" x2="7" y2="11.5" stroke="#1d6b34" strokeWidth="1.3" />
-                    <rect x="4" y="3" width="6" height="6" fill="#1d6b34" rx="1" />
+                    <line x1="7" y1="0.5" x2="7" y2="11.5" stroke={CHART_COLORS.up} strokeWidth="1.3" />
+                    <rect x="4" y="3" width="6" height="6" fill={CHART_COLORS.up} rx="1" />
                   </svg>
                   Daily OHLC bar
                 </span>

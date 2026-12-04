@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { CHART_COLORS } from '../charts/chart-tokens';
 import type { ReferenceCatalog } from '../../catalog/reference-catalog';
 import type {
   DailyReview,
@@ -2741,7 +2742,9 @@ export function DailyReviewView({
                                     className={drStyles.keySwatch}
                                     style={{
                                       background:
-                                        displayEval.realizedPnl.num > 0n ? '#1d6b34' : '#a3261b',
+                                        displayEval.realizedPnl.num > 0n
+                                          ? CHART_COLORS.up
+                                          : CHART_COLORS.down,
                                     }}
                                   />
                                   Realized ({displayEval.realizedPnlDisplay})
@@ -2750,14 +2753,14 @@ export function DailyReviewView({
                               <span>
                                 <i
                                   className={drStyles.keySwatch}
-                                  style={{ background: '#c2e2c9' }}
+                                  style={{ background: CHART_COLORS.upTint }}
                                 />
                                 Open gain
                               </span>
                               <span>
                                 <i
                                   className={drStyles.keySwatch}
-                                  style={{ background: '#f2c6c0' }}
+                                  style={{ background: CHART_COLORS.downTint }}
                                 />
                                 Open loss
                               </span>

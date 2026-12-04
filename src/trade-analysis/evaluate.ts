@@ -127,6 +127,13 @@ export interface AvailableTradeEvaluation {
   readonly combinedPnlRDisplay: string;
   readonly dailyChange: Rational | null;
   readonly dailyChangeDisplay: string | null;
+  readonly atStopTotalPnl: Rational | null;
+  readonly atTargetTotalPnl: Rational | null;
+  /**
+   * Prior session's combined trade P&L (from `priorContext`, using prior-session `openShares`).
+   * Distinct from `combinedPnl - dailyChange` whenever shares changed between prior and expected sessions.
+   */
+  readonly priorTotalPnl: Rational | null;
   readonly stopCondition: EvaluatedStopCondition;
   readonly targetCondition: EvaluatedTargetCondition;
   readonly stopConditions: readonly EvaluatedStopCondition[];
@@ -479,6 +486,7 @@ function evaluateAtExactMarks(params: {
   >;
   readonly expirationSessionsLeft?: number | null;
   readonly expirationCalendarDaysLeft?: number | null;
+  readonly priorTotalPnl?: Rational | null;
 }): AvailableTradeEvaluation {
   const {
     derived,
@@ -488,6 +496,7 @@ function evaluateAtExactMarks(params: {
     priorUnderlyingMark,
     optionMark,
     priorOptionMark,
+    priorTotalPnl = null,
   } = params;
   const isOption = derived.instrumentKind === 'Option';
   const isShort = derived.positionSide === 'Short';
@@ -667,6 +676,10 @@ function evaluateAtExactMarks(params: {
     combinedPnlRDisplay: toRatioString(combinedPnlR, true),
     dailyChange,
     dailyChangeDisplay: dailyChange ? toMoneyString(dailyChange, true) : null,
+    atStopTotalPnl: stopConditions.length > 0 ? add(combinedPnl, stopCondition.impactDollars) : null,
+    atTargetTotalPnl:
+      targetConditions.length > 0 ? add(combinedPnl, targetCondition.impactDollars) : null,
+    priorTotalPnl,
     stopCondition,
     targetCondition,
     stopConditions,
@@ -836,6 +849,7 @@ export function evaluateTrade(input: {
       calendar,
       expirationSessionsLeft,
       expirationCalendarDaysLeft,
+      priorTotalPnl: priorContext?.evaluation.combinedPnl ?? null,
     });
   }
 

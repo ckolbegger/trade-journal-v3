@@ -1,21 +1,16 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { TradeReplayModel } from '../../trade-analysis/replay';
+import { CHART_COLORS, TONE_COLORS } from '../charts/chart-tokens';
 import { buildCorridorGeometry } from './corridor-geometry';
 import rpStyles from './Replay.module.css';
 
 const NARROW_CHART_PX = 500;
 
-const DOT_FILL_BY_TONE = {
-  up: '#1d6b34',
-  down: '#a3261b',
-  flat: '#55524b',
-} as const;
-
 const REF_LINE_STYLE = {
-  stop: { stroke: '#a3261b', width: '1.4', dash: '6 3', weight: '650', fill: '#a3261b' },
-  target: { stroke: '#1d6b34', width: '1.4', dash: '2 3', weight: '650', fill: '#1d6b34' },
-  plan: { stroke: '#1c1b19', width: '1', dash: '4 4', weight: '400', fill: '#55524b' },
-  strike: { stroke: '#55524b', width: '1.3', dash: '2 3', weight: '600', fill: '#55524b' },
+  stop: { stroke: CHART_COLORS.down, width: '1.4', dash: '6 3', weight: '650', fill: CHART_COLORS.down },
+  target: { stroke: CHART_COLORS.up, width: '1.4', dash: '2 3', weight: '650', fill: CHART_COLORS.up },
+  plan: { stroke: CHART_COLORS.ink, width: '1', dash: '4 4', weight: '400', fill: CHART_COLORS.muted },
+  strike: { stroke: CHART_COLORS.muted, width: '1.3', dash: '2 3', weight: '600', fill: CHART_COLORS.muted },
 } as const;
 
 interface CorridorChartProps {
@@ -89,8 +84,8 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
       >
         <defs>
           <pattern id={patOverStopId} width="6" height="6" patternUnits="userSpaceOnUse">
-            <rect width="6" height="6" fill="#f2c6c0" />
-            <path d="M0 0L6 6M6 0L0 6" stroke="#a3261b" strokeWidth="1.3" />
+            <rect width="6" height="6" fill={CHART_COLORS.downTint} />
+            <path d="M0 0L6 6M6 0L0 6" stroke={CHART_COLORS.down} strokeWidth="1.3" />
           </pattern>
           <pattern
             id={patOverTargetId}
@@ -99,8 +94,8 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
             patternUnits="userSpaceOnUse"
             patternTransform="rotate(45)"
           >
-            <rect width="7" height="7" fill="#c2e2c9" />
-            <rect width="1.6" height="7" fill="#1d6b34" />
+            <rect width="7" height="7" fill={CHART_COLORS.upTint} />
+            <rect width="1.6" height="7" fill={CHART_COLORS.up} />
           </pattern>
           <clipPath id={upClipId}>
             <rect
@@ -133,24 +128,24 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
         {/* Explicit No Mark missing-session bands clipped strictly within Price and P&L panels */}
         {geom.missingBands.map((b) => (
           <g key={`gap-${b.sessionIndex}`}>
-            <rect x={b.x} y={b.priceTop} width={b.width} height={b.priceHeight} fill="#f3efe6" />
-            <rect x={b.x} y={b.top} width={b.width} height={b.height} fill="#f3efe6" />
+            <rect x={b.x} y={b.priceTop} width={b.width} height={b.priceHeight} fill={CHART_COLORS.band} />
+            <rect x={b.x} y={b.top} width={b.width} height={b.height} fill={CHART_COLORS.band} />
           </g>
         ))}
 
         {/* Panel headings (rendered after bands so missing-session fills never occlude subtitles) */}
-        <text x={geom.left} y={13} fontSize="11.5" fontWeight="650" fill="#1c1b19">
+        <text x={geom.left} y={13} fontSize="11.5" fontWeight="650" fill={CHART_COLORS.ink}>
           {model.symbol} price
           {!geom.narrow && (
-            <tspan dx="8" fontSize="10.5" fontWeight="400" fill="#55524b">
+            <tspan dx="8" fontSize="10.5" fontWeight="400" fill={CHART_COLORS.muted}>
               {geom.priceCandles.length > 0 ? 'daily OHLC bars & closing Marks' : 'one Mark per session'}
             </tspan>
           )}
         </text>
-        <text x={geom.left} y={geom.pnlTop - 8} fontSize="11.5" fontWeight="650" fill="#1c1b19">
+        <text x={geom.left} y={geom.pnlTop - 8} fontSize="11.5" fontWeight="650" fill={CHART_COLORS.ink}>
           Trade P&amp;L
           {!geom.narrow && (
-            <tspan dx="8" fontSize="10.5" fontWeight="400" fill="#55524b">
+            <tspan dx="8" fontSize="10.5" fontWeight="400" fill={CHART_COLORS.muted}>
               dollars for the Position between Stop and Target rails
             </tspan>
           )}
@@ -159,13 +154,13 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
         {/* Price strip grid, axes, ref lines, Marks, and execution diamonds */}
         {geom.priceTicks.map((t, idx) => (
           <g key={`pt-${idx}`}>
-            <path d={`M${geom.left} ${t.y.toFixed(1)}H${geom.plotRight}`} stroke="#ebe6da" />
+            <path d={`M${geom.left} ${t.y.toFixed(1)}H${geom.plotRight}`} stroke={CHART_COLORS.grid} />
             <text
               x={geom.left - 5}
               y={(t.y + 3.5).toFixed(1)}
               textAnchor="end"
               fontSize="10.5"
-              fill="#55524b"
+              fill={CHART_COLORS.muted}
             >
               {t.label}
             </text>
@@ -173,7 +168,7 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
         ))}
         <path
           d={`M${geom.left} ${geom.priceTop}V${geom.priceBottom}`}
-          stroke="#8f8a7e"
+          stroke={CHART_COLORS.axis}
           fill="none"
         />
         {geom.priceRefLines.map((line) => {
@@ -204,12 +199,12 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
             key={`pr-${idx}`}
             d={run.path}
             fill="none"
-            stroke="#8f8a7e"
+            stroke={CHART_COLORS.axis}
             strokeWidth="1.4"
           />
         ))}
         {geom.priceCandles.map((candle) => {
-          const fill = DOT_FILL_BY_TONE[candle.tone];
+          const fill = TONE_COLORS[candle.tone];
           return (
             <g
               key={`pc-${candle.sessionIndex}`}
@@ -230,7 +225,7 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
                 width={candle.bodyWidth.toFixed(1)}
                 height={candle.bodyHeight.toFixed(1)}
                 fill={fill}
-                stroke={candle.selected ? '#1c1b19' : '#ffffff'}
+                stroke={candle.selected ? CHART_COLORS.ink : CHART_COLORS.paper}
                 strokeWidth={candle.selected ? '1.3' : '0.8'}
                 rx="1"
               />
@@ -244,8 +239,8 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
             cx={dot.cx.toFixed(1)}
             cy={dot.cy.toFixed(1)}
             r={dot.r}
-            fill="#1c1b19"
-            stroke="#ffffff"
+            fill={CHART_COLORS.ink}
+            stroke={CHART_COLORS.paper}
             strokeWidth="1.5"
           />
         ))}
@@ -253,8 +248,8 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
           <path
             key={`dia-${idx}`}
             d={dia.d}
-            fill="#ffffff"
-            stroke="#1c1b19"
+            fill={CHART_COLORS.paper}
+            stroke={CHART_COLORS.ink}
             strokeWidth="2"
           />
         ))}
@@ -265,9 +260,9 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
             textAnchor={geom.selectedPriceLabel.anchor}
             fontSize="11.5"
             fontWeight="700"
-            fill="#1c1b19"
+            fill={CHART_COLORS.ink}
             paintOrder="stroke"
-            stroke="#ffffff"
+            stroke={CHART_COLORS.paper}
             strokeWidth="3"
           >
             {geom.selectedPriceLabel.text}
@@ -283,7 +278,7 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
             textAnchor="middle"
             fontSize="10.5"
             fontWeight={lbl.selected ? '700' : '400'}
-            fill={lbl.selected ? '#1c1b19' : '#55524b'}
+            fill={lbl.selected ? CHART_COLORS.ink : CHART_COLORS.muted}
           >
             {lbl.label}
           </text>
@@ -292,13 +287,13 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
         {/* Trade P&L Corridor grid, zero axis, area runs, banked layer, overrun hatch, step rails */}
         {geom.pnlTicks.map((t, idx) => (
           <g key={`pnt-${idx}`}>
-            <path d={`M${geom.left} ${t.y.toFixed(1)}H${geom.plotRight}`} stroke="#ebe6da" />
+            <path d={`M${geom.left} ${t.y.toFixed(1)}H${geom.plotRight}`} stroke={CHART_COLORS.grid} />
             <text
               x={geom.left - 5}
               y={(t.y + 3.5).toFixed(1)}
               textAnchor="end"
               fontSize="10.5"
-              fill="#55524b"
+              fill={CHART_COLORS.muted}
             >
               {t.label}
             </text>
@@ -306,12 +301,12 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
         ))}
         <path
           d={`M${geom.left} ${geom.pnlTop}V${geom.pnlBottom}`}
-          stroke="#8f8a7e"
+          stroke={CHART_COLORS.axis}
           fill="none"
         />
         <path
           d={`M${geom.left} ${geom.yZero.toFixed(1)}H${geom.plotRight}`}
-          stroke="#8f8a7e"
+          stroke={CHART_COLORS.axis}
           strokeWidth="1.2"
         />
 
@@ -319,7 +314,7 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
         {geom.pnlRuns.map((run, idx) => (
           <g key={`pnlrun-${idx}`}>
             <g clipPath={`url(#${upClipId})`}>
-              <path d={run.areaPath} fill="#c2e2c9" />
+              <path d={run.areaPath} fill={CHART_COLORS.upTint} />
               <path
                 d={run.areaPath}
                 fill={`url(#${patOverTargetId})`}
@@ -328,13 +323,13 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
               <path
                 d={run.linePath}
                 fill="none"
-                stroke="#1d6b34"
+                stroke={CHART_COLORS.up}
                 strokeWidth="2"
                 strokeLinejoin="round"
               />
             </g>
             <g clipPath={`url(#${dnClipId})`}>
-              <path d={run.areaPath} fill="#f2c6c0" />
+              <path d={run.areaPath} fill={CHART_COLORS.downTint} />
               <path
                 d={run.areaPath}
                 fill={`url(#${patOverStopId})`}
@@ -343,7 +338,7 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
               <path
                 d={run.linePath}
                 fill="none"
-                stroke="#a3261b"
+                stroke={CHART_COLORS.down}
                 strokeWidth="2"
                 strokeLinejoin="round"
               />
@@ -352,7 +347,7 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
               <path
                 key={`bk-${bIdx}`}
                 d={bk.areaPath}
-                fill={bk.sign === 'up' ? '#1d6b34' : '#a3261b'}
+                fill={bk.sign === 'up' ? CHART_COLORS.up : CHART_COLORS.down}
               />
             ))}
           </g>
@@ -363,7 +358,7 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
           <path
             d={geom.realizedStepPath}
             fill="none"
-            stroke="#1c1b19"
+            stroke={CHART_COLORS.ink}
             strokeWidth="1.3"
             strokeDasharray="2 2"
           />
@@ -373,14 +368,14 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
         <path
           d={geom.stopRailPath}
           fill="none"
-          stroke="#a3261b"
+          stroke={CHART_COLORS.down}
           strokeWidth="1.5"
           strokeDasharray="6 3"
         />
         <path
           d={geom.targetRailPath}
           fill="none"
-          stroke="#1d6b34"
+          stroke={CHART_COLORS.up}
           strokeWidth="1.5"
           strokeDasharray="2 3"
         />
@@ -390,7 +385,7 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
             y={geom.stopRailEndY.toFixed(1)}
             fontSize="10.5"
             fontWeight="650"
-            fill="#a3261b"
+            fill={CHART_COLORS.down}
           >
             {geom.stopRailEndLabel}
           </text>
@@ -401,7 +396,7 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
             y={geom.targetRailEndY.toFixed(1)}
             fontSize="10.5"
             fontWeight="650"
-            fill="#1d6b34"
+            fill={CHART_COLORS.up}
           >
             {geom.targetRailEndLabel}
           </text>
@@ -414,8 +409,8 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
             cx={dot.cx.toFixed(1)}
             cy={dot.cy.toFixed(1)}
             r={dot.r}
-            fill={DOT_FILL_BY_TONE[dot.tone]}
-            stroke="#ffffff"
+            fill={TONE_COLORS[dot.tone]}
+            stroke={CHART_COLORS.paper}
             strokeWidth="1.2"
           />
         ))}
@@ -423,14 +418,14 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
         {/* Execution triangles & labels */}
         {geom.execMarkers.map((em) => (
           <g key={`em-${em.sessionIndex}`}>
-            <path d={em.triangleD} fill="#1c1b19" />
+            <path d={em.triangleD} fill={CHART_COLORS.ink} />
             <text
               x={em.x.toFixed(1)}
               y={em.labelY.toFixed(1)}
               textAnchor={em.anchor}
               fontSize="10"
               fontWeight="650"
-              fill="#1c1b19"
+              fill={CHART_COLORS.ink}
             >
               {em.text}
             </text>
@@ -446,9 +441,9 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
               y={(b.top + 14).toFixed(1)}
               textAnchor="middle"
               fontSize="10"
-              fill="#55524b"
+              fill={CHART_COLORS.muted}
               paintOrder="stroke"
-              stroke="#f3efe6"
+              stroke={CHART_COLORS.band}
               strokeWidth="3"
             >
               No Mark
@@ -457,10 +452,10 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
             <text
               key={`gap-lbl-${b.sessionIndex}`}
               fontSize="10"
-              fill="#55524b"
+              fill={CHART_COLORS.muted}
               textAnchor="end"
               paintOrder="stroke"
-              stroke="#f3efe6"
+              stroke={CHART_COLORS.band}
               strokeWidth="3"
               transform={`translate(${b.textX.toFixed(1)} ${b.textY.toFixed(1)}) rotate(-90)`}
             >
@@ -475,7 +470,7 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
           y={geom.actionLabels[0]?.y.toFixed(1) ?? (geom.pnlBottom + 46).toFixed(1)}
           textAnchor="end"
           fontSize="10"
-          fill="#55524b"
+          fill={CHART_COLORS.muted}
         >
           Action
         </text>
@@ -488,7 +483,7 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
               textAnchor="middle"
               fontSize="10.5"
               fontWeight={al.selected ? '800' : '600'}
-              fill={al.highlighted ? '#1f5fbf' : '#55524b'}
+              fill={al.highlighted ? CHART_COLORS.noteBlue : CHART_COLORS.muted}
             >
               {al.code}
             </text>
@@ -498,7 +493,7 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
         {/* Selected session vertical cursor across both strips */}
         <path
           d={`M${geom.cursorX.toFixed(1)} ${geom.priceTop}V${geom.priceBottom}M${geom.cursorX.toFixed(1)} ${geom.pnlTop}V${geom.pnlBottom}`}
-          stroke="#1f5fbf"
+          stroke={CHART_COLORS.noteBlue}
           strokeWidth="1.5"
           fill="none"
         />

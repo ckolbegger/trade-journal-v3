@@ -1346,6 +1346,37 @@ describe('TradeAnalysis single-leg options (D9)', () => {
     expect(ev.targetCondition.explanation).toContain('if BREN is at $112.00 at expiration');
   });
 
+  it('exposes exact Rational atStopTotalPnl, atTargetTotalPnl, and priorTotalPnl on Option AvailableTradeEvaluation', () => {
+    const { assessed, contract, derived } = setupOpenNvdaDualConditionFixture();
+    const ev = evaluateTrade({
+      derived,
+      plan: {
+        instrumentKind: 'Option',
+        positionSide: 'Long',
+        multiplier: 100,
+        optionContract: contract,
+        stopPrice: ExactNumber.toJSON(assessed.stopPrice),
+        targetPrice: ExactNumber.toJSON(assessed.targetPrice),
+        planConditions: assessed.conditions,
+      },
+      originalPlannedRisk: ExactNumber.toJSON(assessed.baseline.originalPlannedRisk),
+      expectedSessionDate: '2026-11-12',
+      entrySessionDate: '2026-11-04',
+      todayMark: { sessionDate: '2026-11-12', price: ser('145.00') },
+      priorMark: { sessionDate: '2026-11-11', price: ser('146.00') },
+      todayOptionMark: { sessionDate: '2026-11-12', price: ser('5.50') },
+      priorOptionMark: { sessionDate: '2026-11-11', price: ser('6.00') },
+      todayUnavailableAcknowledged: false,
+      todayOptionUnavailableAcknowledged: false,
+      calendar: nyseSessionCalendar,
+    });
+    expect(ev.availability).toBe('Available');
+    if (ev.availability !== 'Available') return;
+    expect(ev.atStopTotalPnl).toEqual(fromDecimalString('-730.00'));
+    expect(ev.atTargetTotalPnl).toEqual(fromDecimalString('1490.00'));
+    expect(ev.priorTotalPnl).toEqual(fromDecimalString('-270.00'));
+  });
+
   it('keeps ExpirationIntrinsic boundary Unavailable when contract is null even if frozenLossDollars is populated', () => {
     const assessed = assessTradePlan({
       strategyProductKey: 'long-call',
@@ -2980,6 +3011,9 @@ describe('TradeAnalysis single-leg options (D9)', () => {
         combinedPnlRDisplay: '+0.20R',
         dailyChange: null,
         dailyChangeDisplay: null,
+        atStopTotalPnl: null,
+        atTargetTotalPnl: null,
+        priorTotalPnl: null,
         stopCondition: {
           id: 'stop-u',
           role: 'Stop',
