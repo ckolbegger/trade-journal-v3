@@ -1,6 +1,6 @@
 # The D10 prefactor: proposed spec text changes
 
-**Partly agreed.** Items 1 and 3 agreed by the user on 2026-12-04 (Q20), item 2 (Q21); item 4 pending. Started 2026-12-03 on `claude-opus-5.5` during the D10 prefactor's design session ([D10-prefactor-design.md](D10-prefactor-design.md)). Each item gives the text as it stands ("Now") and the proposed text ("Proposed"). Nothing here is made in `specs/` until the user agrees the exact text; the agreed text is made with the plan decision that records the design (147 at the time of writing).
+**Agreed.** Items 1 and 3 agreed by the user on 2026-12-04 (Q20), item 2 (Q21), item 4 (Q22). Started 2026-12-03 on `claude-opus-5.5` during the D10 prefactor's design session ([D10-prefactor-design.md](D10-prefactor-design.md)). Each item gives the text as it stands ("Now") and the proposed text ("Proposed"). Nothing here is made in `specs/` until the user agrees the exact text; the agreed text is made with the plan decision that records the design (147 at the time of writing).
 
 ## 1. The Open list's order follows the latest prices
 
@@ -173,35 +173,35 @@ Carries out: design record, section 5.2 (the user's answers to Q17 and Q18).
 
 ## 4. Glossary (`specs/glossary.md`)
 
-From the design record, sections 3.2, 3.5 and 3.7. Each item **needs the user's agreement**.
+From the design record, sections 3.2, 3.5 and 3.7. Each item agreed by the user, 2026-12-04 (Q22).
 
-### 4.1 Instrument Position (line 57), needs the user's agreement
+### 4.1 Instrument Position (line 57)
 
 Now:
 
 > | **Instrument Position** | The derived signed net quantity and open Lots for one exact Instrument within a Trade. | Actual Leg, Execution |
 
-Proposed (pending):
+Agreed (the user, 2026-12-04, Q20):
 
 > | **Instrument Position** | The derived signed net quantity and open Lots for one exact Instrument within a Trade, with the Planned Legs its Executions served (none for exposure no Planned Leg asked for). An option's also carries its expiration date and contract status. | Actual Leg, Execution |
 
 Carries out: design record, section 3.2.
 
-### 4.2 Watched Instrument (new row after line 57), needs the user's agreement
+### 4.2 Watched Instrument (new row after line 57)
 
 Now: no such term.
 
-Proposed (pending):
+Agreed (the user, 2026-12-04, Q20):
 
-> | **Watched Instrument** | An Instrument a Trade is valued or worded by: each Instrument it holds or held, and each option's Underlying. It is held, watched only as an Underlying, or both, as a Covered Call's stock is. Added by plan decision 147. | Primary Instrument, Trade kind |
+> | **Watched Instrument** | An Instrument a Trade is valued or worded by: each Instrument it holds or held, and each option's Underlying. It is held, an Underlying only, or both, as a Covered Call's stock is. Added by plan decision 147. | Primary Instrument, Trade kind |
 
 Carries out: design record, section 3.5.
 
-### 4.3 Trade Summary (new row after line 57), needs the user's agreement
+### 4.3 Trade Summary (new row after line 57)
 
 Now: no such term; the Trade Summary is named only in plan records (decision 48).
 
-Proposed (pending):
+Agreed (the user, 2026-12-04, Q20):
 
 > | **Trade Summary** | The derived one-line account of a Trade, read by lifecycle: a Planned Trade's planned quantity at its intended entry, an Open Trade's holding at its open Lots' average price, a Closed Trade's traded quantity at its average entry price. Named by plan decision 48; added here by plan decision 147. | Position label |
 
