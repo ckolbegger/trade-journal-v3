@@ -839,6 +839,7 @@ export function createTradeWorkflows(options: {
             isOption && derived.activeOptionContract
               ? [trade.symbol, derived.activeOptionContract.occKey]
               : [trade.symbol],
+            { includeBars: false },
           );
           const effectiveSymMarks = (marketSeries.marksBySymbol.get(trade.symbol) ?? []).map((m) => ({
             sessionDate: m.sessionDate,

@@ -170,10 +170,10 @@ async function seedSampleV7Workspace(idb: IDBFactory) {
 }
 
 describe('Workspace v7 -> v8 migration and Single-Leg Option catalog seeding', () => {
-  it('exposes CURRENT_SCHEMA_VERSION = 8', () => {
+  it('exposes CURRENT_SCHEMA_VERSION >= 8', () => {
     expect(SCHEMA_VERSION_V7).toBe(7);
     expect(SCHEMA_VERSION_V8).toBe(8);
-    expect(CURRENT_SCHEMA_VERSION).toBe(8);
+    expect(CURRENT_SCHEMA_VERSION).toBeGreaterThanOrEqual(8);
   });
 
   it('rolls back cleanly without modifying v7 generation on injected failure', async () => {
@@ -281,9 +281,9 @@ describe('Workspace v7 -> v8 migration and Single-Leg Option catalog seeding', (
     expect(opened.status).toBe('Opened');
     if (opened.status !== 'Opened') return;
 
-    expect(opened.workspaceStatus.schemaVersion).toBe(8);
-    expect(opened.workspaceStatus.capabilities.manifestVersion).toBe(9);
-    expect(opened.workspaceStatus.capabilities.releaseDeliverable).toBe('D9');
+    expect(opened.workspaceStatus.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+    expect(opened.workspaceStatus.capabilities.manifestVersion).toBe(10);
+    expect(opened.workspaceStatus.capabilities.releaseDeliverable).toBe('D10');
     expect(opened.receipt.seedManifestVersion).toBe(CATALOG_SEED_MANIFEST_VERSION);
     expect(opened.receipt.seedAdditions).toEqual([
       LONG_CALL_STRATEGY_ID,
@@ -365,7 +365,7 @@ describe('Workspace v7 -> v8 migration and Single-Leg Option catalog seeding', (
     expect(o1.status).toBe('Opened');
     expect(o2.status).toBe('Opened');
     const root = await persistence2.inspectRoot();
-    expect(root).toMatchObject({ status: 'Present', activeGeneration: 2, schemaVersion: 8 });
+    expect(root).toMatchObject({ status: 'Present', activeGeneration: 3, schemaVersion: 9 });
   });
 
   it('seeds v8 defaults into candidate DB before pointer flip and aborts pointer flip if candidate seeding fails', async () => {

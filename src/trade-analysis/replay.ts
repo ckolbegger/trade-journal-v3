@@ -407,6 +407,18 @@ export type ReplayStanding =
   | 'Oversold'
   | 'Unmarked';
 
+export interface ReplayDailyBar {
+  readonly open: Rational;
+  readonly high: Rational;
+  readonly low: Rational;
+  readonly close: Rational;
+  readonly openDisplay: string;
+  readonly highDisplay: string;
+  readonly lowDisplay: string;
+  readonly closeDisplay: string;
+  readonly tone: 'up' | 'down' | 'flat';
+}
+
 export interface ReplaySessionPoint {
   readonly index: number;
   readonly sessionDate: string;
@@ -415,6 +427,7 @@ export interface ReplaySessionPoint {
   readonly inProgress: boolean;
   readonly mark: Rational | null;
   readonly markDisplay: string | null;
+  readonly bar: ReplayDailyBar | null;
   readonly optionMark: Rational | null;
   readonly optionMarkDisplay: string | null;
   readonly sessionsToExpiration: number | null;
@@ -498,6 +511,13 @@ export interface TradeReplayInput {
     readonly sessionDate: string;
     readonly price: SerializedRational;
   }[];
+  readonly effectiveBars?: readonly {
+    readonly sessionDate: string;
+    readonly open: SerializedRational;
+    readonly high: SerializedRational;
+    readonly low: SerializedRational;
+    readonly close: SerializedRational;
+  }[];
   readonly effectiveOptionMarks?: readonly {
     readonly sessionDate: string;
     readonly price: SerializedRational;
@@ -537,6 +557,13 @@ export function assembleTradeReplayInput(params: {
     readonly sessionDate: string;
     readonly price: SerializedRational;
   }[];
+  readonly effectiveBars?: readonly {
+    readonly sessionDate: string;
+    readonly open: SerializedRational;
+    readonly high: SerializedRational;
+    readonly low: SerializedRational;
+    readonly close: SerializedRational;
+  }[];
   readonly effectiveOptionMarks?: readonly {
     readonly sessionDate: string;
     readonly price: SerializedRational;
@@ -567,6 +594,7 @@ export function assembleTradeReplayInput(params: {
     originalPlannedReward: params.originalPlannedReward,
     executions: params.sortedExecutions,
     effectiveMarks: params.effectiveMarks.filter((m) => m.sessionDate <= params.cutoffDate),
+    effectiveBars: (params.effectiveBars ?? []).filter((b) => b.sessionDate <= params.cutoffDate),
     effectiveOptionMarks: (params.effectiveOptionMarks ?? []).filter(
       (m) => m.sessionDate <= params.cutoffDate,
     ),
@@ -1028,6 +1056,7 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
   const targetConds = conds.filter((c) => c.role === 'Target');
 
   const uMarkByDate = new Map(input.effectiveMarks.map((m) => [m.sessionDate, m]));
+  const uBarByDate = new Map((input.effectiveBars ?? []).map((b) => [b.sessionDate, b]));
   const oMarkByDate = new Map((input.effectiveOptionMarks ?? []).map((m) => [m.sessionDate, m]));
   const uAckSet = new Set(input.acknowledgedUnavailableDates ?? []);
   const oAckSet = new Set(input.acknowledgedOptionUnavailableDates ?? []);
@@ -1102,8 +1131,28 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
     const inProgress = !isClosed && sessionDate === input.inProgressSessionDate;
 
     const uMarkRec = uMarkByDate.get(sessionDate);
+    const uBarRec = uBarByDate.get(sessionDate);
     const oMarkRec = oMarkByDate.get(sessionDate);
     const underlyingMark = !inProgress && uMarkRec ? ExactNumber.fromJSON(uMarkRec.price) : null;
+    let bar: ReplayDailyBar | null = null;
+    if (!inProgress && underlyingMark !== null && uBarRec) {
+      const open = ExactNumber.fromJSON(uBarRec.open);
+      const high = ExactNumber.fromJSON(uBarRec.high);
+      const low = ExactNumber.fromJSON(uBarRec.low);
+      const close = ExactNumber.fromJSON(uBarRec.close);
+      const cmpCloseOpen = cmp(close, open);
+      bar = {
+        open,
+        high,
+        low,
+        close,
+        openDisplay: toMoneyString(open),
+        highDisplay: toMoneyString(high),
+        lowDisplay: toMoneyString(low),
+        closeDisplay: toMoneyString(close),
+        tone: cmpCloseOpen > 0 ? 'up' : cmpCloseOpen < 0 ? 'down' : 'flat',
+      };
+    }
     const optionMark =
       instrumentKind === 'Option' && !inProgress && oMarkRec
         ? ExactNumber.fromJSON(oMarkRec.price)
@@ -1223,6 +1272,7 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
       inProgress,
       mark: underlyingMark,
       markDisplay: underlyingMark ? toMoneyString(underlyingMark) : null,
+      bar,
       optionMark,
       optionMarkDisplay: optionMark ? toMoneyString(optionMark) : null,
       sessionsToExpiration,

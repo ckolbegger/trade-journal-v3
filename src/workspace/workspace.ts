@@ -18,6 +18,7 @@ import {
   SCHEMA_VERSION_V6,
   SCHEMA_VERSION_V7,
   SCHEMA_VERSION_V8,
+  SCHEMA_VERSION_V9,
   type AccountRecord,
   type CatalogMetaRecord,
   type CloseReasonRecord,
@@ -36,6 +37,7 @@ import {
   migrateWorkspaceV5ToV6,
   migrateWorkspaceV6ToV7,
   migrateWorkspaceV7ToV8,
+  migrateWorkspaceV8ToV9,
   withWorkspaceMigrationLock,
 } from '../persistence/migrations';
 import type {
@@ -361,6 +363,7 @@ export function createWorkspace(options: {
           { from: SCHEMA_VERSION_V5, to: SCHEMA_VERSION_V6, run: migrateWorkspaceV5ToV6 },
           { from: SCHEMA_VERSION_V6, to: SCHEMA_VERSION_V7, run: migrateWorkspaceV6ToV7 },
           { from: SCHEMA_VERSION_V7, to: SCHEMA_VERSION_V8, run: migrateWorkspaceV7ToV8 },
+          { from: SCHEMA_VERSION_V8, to: SCHEMA_VERSION_V9, run: migrateWorkspaceV8ToV9 },
         ] as const;
 
         let migratedAny = false;

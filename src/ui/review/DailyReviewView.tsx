@@ -23,8 +23,10 @@ import {
 } from '../../journal/journal';
 import {
   checkMarkBatchSanity,
+  computeOptionIntrinsicFromUnderlying,
   type MarketData,
   type MarkSanityCheck,
+  type OptionIntrinsicSuggestion,
 } from '../../market-data/market-data';
 import { formatSessionDateShort } from '../../market-data/session-calendar';
 import type { CloseReasonRecord } from '../../persistence/idb';
@@ -287,68 +289,128 @@ export function DailyReviewView({
   const [closeDeclineErrors, setCloseDeclineErrors] = useState<Record<string, string>>({});
 
   const [saving, setSaving] = useState(false);
+  const [refreshingMarks, setRefreshingMarks] = useState(false);
   const savingRef = useRef(false);
+  const refreshingMarksRef = useRef(false);
+  const skipNextAutoRecoverRef = useRef(false);
+  const markDraftsRef = useRef(markDrafts);
+  markDraftsRef.current = markDrafts;
+  const skippedDraftsRef = useRef(skippedDrafts);
+  skippedDraftsRef.current = skippedDrafts;
   const loadSeqRef = useRef(0);
+  const prevModelRef = useRef<DailyReviewViewModel | null>(null);
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
-  const loadView = useCallback(async () => {
-    const seq = ++loadSeqRef.current;
-    try {
-      const [res, crRes] = await Promise.all([
-        dailyReview.open(),
-        catalog
-          .query({ family: 'CloseReason', includeInactive: false })
-          .then((r) => ({ ok: true as const, r }))
-          .catch(() => ({ ok: false as const })),
-      ]);
-      if (seq !== loadSeqRef.current) return;
-      setModel(res);
-      onOpenCloseReviewDebtIdsChange?.(
-        res.closedTrades
-          .map((c) => (c.closeReview.kind === 'Owed' ? c.closeReview.debtId : null))
-          .filter((id): id is string => id !== null),
-      );
-      if (crRes.ok) {
-        if (crRes.r.family === 'CloseReason') {
-          setCloseReasons(crRes.r.items);
-          setCloseReasonsUnavailable(false);
+  const loadView = useCallback(
+    async (opts?: {
+      readonly forceRefresh?: boolean;
+      readonly autoRecover?: boolean;
+    }): Promise<boolean> => {
+      const seq = ++loadSeqRef.current;
+      try {
+        const openOptions =
+          opts?.forceRefresh !== undefined || opts?.autoRecover !== undefined
+            ? {
+                ...(opts.forceRefresh !== undefined ? { forceRefresh: opts.forceRefresh } : {}),
+                ...(opts.autoRecover !== undefined ? { autoRecover: opts.autoRecover } : {}),
+              }
+            : undefined;
+        const [res, crRes] = await Promise.all([
+          dailyReview.open(undefined, openOptions),
+          catalog
+            .query({ family: 'CloseReason', includeInactive: false })
+            .then((r) => ({ ok: true as const, r }))
+            .catch(() => ({ ok: false as const })),
+        ]);
+        if (seq !== loadSeqRef.current) return false;
+        const prevModel = prevModelRef.current;
+        prevModelRef.current = res;
+        setModel(res);
+        onOpenCloseReviewDebtIdsChange?.(
+          res.closedTrades
+            .map((c) => (c.closeReview.kind === 'Owed' ? c.closeReview.debtId : null))
+            .filter((id): id is string => id !== null),
+        );
+        if (crRes.ok) {
+          if (crRes.r.family === 'CloseReason') {
+            setCloseReasons(crRes.r.items);
+            setCloseReasonsUnavailable(false);
+          }
+        } else {
+          setCloseReasonsUnavailable(true);
         }
-      } else {
-        setCloseReasonsUnavailable(true);
-      }
-      setMarkDrafts((prev) => {
-        const next: Record<string, string> = {};
-        for (const row of res.marks) {
-          next[row.symbol] = prev[row.symbol] !== undefined ? prev[row.symbol]! : row.todayMarkRaw;
-        }
-        return next;
-      });
-      setSkippedDrafts((prev) => {
-        const next = { ...prev };
-        for (const row of res.marks) {
-          for (const [d, raw] of Object.entries(row.skippedMarksByDate)) {
-            const key = `${row.symbol}::${d}`;
-            if (next[key] === undefined) {
-              next[key] = raw;
+        setMarkDrafts((prev) => {
+          const next: Record<string, string> = {};
+          const prevRows = new Map((prevModel?.marks ?? []).map((r) => [r.symbol, r]));
+          const sameDate = prevModel?.reviewDate === res.reviewDate;
+          for (const row of res.marks) {
+            const prevDraft = prev[row.symbol];
+            const prevSaved = sameDate ? (prevRows.get(row.symbol)?.todayMarkRaw ?? '') : '';
+            const wasDirty =
+              sameDate && prevDraft !== undefined && prevDraft.trim() !== prevSaved.trim();
+            next[row.symbol] = wasDirty ? prevDraft! : row.todayMarkRaw;
+          }
+          markDraftsRef.current = next;
+          return next;
+        });
+        setSkippedDrafts((prev) => {
+          const next: Record<string, string> = {};
+          const prevRows = new Map((prevModel?.marks ?? []).map((r) => [r.symbol, r]));
+          const sameDate = prevModel?.reviewDate === res.reviewDate;
+          for (const row of res.marks) {
+            const prevRow = sameDate ? prevRows.get(row.symbol) : undefined;
+            for (const [d, raw] of Object.entries(row.skippedMarksByDate)) {
+              const key = `${row.symbol}::${d}`;
+              const prevDraft = prev[key];
+              const prevSaved = prevRow?.skippedMarksByDate[d] ?? '';
+              const wasDirty =
+                sameDate && prevDraft !== undefined && prevDraft.trim() !== prevSaved.trim();
+              next[key] = wasDirty ? prevDraft! : raw;
             }
           }
+          skippedDraftsRef.current = next;
+          return next;
+        });
+        setError(null);
+        return true;
+      } catch (err) {
+        if (seq !== loadSeqRef.current) return false;
+        setError(err instanceof Error ? err.message : 'Unable to load Daily Review.');
+        return false;
+      } finally {
+        if (seq === loadSeqRef.current) {
+          setLoading(false);
         }
-        return next;
-      });
-      setError(null);
-    } catch (err) {
-      if (seq !== loadSeqRef.current) return;
-      setError(err instanceof Error ? err.message : 'Unable to load Daily Review.');
-    } finally {
-      if (seq === loadSeqRef.current) {
-        setLoading(false);
       }
+    },
+    [dailyReview, catalog, onOpenCloseReviewDebtIdsChange],
+  );
+
+  const notifyReviewMutated = useCallback(() => {
+    skipNextAutoRecoverRef.current = true;
+    onReviewMutated();
+  }, [onReviewMutated]);
+
+  const handleRefreshMarks = async () => {
+    if (!writable || refreshingMarksRef.current || savingRef.current) return;
+    refreshingMarksRef.current = true;
+    setRefreshingMarks(true);
+    try {
+      const ok = await loadView({ forceRefresh: true });
+      if (ok) {
+        notifyReviewMutated();
+      }
+    } finally {
+      refreshingMarksRef.current = false;
+      setRefreshingMarks(false);
     }
-  }, [dailyReview, catalog, onOpenCloseReviewDebtIdsChange]);
+  };
 
   useEffect(() => {
-    void loadView();
-  }, [loadView, refreshKey]);
+    const skipAutoRecover = skipNextAutoRecoverRef.current;
+    skipNextAutoRecoverRef.current = false;
+    void loadView(skipAutoRecover || !writable ? { autoRecover: false } : undefined);
+  }, [loadView, refreshKey, writable]);
 
   const loadedReviewDate = model?.reviewDate ?? null;
   const prevLoadedReviewDateRef = useRef<string | null>(null);
@@ -439,17 +501,19 @@ export function DailyReviewView({
 
   const handleSkippedDraftChange = (row: DailyReviewMarkRow, skDate: string, value: string) => {
     const skKey = `${row.symbol}::${skDate}`;
-    const nextDrafts = { ...skippedDrafts, [skKey]: value };
+    const nextDrafts = { ...skippedDraftsRef.current, [skKey]: value };
+    skippedDraftsRef.current = nextDrafts;
     setSkippedDrafts(nextDrafts);
+    syncRowBatchChecks(row, nextDrafts, markDraftsRef.current);
     setConfirmedSkippedOutlier((prev) => ({ ...prev, [skKey]: false }));
-    syncRowBatchChecks(row, nextDrafts, markDrafts);
   };
 
   const handleMarkDraftChange = (row: DailyReviewMarkRow, value: string) => {
-    const nextTodayDrafts = { ...markDrafts, [row.symbol]: value };
+    const nextTodayDrafts = { ...markDraftsRef.current, [row.symbol]: value };
+    markDraftsRef.current = nextTodayDrafts;
     setMarkDrafts(nextTodayDrafts);
+    syncRowBatchChecks(row, skippedDraftsRef.current, nextTodayDrafts);
     setConfirmedOutlier((prev) => ({ ...prev, [row.symbol]: false }));
-    syncRowBatchChecks(row, skippedDrafts, nextTodayDrafts);
   };
 
   const handleSaveAllMarks = async (opts?: {
@@ -459,7 +523,7 @@ export function DailyReviewView({
     readonly bypassKeys?: ReadonlySet<string>;
     readonly rowsSubset?: readonly DailyReviewMarkRow[];
   }): Promise<boolean> => {
-    if (!model || !writable || savingRef.current) return false;
+    if (!model || !writable || savingRef.current || refreshingMarksRef.current) return false;
     setError(null);
 
     const activeModel = model;
@@ -589,11 +653,11 @@ export function DailyReviewView({
           }
           return next;
         });
+        await loadView({ autoRecover: false });
         if (!opts?.rowsSubset) {
           setEditingMarks(false);
         }
-        await loadView();
-        onReviewMutated();
+        notifyReviewMutated();
         return true;
       }
 
@@ -613,7 +677,7 @@ export function DailyReviewView({
   };
 
   const handleMarkUnavailable = async (row: DailyReviewMarkRow, sessionDateOverride?: string) => {
-    if (!model || !writable || savingRef.current) return;
+    if (!model || !writable || savingRef.current || refreshingMarksRef.current) return;
     const targetDate = sessionDateOverride ?? model.reviewDate;
     const isToday = targetDate === model.reviewDate;
     savingRef.current = true;
@@ -647,8 +711,8 @@ export function DailyReviewView({
           });
           setConfirmedSkippedOutlier((prev) => ({ ...prev, [skKey]: false }));
         }
-        await loadView();
-        onReviewMutated();
+        await loadView({ autoRecover: false });
+        notifyReviewMutated();
       } else if (res.status === 'Rejected') {
         setError(res.message);
       } else {
@@ -666,7 +730,7 @@ export function DailyReviewView({
     row: DailyReviewMarkRow,
     sessionDateOverride?: string,
   ) => {
-    if (!model || !writable || savingRef.current) return;
+    if (!model || !writable || savingRef.current || refreshingMarksRef.current) return;
     const targetDate = sessionDateOverride ?? model.reviewDate;
     savingRef.current = true;
     setSaving(true);
@@ -678,8 +742,8 @@ export function DailyReviewView({
         sessionDate: targetDate,
       });
       if (res.status === 'Saved') {
-        await loadView();
-        onReviewMutated();
+        await loadView({ autoRecover: false });
+        notifyReviewMutated();
       } else if (res.status === 'Rejected') {
         setError(res.message);
       } else {
@@ -821,13 +885,13 @@ export function DailyReviewView({
         });
         setChangingTradeId(null);
         setRefuseSwitch(null);
-        await loadView();
-        onReviewMutated();
+        await loadView({ autoRecover: false });
+        notifyReviewMutated();
         return true;
       }
       if (res.status === 'ReviewChanged' || res.status === 'Conflict') {
         setError(res.reason);
-        await loadView();
+        await loadView({ autoRecover: false });
         return false;
       }
       if (res.status === 'Rejected') {
@@ -898,13 +962,13 @@ export function DailyReviewView({
           delete next[item.debt.id];
           return next;
         });
-        await loadView();
-        onReviewMutated();
+        await loadView({ autoRecover: false });
+        notifyReviewMutated();
         return;
       }
       if (res.status === 'Conflict' || res.status === 'ReviewChanged') {
         setError(res.reason);
-        await loadView();
+        await loadView({ autoRecover: false });
         return;
       }
       if (res.status === 'Rejected') {
@@ -947,13 +1011,13 @@ export function DailyReviewView({
           delete next[closed.tradeId];
           return next;
         });
-        await loadView();
-        onReviewMutated();
+        await loadView({ autoRecover: false });
+        notifyReviewMutated();
         return;
       }
       if (res.status === 'Conflict' || res.status === 'ReviewChanged') {
         setError(res.reason);
-        await loadView();
+        await loadView({ autoRecover: false });
         return;
       }
       if (res.status === 'Rejected') {
@@ -1414,164 +1478,380 @@ export function DailyReviewView({
 
       {/* STEP 1 · MARKS GRID */}
       {model.marks.length > 0 &&
-        (showMarksCollapsed ? (
-          <div className={styles.card}>
-            <div className={styles.spaceBetween}>
-              <div>
-                <strong>1 · Marks saved for {model.reviewDateShort}</strong>
-                <span className={styles.muted} style={{ marginLeft: 10 }}>
-                  {model.marks
-                    .map((r) => {
-                      const label = r.instrumentKind === 'Option' ? r.displayLabel : r.symbol;
-                      return r.todayMarkDisplay
-                        ? `${label} ${r.todayMarkDisplay}`
-                        : `${label} No price today`;
-                    })
-                    .join(' · ')}
-                </span>
+        (() => {
+          const underlyingRowBySymbol = new Map(
+            model.marks.filter((r) => r.instrumentKind === 'Stock').map((r) => [r.symbol, r]),
+          );
+          const providerDiagnosticsBanner =
+            model.providerDiagnostics.length > 0 ? (
+              <div className={mkStyles.diagBanner} role="status">
+                <strong>Pricing provider notice:</strong>{' '}
+                {model.providerDiagnostics.map((d) => (d.symbol ? `${d.symbol}: ${d.message}` : d.message)).join(' · ')}
               </div>
+            ) : null;
+          const providerStatusPill =
+            model.providerStatus === 'Enabled' ? (
+              <span className={`${mkStyles.sourcePill} ${mkStyles.sourcePillProvider}`}>
+                MarketData.app
+              </span>
+            ) : model.providerStatus === 'NeedsSetup' ? (
+              <span className={`${styles.pill} ${styles.pillWarning}`}>Provider needs setup</span>
+            ) : null;
+          const refreshMarksButton =
+            model.providerStatus === 'Enabled' ? (
               <button
                 type="button"
                 className={styles.btnSecondary}
-                disabled={!writable}
-                onClick={() => setEditingMarks(true)}
+                disabled={!writable || refreshingMarks || saving}
+                onClick={() => {
+                  void handleRefreshMarks();
+                }}
               >
-                Edit
+                {refreshingMarks ? 'Refreshing…' : 'Refresh Marks'}
               </button>
-            </div>
-          </div>
-        ) : (
-          <div className={styles.card}>
-            <div className={mkStyles.mkTitle}>
-              <h2 className={styles.cardTitle} style={{ margin: 0 }}>
-                1 · Closing Marks (
-                {model.skippedSessions.length > 0
-                  ? [...model.skippedSessions.map((s) => s.short), model.reviewDateShort].join(' · ')
-                  : model.reviewDateShort}
-                )
-              </h2>
-              <div className={styles.row}>
-                <span className={styles.muted} style={{ fontSize: '0.8rem' }}>
-                  Sanity check: 5% (stock), +100% / −50% or $0.00 (option)
-                </span>
-                {allMarksResolved && (
-                  <button
-                    type="button"
-                    className={mkStyles.linkBtn}
-                    onClick={() => setEditingMarks(false)}
-                  >
-                    Done editing
-                  </button>
+            ) : null;
+
+          if (showMarksCollapsed) {
+            return (
+              <div className={styles.card}>
+                <div className={styles.spaceBetween}>
+                  <div className={styles.row}>
+                    <strong>1 · Marks saved for {model.reviewDateShort}</strong>
+                    {providerStatusPill}
+                    <span className={styles.muted}>
+                      {model.marks
+                        .map((r) => {
+                          const label = r.instrumentKind === 'Option' ? r.displayLabel : r.symbol;
+                          return r.todayMarkDisplay
+                            ? `${label} ${r.todayMarkDisplay}`
+                            : `${label} No price today`;
+                        })
+                        .join(' · ')}
+                    </span>
+                  </div>
+                  <div className={styles.row}>
+                    {refreshMarksButton}
+                    <button
+                      type="button"
+                      className={styles.btnSecondary}
+                      disabled={!writable || refreshingMarks}
+                      onClick={() => setEditingMarks(true)}
+                    >
+                      Edit
+                    </button>
+                  </div>
+                </div>
+                {providerDiagnosticsBanner && (
+                  <div style={{ marginTop: 10 }}>{providerDiagnosticsBanner}</div>
                 )}
               </div>
-            </div>
+            );
+          }
 
-            <div style={{ overflowX: 'auto' }} tabIndex={0} role="region" aria-label="Closing marks table">
-              <table className={mkStyles.mkTable} aria-label="Closing marks grid">
-                <thead>
-                  <tr>
-                    <th>Instrument</th>
-                    <th>Prior close</th>
-                    {model.skippedSessions.map((sk) => (
-                      <th key={sk.date}>{sk.short} close</th>
-                    ))}
-                    <th>{model.reviewDateShort} close</th>
-                    <th style={{ textAlign: 'left' }}>Status &amp; checks</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {model.marks.map((row, idx) => {
-                    const raw = markDrafts[row.symbol] ?? '';
-                    const sanity = sanityBySymbol[row.symbol];
-                    const isSaved = row.todayMarkRaw !== '' && raw.trim() === row.todayMarkRaw;
-                    const isOptionRow = row.instrumentKind === 'Option';
-                    const hasChildOptions =
-                      !isOptionRow &&
-                      model.marks.some(
-                        (other) =>
-                          other.instrumentKind === 'Option' &&
-                          other.underlyingSymbol === row.symbol,
-                      );
-                    let inputClass = mkStyles.mkInput;
-                    if (sanity?.status === 'Error') {
-                      inputClass = `${mkStyles.mkInput} ${mkStyles.mkInputBad}`;
-                    } else if (
-                      sanity?.status === 'ConfirmOutlier' ||
-                      sanity?.status === 'ConfirmDecimalSlip' ||
-                      sanity?.status === 'ConfirmZeroOption'
-                    ) {
-                      inputClass = `${mkStyles.mkInput} ${mkStyles.mkInputWarn}`;
-                    } else if (isSaved) {
-                      inputClass = `${mkStyles.mkInput} ${mkStyles.mkInputSaved}`;
-                    } else if (raw.trim() !== '') {
-                      inputClass = `${mkStyles.mkInput} ${mkStyles.mkInputHas}`;
-                    }
+          return (
+            <div className={styles.card}>
+              <div className={mkStyles.mkTitle}>
+                <div className={styles.row}>
+                  <h2 className={styles.cardTitle} style={{ margin: 0 }}>
+                    1 · Closing Marks (
+                    {model.skippedSessions.length > 0
+                      ? [...model.skippedSessions.map((s) => s.short), model.reviewDateShort].join(' · ')
+                      : model.reviewDateShort}
+                    )
+                  </h2>
+                  {providerStatusPill}
+                </div>
+                <div className={styles.row}>
+                  <span className={styles.muted} style={{ fontSize: '0.8rem' }}>
+                    Sanity check: 5% (stock), +100% / −50% or $0.00 (option)
+                  </span>
+                  {refreshMarksButton}
+                  {allMarksResolved && (
+                    <button
+                      type="button"
+                      className={mkStyles.linkBtn}
+                      onClick={() => setEditingMarks(false)}
+                    >
+                      Done editing
+                    </button>
+                  )}
+                </div>
+              </div>
 
-                    return (
-                      <tr
-                        key={row.symbol}
-                        className={
-                          isOptionRow
-                            ? mkStyles.mkOptRow
-                            : hasChildOptions
-                              ? mkStyles.mkGrpRow
-                              : undefined
+              {providerDiagnosticsBanner}
+
+              <div style={{ overflowX: 'auto' }} tabIndex={0} role="region" aria-label="Closing marks table">
+                <table className={mkStyles.mkTable} aria-label="Closing marks grid">
+                  <thead>
+                    <tr>
+                      <th>Instrument</th>
+                      <th>Prior close</th>
+                      {model.skippedSessions.map((sk) => (
+                        <th key={sk.date}>{sk.short} close</th>
+                      ))}
+                      <th>{model.reviewDateShort} close</th>
+                      <th style={{ textAlign: 'left' }}>Status &amp; checks</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {model.marks.map((row, idx) => {
+                      const raw = markDrafts[row.symbol] ?? '';
+                      const sanity = sanityBySymbol[row.symbol];
+                      const isSaved = row.todayMarkRaw !== '' && raw.trim() === row.todayMarkRaw;
+                      const isOptionRow = row.instrumentKind === 'Option';
+                      const underlyingRow = isOptionRow
+                        ? underlyingRowBySymbol.get(row.underlyingSymbol)
+                        : undefined;
+                      const computeCellIntrinsic = (
+                        sessionDate: string,
+                      ): OptionIntrinsicSuggestion | null => {
+                        if (!isOptionRow || !row.optionRight || !row.optionStrike || !underlyingRow) {
+                          return null;
                         }
-                      >
-                        <td className={mkStyles.mkInst}>
-                          {row.displayLabel}
-                          <small>
-                            {isOptionRow ? `${row.underlyingSymbol} · ` : ''}
-                            {row.openTradeCount} open {row.openTradeCount === 1 ? 'trade' : 'trades'}
-                          </small>
-                        </td>
-                        <td className={`${styles.muted} ${mkStyles.mkPrior}`}>
-                          {row.priorMarkDisplay ? (
-                            <>
-                              {row.priorMarkDisplay}
-                              {row.priorSessionDate ? (
-                                <span style={{ marginLeft: 6, fontSize: '0.78rem' }}>
-                                  ({formatSessionDateShort(row.priorSessionDate)})
-                                </span>
-                              ) : null}
-                            </>
-                          ) : (
-                            '—'
-                          )}
-                        </td>
-                        {model.skippedSessions.map((sk) => {
-                          if (sk.date < row.earliestEntryDate) {
-                            return (
-                              <td key={sk.date} className={`${styles.muted} ${mkStyles.mkPrior}`}>
-                                —
-                              </td>
-                            );
-                          }
+                        const uRaw =
+                          sessionDate === model.reviewDate
+                            ? underlyingRow.todayMarkRaw
+                            : (underlyingRow.skippedMarksByDate[sessionDate] ?? '');
+                        return computeOptionIntrinsicFromUnderlying({
+                          right: row.optionRight,
+                          strike: row.optionStrike,
+                          underlyingPriceRaw: uRaw,
+                        });
+                      };
+
+                      const todayIntrinsic =
+                        !row.todayUnavailableAcknowledged && raw.trim() === ''
+                          ? computeCellIntrinsic(model.reviewDate)
+                          : null;
+                      const itmIntrinsicCells: {
+                        readonly sessionDate: string;
+                        readonly key: string;
+                        readonly isToday: boolean;
+                        readonly raw: string;
+                      }[] = [];
+                      if (isOptionRow) {
+                        for (const sk of model.skippedSessions) {
+                          if (sk.date < row.earliestEntryDate) continue;
                           const skKey = `${row.symbol}::${sk.date}`;
-                          const skSaved = row.skippedMarksByDate[sk.date] ?? '';
                           const skVal = skippedDrafts[skKey] ?? '';
                           const skUnavail = row.skippedUnavailableByDate[sk.date] ?? false;
-                          const skClass =
-                            skSaved !== '' && skVal.trim() === skSaved
-                              ? `${mkStyles.mkInput} ${mkStyles.mkInputSaved}`
-                              : skVal.trim() !== ''
-                                ? `${mkStyles.mkInput} ${mkStyles.mkInputHas}`
-                                : mkStyles.mkInput;
-                          return (
-                            <td key={sk.date}>
-                              {skUnavail ? (
+                          if (!skUnavail && skVal.trim() === '') {
+                            const sug = computeCellIntrinsic(sk.date);
+                            if (sug?.isItm) {
+                              itmIntrinsicCells.push({
+                                sessionDate: sk.date,
+                                key: skKey,
+                                isToday: false,
+                                raw: sug.raw,
+                              });
+                            }
+                          }
+                        }
+                        if (todayIntrinsic?.isItm) {
+                          itmIntrinsicCells.push({
+                            sessionDate: model.reviewDate,
+                            key: `${row.symbol}::${model.reviewDate}`,
+                            isToday: true,
+                            raw: todayIntrinsic.raw,
+                          });
+                        }
+                      }
+
+                      const hasChildOptions =
+                        !isOptionRow &&
+                        model.marks.some(
+                          (other) =>
+                            other.instrumentKind === 'Option' &&
+                            other.underlyingSymbol === row.symbol,
+                        );
+                      let inputClass = mkStyles.mkInput;
+                      if (sanity?.status === 'Error') {
+                        inputClass = `${mkStyles.mkInput} ${mkStyles.mkInputBad}`;
+                      } else if (
+                        sanity?.status === 'ConfirmOutlier' ||
+                        sanity?.status === 'ConfirmDecimalSlip' ||
+                        sanity?.status === 'ConfirmZeroOption'
+                      ) {
+                        inputClass = `${mkStyles.mkInput} ${mkStyles.mkInputWarn}`;
+                      } else if (isSaved) {
+                        inputClass = `${mkStyles.mkInput} ${mkStyles.mkInputSaved}`;
+                      } else if (raw.trim() !== '') {
+                        inputClass = `${mkStyles.mkInput} ${mkStyles.mkInputHas}`;
+                      }
+
+                      return (
+                        <tr
+                          key={row.symbol}
+                          className={
+                            isOptionRow
+                              ? mkStyles.mkOptRow
+                              : hasChildOptions
+                                ? mkStyles.mkGrpRow
+                                : undefined
+                          }
+                        >
+                          <td className={mkStyles.mkInst}>
+                            {row.displayLabel}
+                            <small>
+                              {isOptionRow ? `${row.underlyingSymbol} · ` : ''}
+                              {row.openTradeCount} open {row.openTradeCount === 1 ? 'trade' : 'trades'}
+                            </small>
+                          </td>
+                          <td className={`${styles.muted} ${mkStyles.mkPrior}`}>
+                            {row.priorMarkDisplay ? (
+                              <>
+                                {row.priorMarkDisplay}
+                                {row.priorSessionDate ? (
+                                  <span style={{ marginLeft: 6, fontSize: '0.78rem' }}>
+                                    ({formatSessionDateShort(row.priorSessionDate)})
+                                  </span>
+                                ) : null}
+                              </>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          {model.skippedSessions.map((sk) => {
+                            if (sk.date < row.earliestEntryDate) {
+                              return (
+                                <td key={sk.date} className={`${styles.muted} ${mkStyles.mkPrior}`}>
+                                  —
+                                </td>
+                              );
+                            }
+                            const skKey = `${row.symbol}::${sk.date}`;
+                            const skSaved = row.skippedMarksByDate[sk.date] ?? '';
+                            const skSource = row.skippedMarkSourcesByDate[sk.date] ?? null;
+                            const skVal = skippedDrafts[skKey] ?? '';
+                            const skIsSavedUnchanged = skSaved !== '' && skVal.trim() === skSaved;
+                            const skUnavail = row.skippedUnavailableByDate[sk.date] ?? false;
+                            const skIntrinsic =
+                              !skUnavail && skVal.trim() === ''
+                                ? computeCellIntrinsic(sk.date)
+                                : null;
+                            const skClass =
+                              skIsSavedUnchanged
+                                ? `${mkStyles.mkInput} ${mkStyles.mkInputSaved}`
+                                : skVal.trim() !== ''
+                                  ? `${mkStyles.mkInput} ${mkStyles.mkInputHas}`
+                                  : mkStyles.mkInput;
+                            return (
+                              <td key={sk.date}>
+                                {skUnavail ? (
+                                    <div className={mkStyles.mkCellStack}>
+                                      <span className={mkStyles.mkMobileDate}>{sk.short} close</span>
+                                      <span className={`${styles.pill} ${styles.pillWarning}`}>
+                                        No price
+                                      </span>
+                                      <button
+                                        type="button"
+                                        className={`${mkStyles.linkBtn} ${mkStyles.mkSubAction}`}
+                                        aria-label={`Undo no price for ${row.symbol} ${sk.short}`}
+                                        disabled={!writable || refreshingMarks || saving}
+                                        onClick={() => {
+                                          void handleWithdrawUnavailable(row, sk.date);
+                                        }}
+                                      >
+                                        Undo
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <div className={mkStyles.mkCellStack}>
+                                      <span className={mkStyles.mkMobileDate}>{sk.short} close</span>
+                                      <input
+                                        ref={(el) => {
+                                          skippedInputRefs.current[skKey] = el;
+                                        }}
+                                        aria-label={`${row.symbol} closing mark ${sk.short}`}
+                                        className={skClass}
+                                        type="text"
+                                        inputMode="decimal"
+                                        placeholder="0.00"
+                                        value={skVal}
+                                        disabled={!writable || refreshingMarks}
+                                        onChange={(e) => handleSkippedDraftChange(row, sk.date, e.target.value)}
+                                      />
+                                      {skIsSavedUnchanged && skSource && (
+                                        <span
+                                          data-testid={`mark-source-${row.symbol}-${sk.date}`}
+                                          className={`${mkStyles.sourcePill} ${
+                                            skSource === 'Provider'
+                                              ? mkStyles.sourcePillProvider
+                                              : mkStyles.sourcePillManual
+                                          }`}
+                                        >
+                                          {skSource}
+                                        </span>
+                                      )}
+                                      {skIntrinsic?.isItm && (
+                                        <button
+                                          type="button"
+                                          className={mkStyles.intrinsicBtn}
+                                          aria-label={`Use intrinsic ${skIntrinsic.display} for ${row.symbol} ${sk.short}`}
+                                          disabled={!writable || refreshingMarks || saving}
+                                          onClick={() => {
+                                            handleSkippedDraftChange(row, sk.date, skIntrinsic.raw);
+                                            void handleSaveAllMarks({
+                                              skippedOverrides: { [skKey]: skIntrinsic.raw },
+                                              bypassSkippedKeys: new Set([skKey]),
+                                            });
+                                          }}
+                                        >
+                                          Use {skIntrinsic.display}
+                                        </button>
+                                      )}
+                                      {skIntrinsic && !skIntrinsic.isItm && (
+                                        <button
+                                          type="button"
+                                          className={`${mkStyles.linkBtn} ${mkStyles.linkBtnMuted} ${mkStyles.mkSubAction}`}
+                                          aria-label={`Use $0.00 for ${row.symbol} ${sk.short}`}
+                                          disabled={!writable || refreshingMarks || saving}
+                                          onClick={() => {
+                                            handleSkippedDraftChange(row, sk.date, '0.00');
+                                            void handleSaveAllMarks({
+                                              skippedOverrides: { [skKey]: '0.00' },
+                                              bypassSkippedKeys: new Set([skKey]),
+                                            });
+                                          }}
+                                        >
+                                          Use $0.00
+                                        </button>
+                                      )}
+                                      {skSaved === '' && (
+                                        <button
+                                          type="button"
+                                          className={`${mkStyles.linkBtn} ${mkStyles.linkBtnMuted} ${mkStyles.mkSubAction}`}
+                                          aria-label={`Can't get a price for ${row.symbol} ${sk.short}`}
+                                          disabled={!writable || refreshingMarks || saving}
+                                          onClick={() => {
+                                            void handleMarkUnavailable(row, sk.date);
+                                          }}
+                                        >
+                                          Can&apos;t get a price
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+                                </td>
+                              );
+                            })}
+                            <td>
+                              {row.todayUnavailableAcknowledged ? (
                                 <div className={mkStyles.mkCellStack}>
-                                  <span className={mkStyles.mkMobileDate}>{sk.short} close</span>
+                                  {model.skippedSessions.length > 0 && (
+                                    <span className={mkStyles.mkMobileDate}>
+                                      {model.reviewDateShort} close
+                                    </span>
+                                  )}
                                   <span className={`${styles.pill} ${styles.pillWarning}`}>
-                                    No price
+                                    No price today
                                   </span>
                                   <button
                                     type="button"
                                     className={`${mkStyles.linkBtn} ${mkStyles.mkSubAction}`}
-                                    aria-label={`Undo no price for ${row.symbol} ${sk.short}`}
-                                    disabled={!writable || saving}
+                                    disabled={!writable || refreshingMarks || saving}
                                     onClick={() => {
-                                      void handleWithdrawUnavailable(row, sk.date);
+                                      void handleWithdrawUnavailable(row);
                                     }}
                                   >
                                     Undo
@@ -1579,28 +1859,83 @@ export function DailyReviewView({
                                 </div>
                               ) : (
                                 <div className={mkStyles.mkCellStack}>
-                                  <span className={mkStyles.mkMobileDate}>{sk.short} close</span>
+                                  {model.skippedSessions.length > 0 && (
+                                    <span className={mkStyles.mkMobileDate}>
+                                      {model.reviewDateShort} close
+                                    </span>
+                                  )}
+                                  <label className="sr-only" htmlFor={`mark-${row.symbol}`}>
+                                    {row.symbol} closing mark
+                                  </label>
                                   <input
+                                    id={`mark-${row.symbol}`}
                                     ref={(el) => {
-                                      skippedInputRefs.current[skKey] = el;
+                                      inputRefs.current[row.symbol] = el;
                                     }}
-                                    aria-label={`${row.symbol} closing mark ${sk.short}`}
-                                    className={skClass}
+                                    className={inputClass}
                                     type="text"
                                     inputMode="decimal"
                                     placeholder="0.00"
-                                    value={skVal}
-                                    disabled={!writable}
-                                    onChange={(e) => handleSkippedDraftChange(row, sk.date, e.target.value)}
+                                    value={raw}
+                                    disabled={!writable || refreshingMarks}
+                                    onChange={(e) => handleMarkDraftChange(row, e.target.value)}
+                                    onKeyDown={(e) => {
+                                      void handleMarkKeyDown(e, row, idx);
+                                    }}
                                   />
-                                  {skSaved === '' && (
+                                  {isSaved && row.todayMarkSource && (
+                                    <span
+                                      data-testid={`mark-source-${row.symbol}-${model.reviewDate}`}
+                                      className={`${mkStyles.sourcePill} ${
+                                        row.todayMarkSource === 'Provider'
+                                          ? mkStyles.sourcePillProvider
+                                          : mkStyles.sourcePillManual
+                                      }`}
+                                    >
+                                      {row.todayMarkSource}
+                                    </span>
+                                  )}
+                                  {todayIntrinsic?.isItm && (
+                                    <button
+                                      type="button"
+                                      className={mkStyles.intrinsicBtn}
+                                      aria-label={`Use intrinsic ${todayIntrinsic.display} for ${row.symbol} ${model.reviewDateShort}`}
+                                      disabled={!writable || refreshingMarks || saving}
+                                      onClick={() => {
+                                        handleMarkDraftChange(row, todayIntrinsic.raw);
+                                        void handleSaveAllMarks({
+                                          todayOverrides: { [row.symbol]: todayIntrinsic.raw },
+                                          bypassKeys: new Set([`${row.symbol}::${model.reviewDate}`]),
+                                        });
+                                      }}
+                                    >
+                                      Use {todayIntrinsic.display}
+                                    </button>
+                                  )}
+                                  {todayIntrinsic && !todayIntrinsic.isItm && (
                                     <button
                                       type="button"
                                       className={`${mkStyles.linkBtn} ${mkStyles.linkBtnMuted} ${mkStyles.mkSubAction}`}
-                                      aria-label={`Can't get a price for ${row.symbol} ${sk.short}`}
-                                      disabled={!writable || saving}
+                                      aria-label={`Use $0.00 for ${row.symbol} ${model.reviewDateShort}`}
+                                      disabled={!writable || refreshingMarks || saving}
                                       onClick={() => {
-                                        void handleMarkUnavailable(row, sk.date);
+                                        handleMarkDraftChange(row, '0.00');
+                                        void handleSaveAllMarks({
+                                          todayOverrides: { [row.symbol]: '0.00' },
+                                          bypassKeys: new Set([`${row.symbol}::${model.reviewDate}`]),
+                                        });
+                                      }}
+                                    >
+                                      Use $0.00
+                                    </button>
+                                  )}
+                                  {row.todayMarkRaw === '' && (
+                                    <button
+                                      type="button"
+                                      className={`${mkStyles.linkBtn} ${mkStyles.linkBtnMuted} ${mkStyles.mkSubAction}`}
+                                      disabled={!writable || refreshingMarks || saving}
+                                      onClick={() => {
+                                        void handleMarkUnavailable(row);
                                       }}
                                     >
                                       Can&apos;t get a price
@@ -1609,295 +1944,265 @@ export function DailyReviewView({
                                 </div>
                               )}
                             </td>
-                          );
-                        })}
-                        <td>
-                          {row.todayUnavailableAcknowledged ? (
-                            <div className={mkStyles.mkCellStack}>
-                              {model.skippedSessions.length > 0 && (
-                                <span className={mkStyles.mkMobileDate}>
-                                  {model.reviewDateShort} close
-                                </span>
-                              )}
-                              <span className={`${styles.pill} ${styles.pillWarning}`}>
-                                No price today
-                              </span>
-                              <button
-                                type="button"
-                                className={`${mkStyles.linkBtn} ${mkStyles.mkSubAction}`}
-                                disabled={!writable || saving}
-                                onClick={() => {
-                                  void handleWithdrawUnavailable(row);
-                                }}
-                              >
-                                Undo
-                              </button>
-                            </div>
-                          ) : (
-                            <div className={mkStyles.mkCellStack}>
-                              {model.skippedSessions.length > 0 && (
-                                <span className={mkStyles.mkMobileDate}>
-                                  {model.reviewDateShort} close
-                                </span>
-                              )}
-                              <label className="sr-only" htmlFor={`mark-${row.symbol}`}>
-                                {row.symbol} closing mark
-                              </label>
-                              <input
-                                id={`mark-${row.symbol}`}
-                                ref={(el) => {
-                                  inputRefs.current[row.symbol] = el;
-                                }}
-                                className={inputClass}
-                                type="text"
-                                inputMode="decimal"
-                                placeholder="0.00"
-                                value={raw}
-                                disabled={!writable}
-                                onChange={(e) => handleMarkDraftChange(row, e.target.value)}
-                                onKeyDown={(e) => {
-                                  void handleMarkKeyDown(e, row, idx);
-                                }}
-                              />
-                              {row.todayMarkRaw === '' && (
-                                <button
-                                  type="button"
-                                  className={`${mkStyles.linkBtn} ${mkStyles.linkBtnMuted} ${mkStyles.mkSubAction}`}
-                                  disabled={!writable || saving}
+                            <td className={mkStyles.mkFeedback}>
+                              {itmIntrinsicCells.length >= 2 && (
+                                <div style={{ marginBottom: 6 }}>
+                                  <button
+                                    type="button"
+                                    className={mkStyles.intrinsicBtn}
+                                    disabled={!writable || refreshingMarks || saving}
                                   onClick={() => {
-                                    void handleMarkUnavailable(row);
-                                  }}
-                                >
-                                  Can&apos;t get a price
-                                </button>
-                              )}
-                            </div>
-                          )}
-                        </td>
-                        <td className={mkStyles.mkFeedback}>
-                          {model.skippedSessions.map((sk) => {
-                            const skKey = `${row.symbol}::${sk.date}`;
-                            const skSanity = skippedSanityByKey[skKey];
-                            const skRaw = skippedDrafts[skKey] ?? '';
-                            if (!skSanity || skSanity.status === 'Ok') return null;
-                            if (skSanity.status === 'Error') {
-                              return (
-                                <span key={skKey} className={mkStyles.down} role="alert">
-                                  {sk.short}: {skSanity.message}
-                                </span>
-                              );
-                            }
-                            if (skSanity.status === 'ConfirmDecimalSlip') {
-                              return (
-                                <span key={skKey} className={styles.row} role="alert">
-                                  <span>
-                                    {sk.short}: {skSanity.message}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    className={styles.btnSecondary}
-                                    disabled={!writable || saving}
-                                    onClick={() => {
-                                      handleSkippedDraftChange(row, sk.date, skSanity.suggestedRaw);
-                                      void handleSaveAllMarks({
-                                        skippedOverrides: { [skKey]: skSanity.suggestedRaw },
-                                        bypassSkippedKeys: new Set([skKey]),
-                                      });
-                                    }}
-                                  >
-                                    Use {skSanity.suggestedDisplay}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className={styles.btnSecondary}
-                                    disabled={!writable || saving}
-                                    onClick={() => {
-                                      setConfirmedSkippedOutlier((prev) => ({
-                                        ...prev,
-                                        [skKey]: true,
-                                      }));
-                                      void handleSaveAllMarks({
-                                        bypassSkippedKeys: new Set([skKey]),
-                                      });
-                                    }}
-                                  >
-                                    Keep {skSanity.enteredDisplay}
-                                  </button>
-                                </span>
-                              );
-                            }
-                            if (skSanity.status === 'ConfirmZeroOption') {
-                              return (
-                                <span key={skKey} className={styles.row} role="alert">
-                                  <span>
-                                    {sk.short}: {skSanity.message}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    className={styles.btnSecondary}
-                                    disabled={!writable || saving}
-                                    onClick={() => {
-                                      setConfirmedSkippedOutlier((prev) => ({
-                                        ...prev,
-                                        [skKey]: true,
-                                      }));
-                                      void handleSaveAllMarks({
-                                        bypassSkippedKeys: new Set([skKey]),
-                                      });
-                                    }}
-                                  >
-                                    Yes, $0.00
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className={styles.btnSecondary}
-                                    disabled={!writable || saving}
-                                    onClick={() => {
-                                      handleSkippedDraftChange(row, sk.date, '');
-                                      skippedInputRefs.current[skKey]?.focus();
-                                    }}
-                                  >
-                                    Retype
-                                  </button>
-                                </span>
-                              );
-                            }
-                            return (
-                              <span key={skKey} className={styles.row} role="alert">
-                                <span>
-                                  {sk.short}: {skSanity.message}
-                                </span>
-                                <button
-                                  type="button"
-                                  className={styles.btnSecondary}
-                                  disabled={!writable || saving}
-                                  onClick={() => {
-                                    setConfirmedSkippedOutlier((prev) => ({
-                                      ...prev,
-                                      [skKey]: true,
-                                    }));
+                                    const skippedOverrides: Record<string, string> = {};
+                                    const todayOverrides: Record<string, string> = {};
+                                    const bypassSkippedKeys = new Set<string>();
+                                    const bypassKeys = new Set<string>();
+                                    for (const cell of itmIntrinsicCells) {
+                                      if (cell.isToday) {
+                                        todayOverrides[row.symbol] = cell.raw;
+                                        bypassKeys.add(cell.key);
+                                        handleMarkDraftChange(row, cell.raw);
+                                      } else {
+                                        skippedOverrides[cell.key] = cell.raw;
+                                        bypassSkippedKeys.add(cell.key);
+                                        handleSkippedDraftChange(row, cell.sessionDate, cell.raw);
+                                      }
+                                    }
                                     void handleSaveAllMarks({
-                                      bypassSkippedKeys: new Set([skKey]),
+                                      skippedOverrides,
+                                      todayOverrides,
+                                      bypassSkippedKeys,
+                                      bypassKeys,
                                     });
                                   }}
                                 >
-                                  Confirm {skRaw}
+                                  Fill all {itmIntrinsicCells.length} with intrinsic
+                                </button>
+                              </div>
+                            )}
+                            {model.skippedSessions.map((sk) => {
+                              const skKey = `${row.symbol}::${sk.date}`;
+                              const skSanity = skippedSanityByKey[skKey];
+                              const skRaw = skippedDrafts[skKey] ?? '';
+                              if (!skSanity || skSanity.status === 'Ok') return null;
+                              if (skSanity.status === 'Error') {
+                                return (
+                                  <span key={skKey} className={mkStyles.down} role="alert">
+                                    {sk.short}: {skSanity.message}
+                                  </span>
+                                );
+                              }
+                              if (skSanity.status === 'ConfirmDecimalSlip') {
+                                return (
+                                  <span key={skKey} className={styles.row} role="alert">
+                                    <span>
+                                      {sk.short}: {skSanity.message}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      className={styles.btnSecondary}
+                                      disabled={!writable || refreshingMarks || saving}
+                                      onClick={() => {
+                                        handleSkippedDraftChange(row, sk.date, skSanity.suggestedRaw);
+                                        void handleSaveAllMarks({
+                                          skippedOverrides: { [skKey]: skSanity.suggestedRaw },
+                                          bypassSkippedKeys: new Set([skKey]),
+                                        });
+                                      }}
+                                    >
+                                      Use {skSanity.suggestedDisplay}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={styles.btnSecondary}
+                                      disabled={!writable || refreshingMarks || saving}
+                                      onClick={() => {
+                                        setConfirmedSkippedOutlier((prev) => ({
+                                          ...prev,
+                                          [skKey]: true,
+                                        }));
+                                        void handleSaveAllMarks({
+                                          bypassSkippedKeys: new Set([skKey]),
+                                        });
+                                      }}
+                                    >
+                                      Keep {skSanity.enteredDisplay}
+                                    </button>
+                                  </span>
+                                );
+                              }
+                              if (skSanity.status === 'ConfirmZeroOption') {
+                                return (
+                                  <span key={skKey} className={styles.row} role="alert">
+                                    <span>
+                                      {sk.short}: {skSanity.message}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      className={styles.btnSecondary}
+                                      disabled={!writable || refreshingMarks || saving}
+                                      onClick={() => {
+                                        setConfirmedSkippedOutlier((prev) => ({
+                                          ...prev,
+                                          [skKey]: true,
+                                        }));
+                                        void handleSaveAllMarks({
+                                          bypassSkippedKeys: new Set([skKey]),
+                                        });
+                                      }}
+                                    >
+                                      Yes, $0.00
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={styles.btnSecondary}
+                                      disabled={!writable || refreshingMarks || saving}
+                                      onClick={() => {
+                                        handleSkippedDraftChange(row, sk.date, '');
+                                        skippedInputRefs.current[skKey]?.focus();
+                                      }}
+                                    >
+                                      Retype
+                                    </button>
+                                  </span>
+                                );
+                              }
+                              return (
+                                <span key={skKey} className={styles.row} role="alert">
+                                  <span>
+                                    {sk.short}: {skSanity.message}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className={styles.btnSecondary}
+                                    disabled={!writable || refreshingMarks || saving}
+                                    onClick={() => {
+                                      setConfirmedSkippedOutlier((prev) => ({
+                                        ...prev,
+                                        [skKey]: true,
+                                      }));
+                                      void handleSaveAllMarks({
+                                        bypassSkippedKeys: new Set([skKey]),
+                                      });
+                                    }}
+                                  >
+                                    Confirm {skRaw}
+                                  </button>
+                                </span>
+                              );
+                            })}
+                            {sanity?.status === 'Error' ? (
+                              <span className={mkStyles.down} role="alert">
+                                {sanity.message}
+                              </span>
+                            ) : sanity?.status === 'ConfirmDecimalSlip' ? (
+                              <span className={styles.row} role="alert">
+                                <span>{sanity.message}</span>
+                                <button
+                                  type="button"
+                                  className={styles.btnSecondary}
+                                  disabled={!writable || refreshingMarks || saving}
+                                  onClick={() => {
+                                    handleMarkDraftChange(row, sanity.suggestedRaw);
+                                    void handleSaveAllMarks({
+                                      todayOverrides: { [row.symbol]: sanity.suggestedRaw },
+                                      bypassKeys: new Set([`${row.symbol}::${model.reviewDate}`]),
+                                    });
+                                  }}
+                                >
+                                  Use {sanity.suggestedDisplay}
+                                </button>
+                                <button
+                                  type="button"
+                                  className={styles.btnSecondary}
+                                  disabled={!writable || refreshingMarks || saving}
+                                  onClick={() => {
+                                    setConfirmedOutlier((prev) => ({ ...prev, [row.symbol]: true }));
+                                    void handleSaveAllMarks({
+                                      todayOverrides: { [row.symbol]: raw },
+                                      bypassKeys: new Set([`${row.symbol}::${model.reviewDate}`]),
+                                    });
+                                  }}
+                                >
+                                  Keep {sanity.enteredDisplay}
                                 </button>
                               </span>
-                            );
-                          })}
-                          {sanity?.status === 'Error' ? (
-                            <span className={mkStyles.down} role="alert">
-                              {sanity.message}
-                            </span>
-                          ) : sanity?.status === 'ConfirmDecimalSlip' ? (
-                            <span className={styles.row} role="alert">
-                              <span>{sanity.message}</span>
-                              <button
-                                type="button"
-                                className={styles.btnSecondary}
-                                disabled={!writable || saving}
-                                onClick={() => {
-                                  handleMarkDraftChange(row, sanity.suggestedRaw);
-                                  void handleSaveAllMarks({
-                                    todayOverrides: { [row.symbol]: sanity.suggestedRaw },
-                                    bypassKeys: new Set([`${row.symbol}::${model.reviewDate}`]),
-                                  });
-                                }}
-                              >
-                                Use {sanity.suggestedDisplay}
-                              </button>
-                              <button
-                                type="button"
-                                className={styles.btnSecondary}
-                                disabled={!writable || saving}
-                                onClick={() => {
-                                  setConfirmedOutlier((prev) => ({ ...prev, [row.symbol]: true }));
-                                  void handleSaveAllMarks({
-                                    todayOverrides: { [row.symbol]: raw },
-                                    bypassKeys: new Set([`${row.symbol}::${model.reviewDate}`]),
-                                  });
-                                }}
-                              >
-                                Keep {sanity.enteredDisplay}
-                              </button>
-                            </span>
-                          ) : sanity?.status === 'ConfirmZeroOption' ? (
-                            <span className={styles.row} role="alert">
-                              <span>{sanity.message}</span>
-                              <button
-                                type="button"
-                                className={styles.btnSecondary}
-                                disabled={!writable || saving}
-                                onClick={() => {
-                                  setConfirmedOutlier((prev) => ({ ...prev, [row.symbol]: true }));
-                                  void handleSaveAllMarks({
-                                    todayOverrides: { [row.symbol]: raw },
-                                    bypassKeys: new Set([`${row.symbol}::${model.reviewDate}`]),
-                                  });
-                                }}
-                              >
-                                Yes, $0.00
-                              </button>
-                              <button
-                                type="button"
-                                className={styles.btnSecondary}
-                                disabled={!writable || saving}
-                                onClick={() => {
-                                  handleMarkDraftChange(row, '');
-                                  inputRefs.current[row.symbol]?.focus();
-                                }}
-                              >
-                                Retype
-                              </button>
-                            </span>
-                          ) : sanity?.status === 'ConfirmOutlier' ? (
-                            <span className={styles.row} role="alert">
-                              <span>{sanity.message}</span>
-                              <button
-                                type="button"
-                                className={styles.btnSecondary}
-                                disabled={!writable || saving}
-                                onClick={() => {
-                                  setConfirmedOutlier((prev) => ({ ...prev, [row.symbol]: true }));
-                                  void handleSaveAllMarks({
-                                    todayOverrides: { [row.symbol]: raw },
-                                    bypassKeys: new Set([`${row.symbol}::${model.reviewDate}`]),
-                                  });
-                                }}
-                              >
-                                Confirm {raw}
-                              </button>
-                            </span>
-                          ) : isSaved ? (
-                            <span className={mkStyles.up}>Saved</span>
-                          ) : null}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                            ) : sanity?.status === 'ConfirmZeroOption' ? (
+                              <span className={styles.row} role="alert">
+                                <span>{sanity.message}</span>
+                                <button
+                                  type="button"
+                                  className={styles.btnSecondary}
+                                  disabled={!writable || refreshingMarks || saving}
+                                  onClick={() => {
+                                    setConfirmedOutlier((prev) => ({ ...prev, [row.symbol]: true }));
+                                    void handleSaveAllMarks({
+                                      todayOverrides: { [row.symbol]: raw },
+                                      bypassKeys: new Set([`${row.symbol}::${model.reviewDate}`]),
+                                    });
+                                  }}
+                                >
+                                  Yes, $0.00
+                                </button>
+                                <button
+                                  type="button"
+                                  className={styles.btnSecondary}
+                                  disabled={!writable || refreshingMarks || saving}
+                                  onClick={() => {
+                                    handleMarkDraftChange(row, '');
+                                    inputRefs.current[row.symbol]?.focus();
+                                  }}
+                                >
+                                  Retype
+                                </button>
+                              </span>
+                            ) : sanity?.status === 'ConfirmOutlier' ? (
+                              <span className={styles.row} role="alert">
+                                <span>{sanity.message}</span>
+                                <button
+                                  type="button"
+                                  className={styles.btnSecondary}
+                                  disabled={!writable || refreshingMarks || saving}
+                                  onClick={() => {
+                                    setConfirmedOutlier((prev) => ({ ...prev, [row.symbol]: true }));
+                                    void handleSaveAllMarks({
+                                      todayOverrides: { [row.symbol]: raw },
+                                      bypassKeys: new Set([`${row.symbol}::${model.reviewDate}`]),
+                                    });
+                                  }}
+                                >
+                                  Confirm {raw}
+                                </button>
+                              </span>
+                            ) : isSaved ? (
+                              <span className={mkStyles.up}>Saved</span>
+                            ) : null}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
 
-            <div className={mkStyles.mkFoot}>
-              <button
-                type="button"
-                className={styles.btnPrimary}
-                disabled={!writable || saving || !hasUnsavedMarkDrafts}
-                onClick={() => {
-                  void handleSaveAllMarks();
-                }}
-              >
-                {saving ? 'Saving…' : 'Save Marks'}
-              </button>
-              <span className={mkStyles.keys}>
-                <kbd>Enter</kbd> save &amp; next · <kbd>↑</kbd>/<kbd>↓</kbd> rows · <kbd>N</kbd>{' '}
-                can&apos;t get a price · <kbd>Esc</kbd> revert
-              </span>
+              <div className={mkStyles.mkFoot}>
+                <button
+                  type="button"
+                  className={styles.btnPrimary}
+                  disabled={!writable || refreshingMarks || saving || !hasUnsavedMarkDrafts}
+                  onClick={() => {
+                    void handleSaveAllMarks();
+                  }}
+                >
+                  {saving ? 'Saving…' : 'Save Marks'}
+                </button>
+                <span className={mkStyles.keys}>
+                  <kbd>Enter</kbd> save &amp; next · <kbd>↑</kbd>/<kbd>↓</kbd> rows · <kbd>N</kbd>{' '}
+                  can&apos;t get a price · <kbd>Esc</kbd> revert
+                </span>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })()}
 
       {/* DUE JOURNAL DEBT SECTION (Position Change Reflections; Close Reviews live in Closed cards) */}
       {duePcrDebt.length > 0 && (
@@ -2552,11 +2857,11 @@ export function DailyReviewView({
                             onSuccess={async () => {
                               setRecordingExitTradeId(null);
                               setExitPanelDirty(false);
-                              await loadView();
-                              onReviewMutated();
+                              await loadView({ autoRecover: false });
+                              notifyReviewMutated();
                             }}
                             onConflict={() => {
-                              void loadView();
+                              void loadView({ autoRecover: false });
                             }}
                             onCancel={() => {
                               setRecordingExitTradeId(null);

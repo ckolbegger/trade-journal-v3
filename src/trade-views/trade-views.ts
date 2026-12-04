@@ -266,6 +266,7 @@ export function createTradeViews(options: {
           const marketSeries = await marketData.loadEffectiveSeriesForSymbolsInTx(
             tx,
             collectTradeMarkSymbols(batch.trades, batch.executionsByTrade),
+            { includeBars: false },
           );
 
           const instMap = new Map(institutions.map((i) => [i.id, i.currentLabel]));
@@ -386,7 +387,9 @@ export function createTradeViews(options: {
             instrumentKind === 'Option' && activeOptionContract
               ? [trade.symbol, activeOptionContract.occKey]
               : [trade.symbol];
-          const marketSeries = await marketData.loadEffectiveSeriesForSymbolsInTx(tx, symToLoad);
+          const marketSeries = await marketData.loadEffectiveSeriesForSymbolsInTx(tx, symToLoad, {
+            includeBars: false,
+          });
           const { marksBySymbol, activeAckSet: ackSet } = marketSeries;
           const symMarks = marksBySymbol.get(trade.symbol) ?? [];
           const optMarks =
@@ -661,6 +664,7 @@ export function createTradeViews(options: {
           const marketSeries = await marketData.loadEffectiveSeriesForSymbolsInTx(
             tx,
             collectTradeMarkSymbols(batch.trades, batch.executionsByTrade),
+            { includeBars: false },
           );
 
           const instMap = new Map(institutions.map((i) => [i.id, i.currentLabel]));
@@ -787,6 +791,7 @@ export function createTradeViews(options: {
           'catalog_close_reasons',
           'market_meta',
           'market_marks',
+          'market_bars',
           'market_acknowledgments',
         ],
         async (tx) => {
@@ -880,6 +885,13 @@ export function createTradeViews(options: {
             effectiveUnderlyingMarks: symMarks.map((m) => ({
               sessionDate: m.sessionDate,
               price: m.price,
+            })),
+            effectiveUnderlyingBars: (marketSeries.barsBySymbol.get(trade.symbol) ?? []).map((b) => ({
+              sessionDate: b.sessionDate,
+              open: b.open,
+              high: b.high,
+              low: b.low,
+              close: b.close,
             })),
             effectiveOptionMarks: optMarks.map((m) => ({
               sessionDate: m.sessionDate,

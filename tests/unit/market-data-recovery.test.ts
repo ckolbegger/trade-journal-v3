@@ -1,0 +1,459 @@
+import fc from 'fast-check';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { IDBFactory } from 'fake-indexeddb';
+import { createMarketData } from '../../src/market-data/market-data';
+import { createMarketDataAppProvider } from '../../src/market-data/marketdata-app-provider';
+import { CURRENT_SCHEMA_VERSION, createPersistenceSeam } from '../../src/persistence/idb';
+import { createLocalSecretStore } from '../../src/persistence/local-secrets';
+import { createManualClock } from '../../src/shared/clock';
+import { ExactNumber, fromDecimalString } from '../../src/shared/exact-number';
+import { startLocalPricingServer, type LocalPricingServerHandle } from '../helpers/local-pricing-server';
+import { snapshotAllStores } from '../helpers/store-snapshot';
+
+function nyCloseEpochSec(ymd: string): number {
+  return Math.floor(Date.parse(`${ymd}T20:30:00.000Z`) / 1000);
+}
+
+describe('MarketData.recover bounded automated recovery & sticky precedence (D10-06)', () => {
+  let server: LocalPricingServerHandle;
+
+  beforeAll(async () => {
+    server = await startLocalPricingServer({ expectedApiKey: 'md-rec-key' });
+  });
+
+  afterAll(async () => {
+    await server.close();
+  });
+
+  beforeEach(() => {
+    server.clearFixtures();
+    server.setExpectedApiKey('md-rec-key');
+  });
+
+  async function createHarness(options?: { enableProvider?: boolean }) {
+    const idb = new IDBFactory();
+    let writable = true;
+    const writeGate = {
+      checkWritable: () =>
+        writable
+          ? ({ writable: true } as const)
+          : ({
+              writable: false,
+              reason: 'RecoveryOnly',
+              failedChecks: ['service_worker_control'],
+            } as const),
+    };
+    const persistence = createPersistenceSeam({ indexedDB: idb, writeGate });
+    const localSecrets = createLocalSecretStore({ indexedDB: idb, writeGate });
+    const clock = createManualClock('2026-11-30T22:00:00.000Z');
+    const provider = createMarketDataAppProvider({ baseUrl: server.baseUrl });
+    const marketData = createMarketData({
+      persistence,
+      clock,
+      localSecrets,
+      pricingProviders: { marketdata_app: provider },
+    });
+
+    await persistence.runWriteTransaction(['workspace_meta'], (tx) => {
+      tx.put('workspace_meta', {
+        key: 'singleton',
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        timeZone: 'America/New_York',
+        settingsRevision: 1,
+        workspaceRevision: 1,
+        initializedAt: '2026-11-20T00:00:00.000Z',
+        updatedAt: '2026-11-20T00:00:00.000Z',
+      });
+    });
+
+    if (options?.enableProvider !== false) {
+      await marketData.configureProvider({
+        kind: 'EnableMarketDataApp',
+        apiKey: 'md-rec-key',
+      });
+    }
+
+    return {
+      persistence,
+      localSecrets,
+      clock,
+      marketData,
+      setWritable: (v: boolean) => {
+        writable = v;
+      },
+    };
+  }
+
+  it('recovers missing multi-day Stock OHLC Bars and Option Marks, seeding Stock Marks from Bar close in one transaction', async () => {
+    const h = await createHarness();
+    server.setStockCandles('NVDA', {
+      t: [nyCloseEpochSec('2026-11-25'), nyCloseEpochSec('2026-11-27'), nyCloseEpochSec('2026-11-30')],
+      o: [143.1, 145.5, 148.0],
+      h: [145.9, 147.8, 151.2],
+      l: [142.8, 145.0, 147.4],
+      c: [144.8, 146.2, 150.4],
+    });
+    server.setOptionQuotes('NVDA261218C00145000', {
+      updated: [nyCloseEpochSec('2026-11-27'), nyCloseEpochSec('2026-11-30')],
+      bid: [7.0, 8.2],
+      ask: [7.2, 8.5],
+      mid: [7.1, 8.35],
+    });
+
+    const res = await h.marketData.recover({
+      reviewDate: '2026-11-30',
+      instruments: [
+        { symbol: 'NVDA', instrumentKind: 'Stock', earliestRelevantDate: '2026-11-25' },
+        {
+          symbol: 'NVDA261218C00145000',
+          instrumentKind: 'Option',
+          earliestRelevantDate: '2026-11-27',
+        },
+      ],
+    });
+
+    expect(res.status).toBe('Recovered');
+    expect(res.diagnostics).toEqual([]);
+    expect(res.recoveredBarsCount).toBe(3);
+    expect(res.recoveredMarksCount).toBe(5);
+    expect(res.bySymbol.NVDA?.todayMark?.source).toBe('Provider');
+    expect(res.bySymbol.NVDA?.todayMark?.price).toEqual({ num: '752', den: '5' }); // 150.4
+    expect(res.bySymbol.NVDA261218C00145000?.todayMark?.price).toEqual({ num: '167', den: '20' }); // 8.35
+    expect(res.barsBySymbol.get('NVDA')?.map((b) => b.sessionDate)).toEqual([
+      '2026-11-25',
+      '2026-11-27',
+      '2026-11-30',
+    ]);
+
+    // Subsequent gap-only recover makes zero HTTP requests because no gaps remain
+    server.requests.length = 0;
+    const second = await h.marketData.recover({
+      reviewDate: '2026-11-30',
+      instruments: [
+        { symbol: 'NVDA', instrumentKind: 'Stock', earliestRelevantDate: '2026-11-25' },
+        {
+          symbol: 'NVDA261218C00145000',
+          instrumentKind: 'Option',
+          earliestRelevantDate: '2026-11-27',
+        },
+      ],
+    });
+    expect(server.requests).toHaveLength(0);
+    expect(second.recoveredMarksCount).toBe(0);
+    expect(second.recoveredBarsCount).toBe(0);
+    expect(second.snapshotId).toBe(res.snapshotId);
+  });
+
+  it('keeps Manual Marks sticky across subsequent provider refreshes while refreshing Daily Bars independently (AC-MARK-002)', async () => {
+    const h = await createHarness();
+    server.setStockCandles('NVDA', {
+      t: [nyCloseEpochSec('2026-11-27')],
+      o: [145.5],
+      h: [147.8],
+      l: [145.0],
+      c: [146.2],
+    });
+
+    await h.marketData.recover({
+      reviewDate: '2026-11-27',
+      instruments: [{ symbol: 'NVDA', instrumentKind: 'Stock', earliestRelevantDate: '2026-11-27' }],
+    });
+
+    // Trader overrides Provider Mark manually
+    await h.marketData.save({
+      kind: 'SaveManualMark',
+      symbol: 'NVDA',
+      sessionDate: '2026-11-27',
+      price: '146.50',
+      intent: 'Override',
+    });
+
+    // Later refresh returns different close & updated Daily Bar
+    server.setStockCandles('NVDA', {
+      t: [nyCloseEpochSec('2026-11-27')],
+      o: [145.5],
+      h: [149.0],
+      l: [145.0],
+      c: [146.0],
+    });
+    const afterRefresh = await h.marketData.recover({
+      reviewDate: '2026-11-27',
+      instruments: [{ symbol: 'NVDA', instrumentKind: 'Stock', earliestRelevantDate: '2026-11-27' }],
+      forceRefresh: true,
+    });
+
+    expect(afterRefresh.bySymbol.NVDA?.todayMark?.source).toBe('Manual');
+    expect(afterRefresh.bySymbol.NVDA?.todayMark?.price).toEqual({ num: '293', den: '2' }); // 146.50 preserved
+    const obs = await h.marketData.inspectObservations({ symbol: 'NVDA', sessionDate: '2026-11-27' });
+    // Only rev 1 (Provider) and rev 2 (Manual Override); no rev 3 written
+    expect(obs.marks.map((m) => ({ rev: m.revision, source: m.source, eff: m.effective }))).toEqual([
+      { rev: 1, source: 'Provider', eff: false },
+      { rev: 2, source: 'Manual', eff: true },
+    ]);
+    // Daily Bar updated independently to rev 2 with high 149.00
+    expect(obs.bars.map((b) => ({ rev: b.revision, eff: b.effective, high: b.high }))).toEqual([
+      { rev: 1, eff: false, high: { num: '739', den: '5' } },
+      { rev: 2, eff: true, high: { num: '149', den: '1' } },
+    ]);
+  });
+
+  it('supersedes AcknowledgedUnavailable cleanly when provider returns a Mark while preserving ack history (AC-MARK-003)', async () => {
+    const h = await createHarness();
+    await h.marketData.save({
+      kind: 'AssertUnavailable',
+      symbol: 'NVDA',
+      sessionDate: '2026-11-27',
+      reason: 'Late feed',
+    });
+
+    server.setStockCandles('NVDA', {
+      t: [nyCloseEpochSec('2026-11-27')],
+      o: [145],
+      h: [147],
+      l: [144],
+      c: [146.25],
+    });
+    const res = await h.marketData.recover({
+      reviewDate: '2026-11-27',
+      instruments: [{ symbol: 'NVDA', instrumentKind: 'Stock', earliestRelevantDate: '2026-11-27' }],
+    });
+
+    expect(res.bySymbol.NVDA?.todayMark?.source).toBe('Provider');
+    expect(res.bySymbol.NVDA?.todayAcknowledgment).toBeNull();
+    const obs = await h.marketData.inspectObservations({ symbol: 'NVDA', sessionDate: '2026-11-27' });
+    expect(obs.acknowledgments[0]?.status).toBe('Superseded');
+  });
+
+  it('returns NotConfigured when provider is Disabled and makes zero HTTP requests', async () => {
+    const hDisabled = await createHarness({ enableProvider: false });
+    const before = await snapshotAllStores(hDisabled.persistence);
+    const notConf = await hDisabled.marketData.recover({
+      reviewDate: '2026-11-27',
+      instruments: [{ symbol: 'NVDA', instrumentKind: 'Stock', earliestRelevantDate: '2026-11-27' }],
+    });
+    expect(notConf.status).toBe('NotConfigured');
+    expect(server.requests).toHaveLength(0);
+    expect(await snapshotAllStores(hDisabled.persistence)).toEqual(before);
+  });
+
+  it('returns NeedsSetup with zero HTTP requests when local API key is absent', async () => {
+    const hNeeds = await createHarness({ enableProvider: true });
+    await hNeeds.localSecrets.deleteSecret('marketdata_app');
+    const before = await snapshotAllStores(hNeeds.persistence);
+    const needsSetup = await hNeeds.marketData.recover({
+      reviewDate: '2026-11-27',
+      instruments: [{ symbol: 'NVDA', instrumentKind: 'Stock', earliestRelevantDate: '2026-11-27' }],
+    });
+    expect(needsSetup.status).toBe('NeedsSetup');
+    expect(server.requests).toHaveLength(0);
+    expect(await snapshotAllStores(hNeeds.persistence)).toEqual(before);
+  });
+
+  it('emits zero redundant revisions when forceRefresh receives identical upstream data', async () => {
+    const h = await createHarness();
+    server.setStockCandles('NVDA', {
+      t: [nyCloseEpochSec('2026-11-27')],
+      o: [145],
+      h: [147],
+      l: [144],
+      c: [146.2],
+    });
+    const first = await h.marketData.recover({
+      reviewDate: '2026-11-27',
+      instruments: [{ symbol: 'NVDA', instrumentKind: 'Stock', earliestRelevantDate: '2026-11-27' }],
+    });
+    const noop = await h.marketData.recover({
+      reviewDate: '2026-11-27',
+      instruments: [{ symbol: 'NVDA', instrumentKind: 'Stock', earliestRelevantDate: '2026-11-27' }],
+      forceRefresh: true,
+    });
+    expect(noop.recoveredMarksCount).toBe(0);
+    expect(noop.recoveredBarsCount).toBe(0);
+    expect(noop.snapshotId).toBe(first.snapshotId);
+  });
+
+  it('never auto-saves a $0.00 Option mark and emits NoBidAskQuote when Option quote is 0/0', async () => {
+    const h = await createHarness();
+    server.setOptionQuotes('NVDA261218C00150000', {
+      updated: [nyCloseEpochSec('2026-11-27')],
+      bid: [0],
+      ask: [0],
+      mid: [0],
+      last: [1.2],
+    });
+    const before = await snapshotAllStores(h.persistence);
+    const res = await h.marketData.recover({
+      reviewDate: '2026-11-27',
+      instruments: [
+        {
+          symbol: 'NVDA261218C00150000',
+          instrumentKind: 'Option',
+          earliestRelevantDate: '2026-11-27',
+        },
+      ],
+    });
+    expect(res.status).toBe('Recovered');
+    expect(res.recoveredMarksCount).toBe(0);
+    expect(res.diagnostics).toMatchObject([
+      { symbol: 'NVDA261218C00150000', code: 'NoBidAskQuote' },
+    ]);
+    expect(await snapshotAllStores(h.persistence)).toEqual(before);
+  });
+
+  it('never persists a non-positive Option mark emitted by a provider adapter into market_marks', async () => {
+    const h = await createHarness();
+    const guardMarketData = createMarketData({
+      persistence: h.persistence,
+      clock: createManualClock('2026-11-30T22:00:00.000Z'),
+      localSecrets: h.localSecrets,
+      pricingProviders: {
+        marketdata_app: {
+          providerId: 'marketdata_app',
+          async testConnection() {
+            return { ok: true };
+          },
+          async fetchClosingObservations() {
+            return {
+              bars: [],
+              optionMarks: [
+                {
+                  symbol: 'NVDA261218C00150000',
+                  sessionDate: '2026-11-27',
+                  price: '0',
+                  observedAt: '2026-11-27T20:30:00.000Z',
+                },
+              ],
+              diagnostics: [],
+            };
+          },
+        },
+      },
+    });
+    const before = await snapshotAllStores(h.persistence);
+    const res = await guardMarketData.recover({
+      reviewDate: '2026-11-27',
+      instruments: [
+        {
+          symbol: 'NVDA261218C00150000',
+          instrumentKind: 'Option',
+          earliestRelevantDate: '2026-11-27',
+        },
+      ],
+    });
+    expect(res.status).toBe('Recovered');
+    expect(res.recoveredMarksCount).toBe(0);
+    expect(await snapshotAllStores(h.persistence)).toEqual(before);
+  });
+
+  it('commits valid sibling symbols on partial failure (AC-MARK-005) without writing failed Acknowledgments', async () => {
+    const h = await createHarness();
+    server.setStockCandles('NVDA', {
+      t: [nyCloseEpochSec('2026-11-27')],
+      o: [145],
+      h: [148],
+      l: [144],
+      c: [146.2],
+    });
+    server.setStockCandles('AAPL', { statusCode: 500, body: { s: 'error' } });
+
+    const partial = await h.marketData.recover({
+      reviewDate: '2026-11-27',
+      instruments: [
+        { symbol: 'NVDA', instrumentKind: 'Stock', earliestRelevantDate: '2026-11-27' },
+        { symbol: 'AAPL', instrumentKind: 'Stock', earliestRelevantDate: '2026-11-27' },
+      ],
+    });
+
+    expect(partial.status).toBe('Recovered');
+    expect(partial.bySymbol.NVDA?.todayMark?.price).toEqual(ExactNumber.toJSON(fromDecimalString('146.2')));
+    expect(partial.bySymbol.AAPL?.todayMark).toBeNull();
+    expect(partial.diagnostics).toMatchObject([{ code: 'UpstreamError', symbol: 'AAPL' }]);
+    const aaplObs = await h.marketData.inspectObservations({ symbol: 'AAPL', sessionDate: '2026-11-27' });
+    expect(aaplObs.marks).toEqual([]);
+    expect(aaplObs.acknowledgments).toEqual([]);
+  });
+
+  it('aborts MarketData.recover cleanly with SkippedReadOnly and zero store writes under RecoveryOnly', async () => {
+    const h = await createHarness();
+    h.setWritable(false);
+    const beforeReadOnly = await snapshotAllStores(h.persistence);
+    server.setStockCandles('AAPL', {
+      t: [nyCloseEpochSec('2026-11-27')],
+      o: [220],
+      h: [222],
+      l: [219],
+      c: [221],
+    });
+    const readOnly = await h.marketData.recover({
+      reviewDate: '2026-11-27',
+      instruments: [{ symbol: 'AAPL', instrumentKind: 'Stock', earliestRelevantDate: '2026-11-27' }],
+    });
+    expect(readOnly.status).toBe('SkippedReadOnly');
+    expect(await snapshotAllStores(h.persistence)).toEqual(beforeReadOnly);
+  });
+
+  it('never overwrites an effective Manual Mark across arbitrary sequences of Manual saves and Provider recoveries (AC-MARK-002)', async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(
+          fc.oneof(
+            fc.record({ op: fc.constant('manual' as const), cents: fc.integer({ min: 1000, max: 30000 }) }),
+            fc.record({ op: fc.constant('recover' as const), cents: fc.integer({ min: 1000, max: 30000 }) }),
+            fc.record({ op: fc.constant('ack' as const) }),
+          ),
+          { minLength: 1, maxLength: 8 },
+        ),
+        async (ops) => {
+          server.clearFixtures();
+          const h = await createHarness();
+          let manualLockedCents: number | null = null;
+          for (const step of ops) {
+            if (step.op === 'manual') {
+              await h.marketData.save({
+                kind: 'SaveManualMark',
+                symbol: 'NVDA',
+                sessionDate: '2026-11-27',
+                price: (step.cents / 100).toFixed(2),
+                intent: 'Override',
+              });
+              manualLockedCents = step.cents;
+            } else if (step.op === 'ack') {
+              await h.marketData.save({
+                kind: 'AssertUnavailable',
+                symbol: 'NVDA',
+                sessionDate: '2026-11-27',
+              });
+            } else {
+              const p = Number((step.cents / 100).toFixed(2));
+              server.setStockCandles('NVDA', {
+                t: [nyCloseEpochSec('2026-11-27')],
+                o: [p],
+                h: [p + 1],
+                l: [Math.max(0.01, p - 1)],
+                c: [p],
+              });
+              await h.marketData.recover({
+                reviewDate: '2026-11-27',
+                instruments: [{ symbol: 'NVDA', instrumentKind: 'Stock', earliestRelevantDate: '2026-11-27' }],
+                forceRefresh: true,
+              });
+            }
+          }
+
+          if (manualLockedCents !== null) {
+            const frames = await h.marketData.resolveFrames({
+              symbols: ['NVDA'],
+              expectedSessionDate: '2026-11-27',
+            });
+            const m = frames.bySymbol.NVDA?.todayMark;
+            expect(m?.source).toBe('Manual');
+            expect(m?.price).toEqual(
+              ExactNumber.toJSON(fromDecimalString((manualLockedCents / 100).toFixed(2))),
+            );
+          }
+        },
+      ),
+      { numRuns: 10 },
+    );
+  });
+});

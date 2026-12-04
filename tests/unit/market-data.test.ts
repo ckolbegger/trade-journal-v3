@@ -294,7 +294,7 @@ describe('MarketData seam', () => {
       });
 
       const series = await persistence.runReadTransaction(
-        ['market_meta', 'market_marks', 'market_acknowledgments'],
+        ['market_meta', 'market_marks', 'market_bars', 'market_acknowledgments'],
         async (tx) => {
           const getAllSpy = vi.spyOn(tx, 'getAll');
           const getAllByIndexSpy = vi.spyOn(tx, 'getAllByIndex');

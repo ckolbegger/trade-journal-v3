@@ -539,7 +539,7 @@ export function App() {
         }
         if (res.status === 'ReviewChanged') {
           try {
-            const refreshed = await runtime.dailyReview.open(cr.reviewDate);
+            const refreshed = await runtime.dailyReview.open(cr.reviewDate, { autoRecover: false });
             if (seq !== replaySeqRef.current) {
               return { ok: false, message: res.reason };
             }
@@ -774,11 +774,13 @@ export function App() {
           <div hidden={activeTab !== 'about'}>
             <AboutView
               workspaceStatus={screen.workspaceStatus}
+              marketData={runtime.marketData}
               writable={!screen.recoveryOnly}
               durabilityBusy={durabilityBusy}
               onSaveTimeZone={handleSaveTimeZone}
               onRequestDurability={handleRequestDurability}
               onRerunReadiness={rerunReadinessInPlace}
+              onProviderChanged={() => setTradesRefreshKey((k) => k + 1)}
               onDirtyChange={setAboutDirty}
             />
           </div>

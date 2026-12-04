@@ -143,7 +143,7 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
           {model.symbol} price
           {!geom.narrow && (
             <tspan dx="8" fontSize="10.5" fontWeight="400" fill="#55524b">
-              one Mark per session
+              {geom.priceCandles.length > 0 ? 'daily OHLC bars & closing Marks' : 'one Mark per session'}
             </tspan>
           )}
         </text>
@@ -208,9 +208,39 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
             strokeWidth="1.4"
           />
         ))}
+        {geom.priceCandles.map((candle) => {
+          const fill = DOT_FILL_BY_TONE[candle.tone];
+          return (
+            <g
+              key={`pc-${candle.sessionIndex}`}
+              data-testid={`price-candle-${candle.sessionIndex}`}
+              data-tone={candle.tone}
+            >
+              <line
+                x1={candle.wickX.toFixed(1)}
+                y1={candle.wickY1.toFixed(1)}
+                x2={candle.wickX.toFixed(1)}
+                y2={candle.wickY2.toFixed(1)}
+                stroke={fill}
+                strokeWidth={candle.selected ? '1.8' : '1.3'}
+              />
+              <rect
+                x={candle.bodyX.toFixed(1)}
+                y={candle.bodyY.toFixed(1)}
+                width={candle.bodyWidth.toFixed(1)}
+                height={candle.bodyHeight.toFixed(1)}
+                fill={fill}
+                stroke={candle.selected ? '#1c1b19' : '#ffffff'}
+                strokeWidth={candle.selected ? '1.3' : '0.8'}
+                rx="1"
+              />
+            </g>
+          );
+        })}
         {geom.priceDots.map((dot) => (
           <circle
             key={`pd-${dot.sessionIndex}`}
+            data-testid={`price-dot-${dot.sessionIndex}`}
             cx={dot.cx.toFixed(1)}
             cy={dot.cy.toFixed(1)}
             r={dot.r}
@@ -515,6 +545,12 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
           <div>
             {model.symbol}: {hoveredSession.markDisplay ?? (hoveredSession.inProgress ? 'Market open' : 'No Mark')}
           </div>
+          {hoveredSession.bar && (
+            <div className={rpStyles.tooltipMuted}>
+              O {hoveredSession.bar.openDisplay} · H {hoveredSession.bar.highDisplay} · L{' '}
+              {hoveredSession.bar.lowDisplay} · C {hoveredSession.bar.closeDisplay}
+            </div>
+          )}
           {model.instrumentKind === 'Option' && (
             <div>
               {model.optionContract?.right ?? 'Option'}:{' '}

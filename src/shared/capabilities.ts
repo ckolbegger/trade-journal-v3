@@ -1,7 +1,7 @@
 export interface InstalledCapabilityManifest {
-  readonly manifestVersion: 9;
-  readonly releaseDeliverable: 'D9';
-  readonly schemaVersion: 8;
+  readonly manifestVersion: 10;
+  readonly releaseDeliverable: 'D10';
+  readonly schemaVersion: 9;
   readonly operations: readonly string[];
   readonly reportFamilies: readonly string[];
   readonly providerAdapters: readonly string[];
@@ -9,9 +9,9 @@ export interface InstalledCapabilityManifest {
 }
 
 export const INSTALLED_CAPABILITY_MANIFEST: InstalledCapabilityManifest = Object.freeze({
-  manifestVersion: 9,
-  releaseDeliverable: 'D9',
-  schemaVersion: 8,
+  manifestVersion: 10,
+  releaseDeliverable: 'D10',
+  schemaVersion: 9,
   operations: Object.freeze([
     'Workspace.initialize',
     'Workspace.getStatus',
@@ -36,6 +36,9 @@ export const INSTALLED_CAPABILITY_MANIFEST: InstalledCapabilityManifest = Object
     'MarketData.resolveFrames',
     'MarketData.readSeries',
     'MarketData.inspectObservations',
+    'MarketData.getProviderConfiguration',
+    'MarketData.configureProvider',
+    'MarketData.recover',
     'DailyReview.open',
     'DailyReview.getTrade',
     'DailyReview.getDebt',
@@ -46,6 +49,6 @@ export const INSTALLED_CAPABILITY_MANIFEST: InstalledCapabilityManifest = Object
     'TradeViewsAndReporting.replayTrade',
   ]),
   reportFamilies: Object.freeze([]),
-  providerAdapters: Object.freeze([]),
+  providerAdapters: Object.freeze(['marketdata_app']),
   backupSchemaRange: null,
 });

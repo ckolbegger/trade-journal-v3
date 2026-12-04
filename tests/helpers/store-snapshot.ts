@@ -21,6 +21,8 @@ const STORE_EXHAUSTIVENESS_GUARD: Record<StoreName, true> = {
   proj_trade_analysis_input: true,
   market_meta: true,
   market_marks: true,
+  market_bars: true,
+  market_provider_config: true,
   market_acknowledgments: true,
 };
 

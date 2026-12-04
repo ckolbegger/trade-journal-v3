@@ -413,6 +413,16 @@
   font-size: 0.9rem;
 }
 
+.alertWarning {
+  background: var(--warning-ground);
+  border: 1px solid var(--warning-line);
+  color: var(--warning-ink);
+  border-radius: var(--radius-md);
+  padding: 11px 14px;
+  margin-bottom: 14px;
+  font-size: 0.9rem;
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;
@@ -435,6 +445,7 @@
 
 .mono {
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .warningText {

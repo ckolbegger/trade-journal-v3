@@ -14,7 +14,13 @@ import {
   type Journal,
   type PrimaryEmotion,
 } from '../journal/journal';
-import { createMarketData, type MarketData } from '../market-data/market-data';
+import {
+  createMarketData,
+  type MarketData,
+  type ProviderConfigurationStatus,
+  type RecoverInstrumentTarget,
+} from '../market-data/market-data';
+import type { ProviderDiagnostic } from '../market-data/pricing-provider';
 import {
   countTradingSessionsBetween,
   formatSessionDateShort,
@@ -49,6 +55,7 @@ import {
 import {
   formatOptionContractLabel,
   type OptionContractSpec,
+  type OptionRight,
   type PlanConditionRecord,
   type PositionSide,
   type TradeInstrumentKind,
@@ -100,6 +107,8 @@ export interface DailyReviewMarkRow {
   readonly underlyingSymbol: string;
   readonly displayLabel: string;
   readonly expirationDate: string | null;
+  readonly optionRight: OptionRight | null;
+  readonly optionStrike: Rational | null;
   readonly earliestEntryDate: string;
   readonly openTradeCount: number;
   readonly priorSessionDate: string | null;
@@ -107,8 +116,10 @@ export interface DailyReviewMarkRow {
   readonly referencePrice: Rational | null;
   readonly todayMarkDisplay: string | null;
   readonly todayMarkRaw: string;
+  readonly todayMarkSource: 'Manual' | 'Provider' | null;
   readonly todayUnavailableAcknowledged: boolean;
   readonly skippedMarksByDate: Readonly<Record<string, string>>;
+  readonly skippedMarkSourcesByDate: Readonly<Record<string, 'Manual' | 'Provider' | null>>;
   readonly skippedUnavailableByDate: Readonly<Record<string, boolean>>;
 }
 
@@ -274,10 +285,17 @@ export interface DailyReviewAfterCutoffTrade {
   readonly entrySessionDateShort: string;
 }
 
+export interface DailyReviewOpenOptions {
+  readonly forceRefresh?: boolean;
+  readonly autoRecover?: boolean;
+}
+
 export interface DailyReviewViewModel {
   readonly reviewDate: string;
   readonly reviewDateShort: string;
   readonly completionState: DailyReviewCompletionState;
+  readonly providerStatus: ProviderConfigurationStatus;
+  readonly providerDiagnostics: readonly ProviderDiagnostic[];
   readonly expectedSnapshot: DailyReviewExpectedSnapshot;
   readonly marks: readonly DailyReviewMarkRow[];
   readonly skippedSessions: readonly { readonly date: string; readonly short: string }[];
@@ -345,7 +363,7 @@ export type DailyReviewSaveResult =
   | RuntimeNotWritableResult;
 
 export interface DailyReview {
-  open(reviewDate?: string): Promise<DailyReviewViewModel>;
+  open(reviewDate?: string, options?: DailyReviewOpenOptions): Promise<DailyReviewViewModel>;
   getTrade(tradeId: string, reviewDate?: string): Promise<DailyReviewTradeItem | null>;
   getDebt(debtId: string): Promise<DailyReviewDebtItem | null>;
   save(command: DailyReviewSaveCommand): Promise<DailyReviewSaveResult>;
@@ -583,7 +601,145 @@ export function createDailyReview(options: {
   const journal = options.journal ?? createJournal({ persistence, clock });
   const marketData = options.marketData ?? createMarketData({ persistence, clock });
 
-  async function buildOpenView(reviewDateOverride?: string): Promise<DailyReviewViewModel> {
+  const sortExecs = (list: readonly ExecutionRecord[]): ExecutionRecord[] =>
+    [...list].sort((a, b) => {
+      const byTime = a.economicTime.localeCompare(b.economicTime);
+      return byTime !== 0 ? byTime : a.recordedSequence - b.recordedSequence;
+    });
+
+  function selectOpenTradesAtCutoff(params: {
+    readonly trades: readonly TradeRecordRow[];
+    readonly execsByTrade: ReadonlyMap<string, readonly ExecutionRecord[]>;
+    readonly stratObjMap: ReadonlyMap<
+      string,
+      NonNullable<Parameters<typeof analyzeTradeAsOfSession>[0]['strategy']>
+    >;
+    readonly reviewDate: string;
+    readonly marksBySymbol: ReadonlyMap<string, readonly MarketMarkRecord[]>;
+    readonly ackSet: ReadonlySet<string>;
+    readonly evaluateOpen: boolean;
+  }) {
+
+    const openAtCutoff: {
+      trade: TradeRecordRow;
+      strategy: Parameters<typeof analyzeTradeAsOfSession>[0]['strategy'];
+      execsAsOf: ExecutionRecord[];
+      analysis: TradeSessionAnalysis;
+      entrySessionDate: string;
+    }[] = [];
+    const openedAfterCutoffTrades: DailyReviewAfterCutoffTrade[] = [];
+
+    for (const t of params.trades) {
+      if (t.lifecycleState !== 'Open' && t.lifecycleState !== 'Closed') continue;
+      const sorted = sortExecs(params.execsByTrade.get(t.id) ?? []);
+      if (t.lifecycleState === 'Closed') {
+        const closedAtIso =
+          t.closedAt ?? (sorted.length > 0 ? sorted[sorted.length - 1]!.economicTime : null);
+        if (!closedAtIso || getExchangeDateForInstant(new Date(closedAtIso)) <= params.reviewDate) {
+          continue;
+        }
+      }
+      const execsAsOf = sorted.filter(
+        (ex) => getExchangeDateForInstant(new Date(ex.economicTime)) <= params.reviewDate,
+      );
+      if (execsAsOf.length === 0) {
+        if (
+          params.evaluateOpen &&
+          sorted.length > 0 &&
+          (t.lifecycleState === 'Open' || t.lifecycleState === 'Closed')
+        ) {
+          const firstDate = getExchangeDateForInstant(new Date(sorted[0]!.economicTime));
+          openedAfterCutoffTrades.push({
+            tradeId: t.id,
+            symbol: t.symbol,
+            entrySessionDate: firstDate,
+            entrySessionDateShort: formatSessionDateShort(firstDate),
+          });
+        }
+        continue;
+      }
+
+      const strat = params.stratObjMap.get(t.strategyId);
+      const analysis = analyzeTradeAsOfSession({
+        trade: t,
+        strategy: strat,
+        sortedExecutions: execsAsOf,
+        asOfSessionDate: params.reviewDate,
+        marksBySymbol: params.marksBySymbol,
+        ackSet: params.ackSet,
+        calendar: nyseSessionCalendar,
+        storedLifecycleStateOverride: t.lifecycleState === 'Closed' ? 'Open' : t.lifecycleState,
+        evaluateOpen: params.evaluateOpen,
+      });
+      if (!isPositive(analysis.derived.openShares)) continue;
+
+      openAtCutoff.push({
+        trade: t,
+        strategy: strat,
+        execsAsOf,
+        analysis,
+        entrySessionDate: analysis.entrySessionDate!,
+      });
+    }
+
+    return { openAtCutoff, openedAfterCutoffTrades };
+  }
+
+  async function collectRecoveryTargets(reviewDate: string): Promise<readonly RecoverInstrumentTarget[]> {
+    return persistence.runReadTransaction(
+      ['trades', 'executions', 'catalog_strategies'],
+      async (tx) => {
+        const [allTrades, allExecs, strategies] = await Promise.all([
+          tx.getAll('trades'),
+          tx.getAll('executions'),
+          tx.getAll('catalog_strategies'),
+        ]);
+        const execsByTrade = new Map<string, ExecutionRecord[]>();
+        for (const ex of allExecs) {
+          const list = execsByTrade.get(ex.tradeId) ?? [];
+          list.push(ex);
+          execsByTrade.set(ex.tradeId, list);
+        }
+        const stratObjMap = new Map(strategies.map((s) => [s.id, s]));
+        const emptyMarks = new Map<string, MarketMarkRecord[]>();
+        const emptyAcks = new Set<string>();
+        const { openAtCutoff } = selectOpenTradesAtCutoff({
+          trades: allTrades,
+          execsByTrade,
+          stratObjMap,
+          reviewDate,
+          marksBySymbol: emptyMarks,
+          ackSet: emptyAcks,
+          evaluateOpen: false,
+        });
+
+        const targets = resolveRequiredMarkTargets({
+          openTrades: openAtCutoff.map(({ trade, analysis, entrySessionDate }) => ({
+            trade,
+            shape: analysis.shape,
+            derived: analysis.derived,
+            entrySessionDate,
+          })),
+          asOfSessionDate: reviewDate,
+          marksBySymbol: emptyMarks,
+          ackSet: emptyAcks,
+        });
+        return targets.map((tgt) => ({
+          symbol: tgt.symbol,
+          instrumentKind: tgt.instrumentKind,
+          earliestRelevantDate: tgt.earliestEntryDate ?? reviewDate,
+        }));
+      },
+    );
+  }
+
+  async function buildOpenView(
+    reviewDateOverride?: string,
+    providerContext: {
+      readonly providerStatus: ProviderConfigurationStatus;
+      readonly providerDiagnostics: readonly ProviderDiagnostic[];
+    } = { providerStatus: 'Disabled', providerDiagnostics: [] },
+  ): Promise<DailyReviewViewModel> {
     const reviewDate = reviewDateOverride ?? getLatestCompletedSessionDate(clock.now());
 
     return persistence.runReadTransaction(
@@ -599,6 +755,7 @@ export function createDailyReview(options: {
         'catalog_close_reasons',
         'market_meta',
         'market_marks',
+        'market_bars',
         'market_acknowledgments',
         'journal_entries',
         'journal_debt',
@@ -650,6 +807,7 @@ export function createDailyReview(options: {
 
         const {
           marksBySymbol,
+          barsBySymbol,
           activeAckSet: ackSet,
           activeAckDatesBySymbol: ackDatesBySymbol,
         } = marketSeries;
@@ -677,70 +835,17 @@ export function createDailyReview(options: {
           }
         }
 
-        const sortExecs = (list: readonly ExecutionRecord[]): ExecutionRecord[] =>
-          [...list].sort((a, b) => {
-            const byTime = a.economicTime.localeCompare(b.economicTime);
-            return byTime !== 0 ? byTime : a.recordedSequence - b.recordedSequence;
-          });
-
         // StateAtEconomicCutoff(Open): trades with earliest execution exchange date <= reviewDate
         // and derived openShares > 0 as of reviewDate.
-        const openAtCutoff: {
-          trade: TradeRecordRow;
-          strategy: Parameters<typeof analyzeTradeAsOfSession>[0]['strategy'];
-          execsAsOf: ExecutionRecord[];
-          analysis: TradeSessionAnalysis;
-          entrySessionDate: string;
-        }[] = [];
-        const openedAfterCutoffTrades: DailyReviewAfterCutoffTrade[] = [];
-
-        for (const t of trades) {
-          const sorted = sortExecs(execsByTrade.get(t.id) ?? []);
-          if (t.lifecycleState === 'Closed') {
-            const closedAtIso =
-              t.closedAt ?? (sorted.length > 0 ? sorted[sorted.length - 1]!.economicTime : null);
-            if (!closedAtIso || getExchangeDateForInstant(new Date(closedAtIso)) <= reviewDate) {
-              continue;
-            }
-          }
-          const execsAsOf = sorted.filter(
-            (ex) => getExchangeDateForInstant(new Date(ex.economicTime)) <= reviewDate,
-          );
-          if (execsAsOf.length === 0) {
-            if (sorted.length > 0 && (t.lifecycleState === 'Open' || t.lifecycleState === 'Closed')) {
-              const firstDate = getExchangeDateForInstant(new Date(sorted[0]!.economicTime));
-              openedAfterCutoffTrades.push({
-                tradeId: t.id,
-                symbol: t.symbol,
-                entrySessionDate: firstDate,
-                entrySessionDateShort: formatSessionDateShort(firstDate),
-              });
-            }
-            continue;
-          }
-
-          const strat = stratObjMap.get(t.strategyId);
-          const analysis = analyzeTradeAsOfSession({
-            trade: t,
-            strategy: strat,
-            sortedExecutions: execsAsOf,
-            asOfSessionDate: reviewDate,
-            marksBySymbol,
-            ackSet,
-            calendar: nyseSessionCalendar,
-            storedLifecycleStateOverride: t.lifecycleState === 'Closed' ? 'Open' : t.lifecycleState,
-            evaluateOpen: true,
-          });
-          if (!isPositive(analysis.derived.openShares)) continue;
-
-          openAtCutoff.push({
-            trade: t,
-            strategy: strat,
-            execsAsOf,
-            analysis,
-            entrySessionDate: analysis.entrySessionDate!,
-          });
-        }
+        const { openAtCutoff, openedAfterCutoffTrades } = selectOpenTradesAtCutoff({
+          trades,
+          execsByTrade,
+          stratObjMap,
+          reviewDate,
+          marksBySymbol,
+          ackSet,
+          evaluateOpen: true,
+        });
 
         // Build grouped Marks rows (Underlying first, followed by live Option contracts)
         const markTargets = resolveRequiredMarkTargets({
@@ -783,12 +888,14 @@ export function createDailyReview(options: {
         const marks: DailyReviewMarkRow[] = markTargets.map((target) => {
           const symMarks = marksBySymbol.get(target.symbol) ?? [];
           const skippedMarksByDate: Record<string, string> = {};
+          const skippedMarkSourcesByDate: Record<string, 'Manual' | 'Provider' | null> = {};
           const skippedUnavailableByDate: Record<string, boolean> = {};
           for (const sk of skippedSessions) {
             const skMark = symMarks.find((m) => m.sessionDate === sk.date);
             skippedMarksByDate[sk.date] = skMark
               ? formatMarkRaw(ExactNumber.fromJSON(skMark.price))
               : '';
+            skippedMarkSourcesByDate[sk.date] = skMark?.source ?? null;
             skippedUnavailableByDate[sk.date] = ackSet.has(`${target.symbol}::${sk.date}`);
           }
           return {
@@ -797,6 +904,8 @@ export function createDailyReview(options: {
             underlyingSymbol: target.underlyingSymbol,
             displayLabel: target.displayLabel,
             expirationDate: target.expirationDate,
+            optionRight: target.optionRight,
+            optionStrike: target.optionStrike,
             earliestEntryDate: target.earliestEntryDate ?? reviewDate,
             openTradeCount: target.openTradeCount,
             priorSessionDate: target.priorSessionDate,
@@ -804,8 +913,10 @@ export function createDailyReview(options: {
             referencePrice: target.referencePrice,
             todayMarkDisplay: target.todayMarkDisplay,
             todayMarkRaw: target.todayMarkRaw,
+            todayMarkSource: target.todayMark?.source ?? null,
             todayUnavailableAcknowledged: target.todayUnavailableAcknowledged,
             skippedMarksByDate,
+            skippedMarkSourcesByDate,
             skippedUnavailableByDate,
           };
         });
@@ -966,6 +1077,7 @@ export function createDailyReview(options: {
               asOfSessionDate: reviewDate,
               expectedLatestCompletedSessionDate: reviewDate,
               effectiveUnderlyingMarks: symMarks,
+              effectiveUnderlyingBars: barsBySymbol.get(trade.symbol) ?? [],
               effectiveOptionMarks: optMarks,
               acknowledgedUnderlyingDates: ackDatesBySymbol.get(trade.symbol) ?? [],
               acknowledgedOptionDates: activeOptionContract
@@ -1324,6 +1436,7 @@ export function createDailyReview(options: {
             asOfSessionDate: reviewDate,
             expectedLatestCompletedSessionDate: reviewDate,
             effectiveUnderlyingMarks: symMarks,
+            effectiveUnderlyingBars: barsBySymbol.get(t.symbol) ?? [],
             effectiveOptionMarks: optMarks,
             acknowledgedUnderlyingDates: ackDatesBySymbol.get(t.symbol) ?? [],
             acknowledgedOptionDates: closedShape.activeOptionContract
@@ -1436,6 +1549,8 @@ export function createDailyReview(options: {
           reviewDate,
           reviewDateShort: formatSessionDateShort(reviewDate),
           completionState,
+          providerStatus: providerContext.providerStatus,
+          providerDiagnostics: providerContext.providerDiagnostics,
           expectedSnapshot,
           marks,
           skippedSessions,
@@ -1461,12 +1576,45 @@ export function createDailyReview(options: {
   }
 
   return {
-    open(reviewDate?: string) {
-      return buildOpenView(reviewDate);
+    async open(reviewDateOverride?: string, openOptions?: DailyReviewOpenOptions) {
+      const reviewDate = reviewDateOverride ?? getLatestCompletedSessionDate(clock.now());
+      let providerStatus: ProviderConfigurationStatus = 'Disabled';
+      let providerDiagnostics: readonly ProviderDiagnostic[] = [];
+
+      try {
+        const config = await marketData.getProviderConfiguration();
+        providerStatus = config.status;
+        if (config.status === 'Enabled' && openOptions?.autoRecover !== false) {
+          const instruments = await collectRecoveryTargets(reviewDate);
+          if (instruments.length > 0) {
+            const rec = await marketData.recover({
+              reviewDate,
+              instruments,
+              forceRefresh: openOptions?.forceRefresh,
+            });
+            providerStatus = rec.providerStatus;
+            providerDiagnostics = rec.diagnostics;
+          }
+        }
+      } catch (err) {
+        providerDiagnostics = [
+          {
+            symbol: 'MarketData.app',
+            code: 'UpstreamError',
+            message:
+              err instanceof Error ? err.message : 'Automated mark recovery failed unexpectedly.',
+          },
+        ];
+      }
+
+      return buildOpenView(reviewDate, { providerStatus, providerDiagnostics });
     },
 
     async getTrade(tradeId: string, reviewDate?: string) {
-      const view = await buildOpenView(reviewDate);
+      const view = await buildOpenView(reviewDate, {
+        providerStatus: 'Disabled',
+        providerDiagnostics: [],
+      });
       return view.trades.find((t) => t.tradeId === tradeId) ?? null;
     },
 
@@ -1559,9 +1707,11 @@ export function createDailyReview(options: {
                 saveSymbols.add(ex.optionContract.occKey);
               }
             }
-            const marketSeries = await marketData.loadEffectiveSeriesForSymbolsInTx(tx, [
-              ...saveSymbols,
-            ]);
+            const marketSeries = await marketData.loadEffectiveSeriesForSymbolsInTx(
+              tx,
+              [...saveSymbols],
+              { includeBars: false },
+            );
 
             // ExpectedSnapshot recheck (AC-REV-005): zero writes if Marks, Trade, or Action changed
             const currentMarketSnapshot = marketSeries.snapshotId;

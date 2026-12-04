@@ -12,7 +12,12 @@ import {
   type Journal,
 } from '../../src/journal/journal';
 import { createMarketData, type MarketData } from '../../src/market-data/market-data';
+import { createMarketDataAppProvider } from '../../src/market-data/marketdata-app-provider';
 import { createPersistenceSeam, type PersistenceSeam } from '../../src/persistence/idb';
+import {
+  createLocalSecretStore,
+  type LocalSecretStore,
+} from '../../src/persistence/local-secrets';
 import { createRuntimeReadinessController } from '../../src/runtime/readiness';
 import { createManualClock } from '../../src/shared/clock';
 import type { WriteGateDecision } from '../../src/persistence/idb';
@@ -31,6 +36,7 @@ export interface TestJournalHarness {
   readonly tradeRecord: TradeRecord;
   readonly workflows: TradeWorkflows;
   readonly marketData: MarketData;
+  readonly localSecrets: LocalSecretStore;
   readonly dailyReview: DailyReview;
   readonly views: TradeViewsAndReporting;
   readonly accountId: string;
@@ -78,8 +84,14 @@ export interface TestJournalHarness {
   }): Promise<{ factRevision: number }>;
 }
 
+export interface TestJournalHarnessOptions {
+  readonly pricingBaseUrl?: string;
+  readonly pricingFetchImpl?: typeof fetch;
+}
+
 export async function createTestJournalHarness(
   initialIso = '2026-11-02T15:00:00.000Z',
+  options?: TestJournalHarnessOptions,
 ): Promise<TestJournalHarness> {
   const idb = new IDBFactory();
   const clock = createManualClock(initialIso);
@@ -92,6 +104,10 @@ export async function createTestJournalHarness(
   };
 
   const persistence = createPersistenceSeam({
+    indexedDB: idb,
+    writeGate: { checkWritable: () => gateHolder.checkWritable() },
+  });
+  const localSecrets = createLocalSecretStore({
     indexedDB: idb,
     writeGate: { checkWritable: () => gateHolder.checkWritable() },
   });
@@ -122,7 +138,17 @@ export async function createTestJournalHarness(
     requestPersistentStorage: async () => ({ state: 'Protected' }),
   });
   const tradeRecord = createTradeRecord({ persistence });
-  const marketData = createMarketData({ persistence, clock });
+  const marketData = createMarketData({
+    persistence,
+    clock,
+    localSecrets,
+    pricingProviders: {
+      marketdata_app: createMarketDataAppProvider({
+        ...(options?.pricingBaseUrl ? { baseUrl: options.pricingBaseUrl } : {}),
+        ...(options?.pricingFetchImpl ? { fetchImpl: options.pricingFetchImpl } : {}),
+      }),
+    },
+  });
   const workflows = createTradeWorkflows({ persistence, clock, tradeRecord, journal, marketData });
   const dailyReview = createDailyReview({ persistence, clock, tradeRecord, journal, marketData });
   const views = createTradeViews({ persistence, clock, tradeRecord, journal, marketData });
@@ -307,6 +333,7 @@ export async function createTestJournalHarness(
     tradeRecord,
     workflows,
     marketData,
+    localSecrets,
     dailyReview,
     views,
     accountId,

@@ -609,3 +609,110 @@ describe('ReplayOverlay & ReplayStrip components (jsdom)', () => {
     resolveDecline({ ok: true });
   });
 });
+
+function buildOhlcMixedSampleView(): TradeReplayView {
+  const replay = replayTrade({
+    tradeId: 'trd-ui-ohlc',
+    symbol: 'AXIO',
+    sessions: ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05'],
+    reviewDate: '2026-11-05',
+    plan: makeLongStockPlan(),
+    originalPlannedRisk: ser('300.00'),
+    originalPlannedReward: ser('600.00'),
+    executions: [makeExecution({ tradeId: 'trd-ui-ohlc' })],
+    effectiveMarks: [
+      { sessionDate: '2026-11-02', price: ser('52.00') },
+      { sessionDate: '2026-11-03', price: ser('53.00') },
+      // 2026-11-04 is Missing
+      { sessionDate: '2026-11-05', price: ser('48.50') },
+    ],
+    effectiveBars: [
+      {
+        sessionDate: '2026-11-02',
+        open: ser('50.50'),
+        high: ser('53.20'),
+        low: ser('49.80'),
+        close: ser('52.00'),
+      },
+      {
+        sessionDate: '2026-11-05',
+        open: ser('51.00'),
+        high: ser('51.80'),
+        low: ser('47.50'),
+        close: ser('48.50'),
+      },
+    ],
+    calendar: nyseSessionCalendar,
+  });
+
+  const base = buildSampleView();
+  return {
+    ...base,
+    trade: { ...base.trade, id: 'trd-ui-ohlc' },
+    replay,
+  };
+}
+
+describe('CorridorChart & ReplayOverlay OHLC candlesticks (D10-12)', () => {
+  it('renders SVG candlesticks on Bar sessions, close-only dots on Mark-only sessions, and nothing on gaps (AC-MARK-004)', () => {
+    const view = buildOhlcMixedSampleView();
+    render(<ReplayOverlay view={view} returnLabel="Back to Trade" onClose={vi.fn()} />);
+
+    const svg = screen.getByRole('img', { name: /AXIO Corridor Replay chart/ });
+    expect(within(svg).getByTestId('price-candle-0')).toHaveAttribute('data-tone', 'up');
+    expect(within(svg).getByTestId('price-candle-3')).toHaveAttribute('data-tone', 'down');
+    expect(within(svg).getByTestId('price-dot-1')).toBeInTheDocument();
+    expect(within(svg).queryByTestId('price-dot-0')).not.toBeInTheDocument();
+    expect(within(svg).queryByTestId('price-dot-3')).not.toBeInTheDocument();
+    expect(within(svg).queryByTestId('price-candle-2')).not.toBeInTheDocument();
+    expect(within(svg).queryByTestId('price-dot-2')).not.toBeInTheDocument();
+  });
+
+  it('surfaces exact OHLC values in hover tooltip and Session Readout only on Bar sessions', () => {
+    const view = buildOhlcMixedSampleView();
+    render(<ReplayOverlay view={view} returnLabel="Back to Trade" onClose={vi.fn()} />);
+
+    fireEvent.mouseMove(screen.getByTestId('corridor-hit-0'), { clientX: 120, clientY: 120 });
+    const tip = screen.getByTestId('corridor-tooltip');
+    expect(tip).toHaveTextContent('O $50.50 · H $53.20 · L $49.80 · C $52.00');
+
+    // Select Bar session 0 -> Readout shows AXIO OHLC
+    fireEvent.click(screen.getByTestId('corridor-hit-0'));
+    const readout = screen.getByRole('complementary', { name: 'Session readout' });
+    expect(within(readout).getByText('AXIO OHLC')).toBeInTheDocument();
+    expect(within(readout).getByText('O $50.50 · H $53.20 · L $49.80 · C $52.00')).toBeInTheDocument();
+
+    // Select Close-only session 1 -> Readout omits OHLC
+    fireEvent.click(screen.getByTestId('corridor-hit-1'));
+    expect(within(readout).queryByText('AXIO OHLC')).not.toBeInTheDocument();
+  });
+
+  it('renders Open/High/Low/Close columns in Accessible session table when Bars exist and omits them for close-only trades', () => {
+    const ohlcView = buildOhlcMixedSampleView();
+    render(<ReplayOverlay view={ohlcView} returnLabel="Back to Trade" onClose={vi.fn()} />);
+
+    const table = screen.getByRole('table', { name: 'Replay sessions' });
+    const headers = within(table)
+      .getAllByRole('columnheader')
+      .map((th) => th.textContent);
+    expect(headers).toContain('Day Open');
+    expect(headers).toContain('Day High');
+    expect(headers).toContain('Day Low');
+    expect(headers).toContain('Day Close');
+
+    const rows = within(table).getAllByRole('row');
+    expect(rows[1]).toHaveTextContent('$50.50');
+    expect(rows[1]).toHaveTextContent('$53.20');
+    expect(rows[2]).not.toHaveTextContent('$50.50');
+
+    cleanup();
+    const closeOnlyView = buildSampleView();
+    render(<ReplayOverlay view={closeOnlyView} returnLabel="Back to Trade" onClose={vi.fn()} />);
+    const closeTable = screen.getByRole('table', { name: 'Replay sessions' });
+    const closeHeaders = within(closeTable)
+      .getAllByRole('columnheader')
+      .map((th) => th.textContent);
+    expect(closeHeaders).not.toContain('Day Open');
+    expect(closeHeaders).not.toContain('Day High');
+  });
+});

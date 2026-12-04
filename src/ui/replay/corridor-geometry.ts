@@ -46,6 +46,20 @@ export interface PriceRun {
   readonly path: string;
 }
 
+export interface PriceCandle {
+  readonly sessionIndex: number;
+  readonly x: number;
+  readonly bodyX: number;
+  readonly bodyWidth: number;
+  readonly bodyY: number;
+  readonly bodyHeight: number;
+  readonly wickX: number;
+  readonly wickY1: number;
+  readonly wickY2: number;
+  readonly tone: 'up' | 'down' | 'flat';
+  readonly selected: boolean;
+}
+
 export interface MissingMarkBand {
   readonly sessionIndex: number;
   readonly x: number;
@@ -98,6 +112,7 @@ export interface CorridorGeometry {
   readonly priceTicks: readonly AxisTick[];
   readonly priceRefLines: readonly PriceRefLine[];
   readonly priceRuns: readonly PriceRun[];
+  readonly priceCandles: readonly PriceCandle[];
   readonly priceDots: readonly {
     readonly sessionIndex: number;
     readonly cx: number;
@@ -417,6 +432,9 @@ export function buildCorridorGeometry(
 
   for (const s of model.sessions) {
     if (s.mark !== null) priceVals.push(toNum(s.mark));
+    if (s.bar !== null) {
+      priceVals.push(toNum(s.bar.high), toNum(s.bar.low));
+    }
     if (!isOption) {
       for (const ex of s.executionsToday) {
         priceVals.push(toNum(ex.fillPrice));
@@ -477,6 +495,7 @@ export function buildCorridorGeometry(
 
   const priceRuns: PriceRun[] = [];
   let curPricePts: { sessionIndex: number; x: number; y: number }[] | null = null;
+  const priceCandles: PriceCandle[] = [];
   const priceDots: {
     sessionIndex: number;
     cx: number;
@@ -485,6 +504,7 @@ export function buildCorridorGeometry(
     selected: boolean;
   }[] = [];
 
+  const bodyWidth = clamp(slotWidth * 0.42, 4, 14);
   for (const s of model.sessions) {
     if (s.mark === null) {
       curPricePts = null;
@@ -493,7 +513,37 @@ export function buildCorridorGeometry(
     const cx = xAt(s.index);
     const cy = yPrice(toNum(s.mark));
     const isSel = s.index === selectedIndex;
-    priceDots.push({ sessionIndex: s.index, cx, cy, r: isSel ? 5 : 2.8, selected: isSel });
+    if (s.bar !== null) {
+      const yOpen = yPrice(toNum(s.bar.open));
+      const yClose = yPrice(toNum(s.bar.close));
+      const yHigh = yPrice(toNum(s.bar.high));
+      const yLow = yPrice(toNum(s.bar.low));
+      const rawBodyH = Math.abs(yClose - yOpen);
+      const bodyHeight = Math.max(1.5, rawBodyH);
+      const bodyY =
+        rawBodyH < 1.5
+          ? clamp(
+              clamp((yOpen + yClose) / 2 - bodyHeight / 2, yHigh, Math.max(yHigh, yLow - bodyHeight)),
+              priceTop,
+              Math.max(priceTop, priceBottom - bodyHeight),
+            )
+          : Math.min(yOpen, yClose);
+      priceCandles.push({
+        sessionIndex: s.index,
+        x: cx,
+        bodyX: cx - bodyWidth / 2,
+        bodyWidth,
+        bodyY,
+        bodyHeight,
+        wickX: cx,
+        wickY1: Math.min(yHigh, bodyY),
+        wickY2: Math.max(yLow, bodyY + bodyHeight),
+        tone: s.bar.tone,
+        selected: isSel,
+      });
+    } else {
+      priceDots.push({ sessionIndex: s.index, cx, cy, r: isSel ? 5 : 2.8, selected: isSel });
+    }
     if (!curPricePts) {
       curPricePts = [];
       priceRuns.push({ sessionIndices: [], path: '' });
@@ -511,7 +561,10 @@ export function buildCorridorGeometry(
     selSession && selSession.mark !== null && selSession.markDisplay
       ? {
           x: xAt(selectedIndex) - (selectedIndex === n - 1 && n > 1 ? 6 : 0),
-          y: yPrice(toNum(selSession.mark)) - 9,
+          y:
+            (selSession.bar
+              ? Math.min(yPrice(toNum(selSession.bar.high)), yPrice(toNum(selSession.mark)))
+              : yPrice(toNum(selSession.mark))) - 9,
           text: selSession.markDisplay,
           anchor: (selectedIndex === n - 1 && n > 1 ? 'end' : 'middle') as
             | 'start'
@@ -856,6 +909,7 @@ export function buildCorridorGeometry(
     priceTicks,
     priceRefLines,
     priceRuns,
+    priceCandles,
     priceDots,
     selectedPriceLabel,
     execDiamonds,

@@ -4,7 +4,9 @@ import { ExactNumber, fromDecimalString } from '../../src/shared/exact-number';
 import {
   diffStopDisciplineDeviationRecords,
   reconcileStopDisciplineEpisodes,
+  replayTrade,
 } from '../../src/trade-analysis/replay';
+import { makeExecution, makeLongStockPlan, ser } from '../helpers/builders';
 
 describe('TradeAnalysis.replay (Continuous Stop-Discipline Episodes — AC-REV-004)', () => {
   it('groups consecutive Holds past Stop into ONE continuous episode with zero daily duplicates, splits separate episodes on recovery, and shrinks/voids on Exit', () => {
@@ -274,5 +276,196 @@ describe('TradeAnalysis.replay (Continuous Stop-Discipline Episodes — AC-REV-0
     expect(unvoidWrites[0]?.id).toBe(created.id);
     expect(unvoidWrites[0]?.recordedAt).toBe(created.recordedAt);
     expect(unvoidWrites[0]?.voided).toBe(false);
+  });
+});
+
+describe('TradeAnalysis.replay (OHLC Daily Bars — AC-MARK-004)', () => {
+  it('attaches exact OHLC DailyBar with tone ONLY on sessions holding a Mark + Bar', () => {
+    const model = replayTrade({
+      tradeId: 'trd-bars-mixed',
+      symbol: 'AXIO',
+      sessions: ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05'],
+      reviewDate: '2026-11-05',
+      plan: makeLongStockPlan(),
+      originalPlannedRisk: ser('300.00'),
+      executions: [makeExecution({ tradeId: 'trd-bars-mixed' })],
+      effectiveMarks: [
+        { sessionDate: '2026-11-02', price: ser('52.00') },
+        { sessionDate: '2026-11-03', price: ser('53.00') },
+        // 2026-11-04 is Missing
+        { sessionDate: '2026-11-05', price: ser('48.50') },
+      ],
+      effectiveBars: [
+        {
+          sessionDate: '2026-11-02',
+          open: ser('50.50'),
+          high: ser('52.75'),
+          low: ser('50.00'),
+          close: ser('52.00'),
+        },
+        {
+          sessionDate: '2026-11-05',
+          open: ser('51.00'),
+          high: ser('51.50'),
+          low: ser('48.00'),
+          close: ser('48.50'),
+        },
+      ],
+      calendar: nyseSessionCalendar,
+    });
+
+    const [s0, s1, s2, s3] = model.sessions;
+    expect(s0?.bar).not.toBeNull();
+    expect(s0?.bar?.tone).toBe('up');
+    expect(s0?.bar?.open).toEqual(fromDecimalString('50.50'));
+    expect(s0?.bar?.high).toEqual(fromDecimalString('52.75'));
+    expect(s0?.bar?.low).toEqual(fromDecimalString('50.00'));
+    expect(s0?.bar?.close).toEqual(fromDecimalString('52.00'));
+    expect(s0?.bar?.openDisplay).toBe('$50.50');
+    expect(s0?.bar?.highDisplay).toBe('$52.75');
+    expect(s0?.bar?.lowDisplay).toBe('$50.00');
+    expect(s0?.bar?.closeDisplay).toBe('$52.00');
+
+    expect(s1?.mark).toEqual(fromDecimalString('53.00'));
+    expect(s1?.bar).toBeNull();
+
+    expect(s2?.mark).toBeNull();
+    expect(s2?.missingMark).toBe(true);
+    expect(s2?.bar).toBeNull();
+
+    expect(s3?.bar?.tone).toBe('down');
+    expect(s3?.bar?.openDisplay).toBe('$51.00');
+    expect(s3?.bar?.closeDisplay).toBe('$48.50');
+  });
+
+  it('ignores a stray DailyBar on a session missing its Underlying Mark without fabricating valuation', () => {
+    const model = replayTrade({
+      tradeId: 'trd-stray-bar',
+      symbol: 'AXIO',
+      sessions: ['2026-11-02', '2026-11-03'],
+      reviewDate: '2026-11-03',
+      plan: makeLongStockPlan(),
+      originalPlannedRisk: ser('300.00'),
+      executions: [makeExecution({ tradeId: 'trd-stray-bar' })],
+      effectiveMarks: [{ sessionDate: '2026-11-02', price: ser('51.00') }],
+      effectiveBars: [
+        {
+          sessionDate: '2026-11-03',
+          open: ser('52.00'),
+          high: ser('53.00'),
+          low: ser('51.00'),
+          close: ser('52.50'),
+        },
+      ],
+      calendar: nyseSessionCalendar,
+    });
+
+    const gapSession = model.sessions[1]!;
+    expect(gapSession.mark).toBeNull();
+    expect(gapSession.missingMark).toBe(true);
+    expect(gapSession.totalPnl).toBeNull();
+    expect(gapSession.bar).toBeNull();
+  });
+
+  it('marks Doji Bar where open equals close with tone flat', () => {
+    const model = replayTrade({
+      tradeId: 'trd-doji',
+      symbol: 'AXIO',
+      sessions: ['2026-11-02'],
+      reviewDate: '2026-11-02',
+      plan: makeLongStockPlan(),
+      originalPlannedRisk: ser('300.00'),
+      executions: [makeExecution({ tradeId: 'trd-doji' })],
+      effectiveMarks: [{ sessionDate: '2026-11-02', price: ser('52.00') }],
+      effectiveBars: [
+        {
+          sessionDate: '2026-11-02',
+          open: ser('52.00'),
+          high: ser('55.00'),
+          low: ser('49.00'),
+          close: ser('52.00'),
+        },
+      ],
+      calendar: nyseSessionCalendar,
+    });
+
+    expect(model.sessions[0]?.bar?.tone).toBe('flat');
+    expect(model.sessions[0]?.bar?.high).toEqual(fromDecimalString('55.00'));
+    expect(model.sessions[0]?.bar?.low).toEqual(fromDecimalString('49.00'));
+  });
+
+  it('attaches Underlying DailyBar on Option Replay while keeping optionMark strictly close-only', () => {
+    const contract = {
+      occKey: 'AXIO261218C00050000',
+      underlyingSymbol: 'AXIO',
+      expirationDate: '2026-12-18',
+      right: 'Call' as const,
+      strike: ser('50.00'),
+      multiplier: 100 as const,
+    };
+    const model = replayTrade({
+      tradeId: 'trd-opt-bars',
+      symbol: 'AXIO',
+      instrumentKind: 'Option',
+      positionSide: 'Long',
+      multiplier: 100,
+      optionContract: contract,
+      sessions: ['2026-11-02'],
+      reviewDate: '2026-11-02',
+      plan: {
+        instrumentKind: 'Option',
+        positionSide: 'Long',
+        multiplier: 100,
+        optionContract: contract,
+        plannedQuantity: ser('1'),
+        intendedEntryPrice: ser('4.00'),
+        stopPrice: ser('2.00'),
+        targetPrice: ser('8.00'),
+        planConditions: [
+          {
+            id: 'c-stop',
+            role: 'Stop',
+            target: 'Option',
+            direction: 'AtOrBelow',
+            triggerPrice: ser('2.00'),
+            monetaryBasis: 'DirectPrice',
+          },
+          {
+            id: 'c-target',
+            role: 'Target',
+            target: 'Option',
+            direction: 'AtOrAbove',
+            triggerPrice: ser('8.00'),
+            monetaryBasis: 'DirectPrice',
+          },
+        ],
+      },
+      originalPlannedRisk: ser('200.00'),
+      executions: [
+        makeExecution({
+          tradeId: 'trd-opt-bars',
+          quantity: '1',
+          fillPrice: '4.00',
+          optionContract: contract,
+        }),
+      ],
+      effectiveMarks: [{ sessionDate: '2026-11-02', price: ser('52.50') }],
+      effectiveOptionMarks: [{ sessionDate: '2026-11-02', price: ser('5.10') }],
+      effectiveBars: [
+        {
+          sessionDate: '2026-11-02',
+          open: ser('51.00'),
+          high: ser('53.00'),
+          low: ser('50.50'),
+          close: ser('52.50'),
+        },
+      ],
+      calendar: nyseSessionCalendar,
+    });
+
+    expect(model.sessions[0]?.bar?.openDisplay).toBe('$51.00');
+    expect(model.sessions[0]?.bar?.close).toEqual(fromDecimalString('52.50'));
+    expect(model.sessions[0]?.optionMark).toEqual(fromDecimalString('5.10'));
+    expect(model.sessions[0]?.optionMarkDisplay).toBe('$5.10');
   });
 });

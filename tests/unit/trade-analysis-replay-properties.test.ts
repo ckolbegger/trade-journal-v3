@@ -13,6 +13,7 @@ import {
   isZero,
 } from '../../src/shared/exact-number';
 import { replayTrade } from '../../src/trade-analysis/replay';
+import { buildCorridorGeometry } from '../../src/ui/replay/corridor-geometry';
 import { makeExecution, makeLongStockPlan } from '../helpers/builders';
 
 const VALID_SESSIONS = [
@@ -301,6 +302,120 @@ describe('TradeAnalysis.replay property-based invariants', () => {
         expect(permuted).toEqual(model);
       }),
       { numRuns: 200 },
+    );
+  });
+
+  it('keeps priceCandles, close-only priceDots, and missingBands pairwise disjoint with monotonic wick-body bounds', () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.constantFrom<'Bar' | 'FlatDoji' | 'CloseOnly' | 'Missing'>(
+            'Bar',
+            'FlatDoji',
+            'CloseOnly',
+            'Missing',
+          ),
+          {
+            minLength: 1,
+            maxLength: VALID_SESSIONS.length,
+          },
+        ),
+        fc.array(fc.integer({ min: 4000, max: 6500 }), {
+          minLength: VALID_SESSIONS.length,
+          maxLength: VALID_SESSIONS.length,
+        }),
+        fc.boolean(),
+        (modes, baseCents, narrow) => {
+          const sessions = VALID_SESSIONS.slice(0, modes.length);
+          const effectiveMarks: { sessionDate: string; price: { num: string; den: string } }[] = [];
+          const effectiveBars: {
+            sessionDate: string;
+            open: { num: string; den: string };
+            high: { num: string; den: string };
+            low: { num: string; den: string };
+            close: { num: string; den: string };
+          }[] = [];
+
+          for (let i = 0; i < modes.length; i += 1) {
+            const c = baseCents[i]!;
+            const mode = modes[i]!;
+            if (mode !== 'Missing') {
+              effectiveMarks.push({
+                sessionDate: sessions[i]!,
+                price: ExactNumber.toJSON(ExactNumber.fromDecimalString(toPriceStr(c))),
+              });
+            }
+            if (mode === 'FlatDoji') {
+              const price = ExactNumber.toJSON(ExactNumber.fromDecimalString(toPriceStr(c)));
+              effectiveBars.push({
+                sessionDate: sessions[i]!,
+                open: price,
+                high: price,
+                low: price,
+                close: price,
+              });
+            } else if (mode === 'Bar') {
+              const o = c - ((i % 3) - 1) * 150;
+              const hi = Math.max(o, c) + 250;
+              const lo = Math.min(o, c) - 200;
+              effectiveBars.push({
+                sessionDate: sessions[i]!,
+                open: ExactNumber.toJSON(ExactNumber.fromDecimalString(toPriceStr(o))),
+                high: ExactNumber.toJSON(ExactNumber.fromDecimalString(toPriceStr(hi))),
+                low: ExactNumber.toJSON(ExactNumber.fromDecimalString(toPriceStr(lo))),
+                close: ExactNumber.toJSON(ExactNumber.fromDecimalString(toPriceStr(c))),
+              });
+            }
+          }
+
+          const model = replayTrade({
+            tradeId: 'trd-candle-prop',
+            symbol: 'AXIO',
+            sessions,
+            reviewDate: sessions[sessions.length - 1]!,
+            plan: makeLongStockPlan(),
+            originalPlannedRisk: ExactNumber.toJSON(ExactNumber.fromDecimalString('300.00')),
+            executions: [
+              makeExecution({
+                economicTime: `${sessions[0]!}T14:35:00.000Z`,
+              }),
+            ],
+            effectiveMarks,
+            effectiveBars,
+            calendar: nyseSessionCalendar,
+          });
+
+          const geom = buildCorridorGeometry(model, {
+            width: narrow ? 340 : 720,
+            narrow,
+            selectedIndex: 0,
+          });
+
+          const markedCount = model.sessions.filter((s) => s.mark !== null).length;
+          expect(geom.priceCandles.length + geom.priceDots.length).toBe(markedCount);
+
+          const candleSet = new Set(geom.priceCandles.map((c) => c.sessionIndex));
+          const dotSet = new Set(geom.priceDots.map((d) => d.sessionIndex));
+          const gapSet = new Set(geom.missingBands.map((b) => b.sessionIndex));
+
+          for (const idx of candleSet) {
+            expect(dotSet.has(idx)).toBe(false);
+            expect(gapSet.has(idx)).toBe(false);
+          }
+          for (const idx of dotSet) {
+            expect(gapSet.has(idx)).toBe(false);
+          }
+          for (const c of geom.priceCandles) {
+            expect(c.bodyHeight).toBeGreaterThanOrEqual(1.5);
+            expect(c.bodyWidth).toBeGreaterThanOrEqual(4);
+            expect(c.wickY1).toBeGreaterThanOrEqual(geom.priceTop - 0.01);
+            expect(c.wickY2).toBeLessThanOrEqual(geom.priceBottom + 0.01);
+            expect(c.wickY1).toBeLessThanOrEqual(c.bodyY + 1e-6);
+            expect(c.bodyY + c.bodyHeight).toBeLessThanOrEqual(c.wickY2 + 1e-6);
+          }
+        },
+      ),
+      { numRuns: 150 },
     );
   });
 });

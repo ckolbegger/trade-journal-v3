@@ -412,4 +412,55 @@ describe('MarketData single-leg options (D9)', () => {
       expect(msftObs.marks[0]?.effective).toBe(true);
     });
   });
+
+  describe('D10-07 MarketData Bars & Provenance Reads', () => {
+    it('returns effective Daily Bars in readSeries alongside close-only Marks and explicit gaps (AC-MARK-004)', async () => {
+      const h = await createTestJournalHarness();
+      await h.persistence.runWriteTransaction(['market_bars'], (tx) => {
+        tx.put('market_bars', {
+          id: 'bar_1',
+          symbol: 'NVDA',
+          sessionDate: '2026-11-23',
+          open: { num: '140', den: '1' },
+          high: { num: '144', den: '1' },
+          low: { num: '139', den: '1' },
+          close: { num: '143', den: '1' },
+          source: 'Provider',
+          providerId: 'marketdata_app',
+          revision: 1,
+          effective: true,
+          recordedAt: '2026-11-23T22:00:00.000Z',
+        });
+      });
+      await h.marketData.save({
+        kind: 'SaveManualMark',
+        symbol: 'NVDA',
+        sessionDate: '2026-11-23',
+        price: '143.00',
+        intent: 'Initial',
+      });
+      await h.marketData.save({
+        kind: 'SaveManualMark',
+        symbol: 'NVDA',
+        sessionDate: '2026-11-25',
+        price: '146.00',
+        intent: 'Initial',
+      });
+
+      const series = await h.marketData.readSeries({
+        symbol: 'NVDA',
+        fromDate: '2026-11-23',
+        toDate: '2026-11-25',
+      });
+      expect(series.rows.map((r) => ({
+        d: r.sessionDate,
+        hasMark: r.mark !== null,
+        hasBar: r.bar !== null,
+      }))).toEqual([
+        { d: '2026-11-23', hasMark: true, hasBar: true },
+        { d: '2026-11-24', hasMark: false, hasBar: false },
+        { d: '2026-11-25', hasMark: true, hasBar: false },
+      ]);
+    });
+  });
 });

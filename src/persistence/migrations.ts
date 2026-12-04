@@ -7,6 +7,7 @@ import {
   ensureWorkspaceV6Stores,
   ensureWorkspaceV7Stores,
   ensureWorkspaceV8Stores,
+  ensureWorkspaceV9Stores,
   SCHEMA_VERSION_V1,
   SCHEMA_VERSION_V2,
   SCHEMA_VERSION_V3,
@@ -15,6 +16,7 @@ import {
   SCHEMA_VERSION_V6,
   SCHEMA_VERSION_V7,
   SCHEMA_VERSION_V8,
+  SCHEMA_VERSION_V9,
   WORKSPACE_DB_PREFIX,
   type WorkspaceMetaRecord,
 } from './idb';
@@ -492,5 +494,16 @@ export function migrateWorkspaceV7ToV8(
     fromSchemaVersion: SCHEMA_VERSION_V7,
     toSchemaVersion: SCHEMA_VERSION_V8,
     ensureTargetStores: ensureWorkspaceV8Stores,
+  });
+}
+
+export function migrateWorkspaceV8ToV9(
+  options: WorkspaceMigrationOptions,
+): Promise<MigrationResult> {
+  return runCandidateCopyMigration({
+    ...options,
+    fromSchemaVersion: SCHEMA_VERSION_V8,
+    toSchemaVersion: SCHEMA_VERSION_V9,
+    ensureTargetStores: ensureWorkspaceV9Stores,
   });
 }

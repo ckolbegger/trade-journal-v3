@@ -599,4 +599,128 @@ describe('Corridor SVG geometry engine (pure TypeScript)', () => {
     expect(band.top).toBe(geom.pnlTop);
     expect(band.top + band.height).toBe(geom.pnlBottom);
   });
+
+  it('emits priceCandles on Bar sessions, priceDots only on close-only sessions, and missingBands on gaps', () => {
+    const mixedModel = replayTrade({
+      tradeId: 'trd-mixed-candles',
+      symbol: 'AXIO',
+      sessions: ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05'],
+      reviewDate: '2026-11-05',
+      plan: makeLongStockPlan(),
+      originalPlannedRisk: ser('300.00'),
+      executions: [makeExecution()],
+      effectiveMarks: [
+        { sessionDate: '2026-11-02', price: ser('52.00') },
+        { sessionDate: '2026-11-03', price: ser('53.00') },
+        { sessionDate: '2026-11-05', price: ser('48.50') },
+      ],
+      effectiveBars: [
+        {
+          sessionDate: '2026-11-02',
+          open: ser('50.50'),
+          high: ser('53.20'),
+          low: ser('49.80'),
+          close: ser('52.00'),
+        },
+        {
+          sessionDate: '2026-11-05',
+          open: ser('51.00'),
+          high: ser('51.80'),
+          low: ser('47.50'),
+          close: ser('48.50'),
+        },
+      ],
+      calendar: nyseSessionCalendar,
+    });
+
+    const geom = buildCorridorGeometry(mixedModel, {
+      width: 720,
+      narrow: false,
+      selectedIndex: 3,
+    });
+
+    expect(geom.priceCandles.map((c) => [c.sessionIndex, c.tone])).toEqual([
+      [0, 'up'],
+      [3, 'down'],
+    ]);
+    expect(geom.priceDots.map((d) => d.sessionIndex)).toEqual([1]);
+    expect(geom.missingBands.map((b) => b.sessionIndex)).toEqual([2]);
+  });
+
+  it('renders Doji Bar with minimum 1.5px visible body height and flat tone inside wick bounds', () => {
+    const dojiModel = replayTrade({
+      tradeId: 'trd-geom-doji',
+      symbol: 'AXIO',
+      sessions: ['2026-11-02'],
+      reviewDate: '2026-11-02',
+      plan: makeLongStockPlan(),
+      originalPlannedRisk: ser('300.00'),
+      executions: [makeExecution()],
+      effectiveMarks: [{ sessionDate: '2026-11-02', price: ser('52.00') }],
+      effectiveBars: [
+        {
+          sessionDate: '2026-11-02',
+          open: ser('52.00'),
+          high: ser('55.00'),
+          low: ser('49.00'),
+          close: ser('52.00'),
+        },
+      ],
+      calendar: nyseSessionCalendar,
+    });
+
+    const geom = buildCorridorGeometry(dojiModel, {
+      width: 720,
+      narrow: false,
+      selectedIndex: 0,
+    });
+
+    expect(geom.priceCandles).toHaveLength(1);
+    const candle = geom.priceCandles[0]!;
+    expect(candle.tone).toBe('flat');
+    expect(candle.bodyHeight).toBeGreaterThanOrEqual(1.5);
+    expect(candle.wickY1).toBeGreaterThanOrEqual(geom.priceTop);
+    expect(candle.wickY1).toBeLessThanOrEqual(candle.bodyY);
+    expect(candle.bodyY + candle.bodyHeight).toBeLessThanOrEqual(candle.wickY2);
+    expect(candle.wickY2).toBeLessThanOrEqual(geom.priceBottom);
+  });
+
+  it('expands price axis domain for extreme candle wicks above Target and places selectedPriceLabel clear of upper wick', () => {
+    const wickModel = replayTrade({
+      tradeId: 'trd-geom-wick',
+      symbol: 'AXIO',
+      sessions: ['2026-11-02', '2026-11-03'],
+      reviewDate: '2026-11-03',
+      plan: makeLongStockPlan(), // Target 56.00
+      originalPlannedRisk: ser('300.00'),
+      executions: [makeExecution()],
+      effectiveMarks: [
+        { sessionDate: '2026-11-02', price: ser('52.00') },
+        { sessionDate: '2026-11-03', price: ser('54.00') },
+      ],
+      effectiveBars: [
+        {
+          sessionDate: '2026-11-03',
+          open: ser('53.00'),
+          high: ser('61.50'),
+          low: ser('52.00'),
+          close: ser('54.00'),
+        },
+      ],
+      calendar: nyseSessionCalendar,
+    });
+
+    const geom = buildCorridorGeometry(wickModel, {
+      width: 720,
+      narrow: false,
+      selectedIndex: 1,
+    });
+
+    const candle = geom.priceCandles[0]!;
+    expect(candle.wickY1).toBeGreaterThanOrEqual(geom.priceTop);
+    expect(candle.wickY2).toBeLessThanOrEqual(geom.priceBottom);
+    expect(Math.max(...geom.priceTicks.map((t) => t.value))).toBeGreaterThanOrEqual(60);
+    expect(geom.selectedPriceLabel).not.toBeNull();
+    expect(geom.selectedPriceLabel!.y).toBeLessThan(candle.wickY1);
+  });
 });

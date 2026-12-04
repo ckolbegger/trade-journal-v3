@@ -217,6 +217,7 @@ export function ReplayOverlay({
   const lessonId = `cr-lesson-${uid}`;
   const declineWhyId = `cr-decline-why-${uid}`;
   const maxIdx = replay.sessions.length - 1;
+  const hasAnyBar = replay.sessions.some((s) => s.bar !== null);
   const [selectedIndex, setSelectedIndex] = useState<number>(() => replay.initialSelectedIndex);
   const [seenMoments, setSeenMoments] = useState<ReadonlySet<string>>(() => {
     const validIds = new Set(replay.keyMoments.map(getKeyMomentId));
@@ -640,6 +641,15 @@ export function ReplayOverlay({
                 Target rail
               </span>
               <span className={rpStyles.legendItem}>▲ execution</span>
+              {hasAnyBar && (
+                <span className={rpStyles.legendItem}>
+                  <svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true">
+                    <line x1="7" y1="0.5" x2="7" y2="11.5" stroke="#1d6b34" strokeWidth="1.3" />
+                    <rect x="4" y="3" width="6" height="6" fill="#1d6b34" rx="1" />
+                  </svg>
+                  Daily OHLC bar
+                </span>
+              )}
               <span className={rpStyles.legendItem}>
                 Action row: H Hold · E Exit · – No Review
               </span>
@@ -661,6 +671,14 @@ export function ReplayOverlay({
                     <tr>
                       <th>Session</th>
                       <th>{replay.symbol} Mark</th>
+                      {hasAnyBar && (
+                        <>
+                          <th>Day Open</th>
+                          <th>Day High</th>
+                          <th>Day Low</th>
+                          <th>Day Close</th>
+                        </>
+                      )}
                       {replay.instrumentKind === 'Option' && (
                         <th>{replay.optionContract?.right ?? 'Option'} Mark</th>
                       )}
@@ -695,6 +713,14 @@ export function ReplayOverlay({
                             </button>
                           </td>
                           <td>{row.markDisplay ?? (row.inProgress ? 'Market open' : 'No Mark')}</td>
+                          {hasAnyBar && (
+                            <>
+                              <td>{row.bar?.openDisplay ?? '—'}</td>
+                              <td>{row.bar?.highDisplay ?? '—'}</td>
+                              <td>{row.bar?.lowDisplay ?? '—'}</td>
+                              <td>{row.bar?.closeDisplay ?? '—'}</td>
+                            </>
+                          )}
                           {replay.instrumentKind === 'Option' && (
                             <td>
                               {row.optionMarkDisplay ?? (row.inProgress ? 'Market open' : 'No Mark')}
@@ -770,6 +796,15 @@ export function ReplayOverlay({
               <dd>{session.openPnlDisplay ?? 'Unavailable'}</dd>
               <dt>{replay.symbol} Mark</dt>
               <dd>{session.markDisplay ?? (session.inProgress ? 'Market open' : 'No Mark')}</dd>
+              {session.bar && (
+                <>
+                  <dt>{replay.symbol} OHLC</dt>
+                  <dd>
+                    O {session.bar.openDisplay} · H {session.bar.highDisplay} · L{' '}
+                    {session.bar.lowDisplay} · C {session.bar.closeDisplay}
+                  </dd>
+                </>
+              )}
               {replay.instrumentKind === 'Option' && (
                 <>
                   <dt>{replay.optionContract?.right ?? 'Option'} Mark</dt>

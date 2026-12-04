@@ -17,7 +17,8 @@ export const SCHEMA_VERSION_V5 = 5 as const;
 export const SCHEMA_VERSION_V6 = 6 as const;
 export const SCHEMA_VERSION_V7 = 7 as const;
 export const SCHEMA_VERSION_V8 = 8 as const;
-export const CURRENT_SCHEMA_VERSION = SCHEMA_VERSION_V8;
+export const SCHEMA_VERSION_V9 = 9 as const;
+export const CURRENT_SCHEMA_VERSION = SCHEMA_VERSION_V9;
 export const BOOTSTRAP_DB_NAME = 'tjv3_bootstrap';
 export const DIAGNOSTICS_DB_NAME = 'tjv3_diagnostics';
 export const WORKSPACE_DB_PREFIX = 'tjv3_ws_gen_';
@@ -333,12 +334,39 @@ export interface MarketMarkRecord {
   readonly symbol: string;
   readonly sessionDate: string;
   readonly price: SerializedRational;
-  readonly source: 'Manual';
-  readonly intent: 'Initial' | 'Override' | 'Correction';
+  readonly source: 'Manual' | 'Provider';
+  readonly providerId?: 'marketdata_app';
+  readonly intent: 'Initial' | 'Override' | 'Correction' | 'ProviderRefresh';
   readonly reason?: string;
+  readonly observedAt?: string;
   readonly revision: number;
   readonly effective: boolean;
   readonly recordedAt: string;
+}
+
+export interface MarketBarRecord {
+  readonly id: string;
+  readonly symbol: string;
+  readonly sessionDate: string;
+  readonly open: SerializedRational;
+  readonly high: SerializedRational;
+  readonly low: SerializedRational;
+  readonly close: SerializedRational;
+  readonly volume?: number;
+  readonly source: 'Provider';
+  readonly providerId: 'marketdata_app';
+  readonly observedAt?: string;
+  readonly revision: number;
+  readonly effective: boolean;
+  readonly recordedAt: string;
+}
+
+export interface MarketProviderConfigRecord {
+  readonly key: 'singleton';
+  readonly providerId: 'marketdata_app' | null;
+  readonly enabled: boolean;
+  readonly revision: number;
+  readonly updatedAt: string;
 }
 
 export interface MarketAcknowledgmentRecord {
@@ -371,6 +399,8 @@ export interface StoreSchemaMap {
   proj_trade_analysis_input: TradeAnalysisInputProjection;
   market_meta: MarketMetaRecord;
   market_marks: MarketMarkRecord;
+  market_bars: MarketBarRecord;
+  market_provider_config: MarketProviderConfigRecord;
   market_acknowledgments: MarketAcknowledgmentRecord;
 }
 
@@ -441,14 +471,14 @@ interface BootstrapPointerRecord {
   readonly schemaVersion: number;
 }
 
-function requestToPromise<T>(req: IDBRequest<T>): Promise<T> {
+export function requestToPromise<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error('IndexedDB request failed'));
   });
 }
 
-function openDatabase(
+export function openDatabase(
   idb: IDBFactory,
   name: string,
   version: number,
@@ -627,7 +657,19 @@ export function ensureWorkspaceV8Stores(db: IDBDatabase): void {
   ensureWorkspaceV7Stores(db);
 }
 
-function isSupportedSchemaVersion(v: unknown): v is 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 {
+export function ensureWorkspaceV9Stores(db: IDBDatabase): void {
+  ensureWorkspaceV8Stores(db);
+  if (!db.objectStoreNames.contains('market_bars')) {
+    const bars = db.createObjectStore('market_bars', { keyPath: 'id' });
+    bars.createIndex('by_symbol', 'symbol', { unique: false });
+    bars.createIndex('by_symbol_date', ['symbol', 'sessionDate'], { unique: false });
+  }
+  if (!db.objectStoreNames.contains('market_provider_config')) {
+    db.createObjectStore('market_provider_config', { keyPath: 'key' });
+  }
+}
+
+function isSupportedSchemaVersion(v: unknown): v is 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 {
   return (
     v === SCHEMA_VERSION_V1 ||
     v === SCHEMA_VERSION_V2 ||
@@ -636,7 +678,8 @@ function isSupportedSchemaVersion(v: unknown): v is 1 | 2 | 3 | 4 | 5 | 6 | 7 | 
     v === SCHEMA_VERSION_V5 ||
     v === SCHEMA_VERSION_V6 ||
     v === SCHEMA_VERSION_V7 ||
-    v === SCHEMA_VERSION_V8
+    v === SCHEMA_VERSION_V8 ||
+    v === SCHEMA_VERSION_V9
   );
 }
 
@@ -763,6 +806,9 @@ export function createPersistenceSeam(options: {
       case SCHEMA_VERSION_V8:
         ensureFn = ensureWorkspaceV8Stores;
         break;
+      case SCHEMA_VERSION_V9:
+        ensureFn = ensureWorkspaceV9Stores;
+        break;
       default:
         throw new Error(`Unsupported workspace schema version: ${schemaVersion}`);
     }
@@ -865,9 +911,33 @@ export function createPersistenceSeam(options: {
         const availableStores = stores.filter((s) => db.objectStoreNames.contains(s));
         if (availableStores.length === 0) {
           const emptyHandle: ReadTxHandle = {
-            get: async () => undefined,
-            getAll: async () => [],
-            getAllByIndex: async () => [],
+            get: async (store) => {
+              if (db.objectStoreNames.contains(store)) {
+                throw new DOMException(
+                  `Store '${store}' was not included in read transaction scope.`,
+                  'NotFoundError',
+                );
+              }
+              return undefined;
+            },
+            getAll: async (store) => {
+              if (db.objectStoreNames.contains(store)) {
+                throw new DOMException(
+                  `Store '${store}' was not included in read transaction scope.`,
+                  'NotFoundError',
+                );
+              }
+              return [];
+            },
+            getAllByIndex: async (store) => {
+              if (db.objectStoreNames.contains(store)) {
+                throw new DOMException(
+                  `Store '${store}' was not included in read transaction scope.`,
+                  'NotFoundError',
+                );
+              }
+              return [];
+            },
           };
           return await fn(emptyHandle);
         }

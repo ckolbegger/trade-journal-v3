@@ -38,6 +38,7 @@ import {
   assembleTradeReplayInput,
   extractReplayReviewActions,
   replayTrade,
+  type TradeReplayInput,
   type TradeReplayModel,
 } from './replay';
 
@@ -329,6 +330,7 @@ export function buildTradeReplayForSession(params: {
     readonly sessionDate: string;
     readonly price: SerializedRational;
   }[];
+  readonly effectiveUnderlyingBars?: TradeReplayInput['effectiveBars'];
   readonly effectiveOptionMarks?: readonly {
     readonly sessionDate: string;
     readonly price: SerializedRational;
@@ -423,6 +425,7 @@ export function buildTradeReplayForSession(params: {
     cutoffDate: endSessionDate,
     ...(isUnfinishedToday ? { inProgressSessionDate: endSessionDate } : {}),
     effectiveMarks: params.effectiveUnderlyingMarks,
+    effectiveBars: params.effectiveUnderlyingBars ?? [],
     effectiveOptionMarks: params.effectiveOptionMarks ?? [],
     acknowledgedUnavailableDates: params.acknowledgedUnderlyingDates,
     acknowledgedOptionUnavailableDates: params.acknowledgedOptionDates ?? [],
@@ -453,6 +456,8 @@ export interface ResolvedMarkTarget {
   readonly underlyingSymbol: string;
   readonly displayLabel: string;
   readonly expirationDate: string | null;
+  readonly optionRight: OptionRight | null;
+  readonly optionStrike: Rational | null;
   readonly earliestEntryDate: string | null;
   readonly openTradeCount: number;
   readonly priorSessionDate: string | null;
@@ -481,6 +486,8 @@ export function resolveRequiredMarkTargets(params: {
     underlyingSymbol: string;
     displayLabel: string;
     expirationDate: string | null;
+    optionRight: OptionRight | null;
+    optionStrike: Rational | null;
     earliestEntryDate: string | null;
     count: number;
     fallbackEntry: Rational;
@@ -525,6 +532,8 @@ export function resolveRequiredMarkTargets(params: {
       underlyingSymbol: trade.symbol,
       displayLabel: trade.symbol,
       expirationDate: null,
+      optionRight: null,
+      optionStrike: null,
       earliestEntryDate: entrySessionDate ?? null,
       fallbackEntry: fallbackUnderlying,
     });
@@ -536,6 +545,8 @@ export function resolveRequiredMarkTargets(params: {
         underlyingSymbol: trade.symbol,
         displayLabel: formatOptionContractLabel(activeContract),
         expirationDate: activeContract.expirationDate,
+        optionRight: activeContract.right,
+        optionStrike: ExactNumber.fromJSON(activeContract.strike),
         earliestEntryDate: entrySessionDate ?? null,
         fallbackEntry: derived.averageEntryPrice ?? ExactNumber.fromJSON(trade.intendedEntryPrice),
       });
@@ -567,6 +578,8 @@ export function resolveRequiredMarkTargets(params: {
         underlyingSymbol: info.underlyingSymbol,
         displayLabel: info.displayLabel,
         expirationDate: info.expirationDate,
+        optionRight: info.optionRight,
+        optionStrike: info.optionStrike,
         earliestEntryDate: info.earliestEntryDate,
         openTradeCount: info.count,
         priorSessionDate: frame.priorMark?.sessionDate ?? null,

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import {
+  BOOTSTRAP_DB_NAME,
   createPersistenceSeam,
   CURRENT_SCHEMA_VERSION,
+  ensureWorkspaceV8Stores,
   SCHEMA_VERSION_V1,
+  SCHEMA_VERSION_V8,
   type RuntimeWriteGate,
 } from '../../src/persistence/idb';
 
@@ -242,5 +245,105 @@ describe('Persistence/Transaction seam', () => {
     if (blocked.status === 'RuntimeNotWritable') {
       expect(blocked.reason).toBe('IntegrityBlocked');
     }
+  });
+
+  it('rejects write transactions that read from an out-of-scope store instead of returning empty data', async () => {
+    const idb = makeTestIdb();
+    const persistence = createPersistenceSeam({
+      indexedDB: idb,
+      writeGate: makeGate(true),
+    });
+
+    await persistence.runWriteTransaction(['workspace_meta'], (tx) => {
+      tx.put('workspace_meta', {
+        key: 'singleton',
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        timeZone: 'America/New_York',
+        settingsRevision: 1,
+        workspaceRevision: 1,
+        initializedAt: '2026-11-23T00:00:00.000Z',
+        updatedAt: '2026-11-23T00:00:00.000Z',
+      });
+    });
+
+    await expect(
+      persistence.runWriteTransaction(['workspace_meta'], async (tx) => {
+        return tx.getAll('market_bars');
+      }),
+    ).rejects.toMatchObject({ name: 'NotFoundError' });
+  });
+
+  it('rejects read transactions that access an existing store omitted from the declared scope with NotFoundError', async () => {
+    const idb = makeTestIdb();
+    const persistence = createPersistenceSeam({
+      indexedDB: idb,
+      writeGate: makeGate(true),
+    });
+
+    await persistence.runWriteTransaction(['workspace_meta'], (tx) => {
+      tx.put('workspace_meta', {
+        key: 'singleton',
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        timeZone: 'America/New_York',
+        settingsRevision: 1,
+        workspaceRevision: 1,
+        initializedAt: '2026-11-23T00:00:00.000Z',
+        updatedAt: '2026-11-23T00:00:00.000Z',
+      });
+    });
+
+    await expect(
+      persistence.runReadTransaction(['workspace_meta'], async (tx) => {
+        return tx.getAll('market_bars');
+      }),
+    ).rejects.toMatchObject({ name: 'NotFoundError' });
+  });
+
+  it('rejects omitted existing store reads inside the emptyHandle fallback when all declared stores are legacy-missing', async () => {
+    const idb = makeTestIdb();
+    await new Promise<void>((resolve, reject) => {
+      const req = idb.open(BOOTSTRAP_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        req.result.createObjectStore('pointer', { keyPath: 'key' });
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction('pointer', 'readwrite');
+        tx.objectStore('pointer').put({
+          key: 'active',
+          activeGeneration: 1,
+          schemaVersion: SCHEMA_VERSION_V8,
+        });
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => reject(tx.error);
+      };
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const req = idb.open('tjv3_ws_gen_1', SCHEMA_VERSION_V8);
+      req.onupgradeneeded = () => {
+        ensureWorkspaceV8Stores(req.result);
+      };
+      req.onsuccess = () => {
+        req.result.close();
+        resolve();
+      };
+      req.onerror = () => reject(req.error);
+    });
+
+    const persistence = createPersistenceSeam({
+      indexedDB: idb,
+      writeGate: makeGate(true),
+    });
+
+    // Only v9 market_bars is declared (absent on v8 DB -> availableStores === []), so accessing existing workspace_meta must throw NotFoundError
+    await expect(
+      persistence.runReadTransaction(['market_bars'], async (tx) => {
+        return tx.getAll('workspace_meta');
+      }),
+    ).rejects.toMatchObject({ name: 'NotFoundError' });
   });
 });
