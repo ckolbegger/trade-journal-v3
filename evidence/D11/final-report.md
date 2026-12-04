@@ -68,3 +68,11 @@ None open. Q1 to Q8 in `evidence/D11/DECISIONS-PENDING.md` are answered.
 ## Open questions from the handoff
 
 - T11.2.5 found that a contract with no bid comes back with bid 0 and a mid of half the ask; under U7 the adapter (T11.4) treats a bid or ask of 0 as none and saves no Mark (decision 145, "Found"). Critic-2 noted that such an option, or a symbol the provider has no data for, leaves an empty cell with no line above the grid (tech debt).
+
+## User review (2026-12-01 to 2026-12-03)
+
+- **Tech debt:** reviewed item by item (`tech-debt.md`, "Review with the user"): 13 fixed (T11.36-D4 to T11.36-D12, with ocr bug tasks T11.36-D7-B1, T11.36-D7-B2, T11.36-D7-B3), the rest kept or dropped.
+- **Complete run after the fixes:** `T11.36-D7-B3` at `a8ab474a`, all passed (`structural.md`). No critic, at the user's direction.
+- **New words:** all decided (`word-decisions.md`); two changed: the refused key's status and the provisional crossing sentence.
+- **Main-session decisions:** all 19 kept; the plan's I11.2 and I11.4 gain a note (revision 139). The benchmark step's `--out` was already in revision 138.
+- **Tag:** `claude-opus-5.5-d11` moved to the reviewed commit, at the user's direction.
