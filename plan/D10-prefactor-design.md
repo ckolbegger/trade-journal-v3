@@ -100,7 +100,11 @@ Section 3 is settled.
 
 **Consequence (inside Trade Analysis):** the Replay's Estimates take their contract from the option Position held that session rather than `record.plan.legs[0]`; for today's Trades it is the same contract. Multi-contract Estimates stay D10's (section 3.1).
 
-Open: the rest of this section.
+### 4.2 The evaluation reports each Instrument's price and its source
+
+**Settled (the user, 2026-12-03, Q15 option (a)).** The evaluation returns one entry per Instrument it was given: the Instrument; held (with the Planned Legs it serves) or watched only as an Underlying; and the price it used with its source: a Mark (its session, source and revision), a Provisional Price (its time), or why there is none (a Mark not saved yet, acknowledged unavailable, or outside session-policy coverage), each with the latest older Mark as context when there is one. A Provisional Price becomes its own kind of observation, in the input and in this output, so it is never disguised as a Mark (today's `provisionalOf` sets `revisionId: 'provisional'`). This replaces `TradeEvaluation.observation`, the single `coverage` and `staleContext`; Trade Detail's `mark`, `underlyingMark`, `underlyingMarkResolution` and one-entry `coverage` (built from `TradeValuation.frame` / `.underlyingFrame`); and Daily Review's `figuresOf` choice of frame by the Plan's first Leg. It is what `specs/design/trade-analysis.md` already promises ("dated Mark-to-Market Valuation with per-Instrument coverage", "the observation binding used"). Worked example: the long call on Thursday at 10:15 after "Get latest prices": "Dec 19 $55 Call · held · Provisional Price $1.60 at 10:12" and "XYZ · Underlying · Mark $52.10, Wed Dec 3". Rejected: the single main Mark plus an Underlying Mark beside it (today's two slots).
+
+Section 4 is settled.
 
 ## 5. Valuation: current figures with their source
 
