@@ -1,6 +1,6 @@
 # The D10 prefactor: proposed spec text changes
 
-**Partly agreed.** Items 1 and 3 agreed by the user on 2026-12-04 (Q20); items 2 and 4 pending. Started 2026-12-03 on `claude-opus-5.5` during the D10 prefactor's design session ([D10-prefactor-design.md](D10-prefactor-design.md)). Each item gives the text as it stands ("Now") and the proposed text ("Proposed"). Nothing here is made in `specs/` until the user agrees the exact text; the agreed text is made with the plan decision that records the design (147 at the time of writing).
+**Partly agreed.** Items 1 and 3 agreed by the user on 2026-12-04 (Q20), item 2 (Q21); item 4 pending. Started 2026-12-03 on `claude-opus-5.5` during the D10 prefactor's design session ([D10-prefactor-design.md](D10-prefactor-design.md)). Each item gives the text as it stands ("Now") and the proposed text ("Proposed"). Nothing here is made in `specs/` until the user agrees the exact text; the agreed text is made with the plan decision that records the design (147 at the time of writing).
 
 ## 1. The Open list's order follows the latest prices
 
@@ -56,7 +56,7 @@ DerivedTradeState =
   deterministic fact-only Deviations
 ```
 
-Proposed (pending):
+Agreed (the user, 2026-12-04, Q20):
 
 ```text
 DerivedTradeState =
@@ -87,7 +87,7 @@ Now:
 
 > Given a valuation date, it gives each open option position's contract status at that date: `Live` before the expiration date, `DueToday` on it, `PastExpiration` after it. Its exact observation requirements follow that status, and `evaluate` reads the status rather than comparing dates (plan decision 101, 2026-11-10).
 
-Proposed (pending), the paragraph kept and one added after it:
+Agreed (the user, 2026-12-04, Q20), the paragraph kept and one added after it:
 
 > Each answer that depends on the lifecycle is read the same way: a Planned Trade from its Planned Legs, an Open Trade from what it holds now, a Closed Trade from what it held. This gives the nearest expiration, when there is one (for a Closed Trade, the last date an Expiration disposed of contracts; none when Executions alone closed it), whether the Trade holds a stock position and an option position, and the Trade Summary. Later expiration dates stay on each option Position. Days or sessions left are counted by the caller. When the facts can't be replayed, the result still carries the Planned Legs (plan decision 147).
 
@@ -99,7 +99,7 @@ Now:
 
 > Accepts one `DerivedTradeState`, an exact observation frame, and any required historical condition evidence. It returns:
 
-Proposed (pending):
+Agreed (the user, 2026-12-04, Q20):
 
 > Accepts one `DerivedTradeState`, one observation for each Instrument in its exact observation requirements, and any required historical condition evidence. Each observation is a Mark, a missing Mark, an acknowledged unavailability, or outside session-policy coverage. Each figure is worked from its own Instrument's observation: a Position's value from its Instrument, a structure-value condition from the contract, an Underlying-price condition from the Underlying. There is no primary Instrument. A call that gives no observation at all for a required Instrument is refused; observations beyond the requirements are ignored (plan decision 147). It returns:
 
@@ -111,7 +111,7 @@ Now:
 
 > - Mark-dependent Deviation occurrences and the observation binding used.
 
-Proposed (pending):
+Agreed (the user, 2026-12-04, Q20):
 
 > - Mark-dependent Deviation occurrences and the observation binding used: for each Instrument it was given, held (with the Planned Legs it serves) or watched only as an Underlying, and the price used with its source: a Mark (its session, source and revision), a Provisional Price (its time), or why there is none, with the latest older Mark as context when there is one (plan decision 147).
 
@@ -123,7 +123,7 @@ Now, the third to fifth sentences:
 
 > A caller may instead supply a frame of Provisional Prices for the session in progress; the result is a provisional evaluation by the same rules. An Instrument with no Provisional Price takes its latest eligible Mark in that frame, and only an Instrument with neither is Missing. The caller labels the result provisional and never records it (plan decision 144).
 
-Proposed (pending):
+Agreed (the user, 2026-12-04, Q20):
 
 > For the session in progress a caller may instead give an Instrument its Provisional Price, as its own kind of observation and never as a Mark; an Instrument with none is given its latest eligible Mark, and only an Instrument with neither is Missing. The result is a provisional evaluation by the same rules, and each Instrument's entry names its price's source. The caller labels the result provisional and never records it (plan decisions 144 and 147).
 
@@ -137,7 +137,7 @@ Now:
     C->>C: Obtain one snapshot-bound observation frame
 ```
 
-Proposed (pending):
+Agreed (the user, 2026-12-04, Q20):
 
 ```text
     C->>C: Obtain one snapshot-bound observation per required Instrument
