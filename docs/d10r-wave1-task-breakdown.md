@@ -2,7 +2,7 @@
 
 > **Scope:** Candidate 6 from the architecture review (`TradeAnalysis` standing/math consolidation, legacy `LongStock*` type & shallow-helper pruning, exact P&L boundaries, pure `gauge-geometry.ts`, spread-ready `price-track-geometry.ts`, shared `chart-tokens.ts`, and `corridor-geometry.ts` hardening).
 > **Baseline:** `HEAD = ce29bd3a` (`antigravity-neon`), schema stays **`v9`**, `Installed Capability Manifest` stays **`v10`**, zero durable data format changes.
-> **Per-task commit cadence (`AGENTS.md` Rule 6):** Each completed task (`W1-01`–`W1-08`) lands as a green local checkpoint commit (`tsc --noEmit`, `eslint . --max-warnings=0`, `vitest run`). Wave-level OCR (`--from ce29bd3a --to HEAD`) and independent browser-critic sign-off run at the end of Wave 1 before handing back to plan Wave 2.
+> **Per-task commit cadence (`AGENTS.md` Rule 6):** Each completed task (`W1-01`–`W1-08`) lands as a green local checkpoint commit (`tsc --noEmit`, `eslint . --max-warnings=0`, `vitest run`) after vertical Red → Green TDD and clean pre-commit OCR review (`ocr review` in a fresh read-only subagent on uncommitted source/test changes). Independent browser-critic sign-off runs at the end of Wave 1 before handing back to plan Wave 2.
 
 ---
 
@@ -47,11 +47,23 @@
 
 ## 4. Ordered Tasks
 
-- [ ] `W1-01` Write Wave 1 task breakdown, 5-bucket test matrix, and pruning audit (`docs/d10r-wave1-task-breakdown.md`)
-- [ ] `W1-02` Unify `TradeStanding` / `ReplayStanding` and delete `CorridorOpenStanding` & `standingPct`
-- [ ] `W1-03` Deduplicate `Entry Quality` math, single-pass replay `Stop Discipline`, and prune shallow helpers
-- [ ] `W1-04` Rename legacy `LongStock*` types to canonical `Trade*` names (zero aliases left)
-- [ ] `W1-05` Expose exact `AvailableTradeEvaluation` P&L boundaries, shared `chart-tokens.ts`, and pure `gauge-geometry.ts`
-- [ ] `W1-06` Extract spread-ready `price-track-geometry.ts` and harden `corridor-geometry.ts`
-- [ ] `W1-07` Wave 1 coverage audit, full static/build/Playwright E2E, and Wave-level OCR (`--from ce29bd3a --to HEAD`)
-- [ ] `W1-08` Independent Browser Critic gate for Wave 1 and hand back to plan Wave 2
+- [x] `W1-01` (`b789eb48`) Write Wave 1 task breakdown, 5-bucket test matrix, and pruning audit (`docs/d10r-wave1-task-breakdown.md`)
+- [x] `W1-02` (`50d310f6`) Unify `TradeStanding` / `ReplayStanding` and delete `CorridorOpenStanding` & `standingPct`
+- [x] `W1-03` (`c3d95602`) Deduplicate `Entry Quality` math, single-pass replay `Stop Discipline`, and prune shallow helpers
+- [x] `W1-04` (`9c32b99b`) Rename legacy `LongStock*` types to canonical `Trade*` names (zero aliases left)
+- [x] `W1-05` (`f2078b6f`) Expose exact `AvailableTradeEvaluation` P&L boundaries, shared `chart-tokens.ts`, and pure `gauge-geometry.ts`
+- [x] `W1-06` (`40eafcf1`) Extract spread-ready `price-track-geometry.ts` and harden `corridor-geometry.ts`
+- [x] `W1-07` (`d2ffff31`) Wave 1 coverage audit, full static/build/Playwright E2E, and Wave-level OCR audit
+- [x] `W1-08` (`b5f32e54`) Independent Browser Critic gate for Wave 1 and hand back to plan Wave 2
+
+## 5. Verification Summary
+
+Verified after final source/test commit (`b5f32e54`):
+
+- `./node_modules/.bin/tsc --noEmit` — exit 0
+- `./node_modules/.bin/eslint . --max-warnings=0` — exit 0
+- `./node_modules/.bin/vite build` — exit 0
+- `./node_modules/.bin/vitest run` — `56 passed (56)` test files, `567 passed (567)` tests
+- `./node_modules/.bin/playwright test` — `12 passed`
+- Pre-commit `ocr review` — clean on every Wave 1 source/test commit (`.ocr/d10r-w1-catchup`, `.ocr/d10r-w1-04/ocr3.json`, `.ocr/d10r-w1-05/ocr5.json`, `.ocr/d10r-w1-06/ocr4.json`, `.ocr/d10r-w1-07/ocr2.json`, `.ocr/d10r-w1-08/ocr.json`)
+- Independent Browser Critic — PASS on desktop (`1440x900`) and mobile (`390x844`), `0px` collision across all `PriceTrack`s, `0px` horizontal overflow, zero console/page errors, prototype token parity verified.
