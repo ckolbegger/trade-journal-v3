@@ -935,7 +935,7 @@ describe('TradeAnalysis single-leg options (D9)', () => {
     });
     const nov5 = replay.sessions[1]!;
     expect(nov5.stopStatus).toBe('Breached');
-    expect(nov5.standing).toBe('PastStop');
+    expect(nov5.standing).toEqual({ kind: 'PastStop', overrunR: 0 });
   });
 
   it('handles planConditions missing Stop or Target conditions without crashing in evaluateTrade', () => {
@@ -1480,8 +1480,61 @@ describe('TradeAnalysis single-leg options (D9)', () => {
       const point = replay.sessions[1]!;
       expect(point.totalPnl).toEqual(ev.combinedPnl);
       expect(point.stopOverrun).toEqual(ev.stopCondition.overrunDollars);
-      expect(computeTradeStanding(ev).kind).toBe('PastStop');
-      expect(point.standing).toBe('PastStop');
+      expect(computeTradeStanding(ev)).toEqual(point.standing);
+      expect(point.standing.kind).toBe('PastStop');
+      if (point.standing.kind === 'PastStop') {
+        expect(point.standing.overrunR).toBeGreaterThan(0);
+      }
+      const sessionAnalysis = analyzeTradeAsOfSession({
+        trade: {
+          id: 'trd-nvda-past-stop',
+          accountId: 'acct-1',
+          institutionId: 'inst-1',
+          strategyId: 'strat_long_call',
+          symbol: 'NVDA',
+          instrumentKind: 'Option',
+          positionSide: 'Long',
+          multiplier: 100,
+          optionContract: contract,
+          lifecycleState: 'Open',
+          factRevision: 2,
+          createdAt: '2026-11-04T14:00:00.000Z',
+          updatedAt: '2026-11-04T15:00:00.000Z',
+          plannedQuantity: ExactNumber.toJSON(assessed.quantity),
+          intendedEntryPrice: ExactNumber.toJSON(assessed.intendedEntryPrice),
+          stopPrice: ExactNumber.toJSON(assessed.stopPrice),
+          targetPrice: ExactNumber.toJSON(assessed.targetPrice),
+          planConditions: assessed.conditions,
+          baseline: {
+            riskPerShare: ExactNumber.toJSON(assessed.baseline.riskPerShare),
+            rewardPerShare: ExactNumber.toJSON(assessed.baseline.rewardPerShare),
+            originalPlannedRisk: ExactNumber.toJSON(assessed.baseline.originalPlannedRisk),
+            originalPlannedReward: ExactNumber.toJSON(assessed.baseline.originalPlannedReward),
+            plannedRewardToRisk: ExactNumber.toJSON(assessed.baseline.plannedRewardToRisk),
+            originalPlannedRiskDisplay: assessed.baseline.originalPlannedRiskDisplay,
+            originalPlannedRewardDisplay: assessed.baseline.originalPlannedRewardDisplay,
+            plannedRewardToRiskDisplay: assessed.baseline.plannedRewardToRiskDisplay,
+          },
+        },
+        strategy: undefined,
+        sortedExecutions: [
+          makeExecution({
+            side: 'Buy',
+            quantity: '2',
+            fillPrice: '7.35',
+            fee: '0',
+            economicTime: '2026-11-04T15:00:00.000Z',
+          }),
+        ],
+        asOfSessionDate: '2026-11-12',
+        marksBySymbol: new Map([
+          ['NVDA', [makeMark({ symbol: 'NVDA', sessionDate: '2026-11-12', price: '138.00' })]],
+          [contract.occKey, [makeMark({ symbol: contract.occKey, sessionDate: '2026-11-12', price: '3.10' })]],
+        ]),
+        ackSet: new Set(),
+        calendar: nyseSessionCalendar,
+      });
+      expect(sessionAnalysis.standing).toEqual(point.standing);
     });
 
     it('computes identical Inside-Toward-Stop pct across computeTradeStanding and replayTrade when openPnl is negative', () => {
@@ -1549,8 +1602,8 @@ describe('TradeAnalysis single-leg options (D9)', () => {
 
       const standing = computeTradeStanding(ev);
       const point = replay.sessions[1]!;
-      expect(standing).toEqual({ kind: 'Inside', towards: 'Stop', pct: point.standingPct });
-      expect(point.standing).toBe('InsideStop');
+      expect(standing.kind).toBe('Inside');
+      expect(point.standing).toEqual(standing);
     });
 
     it('computes identical Inside-Toward-Target pct across computeTradeStanding and replayTrade when openPnl is positive', () => {
@@ -1618,8 +1671,8 @@ describe('TradeAnalysis single-leg options (D9)', () => {
 
       const standing = computeTradeStanding(ev);
       const point = replay.sessions[1]!;
-      expect(standing).toEqual({ kind: 'Inside', towards: 'Target', pct: point.standingPct });
-      expect(point.standing).toBe('InsideTarget');
+      expect(standing.kind).toBe('Inside');
+      expect(point.standing).toEqual(standing);
     });
 
     it('derives AtTarget from OV-04 priorContext fallback when today Option Mark is missing and Unmarked when no prior exists', () => {
@@ -3029,8 +3082,8 @@ describe('TradeAnalysis single-leg options (D9)', () => {
         ],
         calendar: nyseSessionCalendar,
       });
-      expect(res.sessions[1]?.standing).toBe('PastStop');
-      expect(res.sessions[2]?.standing).toBe('PastStop');
+      expect(res.sessions[1]?.standing).toEqual({ kind: 'PastStop', overrunR: 0.2 });
+      expect(res.sessions[2]?.standing).toEqual({ kind: 'PastStop', overrunR: 0.28 });
       expect(res.initialSelectedIndex).toBe(1);
     });
 

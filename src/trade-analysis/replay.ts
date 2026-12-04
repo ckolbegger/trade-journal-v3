@@ -32,6 +32,7 @@ import { deriveTradePosition } from './derive';
 import {
   evaluateOpenCorridorSnapshot,
   evaluateStopBreachSnapshot,
+  type TradeStanding,
 } from './session-valuation';
 
 export interface StopDisciplineEpisode {
@@ -399,13 +400,8 @@ export type ReplayReviewActionState =
   | { readonly kind: 'NoReview' | 'Pending' | 'Closed' };
 
 export type ReplayStanding =
-  | 'PastStop'
-  | 'AtTarget'
-  | 'InsideStop'
-  | 'InsideTarget'
-  | 'Closed'
-  | 'Oversold'
-  | 'Unmarked';
+  | TradeStanding
+  | { readonly kind: 'NotEntered' | 'Closed' | 'Oversold' | 'InProgress' };
 
 export interface ReplayDailyBar {
   readonly open: Rational;
@@ -466,7 +462,6 @@ export interface ReplaySessionPoint {
   readonly targetOverrun: Rational | null;
   readonly targetOverrunDisplay: string | null;
   readonly standing: ReplayStanding;
-  readonly standingPct: number | null;
   readonly reviewAction: ReplayReviewActionState;
   readonly actionCode: 'H' | 'E' | '–' | '';
 }
@@ -656,13 +651,13 @@ function computeBankedPart(realizedPnl: Rational, totalPnl: Rational | null): Ra
 }
 
 function buildNowSentence(point: ReplaySessionPoint): string {
-  if (!point.hasEntered) {
+  if (!point.hasEntered || point.standing.kind === 'NotEntered') {
     return 'Not entered yet.';
   }
-  if (point.standing === 'Oversold') {
+  if (point.standing.kind === 'Oversold') {
     return 'Position oversold (derived integrity block).';
   }
-  if (point.inProgress) {
+  if (point.inProgress || point.standing.kind === 'InProgress') {
     return "Session still open — waiting for today's close.";
   }
   if (point.totalPnl === null || !point.totalPnlDisplay) {
@@ -670,20 +665,18 @@ function buildNowSentence(point: ReplaySessionPoint): string {
   }
   const rPart = point.totalPnlRDisplay ? ` (${point.totalPnlRDisplay})` : '';
   let statusClause = '';
-  if (point.standing === 'PastStop') {
+  if (point.standing.kind === 'PastStop') {
     statusClause =
       point.stopOverrun && isPositive(point.stopOverrun)
         ? `, past the Stop by ${point.stopOverrunDisplay}`
         : ', at the Stop';
-  } else if (point.standing === 'AtTarget') {
+  } else if (point.standing.kind === 'AtTarget') {
     statusClause =
       point.targetOverrun && isPositive(point.targetOverrun)
         ? `, past the Target by ${point.targetOverrunDisplay}`
         : ', at the Target';
-  } else if (point.standing === 'InsideStop' && point.standingPct !== null) {
-    statusClause = `, ${point.standingPct}% of the way to the Stop`;
-  } else if (point.standing === 'InsideTarget' && point.standingPct !== null) {
-    statusClause = `, ${point.standingPct}% of the way to the Target`;
+  } else if (point.standing.kind === 'Inside') {
+    statusClause = `, ${point.standing.pct}% of the way to the ${point.standing.towards}`;
   }
   let text = `P&L ${point.totalPnlDisplay}${rPart}${statusClause}.`;
   if (point.realizedPnl.num !== 0n && point.openPnlDisplay) {
@@ -916,7 +909,7 @@ function findTrailingStandingRun(
   let streak = 0;
   for (let i = endIdx; i >= 0; i -= 1) {
     const s = sessions[i]!;
-    if (s.standing !== kind) {
+    if (s.standing.kind !== kind) {
       break;
     }
     runStartIdx = i;
@@ -949,7 +942,7 @@ function buildReplaySummary(params: {
   }
 
   const endSession = sessions[count - 1]!;
-  if (endSession.standing === 'PastStop') {
+  if (endSession.standing.kind === 'PastStop') {
     const { runStartIdx, streak } = findTrailingStandingRun(sessions, 'PastStop');
     const startShort = sessions[runStartIdx]!.sessionDateShort;
     return {
@@ -958,7 +951,7 @@ function buildReplaySummary(params: {
     };
   }
 
-  if (endSession.standing === 'AtTarget') {
+  if (endSession.standing.kind === 'AtTarget') {
     const { runStartIdx } = findTrailingStandingRun(sessions, 'AtTarget');
     const firstReached = sessions.find((s) => s.targetStatus === 'Reached');
     const startShort = sessions[runStartIdx]!.sessionDateShort;
@@ -1179,20 +1172,20 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
     let stopOverrun: Rational | null = null;
     let rewardToTarget: Rational | null = null;
     let targetOverrun: Rational | null = null;
-    let standing: ReplayStanding = 'Unmarked';
-    let standingPct: number | null = null;
+    let standing: ReplayStanding = { kind: 'Unmarked' };
 
     if (!hasEntered) {
       atStopPnl = neg(oneR);
       atTargetPnl = plannedReward;
+      standing = { kind: 'NotEntered' };
     } else if (isOversold) {
-      standing = 'Oversold';
+      standing = { kind: 'Oversold' };
     } else if (isClosed) {
       openPnl = fromInteger(0);
       totalPnl = realizedPnl;
       stopStatus = 'Closed';
       targetStatus = 'Closed';
-      standing = 'Closed';
+      standing = { kind: 'Closed' };
     } else if (derived.averageEntryPrice && isPositive(derived.openShares)) {
       const snap = evaluateOpenCorridorSnapshot({
         stopConds,
@@ -1207,6 +1200,7 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
         unconsumedFee: derived.feeReconciliation.openingFeesUnconsumed,
         sideMult,
         contract: resolvedContract,
+        oneR,
       });
       atStopPnl = snap.atStopPnl;
       atTargetPnl = snap.atTargetPnl;
@@ -1218,8 +1212,7 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
       stopOverrun = snap.stopOverrun;
       rewardToTarget = snap.rewardToTarget;
       targetOverrun = snap.targetOverrun;
-      standing = snap.standing;
-      standingPct = snap.standingPct;
+      standing = inProgress ? { kind: 'InProgress' } : snap.standing;
     }
 
     const totalPnlR =
@@ -1314,7 +1307,6 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
       targetOverrun,
       targetOverrunDisplay: targetOverrun !== null ? toMoneyString(targetOverrun) : null,
       standing,
-      standingPct,
       reviewAction,
       actionCode,
     };
@@ -1353,9 +1345,9 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
 
   let initialSelectedIndex = sessions.length - 1;
   if (!tradeIsClosed) {
-    if (endSession.standing === 'PastStop') {
+    if (endSession.standing.kind === 'PastStop') {
       initialSelectedIndex = findTrailingStandingRun(sessions, 'PastStop').runStartIdx;
-    } else if (endSession.standing === 'AtTarget') {
+    } else if (endSession.standing.kind === 'AtTarget') {
       initialSelectedIndex = findTrailingStandingRun(sessions, 'AtTarget').runStartIdx;
     }
   }

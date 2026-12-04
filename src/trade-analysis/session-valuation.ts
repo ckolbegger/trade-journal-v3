@@ -28,13 +28,6 @@ export type TradeStanding =
   | { readonly kind: 'Inside'; readonly towards: 'Stop' | 'Target'; readonly pct: number }
   | { readonly kind: 'Unmarked' };
 
-export type CorridorOpenStanding =
-  | 'Unmarked'
-  | 'PastStop'
-  | 'InsideStop'
-  | 'InsideTarget'
-  | 'AtTarget';
-
 /**
  * Computes unrealized open P&L for a remaining open Position minus unconsumed opening fees.
  */
@@ -237,6 +230,7 @@ export function evaluateOpenCorridorSnapshot(params: {
   readonly unconsumedFee: Rational;
   readonly sideMult: Rational;
   readonly contract: OptionContractSpec | null;
+  readonly oneR?: Rational | null;
 }): {
   readonly atStopPnl: Rational;
   readonly atTargetPnl: Rational;
@@ -248,8 +242,7 @@ export function evaluateOpenCorridorSnapshot(params: {
   readonly stopOverrun: Rational | null;
   readonly rewardToTarget: Rational | null;
   readonly targetOverrun: Rational | null;
-  readonly standing: CorridorOpenStanding;
-  readonly standingPct: number | null;
+  readonly standing: TradeStanding;
 } {
   const {
     stopConds,
@@ -264,6 +257,7 @@ export function evaluateOpenCorridorSnapshot(params: {
     unconsumedFee,
     sideMult,
     contract,
+    oneR,
   } = params;
 
   const stopTotals = stopConds.map((sc) =>
@@ -355,8 +349,7 @@ export function evaluateOpenCorridorSnapshot(params: {
   let stopOverrun: Rational | null = null;
   let rewardToTarget: Rational | null = null;
   let targetOverrun: Rational | null = null;
-  let standing: CorridorOpenStanding = 'Unmarked';
-  let standingPct: number | null = null;
+  let standing: TradeStanding = { kind: 'Unmarked' };
 
   const hasKnownStopMark = stopConds.some(
     (sc) => (sc.target === 'Option' ? optionMark : underlyingMark) !== null,
@@ -382,16 +375,24 @@ export function evaluateOpenCorridorSnapshot(params: {
     }
 
     if (anyStopBreached) {
-      standing = 'PastStop';
+      const overrunR =
+        oneR && isPositive(oneR) && stopOverrun && isPositive(stopOverrun)
+          ? Math.abs(toStandingFloat(div(stopOverrun, oneR)))
+          : 0;
+      standing = { kind: 'PastStop', overrunR };
     } else if (anyTargetReached) {
-      standing = 'AtTarget';
+      const overrunR =
+        oneR && isPositive(oneR) && targetOverrun && isPositive(targetOverrun)
+          ? Math.abs(toStandingFloat(div(targetOverrun, oneR)))
+          : 0;
+      standing = { kind: 'AtTarget', overrunR };
     } else if (isNegative(openPnl)) {
-      standing = 'InsideStop';
       const negOpen = neg(openPnl);
-      standingPct = clampStandingPct(negOpen, add(negOpen, riskToStop!));
+      const pct = clampStandingPct(negOpen, add(negOpen, riskToStop!));
+      standing = { kind: 'Inside', towards: 'Stop', pct };
     } else {
-      standing = 'InsideTarget';
-      standingPct = clampStandingPct(openPnl, add(openPnl, rewardToTarget!));
+      const pct = clampStandingPct(openPnl, add(openPnl, rewardToTarget!));
+      standing = { kind: 'Inside', towards: 'Target', pct };
     }
   } else if (anyStopBreached || anyTargetReached) {
     if (stopConds.some((sc) => (sc.target === 'Option' ? optionMark : underlyingMark) !== null)) {
@@ -400,7 +401,9 @@ export function evaluateOpenCorridorSnapshot(params: {
     if (targetConds.some((tc) => (tc.target === 'Option' ? optionMark : underlyingMark) !== null)) {
       targetStatus = anyTargetReached ? 'Reached' : 'Active';
     }
-    standing = anyStopBreached ? 'PastStop' : 'AtTarget';
+    standing = anyStopBreached
+      ? { kind: 'PastStop', overrunR: 0 }
+      : { kind: 'AtTarget', overrunR: 0 };
   }
 
   return {
@@ -415,6 +418,5 @@ export function evaluateOpenCorridorSnapshot(params: {
     rewardToTarget,
     targetOverrun,
     standing,
-    standingPct,
   };
 }

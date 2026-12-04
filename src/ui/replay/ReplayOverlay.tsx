@@ -53,16 +53,16 @@ interface ReplayOverlayProps {
 }
 
 function buildHeroLine(session: ReplaySessionPoint): string {
-  if (!session.hasEntered) {
+  if (!session.hasEntered || session.standing.kind === 'NotEntered') {
     return 'Not entered yet.';
   }
-  if (session.isClosed) {
+  if (session.isClosed || session.standing.kind === 'Closed') {
     return 'Closed. Nothing held.';
   }
-  if (session.standing === 'Oversold') {
+  if (session.standing.kind === 'Oversold') {
     return 'Position oversold (derived integrity block).';
   }
-  if (session.inProgress) {
+  if (session.inProgress || session.standing.kind === 'InProgress') {
     return "Session still open — waiting for today's close.";
   }
   if (session.totalPnl === null) {
@@ -70,21 +70,18 @@ function buildHeroLine(session: ReplaySessionPoint): string {
       ? 'No price for this session (acknowledged Unavailable).'
       : 'A Mark is missing for this session.';
   }
-  if (session.standing === 'PastStop') {
+  if (session.standing.kind === 'PastStop') {
     return session.stopOverrun && session.stopOverrun.num > 0n
       ? `Past the Stop by ${session.stopOverrunDisplay}.`
       : 'At the Stop.';
   }
-  if (session.standing === 'AtTarget') {
+  if (session.standing.kind === 'AtTarget') {
     return session.targetOverrun && session.targetOverrun.num > 0n
       ? `Target reached, ${session.targetOverrunDisplay} past it.`
       : 'At the Target.';
   }
-  if (session.standing === 'InsideStop' && session.standingPct !== null) {
-    return `${session.standingPct}% of the way to the Stop.`;
-  }
-  if (session.standing === 'InsideTarget' && session.standingPct !== null) {
-    return `${session.standingPct}% of the way to the Target.`;
+  if (session.standing.kind === 'Inside') {
+    return `${session.standing.pct}% of the way to the ${session.standing.towards}.`;
   }
   return '';
 }
@@ -102,7 +99,7 @@ function buildStakeSentence(
   if (session.isClosed || session.totalPnl === null) {
     return null;
   }
-  if (session.standing === 'PastStop') {
+  if (session.standing.kind === 'PastStop') {
     const pastClause =
       session.stopOverrun && session.stopOverrun.num > 0n && session.stopOverrunDisplay
         ? `already ${session.stopOverrunDisplay} past the Stop`

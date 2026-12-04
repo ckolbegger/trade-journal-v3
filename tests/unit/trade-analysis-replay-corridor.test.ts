@@ -219,7 +219,7 @@ describe('TradeAnalysis.replay (Long Stock Corridor Engine)', () => {
     expect(end.atTargetPnl).toBeNull();
     expect(end.stopStatus).toBe('Closed');
     expect(end.targetStatus).toBe('Closed');
-    expect(end.standing).toBe('Closed');
+    expect(end.standing).toEqual({ kind: 'Closed' });
     expect(end.reviewAction.kind).toBe('Closed');
     expect(model.summaryLine).toContain('2 sessions · low -$151.00 on Mon, Nov 2');
     expect(model.keyMoments.map((m) => m.label)).toEqual(['Entry + Low', 'Target + End']);
@@ -319,7 +319,7 @@ describe('TradeAnalysis.replay (Long Stock Corridor Engine)', () => {
     expect(s0.totalPnl).toBeNull();
     expect(s0.atStopPnl).toEqual(fromInteger(-300));
     expect(s0.atTargetPnl).toEqual(fromInteger(600));
-    expect(s0.standing).toBe('Unmarked');
+    expect(s0.standing).toEqual({ kind: 'Unmarked' });
     expect(model.keyMoments.map((m) => m.label)).toEqual(['Entry + Now']);
     expect(model.keyMoments[0]?.text).toContain('A Mark is missing.');
   });
@@ -341,11 +341,11 @@ describe('TradeAnalysis.replay (Long Stock Corridor Engine)', () => {
 
     expect(model.sessions[0]!.stopStatus).toBe('Breached');
     expect(model.sessions[0]!.stopOverrun).toEqual(fromInteger(0));
-    expect(model.sessions[0]!.standing).toBe('PastStop');
+    expect(model.sessions[0]!.standing).toEqual({ kind: 'PastStop', overrunR: 0 });
 
     expect(model.sessions[1]!.targetStatus).toBe('Reached');
     expect(model.sessions[1]!.targetOverrun).toEqual(fromInteger(0));
-    expect(model.sessions[1]!.standing).toBe('AtTarget');
+    expect(model.sessions[1]!.standing).toEqual({ kind: 'AtTarget', overrunR: 0 });
   });
 
   it('preserves >4-decimal exact Rational quantities, lot-aware fees, and $0.00 breakeven P&L', () => {
@@ -842,7 +842,7 @@ describe('TradeAnalysis.replay (Long Stock Corridor Engine)', () => {
       calendar: nyseSessionCalendar,
     });
 
-    expect(model.sessions[0]!.standing).toBe('Oversold');
+    expect(model.sessions[0]!.standing).toEqual({ kind: 'Oversold' });
     expect(model.keyMoments.find((m) => m.kinds.includes('Now'))?.text).toContain('oversold');
   });
 
@@ -1035,7 +1035,7 @@ describe('TradeAnalysis.replay (Long Stock Corridor Engine)', () => {
     expect(live.inProgress).toBe(true);
     expect(live.mark).toBeNull();
     expect(live.totalPnl).toBeNull();
-    expect(live.standing).toBe('Unmarked');
+    expect(live.standing).toEqual({ kind: 'InProgress' });
     expect(model.highlightPrimary).toBe(false);
     expect(model.initialSelectedIndex).toBe(1);
     expect(model.keyMoments.find((m) => m.kinds.includes('Now'))?.text).toBe(
