@@ -5,7 +5,7 @@ import tseslint from 'typescript-eslint';
 import { cockpitImportRules } from './eslint.cockpit.config.js';
 import { conditionIndexSelectors } from './eslint.conditions.config.js';
 import { estimatesImportRules } from './eslint.estimates.config.js';
-import { domainPurityRules, expirationComparisonSelectors, expirationExemptRules, noIdentityRules, pricingAdapterImportRules } from './eslint.deps.config.js';
+import { domainPurityRules, expirationComparisonSelectors, expirationExemptRules, legsReadExemptRules, legsReadSelectors, noIdentityRules, pricingAdapterImportRules } from './eslint.deps.config.js';
 import { wordingRules } from './eslint.wording.config.js';
 import { importExtensionRules } from './eslint.imports.config.js';
 
@@ -14,7 +14,7 @@ import { importExtensionRules } from './eslint.imports.config.js';
 const wordingWithExpirationRules = {
   ...wordingRules,
   rules: {
-    'no-restricted-syntax': ['error', ...wordingRules.rules['no-restricted-syntax'].slice(1), ...expirationComparisonSelectors, ...conditionIndexSelectors],
+    'no-restricted-syntax': ['error', ...wordingRules.rules['no-restricted-syntax'].slice(1), ...expirationComparisonSelectors, ...conditionIndexSelectors, ...legsReadSelectors],
   },
 };
 
@@ -34,6 +34,7 @@ export default defineConfig(
   noIdentityRules,
   domainPurityRules,
   ...expirationExemptRules,
+  ...legsReadExemptRules,
   pricingAdapterImportRules,
   wordingWithExpirationRules,
   cockpitImportRules,

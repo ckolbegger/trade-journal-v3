@@ -347,3 +347,18 @@ Done: four self-comparisons fixed, not three (the two Shortfall cases in `d6/sho
 ocr of T10P.10-B1 (session 6a3cecd9): complete, 3 files, no findings. `evidence/D10P/ocr/T10P.10-B1-ac5af615.json`.
 
 **Suite run `t10p.10`** (covers T10P.10 and T10P.10-B1, at `ac5af615`; browser-auto `a0ec85ad` chose the full tier: "first matching path since a0ec85ad: src/ui/cockpit/drawers/journal.props.ts"): unit 291 files / 3560 tests pass; integration 180 / 462 pass; browser-1 129 pass (5.9 m), browser-2 79 pass (4.6 m), browser-3 55 pass (3.3 m), browser-4 193 pass, 4 skipped (5.7 m), browser-5 68 pass (1.7 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
+
+## T10P.11 — The legs lint rule (Light)
+
+Light (decision 122): no ocr, no suite run. The rule is `legsReadSelectors` in `eslint.deps.config.js` (four selectors: `x.legs` and `x?.legs`, `x['legs']`, a destructured `legs` key, and an indexed type `Plan['legs']`), on the `no-restricted-syntax` mechanism. It sits in every entry that sets the rule for non-exempt files: `noIdentityRules`, `domainPurityRules`, the `src/domain/instrument/` entry and, in `eslint.config.js`, `wordingWithExpirationRules`. The allowed places repeat their entry's old options without it (`legsReadExemptRules`, placed after the entries it replaces and also in the default export that `npm run lint:deps` reads): `src/domain/trade-analysis/**`, `src/modules/trade-record/**`; tests were already exempt (src tests by `expirationExemptRules`; `tests/**` and `e2e/**` are outside every entry). `tools/**` (non-test) gets its own entry with only the legs selectors, so it is not exempt.
+
+| Command | Result |
+|---|---|
+| `npm run lint` | exit 0, 0 errors; the 2 existing react-hooks warnings in OwedDebtItem.tsx. `PlanForm.tsx`'s `{ legs: [leg] }`, `src/app/bench-generator.ts` (`openHeld.push(...legs)`), `src/modules/trade-record/` and `src/domain/trade-analysis/` pass. |
+| planted, uncommitted: `const first = view.plan.legs[0];` in `src/ui/screens/TradeList.tsx` (line 6), `const { legs } = trade.plan;` in `tools/fixtures-freeze.ts` (line 1); `npm run lint` | fails at both lines with the rule's message: `src/ui/screens/TradeList.tsx` `6:15  error  legs-read: Read the Planned Legs from derive's answer (holdings.plannedLegs / derivation.plannedLegs); only Trade Analysis and Trade Record read a Plan's legs  no-restricted-syntax`; `tools/fixtures-freeze.ts` `1:9  error  legs-read: Read the Planned Legs from derive's answer (holdings.plannedLegs / derivation.plannedLegs); only Trade Analysis and Trade Record read a Plan's legs  no-restricted-syntax` (the other errors on those lines come from the names not type-checking). |
+| `git restore src/ui/screens/TradeList.tsx tools/fixtures-freeze.ts`; `git status --short` | both files clean. |
+| an untracked scratch file in `tools/` (removed after) holding `x?.legs`, `x?.['legs']`, `P['legs'][number]`, `({ legs }: P) => legs`, a local `const legs` and `[...legs, { legs: [1] }]` | the first four report legs-read (lines 3, 4, 5, 6); the local variable, the spread and the object literal pass. |
+| `npm run typecheck`; `npx tsc6 --noEmit` | exit 0; exit 0 |
+| `npm run lint:deps` | exit 0: no dependency violations, `lint:deps OK (src)`. (First run without `legsReadExemptRules` in the default export flagged the allowed folders; fixed.) |
+
+Note: the first planted run also reported a wording-rule error at `TradeList.tsx:342:39` ("A price is a Mark, never a close") that a clean `npx eslint` of the restored file does not; it came with the planted line and was not investigated (not this task's rule).

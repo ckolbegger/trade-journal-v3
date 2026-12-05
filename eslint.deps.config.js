@@ -40,6 +40,19 @@ export const expirationComparisonSelectors = [
   },
 ];
 
+// D10P (design 3.9): only Trade Analysis, Trade Record and tests read a Plan's legs; everything else takes the
+// Planned Legs from derive's answer. Reads only: an object literal that builds a Plan, a spread of a whole Plan and a
+// local variable named legs pass. Merged into every non-exempt no-restricted-syntax entry (src/ and tools/), the way
+// expirationComparisonSelectors is; the two allowed folders repeat their entry's options without it (legsReadExemptRules).
+const legsMessage =
+  "legs-read: Read the Planned Legs from derive's answer (holdings.plannedLegs / derivation.plannedLegs); only Trade Analysis and Trade Record read a Plan's legs.";
+export const legsReadSelectors = [
+  { selector: "MemberExpression[computed=false][property.name='legs']", message: legsMessage },
+  { selector: "MemberExpression[computed=true][property.value='legs']", message: legsMessage },
+  { selector: "ObjectPattern > Property[key.name='legs'], ObjectPattern > Property[key.value='legs']", message: legsMessage },
+  { selector: "TSIndexedAccessType[indexType.type='TSLiteralType'][indexType.literal.value='legs']", message: legsMessage },
+];
+
 const domainPuritySelectors = [
   {
     selector: "MemberExpression[object.name='Date'][property.name='now']",
@@ -76,14 +89,14 @@ const domainPurityGlobals = {
 export const noIdentityRules = {
   files: ['**/src/**/*.{ts,tsx}'],
   rules: {
-    'no-restricted-syntax': ['error', noIdentitySelector, ...expirationComparisonSelectors, ...conditionIndexSelectors],
+    'no-restricted-syntax': ['error', noIdentitySelector, ...expirationComparisonSelectors, ...conditionIndexSelectors, ...legsReadSelectors],
   },
 };
 
 export const domainPurityRules = {
   files: ['**/src/domain/**/*.{ts,tsx}'],
   rules: {
-    'no-restricted-syntax': ['error', noIdentitySelector, ...expirationComparisonSelectors, ...conditionIndexSelectors, ...domainPuritySelectors],
+    'no-restricted-syntax': ['error', noIdentitySelector, ...expirationComparisonSelectors, ...conditionIndexSelectors, ...legsReadSelectors, ...domainPuritySelectors],
     ...domainPurityGlobals,
   },
 };
@@ -100,13 +113,37 @@ export const expirationExemptRules = [
     files: ['**/src/domain/instrument/**/*.{ts,tsx}'],
     ignores: ['**/*.test.{ts,tsx}'],
     rules: {
-      'no-restricted-syntax': ['error', noIdentitySelector, ...conditionIndexSelectors, ...domainPuritySelectors],
+      'no-restricted-syntax': ['error', noIdentitySelector, ...conditionIndexSelectors, ...legsReadSelectors, ...domainPuritySelectors],
       ...domainPurityGlobals,
     },
   },
   {
     files: ['**/src/domain/**/*.test.{ts,tsx}'],
     rules: { 'no-restricted-syntax': ['error', noIdentitySelector, ...domainPuritySelectors], ...domainPurityGlobals },
+  },
+];
+
+// The places that read a Plan's legs (D10P design 3.9): Trade Analysis keeps its domain entry's options, Trade Record its
+// src entry's, each without the legs selectors; tools/ has no other no-restricted-syntax entry and is not exempt.
+// Placed after the entries above so it replaces them for these files.
+export const legsReadExemptRules = [
+  {
+    files: ['**/src/domain/trade-analysis/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': ['error', noIdentitySelector, ...expirationComparisonSelectors, ...conditionIndexSelectors, ...domainPuritySelectors],
+      ...domainPurityGlobals,
+    },
+  },
+  {
+    files: ['**/src/modules/trade-record/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    rules: { 'no-restricted-syntax': ['error', noIdentitySelector, ...expirationComparisonSelectors, ...conditionIndexSelectors] },
+  },
+  {
+    files: ['tools/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    rules: { 'no-restricted-syntax': ['error', ...legsReadSelectors] },
   },
 ];
 
@@ -155,5 +192,6 @@ export default [
   noIdentityRules,
   domainPurityRules,
   ...expirationExemptRules,
+  ...legsReadExemptRules,
   pricingAdapterImportRules,
 ];
