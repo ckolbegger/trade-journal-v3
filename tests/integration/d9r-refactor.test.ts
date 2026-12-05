@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CASH_SECURED_PUT_STRATEGY_ID } from '../../src/catalog/reference-catalog';
 import { CLOSE_REVIEW_TYPE_ID } from '../../src/journal/journal';
-import { checkMarkBatchSanity } from '../../src/market-data/market-data';
+import { checkMarkBatchSanity } from '../../src/market-data/mark-sanity';
 import { ExactNumber, fromDecimalString } from '../../src/shared/exact-number';
 import { assessExitPlanConformance } from '../../src/trade-analysis/conditions';
 import { snapshotAllStores } from '../helpers/store-snapshot';

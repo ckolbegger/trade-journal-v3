@@ -25,10 +25,10 @@ import {
 import {
   checkMarkBatchSanity,
   computeOptionIntrinsicFromUnderlying,
-  type MarketData,
   type MarkSanityCheck,
   type OptionIntrinsicSuggestion,
-} from '../../market-data/market-data';
+} from '../../market-data/mark-sanity';
+import type { MarketData } from '../../market-data/market-data';
 import { formatSessionDateShort } from '../../market-data/session-calendar';
 import type { CloseReasonRecord } from '../../shared/domain-records';
 import type { Clock } from '../../shared/clock';

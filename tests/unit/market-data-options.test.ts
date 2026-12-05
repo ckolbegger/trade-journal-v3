@@ -3,7 +3,7 @@ import {
   checkMarkBatchSanity,
   checkOptionMarkSanity,
   checkStockMarkSanity,
-} from '../../src/market-data/market-data';
+} from '../../src/market-data/mark-sanity';
 import { fromDecimalString, fromInteger } from '../../src/shared/exact-number';
 import { createTestJournalHarness } from '../helpers/workspace-harness';
 import { snapshotAllStores } from '../helpers/store-snapshot';

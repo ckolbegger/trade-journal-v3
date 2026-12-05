@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
-import { checkStockMarkSanity, createMarketData } from '../../src/market-data/market-data';
+import { createMarketData } from '../../src/market-data/market-data';
+import { checkStockMarkSanity } from '../../src/market-data/mark-sanity';
 import { createPersistenceSeam, CURRENT_SCHEMA_VERSION, type ReadTxHandle } from '../../src/persistence/idb';
 import { createManualClock } from '../../src/shared/clock';
 import { ExactNumber, toMoneyString } from '../../src/shared/exact-number';

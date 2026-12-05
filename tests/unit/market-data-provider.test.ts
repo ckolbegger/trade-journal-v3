@@ -350,4 +350,65 @@ describe('MarketData provider configuration (D10-05)', () => {
     expect(await snapshotAllStores(h.persistence)).toEqual(before);
     expect(await h.localSecrets.getSecret('marketdata_app')).toBe('md-live-key-9876');
   });
+
+  it('restores prior local secret if persistence fails or returns RuntimeNotWritable during DisableProvider with clearCredential', async () => {
+    const h = createHarness();
+    await h.initMeta();
+    await h.marketData.configureProvider({
+      kind: 'EnableMarketDataApp',
+      apiKey: 'md-live-key-9876',
+    });
+    const before = await snapshotAllStores(h.persistence);
+
+    let deletedBeforeThrow = false;
+    const throwingMarketData = createMarketData({
+      persistence: {
+        ...h.persistence,
+        async runWriteTransaction() {
+          deletedBeforeThrow = (await h.localSecrets.getSecret('marketdata_app')) === null;
+          throw new Error('Simulated IDB failure during DisableProvider');
+        },
+      },
+      clock: createManualClock('2026-11-30T15:00:00.000Z'),
+      localSecrets: h.localSecrets,
+      pricingProviders: { marketdata_app: createMarketDataAppProvider({ baseUrl: server.baseUrl }) },
+    });
+
+    await expect(
+      throwingMarketData.configureProvider({
+        kind: 'DisableProvider',
+        clearCredential: true,
+      }),
+    ).rejects.toThrow('Simulated IDB failure during DisableProvider');
+    expect(deletedBeforeThrow).toBe(true);
+    expect(await snapshotAllStores(h.persistence)).toEqual(before);
+    expect(await h.localSecrets.getSecret('marketdata_app')).toBe('md-live-key-9876');
+
+    let deletedBeforeBlocked = false;
+    const readOnlyTxMarketData = createMarketData({
+      persistence: {
+        ...h.persistence,
+        async runWriteTransaction() {
+          deletedBeforeBlocked = (await h.localSecrets.getSecret('marketdata_app')) === null;
+          return {
+            status: 'RuntimeNotWritable' as const,
+            reason: 'RecoveryOnly' as const,
+            failedChecks: ['service_worker_control' as const],
+          };
+        },
+      },
+      clock: createManualClock('2026-11-30T15:00:00.000Z'),
+      localSecrets: h.localSecrets,
+      pricingProviders: { marketdata_app: createMarketDataAppProvider({ baseUrl: server.baseUrl }) },
+    });
+
+    const blocked = await readOnlyTxMarketData.configureProvider({
+      kind: 'DisableProvider',
+      clearCredential: true,
+    });
+    expect(deletedBeforeBlocked).toBe(true);
+    expect(blocked.status).toBe('RuntimeNotWritable');
+    expect(await snapshotAllStores(h.persistence)).toEqual(before);
+    expect(await h.localSecrets.getSecret('marketdata_app')).toBe('md-live-key-9876');
+  });
 });

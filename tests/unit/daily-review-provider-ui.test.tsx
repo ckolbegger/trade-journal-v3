@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LONG_CALL_STRATEGY_ID } from '../../src/catalog/reference-catalog';
-import { computeOptionIntrinsicFromUnderlying } from '../../src/market-data/market-data';
+import { computeOptionIntrinsicFromUnderlying } from '../../src/market-data/mark-sanity';
 import { ExactNumber, fromDecimalString } from '../../src/shared/exact-number';
 import { DailyReviewView } from '../../src/ui/review/DailyReviewView';
 import { createTestJournalHarness } from '../helpers/workspace-harness';

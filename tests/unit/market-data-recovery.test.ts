@@ -456,4 +456,176 @@ describe('MarketData.recover bounded automated recovery & sticky precedence (D10
       { numRuns: 10 },
     );
   });
+
+  it('rejects inverted, out-of-range, non-positive, and invalid-date OHLC bars in recover() without writing market_bars or derived market_marks', async () => {
+    const h = await createHarness();
+    const guardMarketData = createMarketData({
+      persistence: h.persistence,
+      clock: createManualClock('2026-11-30T22:00:00.000Z'),
+      localSecrets: h.localSecrets,
+      pricingProviders: {
+        marketdata_app: {
+          providerId: 'marketdata_app',
+          async testConnection() {
+            return { ok: true };
+          },
+          async fetchClosingObservations() {
+            return {
+              bars: [
+                // Inverted high < low
+                {
+                  symbol: 'NVDA',
+                  sessionDate: '2026-11-25',
+                  open: '140.00',
+                  high: '138.00',
+                  low: '141.00',
+                  close: '139.00',
+                },
+                // Close above high
+                {
+                  symbol: 'NVDA',
+                  sessionDate: '2026-11-27',
+                  open: '145.00',
+                  high: '146.00',
+                  low: '144.00',
+                  close: '148.00',
+                },
+                // Invalid weekend date (Saturday)
+                {
+                  symbol: 'NVDA',
+                  sessionDate: '2026-11-28',
+                  open: '145.00',
+                  high: '146.00',
+                  low: '144.00',
+                  close: '145.50',
+                },
+                // Zero prices on valid trading day (passes ordering check, rejected by isPositive)
+                {
+                  symbol: 'NVDA',
+                  sessionDate: '2026-11-23',
+                  open: '0',
+                  high: '0',
+                  low: '0',
+                  close: '0',
+                },
+                // Open above high (isolated open > high check)
+                {
+                  symbol: 'NVDA',
+                  sessionDate: '2026-11-24',
+                  open: '147.00',
+                  high: '146.00',
+                  low: '144.00',
+                  close: '145.00',
+                },
+                // Close below low (isolated close < low check)
+                {
+                  symbol: 'NVDA',
+                  sessionDate: '2026-11-20',
+                  open: '145.00',
+                  high: '146.00',
+                  low: '144.00',
+                  close: '143.00',
+                },
+                // Malformed non-numeric price string (rejected by tryFromDecimalString)
+                {
+                  symbol: 'NVDA',
+                  sessionDate: '2026-11-30',
+                  open: '150.00',
+                  high: '152.00',
+                  low: '149.00',
+                  close: 'abc',
+                },
+              ],
+              optionMarks: [
+                // Weekend sessionDate must be rejected by isUsTradingDay guard on optionMarks
+                {
+                  symbol: 'NVDA261218C00150000',
+                  sessionDate: '2026-11-28',
+                  price: '5.00',
+                },
+              ],
+              diagnostics: [],
+            };
+          },
+        },
+      },
+    });
+
+    const beforeAllInvalid = await snapshotAllStores(h.persistence);
+    const resInvalid = await guardMarketData.recover({
+      reviewDate: '2026-11-30',
+      instruments: [
+        { symbol: 'NVDA', instrumentKind: 'Stock', earliestRelevantDate: '2026-11-20' },
+        {
+          symbol: 'NVDA261218C00150000',
+          instrumentKind: 'Option',
+          earliestRelevantDate: '2026-11-27',
+        },
+      ],
+    });
+    expect(resInvalid.status).toBe('Recovered');
+    expect(resInvalid.recoveredBarsCount).toBe(0);
+    expect(resInvalid.recoveredMarksCount).toBe(0);
+    expect(await snapshotAllStores(h.persistence)).toEqual(beforeAllInvalid);
+
+    // Mixed batch: invalid NVDA bar must be skipped while valid MSFT bar writes both Bar and Mark
+    const mixedMarketData = createMarketData({
+      persistence: h.persistence,
+      clock: createManualClock('2026-11-30T22:00:00.000Z'),
+      localSecrets: h.localSecrets,
+      pricingProviders: {
+        marketdata_app: {
+          providerId: 'marketdata_app',
+          async testConnection() {
+            return { ok: true };
+          },
+          async fetchClosingObservations() {
+            return {
+              bars: [
+                {
+                  symbol: 'NVDA',
+                  sessionDate: '2026-11-30',
+                  open: '150.00',
+                  high: '148.00',
+                  low: '149.00',
+                  close: '149.50',
+                },
+                {
+                  symbol: 'MSFT',
+                  sessionDate: '2026-11-30',
+                  open: '420.00',
+                  high: '425.00',
+                  low: '419.00',
+                  close: '423.50',
+                },
+              ],
+              optionMarks: [],
+              diagnostics: [],
+            };
+          },
+        },
+      },
+    });
+
+    const beforeMixed = await snapshotAllStores(h.persistence);
+    const resMixed = await mixedMarketData.recover({
+      reviewDate: '2026-11-30',
+      instruments: [
+        { symbol: 'NVDA', instrumentKind: 'Stock', earliestRelevantDate: '2026-11-30' },
+        { symbol: 'MSFT', instrumentKind: 'Stock', earliestRelevantDate: '2026-11-30' },
+      ],
+    });
+    expect(resMixed.status).toBe('Recovered');
+    expect(resMixed.recoveredBarsCount).toBe(1);
+    expect(resMixed.recoveredMarksCount).toBe(1);
+    expect(resMixed.bySymbol.NVDA?.todayMark).toBeNull();
+    expect(resMixed.barsBySymbol.get('NVDA') ?? []).toEqual([]);
+    expect(resMixed.bySymbol.MSFT?.todayMark?.price).toEqual({ num: '847', den: '2' });
+
+    const afterMixed = await snapshotAllStores(h.persistence);
+    expect(afterMixed.market_bars).toHaveLength(beforeMixed.market_bars.length + 1);
+    expect(afterMixed.market_marks).toHaveLength(beforeMixed.market_marks.length + 1);
+    expect(afterMixed.market_bars.map((b) => b.symbol)).toEqual(['MSFT']);
+    expect(afterMixed.market_marks.map((m) => m.symbol)).toEqual(['MSFT']);
+  });
 });

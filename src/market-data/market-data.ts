@@ -9,21 +9,10 @@ import type {
   MarketProviderConfigRecord,
 } from '../shared/domain-records';
 import {
-  abs,
   cmp,
-  div,
   ExactNumber,
-  formatMarkRaw,
-  fromDecimalString,
-  fromInteger,
   isNegative,
   isPositive,
-  isZero,
-  mul,
-  normalizeRational,
-  sub,
-  toDecimalString,
-  toMoneyString,
   tryFromDecimalString,
   type Rational,
 } from '../shared/exact-number';
@@ -36,6 +25,7 @@ import type {
   ProviderDiagnostic,
   ProviderFetchSpan,
   ProviderConnectionTestResult,
+  ProviderStockBarObservation,
 } from './pricing-provider';
 import {
   getCompletedSessionsBetween,
@@ -183,23 +173,6 @@ export interface MarketDataRecoveryResult {
   readonly barsBySymbol: ReadonlyMap<string, readonly MarketBarRecord[]>;
 }
 
-export type MarkSanityCheck =
-  | { readonly status: 'Ok'; readonly price: Rational }
-  | { readonly status: 'Error'; readonly message: string }
-  | { readonly status: 'ConfirmZeroOption'; readonly message: string }
-  | {
-      readonly status: 'ConfirmDecimalSlip';
-      readonly enteredDisplay: string;
-      readonly suggestedDisplay: string;
-      readonly suggestedRaw: string;
-      readonly message: string;
-    }
-  | {
-      readonly status: 'ConfirmOutlier';
-      readonly pctMoveDisplay: string;
-      readonly message: string;
-    };
-
 export interface MarketData {
   save(command: MarketDataSaveCommand): Promise<MarketDataSaveResult>;
   getProviderConfiguration(): Promise<ProviderConfigurationView>;
@@ -255,333 +228,55 @@ function normalizeSymbol(raw: string): string {
   return raw.trim().toUpperCase();
 }
 
-/**
- * Pure OV-03 stock typo & outlier sanity check for the Marks grid:
- * - Rejects <= $0.00 for stocks
- * - Detects ~10x decimal slips (e.g. typing 440 when prior was $44.00 -> "$44.00 or $440.00?")
- * - Flags > 5% stock moves for explicit confirmation
- */
-export function checkStockMarkSanity(
-  rawInput: string,
-  referencePrice: Rational | null,
-): MarkSanityCheck {
-  const price = tryFromDecimalString(rawInput);
-  if (!price) {
-    return { status: 'Error', message: 'Enter a valid price (e.g., 145.50).' };
-  }
-  if (!isPositive(price)) {
-    return { status: 'Error', message: 'Stock Mark must be greater than $0.00.' };
-  }
-
-  if (referencePrice && isPositive(referencePrice)) {
-    const ratio = div(price, referencePrice);
-    const nearLo = fromDecimalString('0.4');
-    const nearHi = fromDecimalString('2.5');
-    // Check ~10x upward decimal slip (ratio between 7x and 13x) using 2-decimal rounded suggestion
-    if (cmp(ratio, fromInteger(7)) >= 0 && cmp(ratio, fromInteger(13)) <= 0) {
-      const divided = fromDecimalString(toDecimalString(div(price, fromInteger(10)), 2));
-      if (
-        isPositive(divided) &&
-        cmp(div(divided, referencePrice), nearLo) >= 0 &&
-        cmp(div(divided, referencePrice), nearHi) <= 0
-      ) {
-        return {
-          status: 'ConfirmDecimalSlip',
-          enteredDisplay: toMoneyString(price),
-          suggestedDisplay: toMoneyString(divided),
-          suggestedRaw: toDecimalString(divided, 2),
-          message: `${toMoneyString(divided)} or ${toMoneyString(price)}?`,
-        };
-      }
-    }
-    // Check ~10x downward decimal slip (ratio between 1/13 and 1/7) using 2-decimal rounded suggestion
-    const invRatio = div(referencePrice, price);
-    if (cmp(invRatio, fromInteger(7)) >= 0 && cmp(invRatio, fromInteger(13)) <= 0) {
-      const multiplied = fromDecimalString(toDecimalString(mul(price, fromInteger(10)), 2));
-      if (
-        isPositive(multiplied) &&
-        cmp(div(multiplied, referencePrice), nearLo) >= 0 &&
-        cmp(div(multiplied, referencePrice), nearHi) <= 0
-      ) {
-        return {
-          status: 'ConfirmDecimalSlip',
-          enteredDisplay: toMoneyString(price),
-          suggestedDisplay: toMoneyString(multiplied),
-          suggestedRaw: toDecimalString(multiplied, 2),
-          message: `${toMoneyString(multiplied)} or ${toMoneyString(price)}?`,
-        };
-      }
-    }
-
-    const pctMove = div(abs(sub(price, referencePrice)), referencePrice);
-    const fivePercent = fromDecimalString('0.05');
-    if (cmp(pctMove, fivePercent) > 0) {
-      const pctNum = toDecimalString(
-        div(abs(sub(price, referencePrice)), div(referencePrice, fromInteger(100))),
-        1,
-      );
-      return {
-        status: 'ConfirmOutlier',
-        pctMoveDisplay: `${pctNum}%`,
-        message: `${pctNum}% move from ${toMoneyString(referencePrice)} — confirm?`,
-      };
-    }
-  }
-
-  return { status: 'Ok', price };
-}
-
-/**
- * Pure OV-03 option typo & outlier sanity check for the Marks grid:
- * - Allows $0.00 cleanly on expirationDate; prompts "Worth nothing?" pre-expiration
- * - Flags moves outside -50% / +100% of prior Mark (checking 10x/100x decimal slips in [0.4, 2.5])
- */
-export function checkOptionMarkSanity(
-  rawInput: string,
-  referencePrice: Rational | null,
-  options?: { readonly sessionDate?: string; readonly expirationDate?: string },
-): MarkSanityCheck {
-  const price = tryFromDecimalString(rawInput);
-  if (!price || isNegative(price)) {
-    return { status: 'Error', message: 'Enter a valid non-negative option price (e.g., 2.50).' };
-  }
-  if (isZero(price)) {
-    if (options?.expirationDate && options?.sessionDate && options.sessionDate >= options.expirationDate) {
-      return { status: 'Ok', price };
-    }
-    return { status: 'ConfirmZeroOption', message: 'Worth nothing?' };
-  }
-
-  if (referencePrice && isPositive(referencePrice)) {
-    const ratio = div(price, referencePrice);
-    const half = normalizeRational(1n, 2n);
-    const two = fromInteger(2);
-    if (cmp(ratio, half) < 0 || cmp(ratio, two) > 0) {
-      const nearLo = fromDecimalString('0.4');
-      const nearHi = fromDecimalString('2.5');
-      const candidates = [
-        div(price, fromInteger(10)),
-        div(price, fromInteger(100)),
-        mul(price, fromInteger(10)),
-        mul(price, fromInteger(100)),
-      ]
-        .map((c) => fromDecimalString(toDecimalString(c, 2)))
-        .filter((rounded) => {
-          if (!isPositive(rounded)) return false;
-          const cr = div(rounded, referencePrice);
-          return cmp(cr, nearLo) >= 0 && cmp(cr, nearHi) <= 0;
-        });
-      if (candidates.length > 0) {
-        let best = candidates[0]!;
-        let bestErr = Number.POSITIVE_INFINITY;
-        for (const c of candidates) {
-          const crNum = Number(toDecimalString(div(c, referencePrice), 6));
-          const err = Math.abs(Math.log(crNum));
-          if (err < bestErr) {
-            bestErr = err;
-            best = c;
-          }
-        }
-        return {
-          status: 'ConfirmDecimalSlip',
-          enteredDisplay: toMoneyString(price),
-          suggestedDisplay: toMoneyString(best),
-          suggestedRaw: toDecimalString(best, 2),
-          message: `${toMoneyString(best)} or ${toMoneyString(price)}?`,
-        };
-      }
-
-      const pctNum = toDecimalString(
-        div(abs(sub(price, referencePrice)), div(referencePrice, fromInteger(100))),
-        1,
-      );
-      const signedPrefix = cmp(price, referencePrice) >= 0 ? '+' : '-';
-      return {
-        status: 'ConfirmOutlier',
-        pctMoveDisplay: `${signedPrefix}${pctNum}%`,
-        message: `${signedPrefix}${pctNum}% from ${toMoneyString(referencePrice)}. Right?`,
-      };
-    }
-  }
-
-  return { status: 'Ok', price };
-}
-
-export interface MarkBatchRowContext {
-  readonly symbol: string;
-  readonly instrumentKind: 'Stock' | 'Option';
-  readonly expirationDate: string | null;
-  readonly earliestEntryDate: string;
-  readonly referencePrice: Rational | null;
-  readonly todayMarkRaw: string;
-  readonly todayMarkSource?: 'Manual' | 'Provider' | null;
-  readonly skippedMarksByDate: Readonly<Record<string, string>>;
-  readonly skippedMarkSourcesByDate?: Readonly<Record<string, 'Manual' | 'Provider' | null>>;
-}
-
-export interface MarkBatchSanityEntry {
-  readonly key: string;
+interface ValidatedProviderBar {
   readonly symbol: string;
   readonly sessionDate: string;
-  readonly price: string;
-  readonly intent: 'Initial' | 'Override' | 'Correction';
-}
-
-export interface OptionIntrinsicSuggestion {
-  readonly value: Rational;
-  readonly raw: string;
-  readonly display: string;
-  readonly isItm: boolean;
+  readonly open: Rational;
+  readonly high: Rational;
+  readonly low: Rational;
+  readonly close: Rational;
+  readonly volume?: number;
+  readonly observedAt?: string;
 }
 
 /**
- * Exact Option A intrinsic fallback value from one session's Underlying close and Option strike.
- * Call = max(0, U - K), Put = max(0, K - U). Returns null when Underlying close is absent/non-positive.
+ * Parses and validates one provider Stock OHLC bar observation (valid trading date, positive OHLC,
+ * and `low <= min(open, close)` & `high >= max(open, close)`) before writing `market_bars` or derived Marks.
  */
-export function computeOptionIntrinsicFromUnderlying(params: {
-  readonly right: 'Call' | 'Put';
-  readonly strike: Rational;
-  readonly underlyingPriceRaw: string;
-}): OptionIntrinsicSuggestion | null {
-  const underlying = tryFromDecimalString(params.underlyingPriceRaw.trim());
-  if (!underlying || !isPositive(underlying)) return null;
-  const diff =
-    params.right === 'Call'
-      ? sub(underlying, params.strike)
-      : sub(params.strike, underlying);
-  const value = isPositive(diff) ? diff : fromInteger(0);
-  return {
-    value,
-    raw: formatMarkRaw(value),
-    display: toMoneyString(value),
-    isItm: isPositive(value),
-  };
-}
-
-export interface MarkBatchCellFailure {
-  readonly key: string;
-  readonly symbol: string;
-  readonly sessionDate: string;
-  readonly message: string;
-}
-
-export type MarkSanityPendingConfirmation = Exclude<
-  MarkSanityCheck,
-  { readonly status: 'Ok' } | { readonly status: 'Error' }
->;
-
-export interface MarkBatchSanityResult {
-  readonly readyToSave: boolean;
-  readonly entries: readonly MarkBatchSanityEntry[];
-  readonly checksByKey: Readonly<Record<string, MarkSanityCheck>>;
-  readonly errors: readonly MarkBatchCellFailure[];
-  readonly pendingConfirmations: Readonly<Record<string, MarkSanityPendingConfirmation>>;
-}
-
-/**
- * Validates and sanity-checks a full Marks grid submission (chronological skipped sessions + reviewDate)
- * as a pure in-process step, chaining each accepted prior session price as the reference for the next date.
- */
-export function checkMarkBatchSanity(params: {
-  readonly reviewDate: string;
-  readonly rows: readonly MarkBatchRowContext[];
-  readonly skippedSessionDates: readonly string[];
-  readonly skippedDrafts: Readonly<Record<string, string>>;
-  readonly todayDrafts: Readonly<Record<string, string>>;
-  readonly confirmedKeys?: ReadonlySet<string>;
-}): MarkBatchSanityResult {
-  const orderedSkipped = [...params.skippedSessionDates]
-    .filter((d) => d < params.reviewDate)
-    .sort();
-
-  const entries: MarkBatchSanityEntry[] = [];
-  const checksByKey: Record<string, MarkSanityCheck> = {};
-  const errors: MarkBatchCellFailure[] = [];
-  const pendingConfirmations: Record<string, MarkSanityPendingConfirmation> = {};
-
-  const checkCell = (
-    row: MarkBatchRowContext,
-    sessionDate: string,
-    key: string,
-    raw: string,
-    saved: string,
-    savedSource: 'Manual' | 'Provider' | null | undefined,
-    rollingRef: Rational | null,
-  ): Rational | null => {
-    const check =
-      row.instrumentKind === 'Option'
-        ? checkOptionMarkSanity(raw, rollingRef, {
-            sessionDate,
-            expirationDate: row.expirationDate ?? undefined,
-          })
-        : checkStockMarkSanity(raw, rollingRef);
-    checksByKey[key] = check;
-
-    if (check.status === 'Error') {
-      errors.push({
-        key,
-        symbol: row.symbol,
-        sessionDate,
-        message: check.message,
-      });
-      return rollingRef;
-    }
-
-    const intent: 'Initial' | 'Override' | 'Correction' = !saved
-      ? 'Initial'
-      : savedSource === 'Provider'
-        ? 'Override'
-        : 'Correction';
-    if (check.status === 'Ok') {
-      entries.push({ key, symbol: row.symbol, sessionDate, price: raw, intent });
-      return check.price;
-    }
-
-    if (params.confirmedKeys?.has(key)) {
-      entries.push({ key, symbol: row.symbol, sessionDate, price: raw, intent });
-      return tryFromDecimalString(raw) ?? rollingRef;
-    }
-
-    pendingConfirmations[key] = check;
-    return rollingRef;
-  };
-
-  for (const row of params.rows) {
-    let rollingRef: Rational | null = row.referencePrice;
-
-    for (const skDate of orderedSkipped) {
-      if (skDate < row.earliestEntryDate) continue;
-      const key = `${row.symbol}::${skDate}`;
-      const saved = (row.skippedMarksByDate[skDate] ?? '').trim();
-      const savedSource = row.skippedMarkSourcesByDate?.[skDate] ?? null;
-      const raw = (params.skippedDrafts[key] ?? '').trim();
-      if (!raw || raw === saved) {
-        if (saved) {
-          const parsedSaved = tryFromDecimalString(saved);
-          if (parsedSaved) rollingRef = parsedSaved;
-        }
-        continue;
-      }
-      rollingRef = checkCell(row, skDate, key, raw, saved, savedSource, rollingRef);
-    }
-
-    const todayKey = `${row.symbol}::${params.reviewDate}`;
-    const todaySaved = row.todayMarkRaw.trim();
-    const todayRaw = (params.todayDrafts[row.symbol] ?? '').trim();
-    if (todayRaw && todayRaw !== todaySaved) {
-      checkCell(row, params.reviewDate, todayKey, todayRaw, todaySaved, row.todayMarkSource, rollingRef);
-    }
+function parseValidOhlcBar(b: ProviderStockBarObservation): ValidatedProviderBar | null {
+  const symbol = normalizeSymbol(b.symbol);
+  if (!symbol || !isValidYmdDate(b.sessionDate) || !isUsTradingDay(b.sessionDate)) {
+    return null;
   }
-
+  const open = tryFromDecimalString(b.open);
+  const high = tryFromDecimalString(b.high);
+  const low = tryFromDecimalString(b.low);
+  const close = tryFromDecimalString(b.close);
+  if (
+    !open ||
+    !isPositive(open) ||
+    !high ||
+    !isPositive(high) ||
+    !low ||
+    !isPositive(low) ||
+    !close ||
+    !isPositive(close) ||
+    cmp(low, open) > 0 ||
+    cmp(low, close) > 0 ||
+    cmp(open, high) > 0 ||
+    cmp(close, high) > 0
+  ) {
+    return null;
+  }
   return {
-    readyToSave:
-      errors.length === 0 &&
-      Object.keys(pendingConfirmations).length === 0 &&
-      entries.length > 0,
-    entries,
-    checksByKey,
-    errors,
-    pendingConfirmations,
+    symbol,
+    sessionDate: b.sessionDate,
+    open,
+    high,
+    low,
+    close,
+    volume: b.volume,
+    observedAt: b.observedAt,
   };
 }
 
@@ -805,6 +500,220 @@ export function createMarketData(options: {
     };
   }
 
+  async function runProviderConfigWithSecretSync(params: {
+    readonly prepareSecret: () => Promise<
+      | { readonly ok: true; readonly rollback: () => Promise<void> }
+      | { readonly ok: false; readonly response: ConfigureProviderResult }
+    >;
+    readonly buildNextRecord: (
+      existing: MarketProviderConfigRecord | undefined,
+      now: string,
+    ) => MarketProviderConfigRecord;
+    readonly conflictHasCredential: boolean;
+    readonly expectedRevision?: number;
+    readonly now: string;
+  }): Promise<ConfigureProviderResult> {
+    const prep = await params.prepareSecret();
+    if (!prep.ok) {
+      return prep.response;
+    }
+
+    const executeConfigTx = () =>
+      persistence.runWriteTransaction(
+        ['market_provider_config'],
+        async (
+          tx,
+        ): Promise<
+          | { readonly status: 'Saved'; readonly rec: MarketProviderConfigRecord }
+          | {
+              readonly status: 'Conflict';
+              readonly currentConfiguration: ProviderConfigurationView;
+              readonly message: string;
+            }
+        > => {
+          const existing = await tx.get('market_provider_config', 'singleton');
+          const currentRev = existing?.revision ?? 0;
+          if (params.expectedRevision !== undefined && currentRev !== params.expectedRevision) {
+            return {
+              status: 'Conflict',
+              currentConfiguration: toProviderConfigView(existing, params.conflictHasCredential),
+              message:
+                'Provider settings changed concurrently. Review the updated status and try again.',
+            };
+          }
+          const nextRec = params.buildNextRecord(existing, params.now);
+          tx.put('market_provider_config', nextRec);
+          return { status: 'Saved', rec: nextRec };
+        },
+      );
+
+    let txRes: Awaited<ReturnType<typeof executeConfigTx>>;
+    try {
+      txRes = await executeConfigTx();
+    } catch (err) {
+      await prep.rollback();
+      throw err;
+    }
+
+    if (txRes.status === 'RuntimeNotWritable') {
+      await prep.rollback();
+      return txRes;
+    }
+    if (txRes.value.status === 'Conflict') {
+      await prep.rollback();
+      return txRes.value;
+    }
+
+    const hasCred = localSecrets ? await localSecrets.hasSecret('marketdata_app') : false;
+    return {
+      status: 'Configured',
+      configuration: toProviderConfigView(txRes.value.rec, hasCred),
+    };
+  }
+
+  async function saveManualMarkBatchEntries(
+    entries: readonly SaveManualMarkBatchItem[],
+  ): Promise<MarketDataSaveResult> {
+    if (entries.length === 0) {
+      return {
+        status: 'Rejected',
+        message: 'At least one Mark entry is required.',
+        failures: [],
+      };
+    }
+
+    const validated: {
+      readonly symbol: string;
+      readonly sessionDate: string;
+      readonly parsedPrice: Rational;
+      readonly intent: SaveManualMarkBatchItem['intent'];
+      readonly reason?: string;
+    }[] = [];
+    const failures: {
+      readonly symbol: string;
+      readonly sessionDate: string;
+      readonly message: string;
+    }[] = [];
+    const seenKeys = new Set<string>();
+
+    for (const item of entries) {
+      const check = validateManualMarkEntry(item.symbol, item.sessionDate, item.price);
+      if (!check.ok) {
+        failures.push({
+          symbol: check.symbol,
+          sessionDate: check.sessionDate,
+          message: check.message,
+        });
+        continue;
+      }
+      const cellKey = `${check.symbol}::${check.sessionDate}`;
+      if (seenKeys.has(cellKey)) {
+        failures.push({
+          symbol: check.symbol,
+          sessionDate: check.sessionDate,
+          message: `Duplicate Mark entry in batch for ${check.symbol} on ${check.sessionDate}.`,
+        });
+        continue;
+      }
+      seenKeys.add(cellKey);
+      validated.push({
+        symbol: check.symbol,
+        sessionDate: check.sessionDate,
+        parsedPrice: check.parsedPrice,
+        intent: item.intent,
+        reason: item.reason,
+      });
+    }
+
+    if (failures.length > 0) {
+      return {
+        status: 'Rejected',
+        message: failures[0]!.message,
+        failures,
+      };
+    }
+
+    const txResult = await persistence.runWriteTransaction(
+      ['market_meta', 'market_marks', 'market_acknowledgments'],
+      async (tx): Promise<Exclude<MarketDataSaveResult, RuntimeNotWritableResult>> => {
+        const now = clock.nowIso();
+        const [meta, existingPerItem] = await Promise.all([
+          tx.get('market_meta', 'singleton'),
+          Promise.all(
+            validated.map((entry) =>
+              Promise.all([
+                tx.getAllByIndex('market_marks', 'by_symbol_date', [
+                  entry.symbol,
+                  entry.sessionDate,
+                ]),
+                tx.getAllByIndex('market_acknowledgments', 'by_symbol_date', [
+                  entry.symbol,
+                  entry.sessionDate,
+                ]),
+              ]),
+            ),
+          ),
+        ]);
+
+        const nextSnapshotId = (meta?.snapshotId ?? 0) + 1;
+        const nextMeta: MarketMetaRecord = {
+          key: 'singleton',
+          snapshotId: nextSnapshotId,
+          sessionPolicyRevision: SESSION_POLICY_REVISION,
+          updatedAt: now,
+        };
+
+        const savedMarks: MarketMarkRecord[] = [];
+        for (let i = 0; i < validated.length; i += 1) {
+          const entry = validated[i]!;
+          const [existingMarks, existingAcks] = existingPerItem[i]!;
+          const maxRev = existingMarks.reduce((m, r) => Math.max(m, r.revision), 0);
+          for (const oldMark of existingMarks) {
+            if (oldMark.effective) {
+              tx.put('market_marks', { ...oldMark, effective: false });
+            }
+          }
+          // Supersede any active Unavailable acknowledgment while preserving history
+          for (const oldAck of existingAcks) {
+            if (oldAck.status === 'Active') {
+              tx.put('market_acknowledgments', { ...oldAck, status: 'Superseded' });
+            }
+          }
+          const newMark: MarketMarkRecord = {
+            id: generateId('mrk'),
+            symbol: entry.symbol,
+            sessionDate: entry.sessionDate,
+            price: ExactNumber.toJSON(entry.parsedPrice),
+            source: 'Manual',
+            intent: entry.intent,
+            reason: entry.reason?.trim() || undefined,
+            revision: maxRev + 1,
+            effective: true,
+            recordedAt: now,
+          };
+          tx.put('market_marks', newMark);
+          savedMarks.push(newMark);
+        }
+
+        tx.put('market_meta', nextMeta);
+
+        return {
+          status: 'Saved',
+          snapshotId: nextSnapshotId,
+          symbol: savedMarks[0]!.symbol,
+          sessionDate: savedMarks[0]!.sessionDate,
+          mark: savedMarks[0],
+          savedMarks,
+        };
+      },
+    );
+
+    if (txResult.status === 'RuntimeNotWritable') {
+      return txResult;
+    }
+    return txResult.value;
+  }
+
   return {
     resolveFramesInTx,
     loadEffectiveSeriesForSymbolsInTx,
@@ -879,169 +788,85 @@ export function createMarketData(options: {
 
         const now = clock.nowIso();
         const wroteNewSecret = Boolean(trimmed && trimmed.length > 0);
-        if (wroteNewSecret) {
-          const secRes = await localSecrets.setSecret('marketdata_app', trimmed!, now);
-          if (secRes.status === 'Rejected') {
-            return {
-              status: 'Rejected',
-              field: 'apiKey',
-              message: secRes.message,
-            };
-          }
-          if (secRes.status === 'RuntimeNotWritable') {
-            return secRes;
-          }
-        }
-
-        const rollbackSecretIfNeeded = async () => {
-          if (!wroteNewSecret) return;
-          try {
-            if (existingKey) {
-              await localSecrets.setSecret('marketdata_app', existingKey, now);
-            } else {
-              await localSecrets.deleteSecret('marketdata_app');
-            }
-          } catch {
-            // Preserve the primary write error if cleanup fails.
-          }
-        };
-
-        const executeEnableTx = () =>
-          persistence.runWriteTransaction(
-            ['market_provider_config'],
-            async (
-              tx,
-            ): Promise<
-              | { readonly status: 'Saved'; readonly rec: MarketProviderConfigRecord }
-              | {
-                  readonly status: 'Conflict';
-                  readonly currentConfiguration: ProviderConfigurationView;
-                  readonly message: string;
-                }
-            > => {
-              const existing = await tx.get('market_provider_config', 'singleton');
-              const currentRev = existing?.revision ?? 0;
-              if (command.expectedRevision !== undefined && currentRev !== command.expectedRevision) {
+        return runProviderConfigWithSecretSync({
+          now,
+          expectedRevision: command.expectedRevision,
+          conflictHasCredential: existingKey !== null,
+          prepareSecret: async () => {
+            if (wroteNewSecret) {
+              const secRes = await localSecrets.setSecret('marketdata_app', trimmed!, now);
+              if (secRes.status === 'Rejected') {
                 return {
-                  status: 'Conflict',
-                  currentConfiguration: toProviderConfigView(existing, existingKey !== null),
-                  message:
-                    'Provider settings changed concurrently. Review the updated status and try again.',
+                  ok: false,
+                  response: { status: 'Rejected', field: 'apiKey', message: secRes.message },
                 };
               }
-              const nextRec: MarketProviderConfigRecord = {
-                key: 'singleton',
-                providerId: 'marketdata_app',
-                enabled: true,
-                revision: currentRev + 1,
-                updatedAt: now,
-              };
-              tx.put('market_provider_config', nextRec);
-              return { status: 'Saved', rec: nextRec };
-            },
-          );
-        let txRes: Awaited<ReturnType<typeof executeEnableTx>>;
-        try {
-          txRes = await executeEnableTx();
-        } catch (err) {
-          await rollbackSecretIfNeeded();
-          throw err;
-        }
-
-        if (txRes.status === 'RuntimeNotWritable') {
-          await rollbackSecretIfNeeded();
-          return txRes;
-        }
-        if (txRes.value.status === 'Conflict') {
-          await rollbackSecretIfNeeded();
-          return txRes.value;
-        }
-
-        const hasCred = await localSecrets.hasSecret('marketdata_app');
-        return {
-          status: 'Configured',
-          configuration: toProviderConfigView(txRes.value.rec, hasCred),
-        };
+              if (secRes.status === 'RuntimeNotWritable') {
+                return { ok: false, response: secRes };
+              }
+            }
+            return {
+              ok: true,
+              rollback: async () => {
+                if (!wroteNewSecret) return;
+                try {
+                  if (existingKey) {
+                    await localSecrets.setSecret('marketdata_app', existingKey, now);
+                  } else {
+                    await localSecrets.deleteSecret('marketdata_app');
+                  }
+                } catch {
+                  // Preserve the primary write error if cleanup fails.
+                }
+              },
+            };
+          },
+          buildNextRecord: (existing, ts) => ({
+            key: 'singleton',
+            providerId: 'marketdata_app',
+            enabled: true,
+            revision: (existing?.revision ?? 0) + 1,
+            updatedAt: ts,
+          }),
+        });
       }
 
       // DisableProvider
       const now = clock.nowIso();
       const existingKey = localSecrets ? await localSecrets.getSecret('marketdata_app') : null;
       let clearedExistingSecret = false;
-      if (command.clearCredential && localSecrets) {
-        const delRes = await localSecrets.deleteSecret('marketdata_app');
-        if (delRes.status === 'RuntimeNotWritable') {
-          return delRes;
-        }
-        clearedExistingSecret = existingKey !== null;
-      }
-
-      const restoreSecretIfCleared = async () => {
-        if (!clearedExistingSecret || !existingKey || !localSecrets) return;
-        try {
-          await localSecrets.setSecret('marketdata_app', existingKey, now);
-        } catch {
-          // Preserve the primary write error if cleanup fails.
-        }
-      };
-
-      const executeDisableTx = () =>
-        persistence.runWriteTransaction(
-          ['market_provider_config'],
-          async (
-            tx,
-          ): Promise<
-            | { readonly status: 'Saved'; readonly rec: MarketProviderConfigRecord }
-            | {
-                readonly status: 'Conflict';
-                readonly currentConfiguration: ProviderConfigurationView;
-                readonly message: string;
-              }
-          > => {
-            const existing = await tx.get('market_provider_config', 'singleton');
-            const currentRev = existing?.revision ?? 0;
-            if (command.expectedRevision !== undefined && currentRev !== command.expectedRevision) {
-              return {
-                status: 'Conflict',
-                currentConfiguration: toProviderConfigView(existing, existingKey !== null),
-                message:
-                  'Provider settings changed concurrently. Review the updated status and try again.',
-              };
+      return runProviderConfigWithSecretSync({
+        now,
+        expectedRevision: command.expectedRevision,
+        conflictHasCredential: existingKey !== null,
+        prepareSecret: async () => {
+          if (command.clearCredential && localSecrets) {
+            const delRes = await localSecrets.deleteSecret('marketdata_app');
+            if (delRes.status === 'RuntimeNotWritable') {
+              return { ok: false, response: delRes };
             }
-            const nextRec: MarketProviderConfigRecord = {
-              key: 'singleton',
-              providerId: existing?.providerId ?? null,
-              enabled: false,
-              revision: currentRev + 1,
-              updatedAt: now,
-            };
-            tx.put('market_provider_config', nextRec);
-            return { status: 'Saved', rec: nextRec };
-          },
-        );
-
-      let txRes: Awaited<ReturnType<typeof executeDisableTx>>;
-      try {
-        txRes = await executeDisableTx();
-      } catch (err) {
-        await restoreSecretIfCleared();
-        throw err;
-      }
-
-      if (txRes.status === 'RuntimeNotWritable') {
-        await restoreSecretIfCleared();
-        return txRes;
-      }
-      if (txRes.value.status === 'Conflict') {
-        await restoreSecretIfCleared();
-        return txRes.value;
-      }
-
-      const hasCred = localSecrets ? await localSecrets.hasSecret('marketdata_app') : false;
-      return {
-        status: 'Configured',
-        configuration: toProviderConfigView(txRes.value.rec, hasCred),
-      };
+            clearedExistingSecret = existingKey !== null;
+          }
+          return {
+            ok: true,
+            rollback: async () => {
+              if (!clearedExistingSecret || !existingKey || !localSecrets) return;
+              try {
+                await localSecrets.setSecret('marketdata_app', existingKey, now);
+              } catch {
+                // Preserve the primary write error if cleanup fails.
+              }
+            },
+          };
+        },
+        buildNextRecord: (existing, ts) => ({
+          key: 'singleton',
+          providerId: existing?.providerId ?? null,
+          enabled: false,
+          revision: (existing?.revision ?? 0) + 1,
+          updatedAt: ts,
+        }),
+      });
     },
 
     async recover(request: RecoverMarketDataRequest): Promise<MarketDataRecoveryResult> {
@@ -1154,44 +979,35 @@ export function createMarketData(options: {
       }
 
       const fetchResult = await provider.fetchClosingObservations({ apiKey, spans });
-      const barObs = fetchResult.bars;
+      const validBars = fetchResult.bars
+        .map(parseValidOhlcBar)
+        .filter((b): b is ValidatedProviderBar => b !== null);
       const optionMarkObs = fetchResult.optionMarks;
 
-      // Also track eligible Marks to write (Stock close seeds/refreshes Stock Marks + Option Marks).
+      // Only valid OHLC bars (same gate as market_bars) may seed Stock Marks.
       const candidateMarks: {
         readonly symbol: string;
         readonly sessionDate: string;
         readonly price: Rational;
         readonly observedAt?: string;
       }[] = [];
-      for (const b of barObs) {
-        const openR = tryFromDecimalString(b.open);
-        const highR = tryFromDecimalString(b.high);
-        const lowR = tryFromDecimalString(b.low);
-        const closeR = tryFromDecimalString(b.close);
-        if (
-          openR &&
-          isPositive(openR) &&
-          highR &&
-          isPositive(highR) &&
-          lowR &&
-          isPositive(lowR) &&
-          closeR &&
-          isPositive(closeR)
-        ) {
-          candidateMarks.push({
-            symbol: normalizeSymbol(b.symbol),
-            sessionDate: b.sessionDate,
-            price: closeR,
-            observedAt: b.observedAt,
-          });
-        }
+      for (const b of validBars) {
+        candidateMarks.push({
+          symbol: b.symbol,
+          sessionDate: b.sessionDate,
+          price: b.close,
+          observedAt: b.observedAt,
+        });
       }
       for (const m of optionMarkObs) {
+        const sym = normalizeSymbol(m.symbol);
+        if (!sym || !isValidYmdDate(m.sessionDate) || !isUsTradingDay(m.sessionDate)) {
+          continue;
+        }
         const priceR = tryFromDecimalString(m.price);
         if (priceR && isPositive(priceR)) {
           candidateMarks.push({
-            symbol: normalizeSymbol(m.symbol),
+            symbol: sym,
             sessionDate: m.sessionDate,
             price: priceR,
             observedAt: m.observedAt,
@@ -1199,13 +1015,13 @@ export function createMarketData(options: {
         }
       }
 
-      if (barObs.length === 0 && candidateMarks.length === 0) {
+      if (candidateMarks.length === 0) {
         return readSnapshot('Recovered', 'Enabled', 0, 0, fetchResult.diagnostics);
       }
 
       const affectedSymbols = [
         ...new Set([
-          ...barObs.map((b) => normalizeSymbol(b.symbol)),
+          ...validBars.map((b) => b.symbol),
           ...candidateMarks.map((m) => m.symbol),
         ]),
       ];
@@ -1232,37 +1048,17 @@ export function createMarketData(options: {
           let barsWritten = 0;
           let marksWritten = 0;
 
-          for (const b of barObs) {
-            const sym = normalizeSymbol(b.symbol);
-            const openR = tryFromDecimalString(b.open);
-            const highR = tryFromDecimalString(b.high);
-            const lowR = tryFromDecimalString(b.low);
-            const closeR = tryFromDecimalString(b.close);
-            if (
-              !openR ||
-              !isPositive(openR) ||
-              !highR ||
-              !isPositive(highR) ||
-              !lowR ||
-              !isPositive(lowR) ||
-              !closeR ||
-              !isPositive(closeR) ||
-              cmp(lowR, openR) > 0 ||
-              cmp(lowR, closeR) > 0 ||
-              cmp(openR, highR) > 0 ||
-              cmp(closeR, highR) > 0
-            ) {
-              continue;
-            }
+          for (const b of validBars) {
+            const sym = b.symbol;
             const data = bySymData.get(sym);
             const sameDateBars = (data?.bars ?? []).filter((x) => x.sessionDate === b.sessionDate);
             const effBar = sameDateBars.find((x) => x.effective);
             if (
               effBar &&
-              cmp(ExactNumber.fromJSON(effBar.open), openR) === 0 &&
-              cmp(ExactNumber.fromJSON(effBar.high), highR) === 0 &&
-              cmp(ExactNumber.fromJSON(effBar.low), lowR) === 0 &&
-              cmp(ExactNumber.fromJSON(effBar.close), closeR) === 0 &&
+              cmp(ExactNumber.fromJSON(effBar.open), b.open) === 0 &&
+              cmp(ExactNumber.fromJSON(effBar.high), b.high) === 0 &&
+              cmp(ExactNumber.fromJSON(effBar.low), b.low) === 0 &&
+              cmp(ExactNumber.fromJSON(effBar.close), b.close) === 0 &&
               effBar.volume === b.volume
             ) {
               continue;
@@ -1282,10 +1078,10 @@ export function createMarketData(options: {
               id: generateId('bar'),
               symbol: sym,
               sessionDate: b.sessionDate,
-              open: ExactNumber.toJSON(openR),
-              high: ExactNumber.toJSON(highR),
-              low: ExactNumber.toJSON(lowR),
-              close: ExactNumber.toJSON(closeR),
+              open: ExactNumber.toJSON(b.open),
+              high: ExactNumber.toJSON(b.high),
+              low: ExactNumber.toJSON(b.low),
+              close: ExactNumber.toJSON(b.close),
               ...(b.volume !== undefined ? { volume: b.volume } : {}),
               source: 'Provider',
               providerId: 'marketdata_app',
@@ -1384,143 +1180,32 @@ export function createMarketData(options: {
 
     async save(command: MarketDataSaveCommand): Promise<MarketDataSaveResult> {
       if (command.kind === 'SaveManualMarkBatch') {
-        if (command.entries.length === 0) {
-          return {
-            status: 'Rejected',
-            message: 'At least one Mark entry is required.',
-            failures: [],
-          };
-        }
+        return saveManualMarkBatchEntries(command.entries);
+      }
 
-        const validated: {
-          readonly symbol: string;
-          readonly sessionDate: string;
-          readonly parsedPrice: Rational;
-          readonly intent: SaveManualMarkBatchItem['intent'];
-          readonly reason?: string;
-        }[] = [];
-        const failures: {
-          readonly symbol: string;
-          readonly sessionDate: string;
-          readonly message: string;
-        }[] = [];
-        const seenKeys = new Set<string>();
-
-        for (const item of command.entries) {
-          const check = validateManualMarkEntry(item.symbol, item.sessionDate, item.price);
-          if (!check.ok) {
-            failures.push({
-              symbol: check.symbol,
-              sessionDate: check.sessionDate,
-              message: check.message,
-            });
-            continue;
-          }
-          const cellKey = `${check.symbol}::${check.sessionDate}`;
-          if (seenKeys.has(cellKey)) {
-            failures.push({
-              symbol: check.symbol,
-              sessionDate: check.sessionDate,
-              message: `Duplicate Mark entry in batch for ${check.symbol} on ${check.sessionDate}.`,
-            });
-            continue;
-          }
-          seenKeys.add(cellKey);
-          validated.push({
-            symbol: check.symbol,
-            sessionDate: check.sessionDate,
-            parsedPrice: check.parsedPrice,
-            intent: item.intent,
-            reason: item.reason,
-          });
-        }
-
-        if (failures.length > 0) {
-          return {
-            status: 'Rejected',
-            message: failures[0]!.message,
-            failures,
-          };
-        }
-
-        const txResult = await persistence.runWriteTransaction(
-          ['market_meta', 'market_marks', 'market_acknowledgments'],
-          async (tx): Promise<Exclude<MarketDataSaveResult, RuntimeNotWritableResult>> => {
-            const now = clock.nowIso();
-            const [meta, existingPerItem] = await Promise.all([
-              tx.get('market_meta', 'singleton'),
-              Promise.all(
-                validated.map((entry) =>
-                  Promise.all([
-                    tx.getAllByIndex('market_marks', 'by_symbol_date', [
-                      entry.symbol,
-                      entry.sessionDate,
-                    ]),
-                    tx.getAllByIndex('market_acknowledgments', 'by_symbol_date', [
-                      entry.symbol,
-                      entry.sessionDate,
-                    ]),
-                  ]),
-                ),
-              ),
-            ]);
-
-            const nextSnapshotId = (meta?.snapshotId ?? 0) + 1;
-            const nextMeta: MarketMetaRecord = {
-              key: 'singleton',
-              snapshotId: nextSnapshotId,
-              sessionPolicyRevision: SESSION_POLICY_REVISION,
-              updatedAt: now,
-            };
-
-            const savedMarks: MarketMarkRecord[] = [];
-            for (let i = 0; i < validated.length; i += 1) {
-              const entry = validated[i]!;
-              const [existingMarks, existingAcks] = existingPerItem[i]!;
-              const maxRev = existingMarks.reduce((m, r) => Math.max(m, r.revision), 0);
-              for (const oldMark of existingMarks) {
-                if (oldMark.effective) {
-                  tx.put('market_marks', { ...oldMark, effective: false });
-                }
-              }
-              for (const oldAck of existingAcks) {
-                if (oldAck.status === 'Active') {
-                  tx.put('market_acknowledgments', { ...oldAck, status: 'Superseded' });
-                }
-              }
-              const newMark: MarketMarkRecord = {
-                id: generateId('mrk'),
-                symbol: entry.symbol,
-                sessionDate: entry.sessionDate,
-                price: ExactNumber.toJSON(entry.parsedPrice),
-                source: 'Manual',
-                intent: entry.intent,
-                reason: entry.reason?.trim() || undefined,
-                revision: maxRev + 1,
-                effective: true,
-                recordedAt: now,
-              };
-              tx.put('market_marks', newMark);
-              savedMarks.push(newMark);
-            }
-
-            tx.put('market_meta', nextMeta);
-
-            return {
-              status: 'Saved',
-              snapshotId: nextSnapshotId,
-              symbol: savedMarks[0]!.symbol,
-              sessionDate: savedMarks[0]!.sessionDate,
-              mark: savedMarks[0],
-              savedMarks,
-            };
+      if (command.kind === 'SaveManualMark') {
+        const batchRes = await saveManualMarkBatchEntries([
+          {
+            symbol: command.symbol,
+            sessionDate: command.sessionDate,
+            price: command.price,
+            intent: command.intent,
+            reason: command.reason,
           },
-        );
-
-        if (txResult.status === 'RuntimeNotWritable') {
-          return txResult;
+        ]);
+        if (batchRes.status === 'RuntimeNotWritable') {
+          return batchRes;
         }
-        return txResult.value;
+        if (batchRes.status === 'Rejected') {
+          return { status: 'Rejected', message: batchRes.message };
+        }
+        return {
+          status: 'Saved',
+          snapshotId: batchRes.snapshotId,
+          symbol: batchRes.symbol,
+          sessionDate: batchRes.sessionDate,
+          mark: batchRes.mark,
+        };
       }
 
       const symbol = normalizeSymbol(command.symbol);
@@ -1535,13 +1220,6 @@ export function createMarketData(options: {
           status: 'Rejected',
           message: `${command.sessionDate} is not a U.S. equity trading session.`,
         };
-      }
-
-      if (command.kind === 'SaveManualMark') {
-        const entryCheck = validateManualMarkEntry(command.symbol, command.sessionDate, command.price);
-        if (!entryCheck.ok) {
-          return { status: 'Rejected', message: entryCheck.message };
-        }
       }
 
       const txResult = await persistence.runWriteTransaction(
@@ -1564,68 +1242,6 @@ export function createMarketData(options: {
             sessionPolicyRevision: SESSION_POLICY_REVISION,
             updatedAt: now,
           };
-
-          if (command.kind === 'SaveManualMark') {
-            const parsedPrice = tryFromDecimalString(command.price);
-            if (!parsedPrice) {
-              return {
-                status: 'Rejected',
-                message: 'Enter a valid price (e.g., 145.50).',
-              };
-            }
-            const isOptionKey = isOccOptionKey(symbol);
-            if (isOptionKey) {
-              if (isNegative(parsedPrice)) {
-                return {
-                  status: 'Rejected',
-                  message: 'Option Mark price cannot be negative.',
-                };
-              }
-            } else if (!isPositive(parsedPrice)) {
-              return {
-                status: 'Rejected',
-                message: 'Stock Mark price must be greater than $0.00.',
-              };
-            }
-
-            const maxRev = existingMarks.reduce((m, r) => Math.max(m, r.revision), 0);
-            for (const oldMark of existingMarks) {
-              if (oldMark.effective) {
-                tx.put('market_marks', { ...oldMark, effective: false });
-              }
-            }
-
-            // Supersede any active Unavailable acknowledgment while preserving history
-            for (const oldAck of existingAcks) {
-              if (oldAck.status === 'Active') {
-                tx.put('market_acknowledgments', { ...oldAck, status: 'Superseded' });
-              }
-            }
-
-            const newMark: MarketMarkRecord = {
-              id: generateId('mrk'),
-              symbol,
-              sessionDate: command.sessionDate,
-              price: ExactNumber.toJSON(parsedPrice),
-              source: 'Manual',
-              intent: command.intent,
-              reason: command.reason?.trim() || undefined,
-              revision: maxRev + 1,
-              effective: true,
-              recordedAt: now,
-            };
-
-            tx.put('market_marks', newMark);
-            tx.put('market_meta', nextMeta);
-
-            return {
-              status: 'Saved',
-              snapshotId: nextSnapshotId,
-              symbol,
-              sessionDate: command.sessionDate,
-              mark: newMark,
-            };
-          }
 
           if (command.kind === 'AssertUnavailable') {
             if (existingMarks.some((m) => m.effective)) {
