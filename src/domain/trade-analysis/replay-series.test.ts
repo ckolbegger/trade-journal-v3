@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Instrument } from '../instrument/index.ts';
+import { daysToExpiration } from '../instrument/index.ts';
 import { Rational } from '../values/index.ts';
 import { derive, evaluate, type CalculationResult, type PositionChangeFact, type TradeAnalysisRecord } from './index.ts';
 import { BREN_CALL, DALE_PUT, K_SALE, OC2_CONTRACT, OC3_BUY, OC3_SELL, oc3Record, OS_CONTRACT, OS_S1, osRecord, CORV_PUT, R_BREN_U, R_CORV_D, R_DALE_D, R_DALE_U } from './option-trade.ts';
 import { AXIO, PC1, PC2, R_AXIO_U, referenceRecord, REPLAY_SESSION_DATES, type ReplayTestSeries, X1, X2 } from './reference-trade.ts';
+import { optionShareEquivalent, volatilityOf } from './replay-estimates.ts';
 import { replay, type ReplayResult, type ReplaySessionInput } from './replay-series.ts';
 
 const XYZ: Instrument = { kind: 'Stock', symbol: 'XYZ' };
@@ -395,15 +397,13 @@ describe('replay: estimates change no figure (P121)', () => {
 
 describe("the Replay's sessions and Estimates (design 4.1)", () => {
   it('should give O-C Estimates for the contract its session holds', () => {
-    const record = oc3Record([OC3_BUY, OC3_SELL]);
-    const planned = record.plan.legs[0]!;
-    // The Plan names another contract; the sessions hold the one the Executions bought.
-    const otherContract = { ...CALL, strike: '60' };
-    const planNamingAnother: TradeAnalysisRecord = { ...record, plan: { ...record.plan, legs: [{ ...planned, instrument: otherContract }, ...record.plan.legs.slice(1)] } };
-    const held = replayed(replay({ record: planNamingAnother, sessions: OC3_SESSIONS }));
-    const reference = replayed(replay({ record, sessions: OC3_SESSIONS }));
-    expect(reference[0]!.estimates?.impliedVolatility.kind).toBe('Estimate');
-    expect(held.map((s) => s.estimates)).toEqual(reference.map((s) => s.estimates));
+    // The Plan's contract is the one held; the case where the held contract differs from the planned one waits for D10 or D20, which can build such a Trade.
+    const [monday] = replayed(replay({ record: oc3Record([OC3_BUY, OC3_SELL]), sessions: OC3_SESSIONS }));
+    const mondayInputs = { date: DATE.mon, days: daysToExpiration(CALL, CLOSE.mon), underlying: Rational.of(56n), mark: Rational.of(21n, 10n) };
+    expect(monday!.estimates?.impliedVolatility.kind).toBe('Estimate');
+    expect(monday!.estimates?.impliedVolatility).toEqual(volatilityOf(CALL, mondayInputs));
+    expect(monday!.estimates?.shareEquivalent).toEqual(optionShareEquivalent(CALL, mondayInputs, monday!.heldQuantity));
+    expect(monday!.estimates?.days).toBe(mondayInputs.days);
   });
 
   it('should value a session with no point for a required Instrument as a missing Mark for that Instrument', () => {

@@ -412,3 +412,19 @@ ocr of T10P.13 (session 15f6657d): complete, 21 files, 1 finding. `evidence/D10P
 | medium | bug | `src/ui/cockpit/drawers/today.props.ts:310` | The Today drawer's "acknowledged unavailable" note for the Underlying is lost when that Underlying also has a Provisional Price: Detail shows the provisional evaluation, whose Underlying entry is a Provisional Price | Valid (the subagent had reported the same); reachable; the held contract's note is unaffected | bug task T10P.13-B1 (replaces the follow-on the main session had defined for it) |
 
 **Suite run `t10p.13`** (covers T10P.13 and T10P.13-B1, at `7046fd0f`; browser-auto `5a86e122` chose the full tier: "first matching path since 5a86e122: src/ui/cockpit/drawers/today.props.ts"): unit 292 files / 3569 tests pass; integration 180 / 462 pass; browser-1 129 pass (5.8 m), browser-2 79 pass (4.6 m), browser-3 55 pass (3.2 m), browser-4 193 pass, 4 skipped (5.9 m), browser-5 68 pass (1.7 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
+
+## T10P.14 — The Replay passes its frames; Estimates from the held contract (Full)
+
+Commit `71d93ef3` (3 files). Base `2c52be18`. Two cases. Case 1 valid red. **Case 2 a first-run pass, flagged** (`frameFor` already made up a missing Mark, and T10P.12's per-Instrument observations did the rest); mutation: `evaluationOf` passes only the session's own frames, with no made-up Missing frame; failed `Error: evaluate: no observation was given for the required Instrument XYZ261218C00055000`; restored. Removed `estimableOf` and `Estimable`; `evaluationOf(state, session)` passes `state.observationRequirements.map((r) => frameFor(r.instrument, session))`; the Estimates use the first Position held at the session's close. No public type changed; no snapshot changed (the Replay is not in `expected-views.json`); unit +2; integration 462. Browser (decision 143): 25 spec files, 123 pass, 4 skipped; per-file counts not given.
+
+Main session's ruling: **case 1 is built on a Trade the app cannot record** (the Plan names the $60 call while the Executions bought the $55 one; `record-position-change.ts:455` refuses an Execution whose Instrument is not its Planned Leg's). That breaks decision 149 (the user's rule: implement and test only on Trades the app can handle today). Follow-on **T10P.14-D1** carries the rule out: case 1 runs on O-C3 as recorded (the planned contract is the one held, as the breakdown's case says: "The first case keeps today's contract"), a first-run pass with a mutation check; the branch where the held contract differs from the planned one waits for D10 or D20, which can build such a Trade (as A369 did for the assigned O-S).
+
+### T10P.14-D1 (decision 149)
+
+Case 1 of T10P.14 on a recordable Trade (O-C3, the planned contract held); first-run pass with its mutation recorded.
+
+Done. Case 1 now runs on O-C3 as recorded and checks the first session's implied volatility, share equivalent and days against `volatilityOf` and `optionShareEquivalent` on the held $55 call's inputs; a comment says the held-differs-from-planned branch waits for D10 or D20. First-run pass, flagged; mutation: the option's Mark read the Underlying's price in `estimateSessionsOf`; failed `AssertionError: expected 'Unavailable' to be 'Estimate'`; restored. No product code changed (`git diff --stat HEAD -- src ':!*.test.ts'` empty). Unit case count unchanged; replay-series.test.ts and src/domain/trade-analysis green (327); typecheck, tsc6, lint, lint:deps, verify:fixtures pass; stored data and src/persistence unchanged.
+
+## T10P.14
+
+ocr of T10P.14 (session 127f13aa): complete, 2 files, no findings. `evidence/D10P/ocr/T10P.14-71d93ef3.json`.
