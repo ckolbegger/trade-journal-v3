@@ -437,6 +437,22 @@
   margin-bottom: 14px;
 }
 
+.reflectionHint {
+  margin-top: 0;
+}
+
+.reflectionRadios {
+  margin-bottom: 12px;
+}
+
+.reflectionRadioLabel {
+  cursor: pointer;
+}
+
+.fullSpanField {
+  grid-column: 1 / -1;
+}
+
 .jNote {
   margin: 4px 0 0;
 }

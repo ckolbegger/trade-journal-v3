@@ -1,13 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  DECISION_MODE_OPTIONS,
   POSITION_CHANGE_REFLECTION_TYPE_ID,
-  PRIMARY_EMOTION_OPTIONS,
   type DecisionMode,
   type Journal,
   type PrimaryEmotion,
 } from '../../journal/journal';
-import { getExchangeDateForInstant } from '../../market-data/session-calendar';
+import {
+  getExchangeDateForInstant,
+  resolveExecutionEconomicIso,
+} from '../../market-data/session-calendar';
 import type { EntryDefinitionRecord, PlannedLegIntent } from '../../shared/domain-records';
 import type { Clock } from '../../shared/clock';
 import {
@@ -16,12 +17,14 @@ import {
   type OptionRight,
   type TradeInstrumentKind,
 } from '../../shared/instrument';
-import type {
-  PositionChangeReflectionDisposition,
-  TradeWorkflows,
-} from '../../trade-workflows/trade-workflows';
+import type { TradeWorkflows } from '../../trade-workflows/trade-workflows';
 import styles from '../shell/AppShell.module.css';
 import cockpitStyles from './Cockpit.module.css';
+import {
+  buildPositionChangeReflection,
+  PositionChangeReflectionFields,
+  type PositionChangeDisposition,
+} from './PositionChangeReflectionFields';
 
 interface FillRowDraft {
   readonly quantity: string;
@@ -40,6 +43,7 @@ interface RecordEntryPanelProps {
   readonly expectedFactRevision: number;
   readonly defaultQuantity: string;
   readonly defaultPrice: string;
+  readonly latestExecutionIso?: string | null;
   readonly journal: Journal;
   readonly workflows: TradeWorkflows;
   readonly clock: Clock;
@@ -60,6 +64,7 @@ export function RecordEntryPanel({
   expectedFactRevision,
   defaultQuantity,
   defaultPrice,
+  latestExecutionIso = null,
   journal,
   workflows,
   clock,
@@ -83,7 +88,7 @@ export function RecordEntryPanel({
       plannedLegIntent: 'PlannedLeg',
     },
   ]);
-  const [disposition, setDisposition] = useState<'Defer' | 'Complete' | 'Decline'>('Defer');
+  const [disposition, setDisposition] = useState<PositionChangeDisposition>('Defer');
   const [decisionMode, setDecisionMode] = useState<DecisionMode>('As Planned');
   const [primaryEmotion, setPrimaryEmotion] = useState<PrimaryEmotion>('Calm');
   const [decisionConfidence, setDecisionConfidence] = useState<string>('4');
@@ -162,26 +167,20 @@ export function RecordEntryPanel({
     if (submitting) return;
     setErrors([]);
 
-    let reflection: PositionChangeReflectionDisposition;
-    if (disposition === 'Defer') {
-      reflection = { kind: 'Defer' };
-    } else if (disposition === 'Decline') {
-      reflection = { kind: 'Decline', reason: declineReason };
-    } else {
-      if (!pcDef) {
-        setErrors(['Position Change Reflection definition is unavailable.']);
-        return;
-      }
-      reflection = {
-        kind: 'Complete',
-        definitionId: pcDef.id,
-        definitionRevision: pcDef.revision,
-        decisionMode,
-        primaryEmotion,
-        decisionConfidence: Number(decisionConfidence),
-        note,
-      };
+    const reflectionRes = buildPositionChangeReflection({
+      disposition,
+      pcDef,
+      decisionMode,
+      primaryEmotion,
+      decisionConfidence,
+      note,
+      declineReason,
+    });
+    if (!reflectionRes.ok) {
+      setErrors([reflectionRes.message]);
+      return;
     }
+    const reflection = reflectionRes.reflection;
 
     let optionContractSpec: OptionContractSpec | undefined;
     if (isOption && requiresContractSpec) {
@@ -204,10 +203,11 @@ export function RecordEntryPanel({
     }
 
     setSubmitting(true);
-    const economicTime =
-      executionDate === initialDate
-        ? clock.nowIso()
-        : `${executionDate}T15:00:00.000Z`;
+    const economicTime = resolveExecutionEconomicIso(
+      executionDate,
+      clock.now(),
+      latestExecutionIso,
+    );
 
     try {
       const res = await workflows.recordPositionChange({
@@ -275,6 +275,7 @@ export function RecordEntryPanel({
               id="entry-exec-date"
               className={styles.input}
               type="date"
+              max={initialDate}
               value={executionDate}
               disabled={!writable}
               onChange={(e) => setExecutionDate(e.target.value)}
@@ -403,139 +404,24 @@ export function RecordEntryPanel({
           </button>
         </div>
 
-        <fieldset
-          style={{
-            border: '1px solid var(--line)',
-            borderRadius: 'var(--radius-md)',
-            padding: 14,
-            marginBottom: 14,
-          }}
-        >
-          <legend className={styles.label}>Position Change Reflection</legend>
-          <p className={styles.muted} style={{ marginTop: 0 }}>
-            <strong>Defer</strong> is preselected so market-hours capture stays fast — deferred
-            reflections surface in your next after-close Daily Review.
-          </p>
-
-          <div className={styles.row} style={{ marginBottom: 12 }}>
-            <label className={styles.row} style={{ cursor: 'pointer' }}>
-              <input
-                type="radio"
-                name="reflection-disposition"
-                value="Defer"
-                checked={disposition === 'Defer'}
-                onChange={() => setDisposition('Defer')}
-              />
-              Defer (due in next Review)
-            </label>
-            <label className={styles.row} style={{ cursor: 'pointer' }}>
-              <input
-                type="radio"
-                name="reflection-disposition"
-                value="Complete"
-                checked={disposition === 'Complete'}
-                onChange={() => setDisposition('Complete')}
-              />
-              Complete now
-            </label>
-            <label className={styles.row} style={{ cursor: 'pointer' }}>
-              <input
-                type="radio"
-                name="reflection-disposition"
-                value="Decline"
-                checked={disposition === 'Decline'}
-                onChange={() => setDisposition('Decline')}
-              />
-              Decline
-            </label>
-          </div>
-
-          {disposition === 'Complete' && (
-            <div className={cockpitStyles.formGrid}>
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="pc-decision-mode">
-                  Decision mode
-                </label>
-                <select
-                  id="pc-decision-mode"
-                  className={styles.select}
-                  value={decisionMode}
-                  onChange={(e) => setDecisionMode(e.target.value as DecisionMode)}
-                >
-                  {DECISION_MODE_OPTIONS.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="pc-emotion">
-                  Primary emotion
-                </label>
-                <select
-                  id="pc-emotion"
-                  className={styles.select}
-                  value={primaryEmotion}
-                  onChange={(e) => setPrimaryEmotion(e.target.value as PrimaryEmotion)}
-                >
-                  {PRIMARY_EMOTION_OPTIONS.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor="pc-confidence">
-                  Decision confidence (1–5)
-                </label>
-                <select
-                  id="pc-confidence"
-                  className={styles.select}
-                  value={decisionConfidence}
-                  onChange={(e) => setDecisionConfidence(e.target.value)}
-                >
-                  <option value="1">1 — Low</option>
-                  <option value="2">2</option>
-                  <option value="3">3 — Moderate</option>
-                  <option value="4">4</option>
-                  <option value="5">5 — High</option>
-                </select>
-              </div>
-
-              <div className={styles.field} style={{ gridColumn: '1 / -1' }}>
-                <label className={styles.label} htmlFor="pc-note">
-                  Note (Optional)
-                </label>
-                <textarea
-                  id="pc-note"
-                  className={cockpitStyles.textarea}
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                />
-              </div>
-            </div>
-          )}
-
-          {disposition === 'Decline' && (
-            <div className={styles.field}>
-              <label className={styles.label} htmlFor="pc-decline-reason">
-                Reason for declining (Optional)
-              </label>
-              <input
-                id="pc-decline-reason"
-                className={styles.input}
-                type="text"
-                value={declineReason}
-                onChange={(e) => setDeclineReason(e.target.value)}
-                placeholder="e.g., Routine limit fill"
-              />
-            </div>
-          )}
-        </fieldset>
+        <PositionChangeReflectionFields
+          radioName="reflection-disposition"
+          idPrefix="pc"
+          helperText="is preselected so market-hours capture stays fast — deferred reflections surface in your next after-close Daily Review."
+          declinePlaceholder="e.g., Routine limit fill"
+          disposition={disposition}
+          decisionMode={decisionMode}
+          primaryEmotion={primaryEmotion}
+          decisionConfidence={decisionConfidence}
+          note={note}
+          declineReason={declineReason}
+          onDispositionChange={setDisposition}
+          onDecisionModeChange={setDecisionMode}
+          onPrimaryEmotionChange={setPrimaryEmotion}
+          onDecisionConfidenceChange={setDecisionConfidence}
+          onNoteChange={setNote}
+          onDeclineReasonChange={setDeclineReason}
+        />
 
         <button type="submit" className={styles.btnPrimary} disabled={!writable || submitting}>
           {submitting ? 'Recording Entry…' : 'Save Opening Entry'}

@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { formatSessionDateShort } from '../../market-data/session-calendar';
 import type { TradeLifecycleState } from '../../shared/domain-records';
 import type { TradeBrowseItem, TradeViewsAndReporting } from '../../trade-views/trade-views';
 import styles from '../shell/AppShell.module.css';
+import { useActivationGatedLoad, useMountedLatestSeq } from '../useActivationGatedLoad';
 
 type LifecycleFilter = 'All' | 'Planned' | 'Open' | 'Closed';
 
 interface TradesViewProps {
   readonly views: TradeViewsAndReporting;
   readonly refreshKey: number;
+  readonly isActive?: boolean;
   readonly onSelectTrade: (tradeId: string) => void;
   readonly onNewPlan: () => void;
 }
@@ -71,35 +73,41 @@ function renderPnlCell(item: TradeBrowseItem) {
   return <span className={styles.muted}>—</span>;
 }
 
-export function TradesView({ views, refreshKey, onSelectTrade, onNewPlan }: TradesViewProps) {
+export function TradesView({
+  views,
+  refreshKey,
+  isActive = true,
+  onSelectTrade,
+  onNewPlan,
+}: TradesViewProps) {
   const [filter, setFilter] = useState<LifecycleFilter>('All');
   const [items, setItems] = useState<readonly TradeBrowseItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const { nextSeq, isCurrent } = useMountedLatestSeq();
 
-  useEffect(() => {
-    let active = true;
-    (async () => {
+  useActivationGatedLoad(isActive, [views, refreshKey, filter], () => {
+    const seq = nextSeq();
+    void (async () => {
       try {
         const lifecycleState: TradeLifecycleState | undefined =
           filter === 'All' ? undefined : filter;
         const res = await views.browseTrades({ lifecycleState });
-        if (active) {
+        if (isCurrent(seq)) {
           setItems(res.items);
           setError(null);
         }
       } catch (err) {
-        if (active) {
+        if (isCurrent(seq)) {
           setError(err instanceof Error ? err.message : 'Unable to load trades.');
         }
       } finally {
-        if (active) setLoading(false);
+        if (isCurrent(seq)) {
+          setLoading(false);
+        }
       }
     })();
-    return () => {
-      active = false;
-    };
-  }, [views, refreshKey, filter]);
+  });
 
   return (
     <section aria-labelledby="trades-heading">

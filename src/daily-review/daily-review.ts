@@ -285,6 +285,7 @@ export interface DailyReviewViewModel {
   readonly closedTrades: readonly DailyReviewClosedTradeItem[];
   readonly omittedClosedCount: number;
   readonly openedAfterCutoffTrades: readonly DailyReviewAfterCutoffTrade[];
+  readonly autoRecoveredMarksCount?: number;
   readonly activeCloseReasons: readonly CloseReasonRecord[];
   readonly progress: DailyReviewProgressSummary;
   readonly daySummary: DailyReviewDaySummary;
@@ -1211,6 +1212,7 @@ export function createDailyReview(options: {
     async open(reviewDateOverride?: string, openOptions?: DailyReviewOpenOptions) {
       const reviewDate = reviewDateOverride ?? getLatestCompletedSessionDate(clock.now());
       let { providerStatus, providerDiagnostics } = await readProviderContextSafe();
+      let autoRecoveredMarksCount = 0;
 
       if (providerStatus === 'Enabled' && openOptions?.autoRecover !== false) {
         try {
@@ -1224,13 +1226,15 @@ export function createDailyReview(options: {
             });
             providerStatus = rec.providerStatus;
             providerDiagnostics = rec.diagnostics;
+            autoRecoveredMarksCount = rec.recoveredMarksCount;
           }
         } catch (err) {
           providerDiagnostics = [toUpstreamProviderDiagnostic(err)];
         }
       }
 
-      return buildOpenView(reviewDate, { providerStatus, providerDiagnostics });
+      const view = await buildOpenView(reviewDate, { providerStatus, providerDiagnostics });
+      return autoRecoveredMarksCount > 0 ? { ...view, autoRecoveredMarksCount } : view;
     },
 
     async save(command: DailyReviewSaveCommand): Promise<DailyReviewSaveResult> {

@@ -698,4 +698,24 @@ describe('TradeViewsAndReporting single-leg options (D9)', () => {
       reason: 'NotEnteredAsOf',
     });
   });
+
+  it('W3-05 embeds activeCloseReasons directly in TradeDetailCockpitViewModel matching active CloseReason catalog records', async () => {
+    const h = await createTestJournalHarness('2026-11-12T22:00:00.000Z');
+    const open = await h.openLongStock({
+      symbol: 'AAPL',
+      entry: '180.00',
+      stop: '170.00',
+      target: '200.00',
+      economicTime: '2026-11-12T15:00:00.000Z',
+    });
+
+    const detail = await h.views.getTradeDetail(open.tradeId);
+    const catalogActive = await h.catalog.query({ family: 'CloseReason', includeInactive: false });
+    if (catalogActive.family !== 'CloseReason') {
+      throw new Error('Expected CloseReason query result');
+    }
+
+    expect(catalogActive.items.length).toBeGreaterThan(0);
+    expect(detail?.activeCloseReasons).toEqual(catalogActive.items);
+  });
 });

@@ -1,8 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  DECISION_MODE_OPTIONS,
   POSITION_CHANGE_REFLECTION_TYPE_ID,
-  PRIMARY_EMOTION_OPTIONS,
   type DecisionMode,
   type Journal,
   type PrimaryEmotion,
@@ -29,12 +27,14 @@ import type {
   TradeInstrumentKind,
 } from '../../shared/instrument';
 import { assessExitPlanConformance } from '../../trade-analysis/conditions';
-import type {
-  PositionChangeReflectionDisposition,
-  TradeWorkflows,
-} from '../../trade-workflows/trade-workflows';
+import type { TradeWorkflows } from '../../trade-workflows/trade-workflows';
 import styles from '../shell/AppShell.module.css';
 import cockpitStyles from './Cockpit.module.css';
+import {
+  buildPositionChangeReflection,
+  PositionChangeReflectionFields,
+  type PositionChangeDisposition,
+} from './PositionChangeReflectionFields';
 
 export interface RecordExitPanelProps {
   readonly tradeId: string;
@@ -48,7 +48,6 @@ export interface RecordExitPanelProps {
   readonly openSharesDisplay: string;
   readonly openShares?: Rational;
   readonly closeReasons: readonly CloseReasonRecord[];
-  readonly closeReasonsUnavailable?: boolean;
   readonly latestExecutionIso?: string | null;
   readonly workflows: TradeWorkflows;
   readonly journal: Journal;
@@ -81,7 +80,6 @@ export function RecordExitPanel({
   openSharesDisplay,
   openShares,
   closeReasons,
-  closeReasonsUnavailable = false,
   latestExecutionIso = null,
   workflows,
   journal,
@@ -107,7 +105,7 @@ export function RecordExitPanel({
   const [fee, setFee] = useState<string>('0.00');
   const [plannedLegIntent, setPlannedLegIntent] = useState<PlannedLegIntent>('PlannedLeg');
   const [closeReasonId, setCloseReasonId] = useState<string>('');
-  const [disposition, setDisposition] = useState<'Defer' | 'Complete' | 'Decline'>(
+  const [disposition, setDisposition] = useState<PositionChangeDisposition>(
     initialNote.trim() ? 'Complete' : 'Defer',
   );
   const [decisionMode, setDecisionMode] = useState<DecisionMode>('As Planned');
@@ -217,35 +215,25 @@ export function RecordExitPanel({
     if (submitting) return;
     setErrors([]);
 
-    if (isClosingAll && closeReasonsUnavailable) {
-      setErrors(['Close Reasons failed to load from catalog; reload before closing this Trade.']);
-      return;
-    }
     if (isClosingAll && !closeReasonId) {
       setErrors([`Close Reason is required when closing all remaining ${unitPlural}.`]);
       return;
     }
 
-    let reflection: PositionChangeReflectionDisposition;
-    if (disposition === 'Defer') {
-      reflection = { kind: 'Defer' };
-    } else if (disposition === 'Decline') {
-      reflection = { kind: 'Decline', reason: declineReason };
-    } else {
-      if (!pcDef) {
-        setErrors(['Position Change Reflection definition is unavailable.']);
-        return;
-      }
-      reflection = {
-        kind: 'Complete',
-        definitionId: pcDef.id,
-        definitionRevision: pcDef.revision,
-        decisionMode,
-        primaryEmotion,
-        decisionConfidence: Number(decisionConfidence),
-        note,
-      };
+    const reflectionRes = buildPositionChangeReflection({
+      disposition,
+      pcDef,
+      decisionMode,
+      primaryEmotion,
+      decisionConfidence,
+      note,
+      declineReason,
+    });
+    if (!reflectionRes.ok) {
+      setErrors([reflectionRes.message]);
+      return;
     }
+    const reflection = reflectionRes.reflection;
 
     setSubmitting(true);
     const economicTime = resolveExecutionEconomicIso(
@@ -416,26 +404,20 @@ export function RecordExitPanel({
               <label className={styles.label} htmlFor={`exit-close-reason-${tradeId}`}>
                 Close Reason (required)
               </label>
-              {closeReasonsUnavailable ? (
-                <div className={styles.alertError} role="alert">
-                  Close Reasons failed to load from catalog; reload before closing.
-                </div>
-              ) : (
-                <select
-                  id={`exit-close-reason-${tradeId}`}
-                  className={styles.select}
-                  value={closeReasonId}
-                  disabled={!writable}
-                  onChange={(e) => setCloseReasonId(e.target.value)}
-                >
-                  <option value="">Select Close Reason…</option>
-                  {closeReasons.map((cr) => (
-                    <option key={cr.id} value={cr.id}>
-                      {cr.currentLabel}
-                    </option>
-                  ))}
-                </select>
-              )}
+              <select
+                id={`exit-close-reason-${tradeId}`}
+                className={styles.select}
+                value={closeReasonId}
+                disabled={!writable}
+                onChange={(e) => setCloseReasonId(e.target.value)}
+              >
+                <option value="">Select Close Reason…</option>
+                {closeReasons.map((cr) => (
+                  <option key={cr.id} value={cr.id}>
+                    {cr.currentLabel}
+                  </option>
+                ))}
+              </select>
             </div>
           )}
         </div>
@@ -468,132 +450,24 @@ export function RecordExitPanel({
           )}
         </div>
 
-        <fieldset className={cockpitStyles.reflectionFieldset}>
-          <legend className={styles.label}>Position Change Reflection</legend>
-          <p className={styles.muted} style={{ marginTop: 0 }}>
-            <strong>Defer</strong> is preselected so fast exit capture works anytime — deferred
-            reflections surface in your next Review.
-          </p>
-
-          <div className={styles.row} style={{ marginBottom: 12 }}>
-            <label className={styles.row} style={{ cursor: 'pointer' }}>
-              <input
-                type="radio"
-                name={`exit-reflection-${tradeId}`}
-                value="Defer"
-                checked={disposition === 'Defer'}
-                onChange={() => setDisposition('Defer')}
-              />
-              Defer (due in next Review)
-            </label>
-            <label className={styles.row} style={{ cursor: 'pointer' }}>
-              <input
-                type="radio"
-                name={`exit-reflection-${tradeId}`}
-                value="Complete"
-                checked={disposition === 'Complete'}
-                onChange={() => setDisposition('Complete')}
-              />
-              Complete now
-            </label>
-            <label className={styles.row} style={{ cursor: 'pointer' }}>
-              <input
-                type="radio"
-                name={`exit-reflection-${tradeId}`}
-                value="Decline"
-                checked={disposition === 'Decline'}
-                onChange={() => setDisposition('Decline')}
-              />
-              Decline
-            </label>
-          </div>
-
-          {disposition === 'Complete' && (
-            <div className={cockpitStyles.formGrid}>
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor={`exit-pc-mode-${tradeId}`}>
-                  Decision mode
-                </label>
-                <select
-                  id={`exit-pc-mode-${tradeId}`}
-                  className={styles.select}
-                  value={decisionMode}
-                  onChange={(e) => setDecisionMode(e.target.value as DecisionMode)}
-                >
-                  {DECISION_MODE_OPTIONS.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor={`exit-pc-emotion-${tradeId}`}>
-                  Primary emotion
-                </label>
-                <select
-                  id={`exit-pc-emotion-${tradeId}`}
-                  className={styles.select}
-                  value={primaryEmotion}
-                  onChange={(e) => setPrimaryEmotion(e.target.value as PrimaryEmotion)}
-                >
-                  {PRIMARY_EMOTION_OPTIONS.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className={styles.field}>
-                <label className={styles.label} htmlFor={`exit-pc-confidence-${tradeId}`}>
-                  Decision confidence (1–5)
-                </label>
-                <select
-                  id={`exit-pc-confidence-${tradeId}`}
-                  className={styles.select}
-                  value={decisionConfidence}
-                  onChange={(e) => setDecisionConfidence(e.target.value)}
-                >
-                  <option value="1">1 — Low</option>
-                  <option value="2">2</option>
-                  <option value="3">3 — Moderate</option>
-                  <option value="4">4</option>
-                  <option value="5">5 — High</option>
-                </select>
-              </div>
-
-              <div className={styles.field} style={{ gridColumn: '1 / -1' }}>
-                <label className={styles.label} htmlFor={`exit-pc-note-${tradeId}`}>
-                  Note (Optional)
-                </label>
-                <textarea
-                  id={`exit-pc-note-${tradeId}`}
-                  className={cockpitStyles.textarea}
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                />
-              </div>
-            </div>
-          )}
-
-          {disposition === 'Decline' && (
-            <div className={styles.field}>
-              <label className={styles.label} htmlFor={`exit-pc-decline-${tradeId}`}>
-                Reason for declining (Optional)
-              </label>
-              <input
-                id={`exit-pc-decline-${tradeId}`}
-                className={styles.input}
-                type="text"
-                value={declineReason}
-                onChange={(e) => setDeclineReason(e.target.value)}
-                placeholder="e.g., Target fill executed as planned"
-              />
-            </div>
-          )}
-        </fieldset>
+        <PositionChangeReflectionFields
+          radioName={`exit-reflection-${tradeId}`}
+          idPrefix={`exit-pc-${tradeId}`}
+          helperText="is preselected so fast exit capture works anytime — deferred reflections surface in your next Review."
+          declinePlaceholder="e.g., Target fill executed as planned"
+          disposition={disposition}
+          decisionMode={decisionMode}
+          primaryEmotion={primaryEmotion}
+          decisionConfidence={decisionConfidence}
+          note={note}
+          declineReason={declineReason}
+          onDispositionChange={setDisposition}
+          onDecisionModeChange={setDecisionMode}
+          onPrimaryEmotionChange={setPrimaryEmotion}
+          onDecisionConfidenceChange={setDecisionConfidence}
+          onNoteChange={setNote}
+          onDeclineReasonChange={setDeclineReason}
+        />
 
         <div className={styles.row}>
           <button type="submit" className={styles.btnPrimary} disabled={!writable || submitting}>

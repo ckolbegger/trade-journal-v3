@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LONG_CALL_STRATEGY_ID } from '../../src/catalog/reference-catalog';
 import { computeOptionIntrinsicFromUnderlying } from '../../src/market-data/mark-sanity';
@@ -138,7 +137,6 @@ describe('DailyReviewView Provider Provenance, Refresh Marks, Diagnostics, & Opt
       <DailyReviewView
         dailyReview={h.dailyReview}
         marketData={h.marketData}
-        catalog={h.catalog}
         workflows={h.workflows}
         journal={h.journal}
         clock={h.clock}
@@ -184,7 +182,6 @@ describe('DailyReviewView Provider Provenance, Refresh Marks, Diagnostics, & Opt
       <DailyReviewView
         dailyReview={h.dailyReview}
         marketData={h.marketData}
-        catalog={h.catalog}
         workflows={h.workflows}
         journal={h.journal}
         clock={h.clock}
@@ -265,7 +262,6 @@ describe('DailyReviewView Provider Provenance, Refresh Marks, Diagnostics, & Opt
       <DailyReviewView
         dailyReview={h.dailyReview}
         marketData={h.marketData}
-        catalog={h.catalog}
         workflows={h.workflows}
         journal={h.journal}
         clock={h.clock}
@@ -338,7 +334,6 @@ describe('DailyReviewView Provider Provenance, Refresh Marks, Diagnostics, & Opt
       <DailyReviewView
         dailyReview={h.dailyReview}
         marketData={h.marketData}
-        catalog={h.catalog}
         workflows={h.workflows}
         journal={h.journal}
         clock={h.clock}
@@ -397,7 +392,6 @@ describe('DailyReviewView Provider Provenance, Refresh Marks, Diagnostics, & Opt
       <DailyReviewView
         dailyReview={seeded.h.dailyReview}
         marketData={seeded.h.marketData}
-        catalog={seeded.h.catalog}
         workflows={seeded.h.workflows}
         journal={seeded.h.journal}
         clock={seeded.h.clock}
@@ -420,7 +414,7 @@ describe('DailyReviewView Provider Provenance, Refresh Marks, Diagnostics, & Opt
     expect(optInput).not.toBeDisabled();
   });
 
-  it('reloads DailyReview with autoRecover: false across both direct reload and parent refreshKey bump after saving a Mark', async () => {
+  it('applies saved Mark viewModel without invoking extra dailyReview.open or provider calls, and preserves normal autoRecover on subsequent refreshKey bumps', async () => {
     let fetchCount = 0;
     const h = await createTestJournalHarness('2026-11-12T22:00:00.000Z', {
       pricingFetchImpl: async (input) => {
@@ -470,20 +464,19 @@ describe('DailyReviewView Provider Provenance, Refresh Marks, Diagnostics, & Opt
     });
 
     const openSpy = vi.spyOn(h.dailyReview, 'open');
+    const onReviewMutated = vi.fn();
 
-    function StatefulReviewWrapper() {
-      const [rk, setRk] = useState(0);
+    function StatefulReviewWrapper({ rk }: { readonly rk: number }) {
       return (
         <DailyReviewView
           dailyReview={h.dailyReview}
           marketData={h.marketData}
-          catalog={h.catalog}
           workflows={h.workflows}
           journal={h.journal}
           clock={h.clock}
           refreshKey={rk}
           writable={true}
-          onReviewMutated={() => setRk((k) => k + 1)}
+          onReviewMutated={onReviewMutated}
           onInspectTrade={vi.fn()}
           onOpenReplay={vi.fn()}
           onDirtyChange={vi.fn()}
@@ -491,10 +484,11 @@ describe('DailyReviewView Provider Provenance, Refresh Marks, Diagnostics, & Opt
       );
     }
 
-    render(<StatefulReviewWrapper />);
+    const { rerender } = render(<StatefulReviewWrapper rk={0} />);
 
     const grid = await screen.findByRole('table', { name: 'Closing marks grid' });
     openSpy.mockClear();
+    onReviewMutated.mockClear();
     fetchCount = 0;
 
     fireEvent.click(
@@ -506,11 +500,16 @@ describe('DailyReviewView Provider Provenance, Refresh Marks, Diagnostics, & Opt
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
     });
-    expect(openSpy).toHaveBeenCalled();
-    for (const call of openSpy.mock.calls) {
-      expect(call[1]).toEqual({ autoRecover: false });
-    }
+    expect(onReviewMutated).toHaveBeenCalledTimes(1);
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    expect(openSpy.mock.calls[0]?.[1]).toEqual({ autoRecover: false });
     expect(fetchCount).toBe(0);
+
+    // A later external mutation (e.g. new Trade added on Trades tab) bumps reviewRefreshKey:
+    // autoRecover must NOT remain suppressed by the prior in-Review Mark save.
+    rerender(<StatefulReviewWrapper rk={1} />);
+    await waitFor(() => expect(openSpy).toHaveBeenCalledTimes(2));
+    expect(openSpy.mock.calls[1]?.[1]).toBeUndefined();
   });
 
   it('resets prior-day mark drafts instead of treating them as dirty when reviewDate advances across sessions', async () => {
@@ -536,7 +535,6 @@ describe('DailyReviewView Provider Provenance, Refresh Marks, Diagnostics, & Opt
       <DailyReviewView
         dailyReview={h.dailyReview}
         marketData={h.marketData}
-        catalog={h.catalog}
         workflows={h.workflows}
         journal={h.journal}
         clock={h.clock}
@@ -556,7 +554,6 @@ describe('DailyReviewView Provider Provenance, Refresh Marks, Diagnostics, & Opt
       <DailyReviewView
         dailyReview={h.dailyReview}
         marketData={h.marketData}
-        catalog={h.catalog}
         workflows={h.workflows}
         journal={h.journal}
         clock={h.clock}
@@ -597,7 +594,6 @@ describe('DailyReviewView Provider Provenance, Refresh Marks, Diagnostics, & Opt
       <DailyReviewView
         dailyReview={seeded.h.dailyReview}
         marketData={seeded.h.marketData}
-        catalog={seeded.h.catalog}
         workflows={seeded.h.workflows}
         journal={seeded.h.journal}
         clock={seeded.h.clock}
@@ -646,7 +642,6 @@ describe('DailyReviewView Provider Provenance, Refresh Marks, Diagnostics, & Opt
       <DailyReviewView
         dailyReview={seeded.h.dailyReview}
         marketData={seeded.h.marketData}
-        catalog={seeded.h.catalog}
         workflows={seeded.h.workflows}
         journal={seeded.h.journal}
         clock={seeded.h.clock}
@@ -709,7 +704,6 @@ describe('DailyReviewView Provider Provenance, Refresh Marks, Diagnostics, & Opt
       <DailyReviewView
         dailyReview={h.dailyReview}
         marketData={h.marketData}
-        catalog={h.catalog}
         workflows={h.workflows}
         journal={h.journal}
         clock={h.clock}

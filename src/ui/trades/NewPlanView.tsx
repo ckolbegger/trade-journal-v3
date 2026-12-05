@@ -25,10 +25,12 @@ import {
 import { assessTradePlan } from '../../trade-analysis/assess-plan';
 import type { TradeWorkflows } from '../../trade-workflows/trade-workflows';
 import styles from '../shell/AppShell.module.css';
+import { useActivationGatedLoad, useMountedLatestSeq } from '../useActivationGatedLoad';
 import cockpitStyles from './Cockpit.module.css';
 
 interface NewPlanViewProps {
   readonly accountRefreshKey: number;
+  readonly isActive?: boolean;
   readonly catalog: ReferenceCatalog;
   readonly journal: Journal;
   readonly workflows: TradeWorkflows;
@@ -41,6 +43,7 @@ interface NewPlanViewProps {
 
 export function NewPlanView({
   accountRefreshKey,
+  isActive = true,
   catalog,
   journal,
   workflows,
@@ -83,9 +86,11 @@ export function NewPlanView({
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<readonly string[]>([]);
 
-  useEffect(() => {
-    let active = true;
-    (async () => {
+  const { nextSeq, isCurrent } = useMountedLatestSeq();
+
+  useActivationGatedLoad(isActive, [catalog, journal, accountRefreshKey], () => {
+    const seq = nextSeq();
+    void (async () => {
       try {
         const [instRes, acctRes, stratRes, defRes] = await Promise.all([
           catalog.query({ family: 'Institution', includeInactive: false }),
@@ -93,35 +98,32 @@ export function NewPlanView({
           catalog.query({ family: 'Strategy', includeInactive: false }),
           journal.getDefinitions(),
         ]);
-        if (!active) return;
+        if (!isCurrent(seq)) return;
         if (instRes.family === 'Institution') setInstitutions(instRes.items);
         if (acctRes.family === 'Account') {
           setAccounts(acctRes.items);
-          setAccountId((prev) =>
-            acctRes.items.some((a) => a.id === prev) ? prev : (acctRes.items[0]?.id ?? ''),
+          setAccountId((prevId) =>
+            acctRes.items.some((a) => a.id === prevId) ? prevId : (acctRes.items[0]?.id ?? ''),
           );
         }
         if (stratRes.family === 'Strategy') {
           setStrategies(stratRes.items);
           const defaultStrat =
             stratRes.items.find((s) => s.productKey === 'long-stock') ?? stratRes.items[0];
-          setStrategyId((prev) => prev || defaultStrat?.id || '');
+          setStrategyId((prevId) => prevId || defaultStrat?.id || '');
         }
         const def = defRes.definitions.find((d) => d.entryTypeId === PLAN_REFLECTION_TYPE_ID) ?? null;
         setPlanDef(def);
         setLoadError(null);
       } catch (err) {
-        if (active) {
+        if (isCurrent(seq)) {
           setLoadError(err instanceof Error ? err.message : 'Unable to load trade planning form.');
         }
       } finally {
-        if (active) setLoading(false);
+        if (isCurrent(seq)) setLoading(false);
       }
     })();
-    return () => {
-      active = false;
-    };
-  }, [catalog, journal, accountRefreshKey]);
+  });
 
   const selectedStrategy = useMemo(
     () => strategies.find((s) => s.id === strategyId) ?? null,

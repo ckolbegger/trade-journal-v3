@@ -220,7 +220,6 @@ describe('Single-Leg Options UI components', () => {
       <TradeDetailCockpit
         tradeId={tradeId}
         views={h.views}
-        catalog={h.catalog}
         journal={h.journal}
         workflows={h.workflows}
         clock={h.clock}
@@ -261,7 +260,6 @@ describe('Single-Leg Options UI components', () => {
       <DailyReviewView
         dailyReview={h.dailyReview}
         marketData={h.marketData}
-        catalog={h.catalog}
         workflows={h.workflows}
         journal={h.journal}
         clock={h.clock}
@@ -294,7 +292,6 @@ describe('Single-Leg Options UI components', () => {
       <DailyReviewView
         dailyReview={h.dailyReview}
         marketData={h.marketData}
-        catalog={h.catalog}
         workflows={h.workflows}
         journal={h.journal}
         clock={h.clock}
@@ -374,7 +371,6 @@ describe('Single-Leg Options UI components', () => {
       <TradeDetailCockpit
         tradeId={confirm.postCommit.trade.id}
         views={h.views}
-        catalog={h.catalog}
         journal={h.journal}
         workflows={h.workflows}
         clock={h.clock}
@@ -418,7 +414,6 @@ describe('Single-Leg Options UI components', () => {
       <DailyReviewView
         dailyReview={h.dailyReview}
         marketData={h.marketData}
-        catalog={h.catalog}
         workflows={h.workflows}
         journal={h.journal}
         clock={h.clock}
@@ -456,7 +451,6 @@ describe('Single-Leg Options UI components', () => {
       <DailyReviewView
         dailyReview={h.dailyReview}
         marketData={h.marketData}
-        catalog={h.catalog}
         workflows={h.workflows}
         journal={h.journal}
         clock={h.clock}
@@ -498,7 +492,6 @@ describe('Single-Leg Options UI components', () => {
       <TradeDetailCockpit
         tradeId={tradeId}
         views={h.views}
-        catalog={h.catalog}
         journal={h.journal}
         workflows={h.workflows}
         clock={h.clock}
@@ -533,7 +526,6 @@ describe('Single-Leg Options UI components', () => {
       <TradeDetailCockpit
         tradeId={tradeId}
         views={h.views}
-        catalog={h.catalog}
         journal={h.journal}
         workflows={h.workflows}
         clock={h.clock}
@@ -588,7 +580,6 @@ describe('Single-Leg Options UI components', () => {
       <DailyReviewView
         dailyReview={h.dailyReview}
         marketData={h.marketData}
-        catalog={h.catalog}
         workflows={h.workflows}
         journal={h.journal}
         clock={h.clock}
@@ -681,7 +672,6 @@ describe('Single-Leg Options UI components', () => {
       <DailyReviewView
         dailyReview={h.dailyReview}
         marketData={h.marketData}
-        catalog={h.catalog}
         workflows={h.workflows}
         journal={h.journal}
         clock={h.clock}
@@ -770,7 +760,6 @@ describe('Single-Leg Options UI components', () => {
       <TradeDetailCockpit
         tradeId={tradeId}
         views={h.views}
-        catalog={h.catalog}
         journal={h.journal}
         workflows={h.workflows}
         clock={h.clock}
@@ -794,7 +783,6 @@ describe('Single-Leg Options UI components', () => {
       <DailyReviewView
         dailyReview={h.dailyReview}
         marketData={h.marketData}
-        catalog={h.catalog}
         workflows={h.workflows}
         journal={h.journal}
         clock={h.clock}
@@ -883,7 +871,6 @@ describe('Single-Leg Options UI components', () => {
       <DailyReviewView
         dailyReview={h.dailyReview}
         marketData={h.marketData}
-        catalog={h.catalog}
         workflows={h.workflows}
         journal={h.journal}
         clock={h.clock}
@@ -981,7 +968,6 @@ describe('Single-Leg Options UI components', () => {
         <DailyReviewView
           dailyReview={h.dailyReview}
           marketData={h.marketData}
-          catalog={h.catalog}
           workflows={h.workflows}
           journal={h.journal}
           clock={h.clock}
@@ -1045,7 +1031,6 @@ describe('Single-Leg Options UI components', () => {
         <DailyReviewView
           dailyReview={h.dailyReview}
           marketData={h.marketData}
-          catalog={h.catalog}
           workflows={h.workflows}
           journal={h.journal}
           clock={h.clock}
@@ -1097,7 +1082,6 @@ describe('Single-Leg Options UI components', () => {
         <DailyReviewView
           dailyReview={h.dailyReview}
           marketData={h.marketData}
-          catalog={h.catalog}
           workflows={h.workflows}
           journal={h.journal}
           clock={h.clock}
@@ -1141,7 +1125,6 @@ describe('Single-Leg Options UI components', () => {
         <DailyReviewView
           dailyReview={h.dailyReview}
           marketData={h.marketData}
-          catalog={h.catalog}
           workflows={h.workflows}
           journal={h.journal}
           clock={h.clock}
@@ -1191,7 +1174,6 @@ describe('Single-Leg Options UI components', () => {
         <DailyReviewView
           dailyReview={h.dailyReview}
           marketData={h.marketData}
-          catalog={h.catalog}
           workflows={h.workflows}
           journal={h.journal}
           clock={h.clock}
@@ -1243,7 +1225,6 @@ describe('Single-Leg Options UI components', () => {
         <DailyReviewView
           dailyReview={h.dailyReview}
           marketData={h.marketData}
-          catalog={h.catalog}
           workflows={h.workflows}
           journal={h.journal}
           clock={h.clock}
@@ -1345,7 +1326,6 @@ describe('Single-Leg Options UI components', () => {
         <TradeDetailCockpit
           tradeId={tradeId}
           views={h.views}
-          catalog={h.catalog}
           journal={h.journal}
           workflows={h.workflows}
           clock={h.clock}
@@ -1422,7 +1402,6 @@ describe('Single-Leg Options UI components', () => {
         <TradeDetailCockpit
           tradeId={tradeId}
           views={h.views}
-          catalog={h.catalog}
           journal={h.journal}
           workflows={h.workflows}
           clock={h.clock}

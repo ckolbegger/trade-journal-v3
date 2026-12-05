@@ -190,8 +190,8 @@ function mapWorkspaceStatusToScreen(status: WorkspaceStatusResult): AppScreenSta
   }
 }
 
-export function App() {
-  const runtimeRef = useRef<AppRuntime | null>(null);
+export function App({ runtime: injectedRuntime }: { readonly runtime?: AppRuntime } = {}) {
+  const runtimeRef = useRef<AppRuntime | null>(injectedRuntime ?? null);
   if (!runtimeRef.current) {
     runtimeRef.current = createBrowserAppRuntime();
   }
@@ -207,6 +207,8 @@ export function App() {
     readonly requestKey: number;
   } | null>(null);
   const [tradesRefreshKey, setTradesRefreshKey] = useState(0);
+  const [reviewRefreshKey, setReviewRefreshKey] = useState(0);
+  const [catalogRefreshKey, setCatalogRefreshKey] = useState(0);
   const replaySeqRef = useRef(0);
   const drawerRequestSeqRef = useRef(0);
   const replayReturnFocusRef = useRef<HTMLElement | null>(null);
@@ -400,17 +402,15 @@ export function App() {
   const handleSelectTab = (tab: NavTab) => {
     setRequestedCockpitDrawer(null);
     setActiveTab(tab);
-    if (tab === 'trades' || tab === 'review') {
-      if (tab === 'trades') {
-        setSelectedTradeId(null);
-      }
-      setTradesRefreshKey((k) => k + 1);
+    if (tab === 'trades') {
+      setSelectedTradeId(null);
     }
   };
 
   const handlePlanConfirmed = (tradeId: string) => {
     setSelectedTradeId(tradeId);
     setTradesRefreshKey((k) => k + 1);
+    setReviewRefreshKey((k) => k + 1);
     setActiveTab('trades');
   };
 
@@ -522,10 +522,12 @@ export function App() {
           closeReplay();
         }
         setTradesRefreshKey((k) => k + 1);
+        setReviewRefreshKey((k) => k + 1);
         return { ok: true };
       }
       if (res.status === 'ReviewChanged' || res.status === 'Conflict') {
         setTradesRefreshKey((k) => k + 1);
+        setReviewRefreshKey((k) => k + 1);
         if (res.status === 'Conflict') {
           setCloseReviewDrafts((prev) => omitKeys(prev, (id) => id === cr.debtId));
           setCloseReviewSeenMoments((prev) => omitKeys(prev, (id) => id === cr.debtId));
@@ -677,12 +679,12 @@ export function App() {
               <TradeDetailCockpit
                 tradeId={selectedTradeId}
                 views={runtime.views}
-                catalog={runtime.catalog}
                 journal={runtime.journal}
                 workflows={runtime.workflows}
                 clock={runtime.clock}
                 writable={!screen.recoveryOnly}
                 refreshKey={tradesRefreshKey}
+                isActive={activeTab === 'trades'}
                 requestedDrawer={requestedCockpitDrawer}
                 onDrawerRequestConsumed={(key) => {
                   setRequestedCockpitDrawer((cur) =>
@@ -696,18 +698,22 @@ export function App() {
                 }}
                 onGoToReview={() => {
                   setActiveTab('review');
-                  setTradesRefreshKey((k) => k + 1);
+                  setReviewRefreshKey((k) => k + 1);
                 }}
                 onOpenReplay={(tradeId, triggerEl) =>
                   openReplay(tradeId, 'Back to Trade', triggerEl)
                 }
-                onTradeMutated={() => setTradesRefreshKey((k) => k + 1)}
+                onTradeMutated={() => {
+                  setTradesRefreshKey((k) => k + 1);
+                  setReviewRefreshKey((k) => k + 1);
+                }}
                 onDirtyChange={setEntryDirty}
               />
             ) : (
               <TradesView
                 views={runtime.views}
                 refreshKey={tradesRefreshKey}
+                isActive={activeTab === 'trades'}
                 onSelectTrade={setSelectedTradeId}
                 onNewPlan={() => setActiveTab('new-plan')}
               />
@@ -718,11 +724,11 @@ export function App() {
             <DailyReviewView
               dailyReview={runtime.dailyReview}
               marketData={runtime.marketData}
-              catalog={runtime.catalog}
               workflows={runtime.workflows}
               journal={runtime.journal}
               clock={runtime.clock}
-              refreshKey={tradesRefreshKey}
+              refreshKey={reviewRefreshKey}
+              isActive={activeTab === 'review'}
               writable={!screen.recoveryOnly}
               onReviewMutated={() => setTradesRefreshKey((k) => k + 1)}
               onInspectTrade={(tradeId) => {
@@ -749,7 +755,8 @@ export function App() {
 
           <div hidden={activeTab !== 'new-plan'}>
             <NewPlanView
-              accountRefreshKey={screen.workspaceStatus.selectableAccountCount}
+              accountRefreshKey={catalogRefreshKey}
+              isActive={activeTab === 'new-plan'}
               catalog={runtime.catalog}
               journal={runtime.journal}
               workflows={runtime.workflows}
@@ -766,7 +773,12 @@ export function App() {
               catalog={runtime.catalog}
               onboardingState={screen.workspaceStatus.onboardingState}
               writable={!screen.recoveryOnly}
-              onCatalogChanged={refreshStatus}
+              onCatalogChanged={async () => {
+                setCatalogRefreshKey((k) => k + 1);
+                setTradesRefreshKey((k) => k + 1);
+                setReviewRefreshKey((k) => k + 1);
+                await refreshStatus();
+              }}
               onDirtyChange={setAccountsDirty}
             />
           </div>
@@ -780,7 +792,10 @@ export function App() {
               onSaveTimeZone={handleSaveTimeZone}
               onRequestDurability={handleRequestDurability}
               onRerunReadiness={rerunReadinessInPlace}
-              onProviderChanged={() => setTradesRefreshKey((k) => k + 1)}
+              onProviderChanged={() => {
+                setTradesRefreshKey((k) => k + 1);
+                setReviewRefreshKey((k) => k + 1);
+              }}
               onDirtyChange={setAboutDirty}
             />
           </div>

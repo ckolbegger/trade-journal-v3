@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { ReferenceCatalog } from '../../catalog/reference-catalog';
 import type {
   DailyReview,
   DailyReviewClosedTradeItem,
@@ -24,6 +23,7 @@ import drStyles from './DailyReview.module.css';
 import { DueDebtPanel } from './DueDebtPanel';
 import { MarksGridPanel, type SaveMarksOptions } from './MarksGridPanel';
 import { OpenTradeReviewPanel, type RefuseSwitchState } from './OpenTradeReviewPanel';
+import { useActivationGatedLoad } from '../useActivationGatedLoad';
 import {
   buildDefaultDraft,
   formatDayCount,
@@ -41,11 +41,11 @@ export type { CloseReviewOpenRequest };
 interface DailyReviewViewProps {
   readonly dailyReview: DailyReview;
   readonly marketData: MarketData;
-  readonly catalog?: ReferenceCatalog;
   readonly workflows: TradeWorkflows;
   readonly journal: Journal;
   readonly clock: Clock;
   readonly refreshKey: number;
+  readonly isActive?: boolean;
   readonly writable: boolean;
   readonly onReviewMutated: () => void;
   readonly onInspectTrade: (tradeId: string) => void;
@@ -69,6 +69,7 @@ export function DailyReviewView({
   journal,
   clock,
   refreshKey,
+  isActive = true,
   writable,
   onReviewMutated,
   onInspectTrade,
@@ -107,7 +108,6 @@ export function DailyReviewView({
   const [refreshingMarks, setRefreshingMarks] = useState(false);
   const savingRef = useRef(false);
   const refreshingMarksRef = useRef(false);
-  const skipNextAutoRecoverRef = useRef(false);
   const draftsByCellRef = useRef(draftsByCell);
   useEffect(() => {
     draftsByCellRef.current = draftsByCell;
@@ -138,7 +138,7 @@ export function DailyReviewView({
     async (opts?: {
       readonly forceRefresh?: boolean;
       readonly autoRecover?: boolean;
-    }): Promise<boolean> => {
+    }): Promise<DailyReviewViewModel | null> => {
       const seq = ++loadSeqRef.current;
       try {
         const openOptions =
@@ -149,13 +149,13 @@ export function DailyReviewView({
               }
             : undefined;
         const res = await dailyReview.open(undefined, openOptions);
-        if (seq !== loadSeqRef.current) return false;
+        if (seq !== loadSeqRef.current) return null;
         applyLoadedModel(res);
-        return true;
+        return res;
       } catch (err) {
-        if (seq !== loadSeqRef.current) return false;
+        if (seq !== loadSeqRef.current) return null;
         setError(err instanceof Error ? err.message : 'Unable to load Daily Review.');
-        return false;
+        return null;
       } finally {
         if (seq === loadSeqRef.current) {
           setLoading(false);
@@ -167,7 +167,6 @@ export function DailyReviewView({
 
   const applySavedResult = useCallback(
     async (savedView?: DailyReviewViewModel): Promise<void> => {
-      skipNextAutoRecoverRef.current = true;
       if (savedView) {
         loadSeqRef.current += 1;
         setLoading(false);
@@ -180,19 +179,14 @@ export function DailyReviewView({
     [applyLoadedModel, loadView, onReviewMutated],
   );
 
-  const notifyReviewMutated = useCallback(() => {
-    skipNextAutoRecoverRef.current = true;
-    onReviewMutated();
-  }, [onReviewMutated]);
-
   const handleRefreshMarks = async () => {
     if (!writable || refreshingMarksRef.current || savingRef.current) return;
     refreshingMarksRef.current = true;
     setRefreshingMarks(true);
     try {
-      const ok = await loadView({ forceRefresh: true });
-      if (ok) {
-        notifyReviewMutated();
+      const loaded = await loadView({ forceRefresh: true });
+      if (loaded) {
+        onReviewMutated();
       }
     } finally {
       refreshingMarksRef.current = false;
@@ -200,11 +194,14 @@ export function DailyReviewView({
     }
   };
 
-  useEffect(() => {
-    const skipAutoRecover = skipNextAutoRecoverRef.current;
-    skipNextAutoRecoverRef.current = false;
-    void loadView(skipAutoRecover || !writable ? { autoRecover: false } : undefined);
-  }, [loadView, refreshKey, writable]);
+  useActivationGatedLoad(isActive, [loadView, refreshKey, writable], () => {
+    void (async () => {
+      const loaded = await loadView(!writable ? { autoRecover: false } : undefined);
+      if (loaded && (loaded.autoRecoveredMarksCount ?? 0) > 0) {
+        onReviewMutated();
+      }
+    })();
+  });
 
   const loadedReviewDate = model?.reviewDate ?? null;
   const prevLoadedReviewDateRef = useRef<string | null>(null);
@@ -371,7 +368,7 @@ export function DailyReviewView({
         if (!opts?.rowsSubset) {
           setEditingMarks(false);
         }
-        notifyReviewMutated();
+        onReviewMutated();
         return true;
       }
 
@@ -420,7 +417,7 @@ export function DailyReviewView({
         });
         setConfirmedByCell((prev) => ({ ...prev, [cellKey]: false }));
         await loadView({ autoRecover: false });
-        notifyReviewMutated();
+        onReviewMutated();
       } else if (res.status === 'Rejected') {
         setError(res.message);
       } else {
@@ -451,7 +448,7 @@ export function DailyReviewView({
       });
       if (res.status === 'Saved') {
         await loadView({ autoRecover: false });
-        notifyReviewMutated();
+        onReviewMutated();
       } else if (res.status === 'Rejected') {
         setError(res.message);
       } else {
@@ -1234,7 +1231,7 @@ export function DailyReviewView({
           setRecordingExitTradeId(null);
           setExitPanelDirty(false);
           await loadView({ autoRecover: false });
-          notifyReviewMutated();
+          onReviewMutated();
         }}
         onExitConflict={() => {
           void loadView({ autoRecover: false });

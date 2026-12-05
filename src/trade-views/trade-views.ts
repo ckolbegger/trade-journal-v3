@@ -13,6 +13,7 @@ import {
 import type { PersistenceSeam } from '../persistence/idb';
 import type { Clock } from '../shared/clock';
 import type {
+  CloseReasonRecord,
   DeviationRecord,
   ExecutionRecord,
   JournalDebtRecord,
@@ -118,6 +119,7 @@ export interface TradeDetailCockpitViewModel {
   readonly accountLabel: string;
   readonly institutionLabel: string;
   readonly closeReasonLabel: string | null;
+  readonly activeCloseReasons: readonly CloseReasonRecord[];
   readonly closedAtShort: string | null;
   readonly plannedQuantityDisplay: string;
   readonly defaultEntryQuantityDisplay: string;
@@ -575,6 +577,7 @@ export function createTradeViews(options: {
             accountLabel: accountLabel ?? 'Unknown Account',
             institutionLabel: institutionLabel ?? 'Unknown Institution',
             closeReasonLabel: closeReasonLabel ?? null,
+            activeCloseReasons: catalogSnapshot.activeCloseReasons,
             closedAtShort: trade.closedAt
               ? formatSessionDateShort(getExchangeDateForInstant(new Date(trade.closedAt)))
               : null,

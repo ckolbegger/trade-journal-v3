@@ -350,7 +350,6 @@ describe('D8 Guided Close Review UI components', () => {
       <DailyReviewView
         dailyReview={h.dailyReview}
         marketData={h.marketData}
-        catalog={h.catalog}
         workflows={h.workflows}
         journal={h.journal}
         clock={h.clock}
@@ -392,7 +391,6 @@ describe('D8 Guided Close Review UI components', () => {
       <DailyReviewView
         dailyReview={h.dailyReview}
         marketData={h.marketData}
-        catalog={h.catalog}
         workflows={h.workflows}
         journal={h.journal}
         clock={h.clock}
@@ -427,7 +425,6 @@ describe('D8 Guided Close Review UI components', () => {
       <DailyReviewView
         dailyReview={h.dailyReview}
         marketData={h.marketData}
-        catalog={h.catalog}
         workflows={h.workflows}
         journal={h.journal}
         clock={h.clock}
@@ -475,7 +472,6 @@ describe('D8 Guided Close Review UI components', () => {
       <DailyReviewView
         dailyReview={h.dailyReview}
         marketData={h.marketData}
-        catalog={h.catalog}
         workflows={h.workflows}
         journal={h.journal}
         clock={h.clock}
@@ -503,7 +499,6 @@ describe('D8 Guided Close Review UI components', () => {
       <TradeDetailCockpit
         tradeId={tradeId}
         views={h.views}
-        catalog={h.catalog}
         journal={h.journal}
         workflows={h.workflows}
         clock={h.clock}
@@ -533,7 +528,6 @@ describe('D8 Guided Close Review UI components', () => {
       <TradeDetailCockpit
         tradeId={tradeId}
         views={h.views}
-        catalog={h.catalog}
         journal={h.journal}
         workflows={h.workflows}
         clock={h.clock}
@@ -569,7 +563,6 @@ describe('D8 Guided Close Review UI components', () => {
       <TradeDetailCockpit
         tradeId={tradeId}
         views={h.views}
-        catalog={h.catalog}
         journal={h.journal}
         workflows={h.workflows}
         clock={h.clock}
@@ -615,7 +608,6 @@ describe('D8 Guided Close Review UI components', () => {
       <DailyReviewView
         dailyReview={h.dailyReview}
         marketData={h.marketData}
-        catalog={h.catalog}
         workflows={h.workflows}
         journal={h.journal}
         clock={h.clock}
@@ -790,7 +782,6 @@ describe('D8 Guided Close Review UI components', () => {
       <DailyReviewView
         dailyReview={h.dailyReview}
         marketData={h.marketData}
-        catalog={h.catalog}
         workflows={h.workflows}
         journal={h.journal}
         clock={h.clock}

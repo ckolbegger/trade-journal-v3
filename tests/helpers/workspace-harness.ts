@@ -18,7 +18,10 @@ import {
   createLocalSecretStore,
   type LocalSecretStore,
 } from '../../src/persistence/local-secrets';
-import { createRuntimeReadinessController } from '../../src/runtime/readiness';
+import {
+  createRuntimeReadinessController,
+  type RuntimeReadinessController,
+} from '../../src/runtime/readiness';
 import { createManualClock } from '../../src/shared/clock';
 import type { WriteGateDecision } from '../../src/persistence/idb';
 import { createTradeRecord, type TradeRecord } from '../../src/trade-record/trade-record';
@@ -39,6 +42,7 @@ export interface TestJournalHarness {
   readonly localSecrets: LocalSecretStore;
   readonly dailyReview: DailyReview;
   readonly views: TradeViewsAndReporting;
+  readonly readiness: RuntimeReadinessController;
   readonly accountId: string;
   readonly institutionId: string;
   readonly strategyId: string;
@@ -357,6 +361,7 @@ export async function createTestJournalHarness(
     localSecrets,
     dailyReview,
     views,
+    readiness,
     accountId,
     institutionId,
     strategyId,

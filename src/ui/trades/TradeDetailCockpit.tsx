@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ReferenceCatalog } from '../../catalog/reference-catalog';
 import { CLOSE_REVIEW_TYPE_ID, type Journal } from '../../journal/journal';
 import { formatSessionDateShort } from '../../market-data/session-calendar';
-import type { CloseReasonRecord } from '../../shared/domain-records';
 import type { Clock } from '../../shared/clock';
 import {
   ExactNumber,
@@ -16,6 +14,7 @@ import type {
 } from '../../trade-views/trade-views';
 import type { TradeWorkflows } from '../../trade-workflows/trade-workflows';
 import styles from '../shell/AppShell.module.css';
+import { useActivationGatedLoad } from '../useActivationGatedLoad';
 import cockpitStyles from './Cockpit.module.css';
 import { PriceTrack } from './PriceTrack';
 import type { PriceTrackZoneInput } from './price-track-geometry';
@@ -35,12 +34,12 @@ export type CockpitDrawer = 'today' | 'position' | 'plan' | 'history' | 'journal
 interface TradeDetailCockpitProps {
   readonly tradeId: string;
   readonly views: TradeViewsAndReporting;
-  readonly catalog: ReferenceCatalog;
   readonly journal: Journal;
   readonly workflows: TradeWorkflows;
   readonly clock: Clock;
   readonly writable: boolean;
   readonly refreshKey: number;
+  readonly isActive?: boolean;
   readonly requestedDrawer?: {
     readonly tradeId: string;
     readonly drawer: CockpitDrawer;
@@ -137,12 +136,12 @@ function renderNeedsYouCard(
 export function TradeDetailCockpit({
   tradeId,
   views,
-  catalog,
   journal,
   workflows,
   clock,
   writable,
   refreshKey,
+  isActive = true,
   requestedDrawer,
   onBack,
   onGoToReview,
@@ -157,8 +156,6 @@ export function TradeDetailCockpit({
   const historyHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const positionHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const [detail, setDetail] = useState<TradeDetailCockpitViewModel | null>(null);
-  const [closeReasons, setCloseReasons] = useState<readonly CloseReasonRecord[]>([]);
-  const [closeReasonsUnavailable, setCloseReasonsUnavailable] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeDrawer, setActiveDrawer] = useState<CockpitDrawer>('plan');
@@ -168,23 +165,9 @@ export function TradeDetailCockpit({
   const loadDetail = useCallback(async () => {
     const seq = ++loadSeqRef.current;
     try {
-      const [res, crRes] = await Promise.all([
-        views.getTradeDetail(tradeId),
-        catalog
-          .query({ family: 'CloseReason', includeInactive: false })
-          .then((r) => ({ ok: true as const, r }))
-          .catch(() => ({ ok: false as const })),
-      ]);
+      const res = await views.getTradeDetail(tradeId);
       if (seq !== loadSeqRef.current) return;
       setDetail(res);
-      if (crRes.ok) {
-        if (crRes.r.family === 'CloseReason') {
-          setCloseReasons(crRes.r.items);
-          setCloseReasonsUnavailable(false);
-        }
-      } else {
-        setCloseReasonsUnavailable(true);
-      }
       if (res?.trade.lifecycleState === 'Closed') {
         setActiveDrawer((prev) => (prev === 'today' ? 'position' : prev));
       }
@@ -197,7 +180,7 @@ export function TradeDetailCockpit({
         setLoading(false);
       }
     }
-  }, [tradeId, views, catalog]);
+  }, [tradeId, views]);
 
   useEffect(() => {
     pendingHistoryFocusRef.current = false;
@@ -205,8 +188,11 @@ export function TradeDetailCockpit({
     setShowRecordEntry(false);
     setShowRecordExit(false);
     setActiveDrawer('plan');
+  }, [tradeId]);
+
+  useActivationGatedLoad(isActive, [loadDetail, refreshKey], () => {
     void loadDetail();
-  }, [loadDetail]);
+  });
 
   useEffect(() => {
     if (
@@ -258,12 +244,6 @@ export function TradeDetailCockpit({
     pendingHistoryFocusRef.current = false;
     return undefined;
   }, [loading, activeDrawer, detail]);
-
-  useEffect(() => {
-    if (refreshKey > 0) {
-      void loadDetail();
-    }
-  }, [refreshKey, loadDetail]);
 
   if (loading) {
     return (
@@ -373,6 +353,7 @@ export function TradeDetailCockpit({
           expectedFactRevision={trade.factRevision}
           defaultQuantity={detail.defaultEntryQuantityDisplay}
           defaultPrice={detail.defaultEntryPriceNumeric}
+          latestExecutionIso={executions[executions.length - 1]?.economicTime ?? null}
           journal={journal}
           workflows={workflows}
           clock={clock}
@@ -403,8 +384,7 @@ export function TradeDetailCockpit({
           expectedFactRevision={trade.factRevision}
           openSharesDisplay={derived.openSharesDisplay}
           openShares={derived.openShares}
-          closeReasons={closeReasons}
-          closeReasonsUnavailable={closeReasonsUnavailable}
+          closeReasons={detail.activeCloseReasons}
           latestExecutionIso={executions[executions.length - 1]?.economicTime ?? null}
           workflows={workflows}
           journal={journal}
