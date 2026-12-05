@@ -234,7 +234,6 @@ The main session saves the reports itself (`implementing.md`, "Final report"). A
 
 ### Notes for later tasks
 
-- For T10P.1: `status.sh` and `progress-sync.sh` look for `plan/D10P-*.md`; plain `D10` would later pick up this breakdown's Progress table (P192). Until T10P.1 lands, edit the Progress table by hand.
 - For every task: the removal greps in sections 3 and 4 were dry-run on the tree at drafting; a hit the breakdown assigns to a later task is expected until that task.
 
 ### Open questions
