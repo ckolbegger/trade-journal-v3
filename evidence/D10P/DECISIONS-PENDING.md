@@ -31,7 +31,7 @@ Asked one at a time (decision 113 as amended by decision 115); the others are qu
 
 ## Q3 (T10P.4): a Trade whose saved status disagrees with its trades now shows a summary on the Open list
 
-**Status:** asked 2026-12-05.
+**Status:** answered 2026-12-05: (a).
 
 **The question.** Since T10P.4, the Trade Summary ("Long 100 shares @ $50.25") comes from `derive`, which reads the lifecycle from the recorded trades. Before, each screen chose by the Trade's saved status. They differ only when the saved status and the trades disagree, the state the Open list marks "Records disagree" (AC-LIFE-003). The app repairs that state at the next commit for the Trade (decision 23) and at Restore, so it is rare. Example: a Trade saved as Open whose 100 XYZ shares, bought at $50.25, were all sold. Before: its Open row and its Review card showed no Trade summary, since nothing is held. Now: they show "Long 100 shares @ $50.25", what it traded, as the Closed list does.
 
@@ -42,3 +42,21 @@ Asked one at a time (decision 113 as amended by decision 115); the others are qu
 **Recommendation:** (a).
 
 **What waits on it:** nothing; T10P.5 goes on. An answer of (b) becomes T10P.4-D1.
+
+**Answer (the user, 2026-12-05):** "a". Recorded as decision 150, plan revision 143 (tag `claude-opus-5.5-plan-r143`), the breakdown's A370. No task.
+
+## Q4 (T10P.7): "to open" / "to close" on a Trade whose records can't be replayed
+
+**Status:** answered 2026-12-05: (a).
+
+**The question.** Since T10P.7, the words "Buy to open" and "Sell to close" come from Lot matching in `derive` (which Lot an Execution opens or closes), not from the Plan's Leg side. A Trade whose recorded facts can't be replayed (the app shows it as incoherent: for example a sale of more contracts than were bought) has no Lot matching, so its option Executions lose the role. Example: a Trade that bought 1 XYZ Nov 20 $55 Call and then recorded a sale of 2. Before: Trade Detail's Executions read "Buy to open 1 XYZ Nov 20 $55 Call" and "Sell to close 2 …". Now: "Buy 1 XYZ Nov 20 $55 Call" and "Sell 2 …". Stock Executions are unaffected (they never carry the role). No existing test pinned the old words.
+
+**Options.**
+- (a) **Keep the new words** (recommended): the role is a statement about Lots, which an incoherent Trade can't make; the plain "Buy"/"Sell" is accurate, and the Trade is already flagged for repair. No work.
+- (b) **Keep today's words**: `derive` gives incoherent facts an effect by the old rule (a buy on a Long Leg opens, a sell closes, the reverse for Short), inside Trade Analysis. A follow-on T10P.7-D1.
+
+**Recommendation:** (a).
+
+**What waits on it:** nothing; T10P.8 goes on. An answer of (b) becomes T10P.7-D1.
+
+**Answer (the user, 2026-12-05):** "(a)". Recorded as decision 151, plan revision 144 (tag `claude-opus-5.5-plan-r144`), the breakdown's A371. No task.

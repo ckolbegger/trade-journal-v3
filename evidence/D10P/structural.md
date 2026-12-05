@@ -218,3 +218,21 @@ ocr of T10P.6 (session 2518e394): complete, 15 files, no findings. `evidence/D10
 | `grep -rn 'executionWhat([^)]*legs' src`; `grep -nw legs src/ui/screens/execution-line.ts src/ui/screens/trade-detail/Position.tsx src/coordinators/daily-review/types.ts`; `grep -n 'ExecutionsSection.*legs' src/ui/cockpit/drawers/position.props.ts` | each prints nothing |
 | the four earlier removal greps (contractStatuses etc.; trade-summary names; ContractExpiration etc.; ReplayPlanLeg etc.) | each prints nothing |
 | Browser (decision 143): 33 spec files, 124 passed, 0 failed, one run (grep of e2e for "to open", "to close", execution-what, "Executions (", execution-toggle, "Entry recorded", "Exit recorded", "'Reflections'", "Reflect on"): d2/after-save 1, d2/migration 2, d2/no-save 2, d2/open-position 3, d2/responsive-a11y 4, d2/ui-alignment 43, d5/detail-debt 3, d5/due-timing 2, d5/faults 2, d5/kill-offline 2, d5/no-save 1, d5/responsive 2, d5/review-debt 2, d5r/responsive-a11y 3, d5r/review 2, d6/close-review 1, d6/exit-action 1, d6/exit-requirements 2, d6/exit 1, d6/kill 1, d6/offline 1, d6/responsive-a11y 4, d6/runtime-failure 2, d7/settlement-due 1, d7/short-put 1, d7p/layout 4, d8p/journal-final-session 2, d8p/lot-matches-fit 2, d8p/states 3, d8r/names 1, d95/card 8, d95/exit-banner 7, d95/sale 8 | 124 passed; ports 5175, 9341, 9342 free before and after |
+
+Main session's notes on T10P.7 (for the final report):
+- Commit `f4f13c46` (33 files). The effect's home is `DerivedHoldings.executionEffects` (on every view and save result); `OwedReflection.legs` became `executionEffects?` (that reflection's Executions only). 12 snapshots: `OwedReflection.legs` removed (24), `OwedReflection.executionEffects` added (24), each effect checked equal to what the old side-and-action rule gave; no value differs. One new case (an incoherent Detail's option Execution), a first-run pass with its mutation recorded; each caller and the open/close mapping were also mutation-checked against existing cases.
+- **Screen change found, asked as Q4 (queued behind Q3):** a Trade whose facts cannot be replayed (`IncoherentFacts`) has no Lot matching, so its option Executions now read "Buy 1 XYZ Nov 20 $55 Call" where today they read "Buy to open 1 XYZ Nov 20 $55 Call" (the old words came from the stored Plan's Leg side). No existing case pinned them. T10P.8 goes on; an answer that keeps today's words becomes T10P.7-D1.
+- The subagent saw three eslint-spawning unit files (`tools/estimate-rules.test.ts`, `tools/wording-rules.test.ts`, `src/app/bench-generator.test.ts`) time out under full-suite load in its own runs, a different pair each time; each passes alone. Watched in the suite run.
+- Browser (decision 143): 33 spec files, 124 tests pass, per-file counts given in the subagent's report (`tdd-log/T10P.7.md`).
+
+## T10P.7
+
+ocr of T10P.7 (session ec7e0936): complete, 19 files, 1 finding. `evidence/D10P/ocr/T10P.7-f4f13c46.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| low | style | `src/ui/screens/execution-line.ts:13` | The role is built with a nested ternary (no effect, then Opens or Closes) | Style only; same words either way | tech-debt.md |
+
+Q4 answered (a) on 2026-12-05: decision 151, revision 144, A371; no follow-on.
+
+**Suite run `t10p.7`** (started at `f4f13c46`; browser-auto `98efca80` chose the full tier: "first matching path since 98efca80: src/app/types.ts"): unit 291 files / 3560 tests pass (no eslint-spawning timeouts); integration 180 / 462 pass; browser-1 129 pass (6.5 m), browser-2 79 pass (5.2 m), browser-3 55 pass (3.6 m), browser-4 193 pass, 4 skipped (5.8 m), browser-5 68 pass (2.4 m); checks 14 of 14 exit 0. HEAD moved during the run by two plan-only commits (revisions 143 and 144, `a2d58eca`, `d841f16e`; no source change), so browser-2 and browser-3 ran at `a2d58eca` and browser-4, browser-5 and the checks at `d841f16e`, on the same code. Ports free before and after. `run-complete.sh`: run complete.
