@@ -160,6 +160,7 @@ export interface RecoverMarketDataRequest {
   readonly reviewDate: string;
   readonly instruments: readonly RecoverInstrumentTarget[];
   readonly forceRefresh?: boolean;
+  readonly includeSnapshot?: boolean;
 }
 
 export interface MarketDataRecoveryResult {
@@ -369,21 +370,50 @@ export function createMarketData(options: {
     };
   }
 
-  async function readProviderConfigState(): Promise<{
+  async function readProviderConfigState(includeSnapshotMeta = false): Promise<{
     readonly rec: MarketProviderConfigRecord | undefined;
     readonly hasCredential: boolean;
     readonly view: ProviderConfigurationView;
+    readonly snapshotId: number;
   }> {
-    const [rec, hasCredential] = await Promise.all([
-      persistence.runReadTransaction(['market_provider_config'], (tx) =>
-        tx.get('market_provider_config', 'singleton'),
-      ),
+    const stores: ('market_provider_config' | 'market_meta')[] = includeSnapshotMeta
+      ? ['market_provider_config', 'market_meta']
+      : ['market_provider_config'];
+    const [{ rec, snapshotId }, hasCredential] = await Promise.all([
+      persistence.runReadTransaction(stores, async (tx) => {
+        const [cfg, meta] = await Promise.all([
+          tx.get('market_provider_config', 'singleton'),
+          includeSnapshotMeta ? tx.get('market_meta', 'singleton') : Promise.resolve(undefined),
+        ]);
+        return { rec: cfg, snapshotId: meta?.snapshotId ?? 0 };
+      }),
       localSecrets ? localSecrets.hasSecret('marketdata_app') : Promise.resolve(false),
     ]);
     return {
       rec,
       hasCredential,
       view: toProviderConfigView(rec, hasCredential),
+      snapshotId,
+    };
+  }
+
+  function toSymbolMarkFrame(params: {
+    readonly symbol: string;
+    readonly expectedSessionDate: string;
+    readonly effectiveMarks: readonly MarketMarkRecord[];
+    readonly todayAcknowledgment: MarketAcknowledgmentRecord | null;
+  }): SymbolMarkFrame {
+    const todayMark =
+      params.effectiveMarks.find((m) => m.sessionDate === params.expectedSessionDate) ?? null;
+    const priorMarks = params.effectiveMarks
+      .filter((m) => m.sessionDate < params.expectedSessionDate)
+      .sort((a, b) => b.sessionDate.localeCompare(a.sessionDate));
+    return {
+      symbol: params.symbol,
+      expectedSessionDate: params.expectedSessionDate,
+      todayMark,
+      todayAcknowledgment: params.todayAcknowledgment,
+      priorMark: priorMarks[0] ?? null,
     };
   }
 
@@ -416,24 +446,12 @@ export function createMarketData(options: {
 
     const bySymbol: Record<string, SymbolMarkFrame> = {};
     for (const { sym, marks, acks } of perSymbol) {
-      const symMarks = marks.filter((m) => m.effective);
-      const todayMark =
-        symMarks.find((m) => m.sessionDate === expectedSessionDate) ?? null;
-
-      const priorMarks = symMarks
-        .filter((m) => m.sessionDate < expectedSessionDate)
-        .sort((a, b) => b.sessionDate.localeCompare(a.sessionDate));
-      const priorMark = priorMarks[0] ?? null;
-
-      const todayAcknowledgment = acks.find((a) => a.status === 'Active') ?? null;
-
-      bySymbol[sym] = {
+      bySymbol[sym] = toSymbolMarkFrame({
         symbol: sym,
         expectedSessionDate,
-        todayMark,
-        todayAcknowledgment,
-        priorMark,
-      };
+        effectiveMarks: marks.filter((m) => m.effective),
+        todayAcknowledgment: acks.find((a) => a.status === 'Active') ?? null,
+      });
     }
 
     return {
@@ -442,7 +460,28 @@ export function createMarketData(options: {
     };
   }
 
-  async function loadEffectiveSeriesForSymbolsInTx(
+  function buildSymbolFramesFromSeries(params: {
+    readonly symbols: readonly string[];
+    readonly expectedSessionDate: string;
+    readonly marksBySymbol: ReadonlyMap<string, readonly MarketMarkRecord[]>;
+    readonly activeAcksByKey: ReadonlyMap<string, MarketAcknowledgmentRecord>;
+  }): Record<string, SymbolMarkFrame> {
+    const bySymbol: Record<string, SymbolMarkFrame> = {};
+    for (const rawSym of params.symbols) {
+      const sym = normalizeSymbol(rawSym);
+      if (!sym) continue;
+      bySymbol[sym] = toSymbolMarkFrame({
+        symbol: sym,
+        expectedSessionDate: params.expectedSessionDate,
+        effectiveMarks: params.marksBySymbol.get(sym) ?? [],
+        todayAcknowledgment:
+          params.activeAcksByKey.get(`${sym}::${params.expectedSessionDate}`) ?? null,
+      });
+    }
+    return bySymbol;
+  }
+
+  async function loadEffectiveSeriesAndAcksInTx(
     tx: ReadTxHandle,
     symbols: readonly string[],
     opts?: { readonly includeBars?: boolean },
@@ -467,6 +506,7 @@ export function createMarketData(options: {
     const barsBySymbol = new Map<string, MarketBarRecord[]>();
     const activeAckSet = new Set<string>();
     const activeAckDatesBySymbol = new Map<string, string[]>();
+    const activeAcksByKey = new Map<string, MarketAcknowledgmentRecord>();
 
     for (const { sym, marks, bars, acks } of perSymbol) {
       const effectiveMarks = marks.filter((m) => m.effective);
@@ -482,8 +522,12 @@ export function createMarketData(options: {
       const activeDates: string[] = [];
       for (const a of acks) {
         if (a.status === 'Active') {
-          activeAckSet.add(`${sym}::${a.sessionDate}`);
+          const key = `${sym}::${a.sessionDate}`;
+          activeAckSet.add(key);
           activeDates.push(a.sessionDate);
+          if (!activeAcksByKey.has(key)) {
+            activeAcksByKey.set(key, a);
+          }
         }
       }
       if (activeDates.length > 0) {
@@ -493,6 +537,23 @@ export function createMarketData(options: {
 
     return {
       snapshotId: meta?.snapshotId ?? 0,
+      marksBySymbol,
+      barsBySymbol,
+      activeAckSet,
+      activeAckDatesBySymbol,
+      activeAcksByKey,
+    };
+  }
+
+  async function loadEffectiveSeriesForSymbolsInTx(
+    tx: ReadTxHandle,
+    symbols: readonly string[],
+    opts?: { readonly includeBars?: boolean },
+  ) {
+    const { snapshotId, marksBySymbol, barsBySymbol, activeAckSet, activeAckDatesBySymbol } =
+      await loadEffectiveSeriesAndAcksInTx(tx, symbols, opts);
+    return {
+      snapshotId,
       marksBySymbol,
       barsBySymbol,
       activeAckSet,
@@ -870,67 +931,103 @@ export function createMarketData(options: {
     },
 
     async recover(request: RecoverMarketDataRequest): Promise<MarketDataRecoveryResult> {
+      const includeSnapshot = request.includeSnapshot !== false;
       const symbols = [...new Set(request.instruments.map((i) => normalizeSymbol(i.symbol)).filter(Boolean))];
-      const readSnapshot = async (
-        status: MarketDataRecoveryResult['status'],
-        providerStatus: ProviderConfigurationStatus,
-        recoveredMarksCount: number,
-        recoveredBarsCount: number,
-        diagnostics: readonly ProviderDiagnostic[],
-      ): Promise<MarketDataRecoveryResult> => {
-        const { frames, series } = await persistence.runReadTransaction(
-          ['market_meta', 'market_marks', 'market_bars', 'market_acknowledgments'],
-          async (tx) => {
-            const [framesOut, seriesOut] = await Promise.all([
-              resolveFramesInTx(tx, {
-                symbols,
-                expectedSessionDate: request.reviewDate,
-              }),
-              loadEffectiveSeriesForSymbolsInTx(tx, symbols),
-            ]);
-            return { frames: framesOut, series: seriesOut };
-          },
-        );
+      const readSnapshot = async (params: {
+        readonly status: MarketDataRecoveryResult['status'];
+        readonly providerStatus: ProviderConfigurationStatus;
+        readonly recoveredMarksCount?: number;
+        readonly recoveredBarsCount?: number;
+        readonly diagnostics?: readonly ProviderDiagnostic[];
+        readonly snapshotIdIfSkipped?: number;
+        readonly preNetworkCachedSeries?: Awaited<ReturnType<typeof loadEffectiveSeriesAndAcksInTx>>;
+      }): Promise<MarketDataRecoveryResult> => {
+        const recoveredMarksCount = params.recoveredMarksCount ?? 0;
+        const recoveredBarsCount = params.recoveredBarsCount ?? 0;
+        const diagnostics = params.diagnostics ?? [];
+        if (!includeSnapshot) {
+          const snapshotId =
+            params.snapshotIdIfSkipped ??
+            (await persistence.runReadTransaction(
+              ['market_meta'],
+              async (tx) => (await tx.get('market_meta', 'singleton'))?.snapshotId ?? 0,
+            ));
+          return {
+            status: params.status,
+            snapshotId,
+            providerStatus: params.providerStatus,
+            recoveredMarksCount,
+            recoveredBarsCount,
+            diagnostics,
+            bySymbol: {},
+            barsBySymbol: new Map(),
+          };
+        }
+        const series =
+          params.preNetworkCachedSeries ??
+          (await persistence.runReadTransaction(
+            ['market_meta', 'market_marks', 'market_bars', 'market_acknowledgments'],
+            (tx) => loadEffectiveSeriesAndAcksInTx(tx, symbols),
+          ));
         return {
-          status,
-          snapshotId: frames.snapshotId,
-          providerStatus,
+          status: params.status,
+          snapshotId: series.snapshotId,
+          providerStatus: params.providerStatus,
           recoveredMarksCount,
           recoveredBarsCount,
           diagnostics,
-          bySymbol: frames.bySymbol,
+          bySymbol: buildSymbolFramesFromSeries({
+            symbols,
+            expectedSessionDate: request.reviewDate,
+            marksBySymbol: series.marksBySymbol,
+            activeAcksByKey: series.activeAcksByKey,
+          }),
           barsBySymbol: series.barsBySymbol,
         };
       };
 
-      const configState = await readProviderConfigState();
+      const configState = await readProviderConfigState(!includeSnapshot);
       if (!configState.view.enabled || !configState.view.providerId) {
-        return readSnapshot('NotConfigured', configState.view.status, 0, 0, []);
+        return readSnapshot({
+          status: 'NotConfigured',
+          providerStatus: configState.view.status,
+          snapshotIdIfSkipped: configState.snapshotId,
+        });
       }
       if (configState.view.status === 'NeedsSetup') {
-        return readSnapshot('NeedsSetup', 'NeedsSetup', 0, 0, [
-          {
-            code: 'Unauthorized',
-            message: 'MarketData.app is enabled, but its API key needs to be re-entered in About.',
-          },
-        ]);
+        return readSnapshot({
+          status: 'NeedsSetup',
+          providerStatus: 'NeedsSetup',
+          diagnostics: [
+            {
+              code: 'Unauthorized',
+              message: 'MarketData.app is enabled, but its API key needs to be re-entered in About.',
+            },
+          ],
+          snapshotIdIfSkipped: configState.snapshotId,
+        });
       }
 
       const provider = pricingProviders?.[configState.view.providerId];
       const apiKey = localSecrets ? await localSecrets.getSecret(configState.view.providerId) : null;
       if (!provider || !apiKey) {
-        return readSnapshot('NeedsSetup', 'NeedsSetup', 0, 0, [
-          {
-            code: 'Unauthorized',
-            message: 'MarketData.app API key is missing on this device.',
-          },
-        ]);
+        return readSnapshot({
+          status: 'NeedsSetup',
+          providerStatus: 'NeedsSetup',
+          diagnostics: [
+            {
+              code: 'Unauthorized',
+              message: 'MarketData.app API key is missing on this device.',
+            },
+          ],
+          snapshotIdIfSkipped: configState.snapshotId,
+        });
       }
 
       // Compute bounded gap spans per symbol using current persisted state (no IDB tx across network).
       const preSeries = await persistence.runReadTransaction(
         ['market_meta', 'market_marks', 'market_bars', 'market_acknowledgments'],
-        (tx) => loadEffectiveSeriesForSymbolsInTx(tx, symbols),
+        (tx) => loadEffectiveSeriesAndAcksInTx(tx, symbols),
       );
 
       const spans: ProviderFetchSpan[] = [];
@@ -975,7 +1072,12 @@ export function createMarketData(options: {
       }
 
       if (spans.length === 0) {
-        return readSnapshot('Recovered', 'Enabled', 0, 0, []);
+        return readSnapshot({
+          status: 'Recovered',
+          providerStatus: 'Enabled',
+          snapshotIdIfSkipped: preSeries.snapshotId,
+          preNetworkCachedSeries: preSeries,
+        });
       }
 
       const fetchResult = await provider.fetchClosingObservations({ apiKey, spans });
@@ -1016,7 +1118,11 @@ export function createMarketData(options: {
       }
 
       if (candidateMarks.length === 0) {
-        return readSnapshot('Recovered', 'Enabled', 0, 0, fetchResult.diagnostics);
+        return readSnapshot({
+          status: 'Recovered',
+          providerStatus: 'Enabled',
+          diagnostics: fetchResult.diagnostics,
+        });
       }
 
       const affectedSymbols = [
@@ -1152,30 +1258,38 @@ export function createMarketData(options: {
             marksWritten += 1;
           }
 
+          const priorSnapshotId = meta?.snapshotId ?? 0;
+          const nextSnapshotId =
+            barsWritten > 0 || marksWritten > 0 ? priorSnapshotId + 1 : priorSnapshotId;
           if (barsWritten > 0 || marksWritten > 0) {
             tx.put('market_meta', {
               key: 'singleton',
-              snapshotId: (meta?.snapshotId ?? 0) + 1,
+              snapshotId: nextSnapshotId,
               sessionPolicyRevision: SESSION_POLICY_REVISION,
               updatedAt: now,
             });
           }
 
-          return { barsWritten, marksWritten };
+          return { barsWritten, marksWritten, nextSnapshotId };
         },
       );
 
       if (txRes.status === 'RuntimeNotWritable') {
-        return readSnapshot('SkippedReadOnly', 'Enabled', 0, 0, fetchResult.diagnostics);
+        return readSnapshot({
+          status: 'SkippedReadOnly',
+          providerStatus: 'Enabled',
+          diagnostics: fetchResult.diagnostics,
+        });
       }
 
-      return readSnapshot(
-        'Recovered',
-        'Enabled',
-        txRes.value.marksWritten,
-        txRes.value.barsWritten,
-        fetchResult.diagnostics,
-      );
+      return readSnapshot({
+        status: 'Recovered',
+        providerStatus: 'Enabled',
+        recoveredMarksCount: txRes.value.marksWritten,
+        recoveredBarsCount: txRes.value.barsWritten,
+        diagnostics: fetchResult.diagnostics,
+        snapshotIdIfSkipped: txRes.value.nextSnapshotId,
+      });
     },
 
     async save(command: MarketDataSaveCommand): Promise<MarketDataSaveResult> {

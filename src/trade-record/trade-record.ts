@@ -1,3 +1,4 @@
+import { getExchangeDateForInstant } from '../market-data/session-calendar';
 import type {
   PersistenceSeam,
   ReadTxHandle,
@@ -37,12 +38,18 @@ export interface TradesWithExecutionsBatch {
   readonly projectionsByTrade: ReadonlyMap<string, TradeAnalysisInputProjection>;
 }
 
+export interface DailyReviewTradesOptions {
+  readonly reviewDate?: string;
+  readonly includeTradeIds?: ReadonlySet<string>;
+}
+
 export interface DailyReviewTradesBatch {
   readonly trades: readonly TradeRecordRow[];
   readonly executionsByTrade: ReadonlyMap<string, readonly ExecutionRecord[]>;
   readonly latestPlanFactByTrade: ReadonlyMap<string, PlanVersionFactRecord>;
   readonly positionChangeEconomicTimeById: ReadonlyMap<string, string>;
   readonly activeStopDeviationsByTrade: ReadonlyMap<string, readonly DeviationRecord[]>;
+  readonly omittedClosedCount: number;
 }
 
 export interface TradeRecord {
@@ -61,6 +68,14 @@ export interface TradeRecord {
       readonly includeProjections?: boolean;
     },
   ): Promise<TradesWithExecutionsBatch>;
+  /**
+   * Loads all `Open` candidates plus `Closed` trades still open after `reviewDate` (or missing `closedAt`).
+   * Callers apply per-execution date cutoff filtering against `reviewDate` on the returned candidates.
+   */
+  loadOpenTradesAtCutoffInTx(
+    tx: ReadTxHandle,
+    reviewDate: string,
+  ): Promise<TradesWithExecutionsBatch>;
   loadTradeBundleInTx(
     tx: ReadTxHandle,
     tradeId: string,
@@ -72,7 +87,10 @@ export interface TradeRecord {
       readonly includeDeviations?: boolean;
     },
   ): Promise<TradeBundle | null>;
-  loadDailyReviewTradesInTx(tx: ReadTxHandle): Promise<DailyReviewTradesBatch>;
+  loadDailyReviewTradesInTx(
+    tx: ReadTxHandle,
+    options?: DailyReviewTradesOptions,
+  ): Promise<DailyReviewTradesBatch>;
   stagePlanConfirmationInTx(
     tx: WriteTxHandle,
     params: {
@@ -136,6 +154,32 @@ export function createTradeRecord(options: {
     return [...raw].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
+  async function loadExecutionsForTradesInTx(
+    tx: ReadTxHandle,
+    trades: readonly TradeRecordRow[],
+    includeProjections?: boolean,
+  ): Promise<TradesWithExecutionsBatch> {
+    const executionsByTrade = new Map<string, ExecutionRecord[]>();
+    const projectionsByTrade = new Map<string, TradeAnalysisInputProjection>();
+
+    await Promise.all(
+      trades.map(async (t) => {
+        const [execs, proj] = await Promise.all([
+          tx.getAllByIndex('executions', 'by_trade', t.id),
+          includeProjections
+            ? tx.get('proj_trade_analysis_input', t.id)
+            : Promise.resolve(undefined),
+        ]);
+        executionsByTrade.set(t.id, sortExecutions(execs));
+        if (proj) {
+          projectionsByTrade.set(t.id, proj);
+        }
+      }),
+    );
+
+    return { trades, executionsByTrade, projectionsByTrade };
+  }
+
   return {
     queryTradesByLifecycleInTx,
 
@@ -163,25 +207,21 @@ export function createTradeRecord(options: {
       filter = {},
     ): Promise<TradesWithExecutionsBatch> {
       const trades = await queryTradesByLifecycleInTx(tx, filter.lifecycleState);
-      const executionsByTrade = new Map<string, ExecutionRecord[]>();
-      const projectionsByTrade = new Map<string, TradeAnalysisInputProjection>();
+      return loadExecutionsForTradesInTx(tx, trades, filter.includeProjections);
+    },
 
-      await Promise.all(
-        trades.map(async (t) => {
-          const [execs, proj] = await Promise.all([
-            tx.getAllByIndex('executions', 'by_trade', t.id),
-            filter.includeProjections
-              ? tx.get('proj_trade_analysis_input', t.id)
-              : Promise.resolve(undefined),
-          ]);
-          executionsByTrade.set(t.id, sortExecutions(execs));
-          if (proj) {
-            projectionsByTrade.set(t.id, proj);
-          }
-        }),
+    async loadOpenTradesAtCutoffInTx(
+      tx: ReadTxHandle,
+      reviewDate: string,
+    ): Promise<TradesWithExecutionsBatch> {
+      const [openTrades, closedTrades] = await Promise.all([
+        queryTradesByLifecycleInTx(tx, 'Open'),
+        queryTradesByLifecycleInTx(tx, 'Closed'),
+      ]);
+      const postCutoffClosed = closedTrades.filter(
+        (t) => !t.closedAt || getExchangeDateForInstant(new Date(t.closedAt)) > reviewDate,
       );
-
-      return { trades, executionsByTrade, projectionsByTrade };
+      return loadExecutionsForTradesInTx(tx, [...openTrades, ...postCutoffClosed], false);
     },
 
     async loadTradeBundleInTx(
@@ -220,12 +260,26 @@ export function createTradeRecord(options: {
       };
     },
 
-    async loadDailyReviewTradesInTx(tx: ReadTxHandle): Promise<DailyReviewTradesBatch> {
+    async loadDailyReviewTradesInTx(
+      tx: ReadTxHandle,
+      options?: DailyReviewTradesOptions,
+    ): Promise<DailyReviewTradesBatch> {
       const [openTrades, closedTrades] = await Promise.all([
         queryTradesByLifecycleInTx(tx, 'Open'),
         queryTradesByLifecycleInTx(tx, 'Closed'),
       ]);
-      const trades = [...openTrades, ...closedTrades];
+      const reviewDate = options?.reviewDate;
+      const includeTradeIds = options?.includeTradeIds;
+      const keptClosed = reviewDate
+        ? closedTrades.filter(
+            (t) =>
+              !t.closedAt ||
+              includeTradeIds?.has(t.id) ||
+              getExchangeDateForInstant(new Date(t.closedAt)) >= reviewDate,
+          )
+        : closedTrades;
+      const omittedClosedCount = closedTrades.length - keptClosed.length;
+      const trades = [...openTrades, ...keptClosed];
       const executionsByTrade = new Map<string, ExecutionRecord[]>();
       const latestPlanFactByTrade = new Map<string, PlanVersionFactRecord>();
       const positionChangeEconomicTimeById = new Map<string, string>();
@@ -268,6 +322,7 @@ export function createTradeRecord(options: {
         latestPlanFactByTrade,
         positionChangeEconomicTimeById,
         activeStopDeviationsByTrade,
+        omittedClosedCount,
       };
     },
 

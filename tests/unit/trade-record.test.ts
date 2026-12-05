@@ -329,6 +329,181 @@ describe('TradeRecord seam', () => {
         (tx) => tradeRecord.loadDailyReviewTradesInTx(tx),
       );
       expect(batch.latestPlanFactByTrade.get(tradeId)?.id).toBe('fact-newer-seq');
+      expect(batch.omittedClosedCount).toBe(0);
+    });
+
+    it('bounds loadDailyReviewTradesInTx to Open, post/on-cutoff Closed, and includeTradeIds without reading omitted Closed children', async () => {
+      const h = await createTestJournalHarness('2026-11-18T14:30:00.000Z');
+      const tradeRecord = createTradeRecord({ persistence: h.persistence });
+
+      const openTrade = await h.openLongStock({
+        symbol: 'NVDA',
+        entry: '50.00',
+        stop: '47.00',
+        target: '56.00',
+        economicTime: '2026-11-18T15:00:00.000Z',
+        fillPrice: '50.00',
+      });
+      const oldOmitted = await h.openLongStock({
+        symbol: 'AAPL',
+        entry: '100.00',
+        stop: '95.00',
+        target: '110.00',
+        economicTime: '2026-11-18T15:00:00.000Z',
+        fillPrice: '100.00',
+      });
+      await h.closeLongStock({
+        tradeId: oldOmitted.tradeId,
+        expectedFactRevision: oldOmitted.factRevision,
+        economicTime: '2026-11-18T16:00:00.000Z',
+        fillPrice: '110.00',
+        closeReasonId: h.closeReasonIds.targetReached,
+      });
+      const oldDebtIncluded = await h.openLongStock({
+        symbol: 'META',
+        entry: '200.00',
+        stop: '190.00',
+        target: '220.00',
+        economicTime: '2026-11-18T15:00:00.000Z',
+        fillPrice: '200.00',
+      });
+      await h.closeLongStock({
+        tradeId: oldDebtIncluded.tradeId,
+        expectedFactRevision: oldDebtIncluded.factRevision,
+        economicTime: '2026-11-18T16:00:00.000Z',
+        fillPrice: '220.00',
+        closeReasonId: h.closeReasonIds.targetReached,
+      });
+      const onCutoffClosed = await h.openLongStock({
+        symbol: 'MSFT',
+        entry: '300.00',
+        stop: '290.00',
+        target: '320.00',
+        economicTime: '2026-11-18T15:00:00.000Z',
+        fillPrice: '300.00',
+      });
+      await h.closeLongStock({
+        tradeId: onCutoffClosed.tradeId,
+        expectedFactRevision: onCutoffClosed.factRevision,
+        economicTime: '2026-11-20T16:00:00.000Z',
+        fillPrice: '320.00',
+        closeReasonId: h.closeReasonIds.targetReached,
+      });
+
+      const bounded = await h.persistence.runReadTransaction(
+        ['trades', 'executions', 'trade_facts', 'position_changes', 'deviations'],
+        async (tx) => {
+          const getAllByIndexSpy = vi.spyOn(tx, 'getAllByIndex');
+          const res = await tradeRecord.loadDailyReviewTradesInTx(tx, {
+            reviewDate: '2026-11-20',
+            includeTradeIds: new Set([oldDebtIncluded.tradeId]),
+          });
+          expect(getAllByIndexSpy).toHaveBeenCalledWith('executions', 'by_trade', openTrade.tradeId);
+          expect(getAllByIndexSpy).toHaveBeenCalledWith(
+            'executions',
+            'by_trade',
+            oldDebtIncluded.tradeId,
+          );
+          expect(getAllByIndexSpy).toHaveBeenCalledWith(
+            'executions',
+            'by_trade',
+            onCutoffClosed.tradeId,
+          );
+          expect(getAllByIndexSpy).not.toHaveBeenCalledWith(
+            'executions',
+            'by_trade',
+            oldOmitted.tradeId,
+          );
+          expect(getAllByIndexSpy).not.toHaveBeenCalledWith(
+            'trade_facts',
+            'by_trade',
+            oldOmitted.tradeId,
+          );
+          expect(getAllByIndexSpy).not.toHaveBeenCalledWith(
+            'position_changes',
+            'by_trade',
+            oldOmitted.tradeId,
+          );
+          expect(getAllByIndexSpy).not.toHaveBeenCalledWith(
+            'deviations',
+            'by_trade',
+            oldOmitted.tradeId,
+          );
+          return res;
+        },
+      );
+
+      expect(bounded.omittedClosedCount).toBe(1);
+      expect(bounded.trades.map((t) => t.id).sort()).toEqual(
+        [oldDebtIncluded.tradeId, onCutoffClosed.tradeId, openTrade.tradeId].sort(),
+      );
+    });
+
+    it('loads only Open and post-cutoff Closed trades in loadOpenTradesAtCutoffInTx without scanning prior Closed children', async () => {
+      const h = await createTestJournalHarness('2026-11-18T14:30:00.000Z');
+      const tradeRecord = createTradeRecord({ persistence: h.persistence });
+
+      const openTrade = await h.openLongStock({
+        symbol: 'NVDA',
+        entry: '50.00',
+        stop: '47.00',
+        target: '56.00',
+        economicTime: '2026-11-18T15:00:00.000Z',
+        fillPrice: '50.00',
+      });
+      const closedOnCutoff = await h.openLongStock({
+        symbol: 'AAPL',
+        entry: '100.00',
+        stop: '95.00',
+        target: '110.00',
+        economicTime: '2026-11-18T15:00:00.000Z',
+        fillPrice: '100.00',
+      });
+      await h.closeLongStock({
+        tradeId: closedOnCutoff.tradeId,
+        expectedFactRevision: closedOnCutoff.factRevision,
+        economicTime: '2026-11-20T16:00:00.000Z',
+        fillPrice: '110.00',
+        closeReasonId: h.closeReasonIds.targetReached,
+      });
+      const closedAfterCutoff = await h.openLongStock({
+        symbol: 'MSFT',
+        entry: '300.00',
+        stop: '290.00',
+        target: '320.00',
+        economicTime: '2026-11-18T15:00:00.000Z',
+        fillPrice: '300.00',
+      });
+      await h.closeLongStock({
+        tradeId: closedAfterCutoff.tradeId,
+        expectedFactRevision: closedAfterCutoff.factRevision,
+        economicTime: '2026-11-23T16:00:00.000Z',
+        fillPrice: '320.00',
+        closeReasonId: h.closeReasonIds.targetReached,
+      });
+
+      const batch = await h.persistence.runReadTransaction(['trades', 'executions'], async (tx) => {
+        const getAllSpy = vi.spyOn(tx, 'getAll');
+        const getAllByIndexSpy = vi.spyOn(tx, 'getAllByIndex');
+        const res = await tradeRecord.loadOpenTradesAtCutoffInTx(tx, '2026-11-20');
+        expect(getAllSpy).not.toHaveBeenCalled();
+        expect(getAllByIndexSpy).toHaveBeenCalledWith('executions', 'by_trade', openTrade.tradeId);
+        expect(getAllByIndexSpy).toHaveBeenCalledWith(
+          'executions',
+          'by_trade',
+          closedAfterCutoff.tradeId,
+        );
+        expect(getAllByIndexSpy).not.toHaveBeenCalledWith(
+          'executions',
+          'by_trade',
+          closedOnCutoff.tradeId,
+        );
+        return res;
+      });
+
+      expect(batch.trades.map((t) => t.id).sort()).toEqual(
+        [closedAfterCutoff.tradeId, openTrade.tradeId].sort(),
+      );
     });
   });
 });

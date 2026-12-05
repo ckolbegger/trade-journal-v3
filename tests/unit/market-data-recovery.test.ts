@@ -1,5 +1,5 @@
 import fc from 'fast-check';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { createMarketData } from '../../src/market-data/market-data';
 import { createMarketDataAppProvider } from '../../src/market-data/marketdata-app-provider';
@@ -627,5 +627,124 @@ describe('MarketData.recover bounded automated recovery & sticky precedence (D10
     expect(afterMixed.market_marks).toHaveLength(beforeMixed.market_marks.length + 1);
     expect(afterMixed.market_bars.map((b) => b.symbol)).toEqual(['MSFT']);
     expect(afterMixed.market_marks.map((m) => m.symbol)).toEqual(['MSFT']);
+  });
+
+  it('skips post-write readSnapshot transaction when includeSnapshot is false while committing identical Market data', async () => {
+    const h = await createHarness();
+    server.setStockCandles('NVDA', {
+      t: [nyCloseEpochSec('2026-11-30')],
+      o: [140.0],
+      h: [145.0],
+      l: [139.0],
+      c: [144.0],
+    });
+    const readTxSpy = vi.spyOn(h.persistence, 'runReadTransaction');
+    try {
+      const res = await h.marketData.recover({
+        reviewDate: '2026-11-30',
+        instruments: [{ symbol: 'NVDA', instrumentKind: 'Stock', earliestRelevantDate: '2026-11-30' }],
+        includeSnapshot: false,
+      });
+
+      expect(res.status).toBe('Recovered');
+      expect(res.recoveredBarsCount).toBe(1);
+      expect(res.recoveredMarksCount).toBe(1);
+      expect(res.snapshotId).toBe(1);
+      expect(res.bySymbol).toEqual({});
+      expect(res.barsBySymbol.size).toBe(0);
+      // Only preSeries read tx runs; no post-write readSnapshot tx fires.
+      const marketSeriesReads = readTxSpy.mock.calls.filter(([stores]) =>
+        stores.includes('market_marks'),
+      );
+      expect(marketSeriesReads).toHaveLength(1);
+    } finally {
+      readTxSpy.mockRestore();
+    }
+
+    const snap = await snapshotAllStores(h.persistence);
+    expect(snap.market_meta[0]?.snapshotId).toBe(1);
+    expect(snap.market_bars.map((b) => `${b.symbol}@${b.sessionDate}`)).toEqual(['NVDA@2026-11-30']);
+    expect(snap.market_marks.map((m) => `${m.symbol}@${m.sessionDate}`)).toEqual(['NVDA@2026-11-30']);
+  });
+
+  it('preserves active todayAcknowledgment in buildSymbolFramesFromSeries when provider returns no observations', async () => {
+    const h = await createHarness();
+    await h.marketData.save({
+      kind: 'AssertUnavailable',
+      symbol: 'MSFT',
+      sessionDate: '2026-11-30',
+      reason: 'Illiquid after close',
+    });
+
+    const ackRes = await h.marketData.recover({
+      reviewDate: '2026-11-30',
+      instruments: [{ symbol: 'MSFT', instrumentKind: 'Stock', earliestRelevantDate: '2026-11-30' }],
+    });
+    expect(ackRes.snapshotId).toBe(1);
+    expect(ackRes.bySymbol.MSFT?.todayMark).toBeNull();
+    expect(ackRes.bySymbol.MSFT?.priorMark).toBeNull();
+    expect(ackRes.bySymbol.MSFT?.todayAcknowledgment).toMatchObject({
+      symbol: 'MSFT',
+      sessionDate: '2026-11-30',
+      status: 'Active',
+      reason: 'Illiquid after close',
+    });
+  });
+
+  it('reuses preSeries on zero-span recovery with includeSnapshot false and 0 network calls', async () => {
+    const h = await createHarness();
+    server.setStockCandles('NVDA', {
+      t: [nyCloseEpochSec('2026-11-30')],
+      o: [140.0],
+      h: [145.0],
+      l: [139.0],
+      c: [144.0],
+    });
+    await h.marketData.recover({
+      reviewDate: '2026-11-30',
+      instruments: [{ symbol: 'NVDA', instrumentKind: 'Stock', earliestRelevantDate: '2026-11-30' }],
+    });
+    const reqCountBefore = server.requests.length;
+
+    const readTxSpy = vi.spyOn(h.persistence, 'runReadTransaction');
+    try {
+      const zeroSpanRes = await h.marketData.recover({
+        reviewDate: '2026-11-30',
+        instruments: [{ symbol: 'NVDA', instrumentKind: 'Stock', earliestRelevantDate: '2026-11-30' }],
+        includeSnapshot: false,
+      });
+      expect(zeroSpanRes.status).toBe('Recovered');
+      expect(zeroSpanRes.snapshotId).toBe(1);
+      expect(zeroSpanRes.bySymbol).toEqual({});
+      expect(server.requests.length).toBe(reqCountBefore);
+      expect(readTxSpy.mock.calls.filter(([stores]) => stores.includes('market_marks'))).toHaveLength(1);
+    } finally {
+      readTxSpy.mockRestore();
+    }
+  });
+
+  it('returns persisted snapshotId on NotConfigured early exit with includeSnapshot false and 0 market_marks reads', async () => {
+    const h = await createHarness({ enableProvider: false });
+    await h.marketData.save({
+      kind: 'SaveManualMark',
+      symbol: 'NVDA',
+      sessionDate: '2026-11-30',
+      price: '140.00',
+      intent: 'Initial',
+    });
+
+    const readTxSpy = vi.spyOn(h.persistence, 'runReadTransaction');
+    try {
+      const disabledRes = await h.marketData.recover({
+        reviewDate: '2026-11-30',
+        instruments: [{ symbol: 'NVDA', instrumentKind: 'Stock', earliestRelevantDate: '2026-11-30' }],
+        includeSnapshot: false,
+      });
+      expect(disabledRes.status).toBe('NotConfigured');
+      expect(disabledRes.snapshotId).toBe(1);
+      expect(readTxSpy.mock.calls.filter(([stores]) => stores.includes('market_marks'))).toHaveLength(0);
+    } finally {
+      readTxSpy.mockRestore();
+    }
   });
 });
