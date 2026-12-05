@@ -550,3 +550,17 @@ ocr of T10P.19 (session 8b4c408a): complete, 15 files, no findings. `evidence/D1
 ocr of T10P.19-D1 (session b16c82b9): complete, 2 files, no findings. `evidence/D10P/ocr/T10P.19-D1-9fbb3895.json`.
 
 **Suite run `t10p.19`** (covers T10P.19 and T10P.19-D1, at `9fbb3895`; browser-auto `0220197a` chose the full tier: "first matching path since 0220197a: e2e/d10p/since-line.spec.ts"): unit 293 files / 3583 tests pass; integration 181 / 469 pass; browser-1 129 pass (6.2 m), browser-2 79 pass (4.7 m), browser-3 55 pass (3.3 m), browser-4 193 pass, 4 skipped (5.9 m), browser-5 70 pass (1.9 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
+
+## T10P.20 — The Open list ranks by the valuation it shows (Full)
+
+Commit `ed0fb366` (7 files). Base `e03c8d3b`. Four cases: case 1 (rank by the latest prices while provisional, `tests/integration/d10p/open-order.test.ts`) and case 3 (W186 under "Open Trades", `TradeList.test.tsx`) valid reds. **First-run passes, flagged:** case 2 (Marks again once the session completes and once saved; mutation `attentionOf` back to `valuation.marks` failed at the first read after the press; the failure line was not captured, and the mutation exercises only the provisional step) and case 4 (the Daily Review's order stays Mark-based; mutation: the Review's `valueTrade` asks for Provisional Prices, its attention reads `current`, and Market Data lets its read carry them; failed `expected ['ABC','XYZ'] to deeply equal ['XYZ','ABC']`); restored. `provisional.test.ts:222-239` changed to the new rule as the section names ("should rank the Open list by the Provisional Prices its rows show, the Trade a price crosses the Stop of first"; Q2, decision 147). The attention's Mark-only input is gone (`attentionOf(valuation.state, valuation.current, …)`); the Review still passes `marks`. Unit 2726 to 2727; integration 469 to 472; no snapshot changed; no public type changed. On screen: under "Open Trades", "In the Review's order, at the latest prices" (W186) while any row is valued from a Provisional Price, else "In the Review's order" (W52); nothing shortened under P137. Browser: `e2e/d10p/open-order.spec.ts` 3 pass (1280, 375, 320); the specs-to-run list 30 pass (per-file counts not noted); two more grep hits 8 pass.
+
+Main session's rulings (for the final report):
+- **The browser spec uses D11's CONNECTED book** (ABC leads on Monday's Marks; a price of $37.50 for DEF moves DEF above it; the note changes to W186; at 16:40 W52 and no row provisional), not "the same two Trades" (Long 100 @ $50.00, Stop 47.50, Target 56.00) the section names; the integration case keeps those. The brief's "reuse the helpers, not the constants" was read as allowing it. The behaviour pinned is the same. Accepted; the gate's critic checks the order on the book it is given.
+- Case 2's mutation is weak (only the provisional step); `valueTrade`'s completion rule is pinned by T10P.15's case 3. Accepted, flagged.
+
+## T10P.20
+
+ocr of T10P.20 (session c3392ac8): complete, 6 files, no findings. `evidence/D10P/ocr/T10P.20-ed0fb366.json`.
+
+**Suite run `t10p.20`** (at `ed0fb366`; browser-auto `e03c8d3b` chose the full tier: "first matching path since e03c8d3b: e2e/d10p/open-order.spec.ts"): unit 293 files / 3584 tests pass; integration 182 / 472 pass; browser-1 129 pass (6.5 m), browser-2 79 pass (5.0 m), browser-3 55 pass (3.7 m), browser-4 193 pass, 4 skipped (6.1 m), browser-5 73 pass (2.0 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.

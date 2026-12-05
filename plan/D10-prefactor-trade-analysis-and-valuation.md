@@ -705,7 +705,7 @@ Applied by plan revision 141 on 2026-12-04, before T10P.1, except the row marked
 | T10P.17 | Done | `c3b84a2e` |
 | T10P.18 | Done | `ed978a50` |
 | T10P.19 | Done | `2d25cf6f`; D1 `9fbb3895` |
-| T10P.20 | Not started | |
+| T10P.20 | Done | `ed0fb366` |
 | T10P.21 | Not started | |
 | T10P.22 | Not started | |
 | T10P.23 | Not started | |
