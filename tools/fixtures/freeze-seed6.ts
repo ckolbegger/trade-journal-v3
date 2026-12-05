@@ -125,7 +125,7 @@ export async function freezeSeed6(dir: string): Promise<void> {
               tradeId: planned.tradeId,
               action: step.member,
               instrument: options.instrument,
-              intent: { kind: 'ServesPlannedLeg', plannedLegId: planned.plan.legs[0]!.factId },
+              intent: { kind: 'ServesPlannedLeg', plannedLegId: confirmed.postCommit.derivation.plannedLegs[0]!.plannedLegId },
               quantity: step.quantity,
               price: step.price!,
               fee: '1.00',

@@ -68,9 +68,8 @@ export function ExitReceipt({ result, timeZone, closeReasons, onDismiss }: ExitR
   const ownExecutions = new Set(saved.executions.map((e) => e.factId));
   const { lotMatchChanges, realizedToDate } = receipt;
   const disclosed = lotMatchChanges.some((c) => c.kind !== 'Created' || !ownExecutions.has(c.disposingExecutionId));
-  const leg = trade.plan.legs[0];
+  const leg = derivation.plannedLegs[0];
   const option = leg?.instrument.kind === 'Option';
-  const optionSide = option ? leg.side : undefined;
   const matchQuantity = (amount: Rational | null) => (amount === null ? '—' : quantity(amount));
 
   return (
@@ -155,7 +154,7 @@ export function ExitReceipt({ result, timeZone, closeReasons, onDismiss }: ExitR
               <dt>Realized R</dt>
               <dd className="number">{calculation(derivation.realizedR, signed(rMultiple))}</dd>
               <dt>Terminal Disposition</dt>
-              <dd>{calculation(derivation.terminalDisposition, optionSide ? (mechanisms) => closedViaOption(optionSide, mechanisms) : closedViaSale)}</dd>
+              <dd>{calculation(derivation.terminalDisposition, option ? (mechanisms) => closedViaOption(leg.side, mechanisms) : closedViaSale)}</dd>
               {closeReason !== undefined && (
                 <>
                   <dt>Close Reason</dt>

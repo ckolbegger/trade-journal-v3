@@ -31,7 +31,7 @@ export function ExpirationReceipt({ result, timeZone, fromReview, onDismiss }: E
   const { receipt, postCommit } = result;
   const { trade, derivation, closeReview } = postCommit;
   const saved = trade.positionChanges.find((c) => c.factId === receipt.createdFactIds[0])!;
-  const side = trade.plan.legs[0]!.side;
+  const side = derivation.plannedLegs[0]!.side;
   const exitMessage = reflectionMessage(postCommit.reflection);
   const closeMessage = closeReview?.kind === 'Entry' ? 'Close Review saved.' : closeReview?.kind === 'Decline' ? `Close Review declined${closeReview.decline.reason ? `: ${closeReview.decline.reason}` : '.'}` : undefined;
   const timing = derivation.optionDispositionTiming;

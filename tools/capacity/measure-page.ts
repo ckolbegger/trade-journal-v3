@@ -798,7 +798,7 @@ async function measureOptionPhase(app: Application, workspace: string, context: 
       },
     });
     if (confirmed.kind !== 'Confirmed') throw new Error(`option plan ${n}: ${show(confirmed)}`);
-    planned.push({ tradeId: confirmed.receipt.tradeId, kind, instrument, legId: confirmed.postCommit.trade.plan.legs[0]!.factId, n });
+    planned.push({ tradeId: confirmed.receipt.tradeId, kind, instrument, legId: confirmed.postCommit.derivation.plannedLegs[0]!.plannedLegId, n });
   }
   await settle();
   const usageAfterPlans = await usage();

@@ -444,9 +444,9 @@ async function attemptPositionChange(deps: TradeWorkflowsDeps, command: Position
   const beforeDerived = derive({ record: prepared.beforeAnalysisInput! });
   if (prepared.before!.lifecycle === 'Closed' || (beforeDerived.kind === 'Derived' && beforeDerived.expectedLifecycle === 'Closed')) return rejected(deps, [{ source: 'TradeWorkflows', code: 'TradeClosed' }]);
   // Another Instrument than the served Planned Leg's is Planned-Leg Terms, not installed until D10.
-  const legs = prepared.beforeAnalysisInput!.plan.legs;
+  const legs = beforeDerived.plannedLegs;
   const legKey = (m: InstalledMember) => {
-    const leg = legs.find((l) => l.factId === m.intent.plannedLegId);
+    const leg = legs.find((l) => l.plannedLegId === m.intent.plannedLegId);
     return leg && instrumentKey(leg.instrument);
   };
   // An Expiration names the contract held (A106), which is a Planned Leg's, so it is held to the same rule.

@@ -268,3 +268,20 @@ Main session's rulings on T10P.8 (for the final report):
 ocr of T10P.8 (session 2d780f3c): complete, 12 files, no findings. `evidence/D10P/ocr/T10P.8-fd3d4db5.json`.
 
 **Suite run `t10p.8`** (at `fd3d4db5`; browser-auto `25b999d0` chose the full tier: "first matching path since 25b999d0: src/app/types.ts"): unit 291 files / 3560 tests pass; integration 180 / 462 pass; browser-1 129 pass (6.5 m), browser-2 79 pass (4.7 m), browser-3 55 pass (3.6 m), browser-4 193 pass, 4 skipped (6.3 m), browser-5 68 pass (2.1 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
+
+## T10P.9 — Trade Workflows, the receipts and the tools read the Planned Legs from derive (Full)
+
+Changes: `record-position-change.ts` reads the served Planned Legs from `beforeDerived.plannedLegs` (Derived or IncoherentFacts; `plannedLegId` replaces the Plan Leg's `factId`); `ExpirationReceipt` and `ExitReceipt` take the Leg's side from `postCommit.derivation.plannedLegs[0]` (ExitReceipt's local `optionSide` is gone; its Instrument test and side read the same Planned Leg); `tools/fixtures-freeze.ts` (3 places), `tools/fixtures/freeze-seed6.ts` and `tools/capacity/measure-page.ts` take `confirmed.postCommit.derivation.plannedLegs[0]!.plannedLegId`. The freeze scripts were not run. `measure-page.ts` is not on `verify:capacity`'s path (that tool only reads the basis file); `verify:capacity` was run anyway and passes.
+
+| Command | Result |
+|---|---|
+| `npm run typecheck`; `npx tsc6 --noEmit`; `npm run lint` (2 pre-existing warnings); `npm run lint:deps` | each exit 0 |
+| `npx vitest run src/coordinators/trade-workflows src/ui/screens` | 60 files / 1106 tests pass |
+| `npx vitest run src/domain/trade-analysis src/coordinators src/ui` | 198 files / 2703 tests pass |
+| `npm run test:unit` | before 291 / 3560, after 291 / 3560 |
+| `npm run test:integration` | before 180 / 462, after 180 / 462 pass |
+| `npm run verify:fixtures`; `npm run verify:capacity` | OK |
+| `git diff --stat claude-opus-5.5-d11 -- 'tests/fixtures/*/dump.json'`; `git diff claude-opus-5.5-d11 -- src/persistence` | both print nothing |
+| section 4's two greps (`plan\.legs` in record-position-change.ts; `trade\.plan\.legs` in the three receipts and tools) | print nothing |
+| all earlier removal greps, T10P.8's, and `grep -rn 'optionSide' src tools tests` | each prints nothing (`grep -n 'readonly expiration'` prints the same 4 stay-fields as in T10P.8) |
+| Browser (decision 143): 27 spec files from a grep of e2e/ for "Exit recorded", "Expiration recorded", receipt ids and side words (d6 close-review, exit-action, exit-requirements, exit, kill, offline, responsive-a11y, runtime-failure; d7 kill, offline, responsive-a11y, review-expiration, runtime-failure, settlement-due, short-put; d7p layout; d8p journal-final-session, lot-matches-fit, states; d8r names; d95 card, exit-banner, expiration, sale, settle-later; d9ar responsive-a11y, states), three runs under with-browser-lock.sh | 7 + 21 + 65 = 93 passed, 0 failed; ports 5175, 9341, 9342 clear after |
