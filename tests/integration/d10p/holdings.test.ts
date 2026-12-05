@@ -30,7 +30,7 @@ describe('I10P.2 the views carry the answer derive gives', () => {
     // T10P.4: the Trade Summary joins the answer; O-S sells 2 contracts, so it is Short 2 at each lifecycle.
     const summary = { kind: 'Option', direction: 'Short', contracts: dec('2'), expiration: MNO_PUT.expiration, strike: MNO_PUT.strike, right: MNO_PUT.right };
     const answers = { summary, holdsStock: false, holdsOption: true };
-    expect(planned.holdings).toEqual({ kind: 'Derived', plannedLegs: [legTerms('Unfilled')], positions: [], watched: [], nextExpiration: expiring, ...answers });
+    expect(planned.holdings).toEqual({ kind: 'Derived', plannedLegs: [legTerms('Unfilled')], positions: [], watched: [], nextExpiration: expiring, ...answers, executionEffects: {} });
     // The Planned and Closed lists and the confirm save result derive without a valuation date, so their nearest expiration has no status.
     const dateless = { ...expiring, status: undefined };
     expect((await listed(app, 'Planned'))[0]!.holdings).toEqual({ ...planned.holdings, nextExpiration: dateless });
@@ -39,6 +39,8 @@ describe('I10P.2 the views carry the answer derive gives', () => {
 
     const sold = await recordOption(app, tradeId, 'Sell', OS_S1);
     expect(sold.postCommit.trade.plan.legs[0]!.factId).toBe(plannedLeg.plannedLegId);
+    // T10P.7: the sale opens the short put, by Lot matching.
+    const opens = { executionEffects: { [sold.postCommit.trade.positionChanges[0]!.executions[0]!.factId]: 'Opens' } };
     // The contract expires on the session's date, so it is due today and still held.
     const heldPut = (quantity: string, status: object) => ({
       instrument: MNO_PUT,
@@ -53,6 +55,7 @@ describe('I10P.2 the views carry the answer derive gives', () => {
       watched: [{ instrument: MNO_PUT, standing: 'Held', servesPlannedLegs: [plannedLeg.plannedLegId] }, underlying],
       nextExpiration: expiring,
       ...answers,
+      ...opens,
     });
     expect((await listed(app, 'Open'))[0]!.holdings).toEqual(open.holdings);
 
@@ -66,6 +69,7 @@ describe('I10P.2 the views carry the answer derive gives', () => {
       watched: [{ instrument: MNO_PUT, standing: 'Held', servesPlannedLegs: [plannedLeg.plannedLegId] }, underlying],
       nextExpiration: expiring,
       ...answers,
+      ...opens,
     });
     expect((await listed(app, 'Closed'))[0]!.holdings).toEqual({ ...closed.holdings, nextExpiration: dateless });
   }, 60_000);

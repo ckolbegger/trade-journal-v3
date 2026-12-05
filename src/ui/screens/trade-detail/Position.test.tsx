@@ -319,6 +319,14 @@ describe('option Trade Detail on an incoherent Detail (ocr comment 1)', () => {
     const settlement = await screen.findByRole('region', { name: 'Settlement (1)' });
     expect(within(settlement).getByRole('button').textContent).toBe('Expiration of 1 XYZ Nov 20 $55 Call 2026-11-20 16:00details');
   });
+
+  it('should word an option Execution on an incoherent Detail without to open or to close, since the facts cannot be replayed to give its effect', async () => {
+    const user = userEvent.setup();
+    renderView(incoherentDetailOf([OC_PC1], [{ factId: 'ex-1', kind: 'Execution', instrument: OC_CONTRACT, economicTime: '2026-10-12T14:00:00Z', side: 'Buy', quantity: '60', reason: 'UnknownPlannedLeg' }]));
+    await openDrawer(user, 'Position');
+    const executions = await screen.findByRole('region', { name: /^Executions/ });
+    expect(within(executions).getAllByRole('listitem').map((li) => li.querySelector('.execution-what')?.textContent)).toEqual(['Buy 1 XYZ Nov 20 $55 Call']);
+  });
 });
 
 describe('option Trade Detail Lot Matches (row 20.13)', () => {

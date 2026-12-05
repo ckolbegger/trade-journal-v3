@@ -5485,12 +5485,9 @@
               "quantity": "10"
             }
           ],
-          "legs": [
-            {
-              "factId": "fx-0043",
-              "side": "Long"
-            }
-          ],
+          "executionEffects": {
+            "fx-0058": "Opens"
+          },
           "classification": "Due"
         },
         {
@@ -5601,12 +5598,9 @@
               "quantity": "10"
             }
           ],
-          "legs": [
-            {
-              "factId": "fx-0043",
-              "side": "Long"
-            }
-          ],
+          "executionEffects": {
+            "fx-0063": "Opens"
+          },
           "classification": "DueInReviewAfterNext"
         }
       ],

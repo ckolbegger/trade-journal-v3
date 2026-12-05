@@ -490,6 +490,8 @@ export interface DerivedHoldings {
   readonly summary?: TradeSummary;
   readonly holdsStock: boolean;
   readonly holdsOption: boolean;
+  // Each Execution's effect, from Lot matching, by its id (design record 3.6).
+  readonly executionEffects: DerivedTradeState['executionEffects'];
 }
 
 // Facts that cannot be replayed still answer the Plan's intent (design record 3.3).
@@ -515,6 +517,7 @@ export function holdingsOf<T extends DerivationResult | Pick<IncoherentFacts, 'p
         ...(answer.summary && { summary: answer.summary }),
         holdsStock: answer.holdsStock,
         holdsOption: answer.holdsOption,
+        executionEffects: answer.executionEffects,
       }
     : { kind: 'IncoherentFacts', plannedLegs: answer.plannedLegs };
   return holdings as HoldingsOf<T>;

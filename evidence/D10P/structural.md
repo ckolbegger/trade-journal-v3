@@ -199,3 +199,22 @@ Main session's rulings on T10P.6 (for the final report):
 ocr of T10P.6 (session 2518e394): complete, 15 files, no findings. `evidence/D10P/ocr/T10P.6-011eb6fe.json`.
 
 **Suite run `t10p.6`** (at `011eb6fe`; browser-auto `56b6c09a` chose the full tier: "first matching path since 56b6c09a: src/ui/cockpit/replay/readout.props.ts"): unit 291 files / 3559 tests pass; integration 180 / 462 pass; browser-1 129 pass (5.6 m), browser-2 79 pass (4.4 m), browser-3 55 pass (3.2 m), browser-4 193 pass, 4 skipped (5.4 m), browser-5 68 pass (1.9 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
+
+
+## T10P.7 — Execution words from Lot matching (Full)
+
+`executionWhat(execution, effect, timeZone)` words "Buy to open" / "Sell to close" from derive's `ExecutionEffect` (T10P.3), not from a Planned Leg lookup. Home of the effect: `DerivedHoldings.executionEffects` (Detail, list items, ConfirmPlan's postCommit); the receipts read `postCommit.derivation.executionEffects`; `OwedReflection.legs` is replaced by `OwedReflection.executionEffects` (that reflection's Executions only), Daily Review's `reflectionsOf` taking the derivation (the owed card derives first; the walked card passes `found.integrity`). **Deviation:** facts that cannot be replayed have no effect, so their option Executions are worded without "to open/close" (before: from the stored Plan's Leg side). See `tdd-log/T10P.7.md`.
+
+| Command | Result |
+|---|---|
+| `npm run typecheck`; `npx tsc6 --noEmit`; `npm run lint` (2 pre-existing warnings in OwedDebtItem.tsx); `npm run lint:deps` | each exit 0 |
+| `npx vitest run src/ui src/coordinators/daily-review src/coordinators/trade-views` | pass |
+| `npx vitest run src/domain/trade-analysis src/coordinators` | pass |
+| `npm run test:unit` | before 291 files / 3559 tests, after 291 / 3560 (one new case). Under full-suite load the eslint-spawning cases tools/estimate-rules.test.ts, tools/wording-rules.test.ts and src/app/bench-generator.test.ts time out (a different pair each run); the three pass alone (74 tests) |
+| `npm run test:integration` | before 180 / 462, after 180 / 462 pass |
+| `npm run verify:fixtures` | OK, all 10 workspace fixtures and 8 backup fixtures views equal |
+| `git diff --stat tests/fixtures` | 12 files changed, 72 insertions, 144 deletions (expected-views.json only) |
+| `git diff --stat claude-opus-5.5-d11 -- 'tests/fixtures/*/dump.json'`; `git diff claude-opus-5.5-d11 -- src/persistence` | both print nothing |
+| `grep -rn 'executionWhat([^)]*legs' src`; `grep -nw legs src/ui/screens/execution-line.ts src/ui/screens/trade-detail/Position.tsx src/coordinators/daily-review/types.ts`; `grep -n 'ExecutionsSection.*legs' src/ui/cockpit/drawers/position.props.ts` | each prints nothing |
+| the four earlier removal greps (contractStatuses etc.; trade-summary names; ContractExpiration etc.; ReplayPlanLeg etc.) | each prints nothing |
+| Browser (decision 143): 33 spec files, 124 passed, 0 failed, one run (grep of e2e for "to open", "to close", execution-what, "Executions (", execution-toggle, "Entry recorded", "Exit recorded", "'Reflections'", "Reflect on"): d2/after-save 1, d2/migration 2, d2/no-save 2, d2/open-position 3, d2/responsive-a11y 4, d2/ui-alignment 43, d5/detail-debt 3, d5/due-timing 2, d5/faults 2, d5/kill-offline 2, d5/no-save 1, d5/responsive 2, d5/review-debt 2, d5r/responsive-a11y 3, d5r/review 2, d6/close-review 1, d6/exit-action 1, d6/exit-requirements 2, d6/exit 1, d6/kill 1, d6/offline 1, d6/responsive-a11y 4, d6/runtime-failure 2, d7/settlement-due 1, d7/short-put 1, d7p/layout 4, d8p/journal-final-session 2, d8p/lot-matches-fit 2, d8p/states 3, d8r/names 1, d95/card 8, d95/exit-banner 7, d95/sale 8 | 124 passed; ports 5175, 9341, 9342 free before and after |

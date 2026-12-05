@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import type { ExecutionFact, ExpirationFact, NarrativeItem, PositionChangeFact, TradeDetailNarrativeItem } from '../../../app/types.ts';
+import type { ExecutionEffect, ExecutionFact, ExpirationFact, NarrativeItem, PositionChangeFact, TradeDetailNarrativeItem } from '../../../app/types.ts';
 import { Badge } from '../../Badge.tsx';
 import { instrumentLabel } from '../../calculation-words.ts';
 import { decimalMoney as price, localTime } from '../../format.ts';
 import { ChevronIcon } from '../../icons.tsx';
 import { executionWhat } from '../execution-line.ts';
-import { answerText, type PlannedLeg } from './words.ts';
+import { answerText } from './words.ts';
 
 // The Executions list shows each Position Change's recorded outcome; an owed Debt is shown in the Journal.
 export const outcomesOnly = (journal: readonly TradeDetailNarrativeItem[]): NarrativeItem[] =>
@@ -45,20 +45,20 @@ function ExecutionRow({
   execution: e,
   change,
   reflection,
-  legs,
+  effect,
   timeZone,
 }: {
   readonly execution: ExecutionFact;
   readonly change: PositionChangeFact;
   readonly reflection: NarrativeItem | undefined;
-  readonly legs: readonly PlannedLeg[];
+  readonly effect: ExecutionEffect | undefined;
   readonly timeZone: string;
 }) {
   const [expanded, setExpanded] = useState(false);
   const time = localTime(e.economicTime, timeZone);
   const group = change.executions.length > 1;
   // An option is named by its label and its role's action (C5, C6); a stock Execution reads as it always has.
-  const what = executionWhat(e, legs, timeZone);
+  const what = executionWhat(e, effect, timeZone);
   return (
     <li data-group={group ? change.factId : undefined} data-change={change.factId}>
       <button
@@ -108,12 +108,13 @@ function ExecutionRow({
 export function ExecutionsSection({
   positionChanges,
   journal,
-  legs,
+  effects,
   timeZone,
 }: {
   readonly positionChanges: readonly PositionChangeFact[];
   readonly journal: readonly NarrativeItem[];
-  readonly legs: readonly PlannedLeg[];
+  // Each Execution's effect by id; absent when the facts cannot be replayed.
+  readonly effects?: Readonly<Record<string, ExecutionEffect>>;
   readonly timeZone: string;
 }) {
   const executions = positionChanges.flatMap((change) => change.executions.map((execution) => ({ execution, change })));
@@ -127,7 +128,7 @@ export function ExecutionsSection({
             execution={execution}
             change={change}
             reflection={journal.find((item) => item.positionChangeId === change.factId)}
-            legs={legs}
+            effect={effects?.[execution.factId]}
             timeZone={timeZone}
           />
         ))}

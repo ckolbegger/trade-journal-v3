@@ -44,6 +44,7 @@ export {
   type EntryQualityFigures,
   type EntryResolution,
   type ExcessFingerprint,
+  type ExecutionEffect,
   type ExecutionFact,
   type ExpectedDeviation,
   type ExpirationFact,

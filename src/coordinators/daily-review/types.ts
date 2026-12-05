@@ -2,7 +2,7 @@ import type { RuntimeNotWritable } from '../../delivery/runtime-not-writable.ts'
 import type { DueClassification } from '../../domain/journal-debt/index.ts';
 import type { Instrument, OptionInstrument } from '../../domain/instrument/index.ts';
 import type { Instant } from '../../domain/time/index.ts';
-import type { CalculationResult, EntryResolution, ExecutionFact, ExpirationFact, ExpirationPayoffs, ExpirationStandingFigures, IncoherentFacts, IntegrityFinding, LifecycleState, NotApplicableReason, PlanCall, TerminalDisposition, TradeEvaluation } from '../../domain/trade-analysis/index.ts';
+import type { CalculationResult, EntryResolution, ExecutionEffect, ExecutionFact, ExpirationFact, ExpirationPayoffs, ExpirationStandingFigures, IncoherentFacts, IntegrityFinding, LifecycleState, NotApplicableReason, PlanCall, TerminalDisposition, TradeEvaluation } from '../../domain/trade-analysis/index.ts';
 import type { TradeSummary } from '../../domain/trade-analysis/index.ts';
 import type { Rational } from '../../domain/values/index.ts';
 import type { WorkspaceSnapshotBinding } from '../../persistence/index.ts';
@@ -332,8 +332,8 @@ export interface OwedReflection {
   readonly definition: EntryDefinitionRecord;
   readonly economicTime: Instant;
   readonly executions: readonly ExecutionFact[];
-  // The Trade's Planned Legs and their sides, which name each option Execution's role (a Long leg opens by buying).
-  readonly legs?: readonly { readonly factId: string; readonly side: 'Long' | 'Short' }[];
+  // Each of those Executions' effect from Trade Analysis's Lot matching, which names an option Execution's role ("Buy to open"); absent when the facts cannot be replayed.
+  readonly executionEffects?: Readonly<Record<string, ExecutionEffect>>;
   // The Expiration the Position Change recorded, which is not an Execution (row 21.14); absent when it holds none.
   readonly settlements?: readonly ExpirationFact[];
   readonly classification: DueClassification;

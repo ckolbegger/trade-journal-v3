@@ -876,9 +876,8 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
 
   // Each Debt as a form: its snapshot definition, the Position Change it follows, and how it is classified. In due-anchor order,
   // anchors compared as instants (A68, A89).
-  async function reflectionsOf(debts: readonly DebtProjection[], analysis: TradeAnalysisRecord, closes: SessionCloses): Promise<OwedReflection[]> {
+  async function reflectionsOf(debts: readonly DebtProjection[], analysis: TradeAnalysisRecord, state: Derivation, closes: SessionCloses): Promise<OwedReflection[]> {
     const { positionChanges } = analysis;
-    const legs = analysis.plan.legs.map(({ factId, side }) => ({ factId, side }));
     const reflections: OwedReflection[] = [];
     // The Entry Type labels come from the Trade's narrative, which is where Trade Detail reads them: one bounded read of this Trade.
     const tradeId = debts[0]?.anchor.tradeId;
@@ -895,7 +894,7 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
         definition: definition.definition,
         economicTime: debt.momentTime,
         executions: positionChange?.executions ?? [],
-        legs,
+        ...(state.kind === 'Derived' && { executionEffects: Object.fromEntries((positionChange?.executions ?? []).map((e) => [e.factId, state.executionEffects[e.factId]!])) }),
         ...(positionChange?.settlements && { settlements: positionChange.settlements }),
         classification: classifyDue(debt.dueAnchor, closes),
         ...(debt.requires !== undefined && { requires: debt.requires }),
@@ -922,10 +921,10 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
     if (frames.kind !== 'Frames') return frames;
     const outstanding = await boundDebts(tradeId, binding);
     if (!outstanding) return { kind: 'ReviewChanged' };
-    const reflections = await reflectionsOf(outstanding, analysis, { previousClose: frames.previousCloseInstant, close: cutoff });
+    const state = derive({ record: analysis });
+    const reflections = await reflectionsOf(outstanding, analysis, state, { previousClose: frames.previousCloseInstant, close: cutoff });
     const labels = await labelsOf(summary);
     const closeReason = await closeReasonOf(analysis.closeReason?.closeReasonId);
-    const state = derive({ record: analysis });
     const closeReviewOutcome = summary.lifecycle === 'Closed' ? await closeReviewOutcomeOf(tradeId) : undefined;
     // Decision 140: the Trade's saved Actions from one read, the shape the walked card passes (Review Date's own included), so each session carries its Action.
     const actions = await deps.journal.queryActions({ reviewDate, tradeId });
@@ -996,7 +995,7 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
     // The Trade's Outstanding Debt, each classified against the closes around the Review Date (A63).
     const outstanding = await boundDebts(analysis.tradeId, request.binding);
     if (!outstanding) return { kind: 'ReviewChanged' };
-    const reflections = await reflectionsOf(outstanding, analysis, { previousClose: frames.previousCloseInstant, close: cutoff });
+    const reflections = await reflectionsOf(outstanding, analysis, found.integrity, { previousClose: frames.previousCloseInstant, close: cutoff });
     // The same counts the overview's walked item holds: this Trade's Review-date rows, its Outstanding Debt, and its Action.
     const held = new Set(observationNeeds([entry]).requirements.map((r) => instrumentKey(r.instrument)));
     const rows = frames.frames.filter((frame) => held.has(frame.instrumentKey));

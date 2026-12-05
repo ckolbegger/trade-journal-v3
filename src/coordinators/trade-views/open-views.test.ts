@@ -126,7 +126,7 @@ describe('browseTrades: Open', () => {
       openQuantity: expect.any(Rational) as unknown,
       plannedQuantity: expect.any(Rational) as unknown,
       averageOpenCost: { kind: 'Value', value: expect.any(Rational) as unknown },
-      holdings: { kind: 'Derived', plannedLegs: expect.any(Array) as unknown, positions: expect.any(Array) as unknown, watched: expect.any(Array) as unknown, summary: expect.any(Object) as unknown, holdsStock: true, holdsOption: false },
+      holdings: { kind: 'Derived', plannedLegs: expect.any(Array) as unknown, positions: expect.any(Array) as unknown, watched: expect.any(Array) as unknown, summary: expect.any(Object) as unknown, holdsStock: true, holdsOption: false, executionEffects: expect.any(Object) as unknown },
       summary: { kind: 'Stock', direction: 'Long', quantity: expect.any(Rational) as unknown, price: expect.any(Rational) as unknown },
       netCost: { kind: 'Value', value: expect.any(Rational) as unknown },
       incurredFees: expect.any(Rational) as unknown,

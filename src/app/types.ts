@@ -157,6 +157,7 @@ export type {
   EntryQuality,
   EntryQualityFigures,
   EntryResolution,
+  ExecutionEffect,
   ExecutionFact,
   ExpirationFact,
   InstrumentPosition,

@@ -13,7 +13,7 @@ export function positionProps(input: unknown, timeZone: string): PositionDrawerP
   const view = input as TradeDetailView;
   if ('recordedPositionChanges' in view) {
     return {
-      executions: createElement(ExecutionsSection, { positionChanges: view.recordedPositionChanges, journal: outcomesOnly(view.journal), legs: view.plan.legs, timeZone }),
+      executions: createElement(ExecutionsSection, { positionChanges: view.recordedPositionChanges, journal: outcomesOnly(view.journal), timeZone }),
       settlement: createElement(SettlementSection, { positionChanges: view.recordedPositionChanges, timeZone }),
     };
   }
@@ -74,7 +74,7 @@ export function positionProps(input: unknown, timeZone: string): PositionDrawerP
         { label: 'Disposal fees allocated to Lot Matches', value: money(feeReconciliation.allocatedDisposal) },
       ],
     }),
-    executions: createElement(ExecutionsSection, { positionChanges, journal: outcomesOnly(view.journal), legs: view.plan.legs, timeZone }),
+    executions: createElement(ExecutionsSection, { positionChanges, journal: outcomesOnly(view.journal), effects: view.holdings.executionEffects, timeZone }),
     settlement: createElement(SettlementSection, { positionChanges, timeZone }),
   };
 }

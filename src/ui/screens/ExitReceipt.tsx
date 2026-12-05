@@ -85,7 +85,7 @@ export function ExitReceipt({ result, timeZone, closeReasons, onDismiss }: ExitR
         <ul className="executions">
           {saved.executions.map((e) => (
             <li key={e.factId} className="execution-line">
-              <span className="execution-what">{executionWhat(e, trade.plan.legs, timeZone)}</span>{' '}
+              <span className="execution-what">{executionWhat(e, derivation.executionEffects[e.factId], timeZone)}</span>{' '}
               <span className="execution-price number">{`@ ${price(e.price)}`}</span>
             </li>
           ))}

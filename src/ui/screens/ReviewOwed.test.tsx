@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useFixedClock as fixClock } from './trade-detail/test-support.ts';
-import { OC_PC1, optionTrade } from '../../../tests/support/option-trade-fixtures.ts';
+import { OC_PC1 } from '../../../tests/support/option-trade-fixtures.ts';
 import { cardProgress,reflectionsOwedProgress } from '../../../tests/support/card-progress.ts';
 import { facadeDouble } from '../../../tests/support/facade-double.ts';
 import { closeReviewDefinition, reflectionDefinition } from '../../../tests/support/position-change-form-facade.ts';
@@ -559,7 +559,7 @@ describe('owed-reflection group (P19, P20)', () => {
     const option: OwedReflection = {
       ...reflection('d-opt', 'Due', '2026-10-12T14:00:00Z'),
       executions: OC_PC1.executions,
-      legs: optionTrade('O-C').record.plan.legs.map(({ factId, side }) => ({ factId, side })),
+      executionEffects: { [OC_PC1.executions[0]!.factId]: 'Opens' },
     };
     const card: OwedReflectionsCard = { ...CLOSED_CARD, reflections: [option] };
     vi.mocked(facade.DailyReview.getTrade).mockImplementation(({ reviewDate }) => Promise.resolve({ kind: 'ReflectionsOwed', reviewDate, cutoff: CUTOFF, card }));
