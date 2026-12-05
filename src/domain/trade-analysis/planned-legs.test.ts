@@ -3,7 +3,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import { Rational } from '../values/index.ts';
 import { derive, holdingsOf, type DerivedHoldings, type DerivedTradeState, type DerivationResult, type IncoherentFacts, type IncoherentHoldings, type TradeAnalysisRecord } from './index.ts';
 import type { Holdings } from './derive.ts';
-import { OS_CONTRACT, OS_LEG_ID, OS_S1, osRecord } from './option-trade.ts';
+import { OS_CONTRACT, OS_ES, OS_LEG_ID, OS_S1, osRecord } from './option-trade.ts';
 import { LEG_ID, PC1, PC2, PC3, X1, referenceRecord } from './reference-trade.ts';
 
 function derivedAt(record: TradeAnalysisRecord, valuationDate?: string): DerivedTradeState {
@@ -57,6 +57,12 @@ describe('Planned Legs (design 3.2)', () => {
 describe('Instrument Positions linked to the Planned Legs (design 3.2)', () => {
   it('should give O-S short put Position the id of the Planned Leg its sale to open served', () => {
     expect(derivedAt(osRecord([OS_S1])).positions.map((p) => p.servesPlannedLegs)).toEqual([[OS_LEG_ID]]);
+  });
+
+  it('should give O-S put Position, back at 0 after its Expiration is recorded, the id of the Planned Leg it served', () => {
+    const positions = derivedAt(osRecord([OS_S1, OS_ES])).positions;
+    expect(positions.map((p) => p.quantity)).toEqual([Rational.of(0n)]);
+    expect(positions.map((p) => p.servesPlannedLegs)).toEqual([[OS_LEG_ID]]);
   });
 });
 

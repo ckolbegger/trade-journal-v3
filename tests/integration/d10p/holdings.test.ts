@@ -51,7 +51,7 @@ describe('I10P.2 the views carry the answer derive gives', () => {
     expect(closed.holdings).toEqual({
       kind: 'Derived',
       plannedLegs: [legTerms('FilledAsPlanned')],
-      positions: [{ instrument: MNO_PUT, quantity: dec('0'), openLots: [], servesPlannedLegs: expect.any(Array) as unknown, expiration: '2026-11-20' }],
+      positions: [{ instrument: MNO_PUT, quantity: dec('0'), openLots: [], servesPlannedLegs: [plannedLeg.plannedLegId], expiration: '2026-11-20' }],
     });
     expect((await listed(app, 'Closed'))[0]!.holdings).toEqual(closed.holdings);
   }, 60_000);
