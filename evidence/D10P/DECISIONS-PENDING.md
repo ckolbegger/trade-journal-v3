@@ -95,3 +95,29 @@ Asked one at a time (decision 113 as amended by decision 115); the others are qu
 **Recommendation:** (a).
 
 **What waits on it:** only that removal (`replayTrade`'s `valueTrade` in `meterOf`, `trade-views.ts`). T10P.16 runs now with the call kept and the rest of the task done; the grep `grep -nE 'provisionalMeterOf|function meterOf' src/coordinators/trade-views/trade-views.ts` prints `function meterOf` until this is answered. An answer of (b) or (c) becomes T10P.16-D1.
+
+## Q7 (T10P.23): remove the new details no screen reads yet?
+
+**Status:** queued 2026-12-05 (behind Q6).
+
+**Raised by:** the gate's unused-code audit (recorded in `structural.md` under T10P.23).
+
+**The question.** The prefactor's new answers about a Trade carry some details that no screen shows yet. Take D7's short put Trade: 2 MNO Nov 20 $45 Puts sold at $1.25, Stop MNO $42, Target MNO $50. Its answers now say, among the rest:
+- the Planned Leg's role, "Short Put";
+- the put Position's own expiration, Fri Nov 20 (the screens read the Trade's nearest expiration instead);
+- "holds stock: no" (the screens read "holds option");
+- a copy of what is held inside the holdings answer, beside the list the screens already read;
+- for the put's Mark used on Fri Nov 13: which session it belongs to, where it came from (typed or fetched) and its revision (the screens read only the price);
+- for a Provisional Price: the time it was fetched (the screens read only the price).
+
+Every screen looks the same with or without them. You agreed these details in the design (Q9, Q10 and Q15 of the prefactor's design, and the Planned Leg and Position descriptions), and the breakdown's tests check them. For example, "it should give a Mark's session, source and revision" and "it should give O-S's Planned Leg its id, its role (Short Put) …". But the gate rule says unused code this prefactor added is removed before the gate's full run.
+
+**Options.**
+- (a) **Keep them** (recommended). They are the answers you agreed for D10, which shows several contracts at once and will read the role, each Position's expiration and "holds stock". The tests that use a Mark's session and revision to prove which session's Mark valued a figure keep that proof. If they were removed, D10 would add them back. The gate records them as agreed details D10 reads, not as unused code. Cost: about a dozen fields nothing reads until D10.
+- (b) **Remove them now** (T10P.23-F1, Full). This follows the gate rule's letter, with about 50 lines of product code, small edits to about 20 test files and 176 lines of six saved snapshots. Screens and stored data are unchanged. The tests lose the check of which session's Mark valued a figure, and D10 adds back what it needs.
+
+**Recommendation:** (a).
+
+**In code:** rows 1 to 7 of the audit. `DerivedHoldings.positions` and `holdsStock` (`derive.ts`); `InstrumentPosition.expiration`; `PlannedLeg.role` (also copied by `replay-series.ts`); the Mark price's `session`, `source`, `revisionId` and `revisionNumber` and the `MarkEvidence.source` type field (`evaluate.ts`); `ProvisionalEvidence.observedAt`.
+
+**What waits on it:** the gate (T10P.23): an answer of (b) adds T10P.23-F1 before the gate's full run.

@@ -620,3 +620,33 @@ Subagent's note (recorded, not a task): an expiration that is itself a non-sessi
 ocr of T10P.22-B1 (session 5184f74b): complete, 2 files, no findings. `evidence/D10P/ocr/T10P.22-B1-c7b00a10.json`.
 
 **Suite run `t10p.22`** (at `c7b00a10`, after T10P.22 and T10P.22-B1; browser-auto `124911dc` chose the full tier: "first matching path since 124911dc: e2e/d10p/held-reading.spec.ts"): unit 294 files / 3587 tests pass; integration 185 / 483 pass; browser-1 129 pass (6.0 m), browser-2 79 pass (4.5 m), browser-3 55 pass (3.5 m), browser-4 193 pass, 4 skipped (5.8 m), browser-5 80 pass (2.3 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
+
+## T10P.23 — Gate
+
+### Unused-code audit
+
+A fresh `general-purpose` agent at medium effort, over the files changed since `claude-opus-5.5-d11` at HEAD `0cc15d32`, each item proved by deletion in a scratch clone. All 15 items, removed together in one batch with the tests and saved views that only checked them, left typecheck (exit 0), lint (0 errors; the 2 known warnings in `OwedDebtItem.tsx`), unit (294 files / 3587 tests), integration (185 / 483) and `verify:fixtures` passing. Clone diff: 49 files, 72 insertions, 4141 deletions (16 `expected-views.json` files 4,016 lines; no `dump.json`). Cost: 312,350 tokens, 2,763 tool calls, 36 min 4 s.
+
+| # | file:line | item | class |
+|---|---|---|---|
+| 1 | `derive.ts:487` | `DerivedHoldings.positions` | added by this prefactor (Q10's shape; `d10p/holdings.test.ts`) |
+| 2 | `derive.ts:416, 491, 518, 1269` | `holdsStock` | added by this prefactor (Q9, Q10; planned describe "holds a stock position, holds an option position") |
+| 3 | `derive.ts:173-174, 1230` | `InstrumentPosition.expiration` | added by this prefactor (design 3.2; planned case "an option Position its expiration and its contract status") |
+| 4 | `derive.ts:230, 953`; `replay-series.ts:320` | `PlannedLeg.role` | added by this prefactor (design 3.2; planned case "its role (Short Put)") |
+| 5 | `evaluate.ts:185-188, 324-325` | the Mark price's `session`, `source`, `revisionId`, `revisionNumber` | added by this prefactor (Q15; planned case "a Mark's session, source and revision") |
+| 6 | `evaluate.ts:15-16` | `MarkEvidence.source` (type) | added by this prefactor (follows row 5) |
+| 7 | `evaluate.ts:22, 324` | `ProvisionalEvidence.observedAt` | added by this prefactor (Q15; planned cases "a Provisional Price as its own kind with its time") |
+| 8 | `evaluate.ts:85` (+445, 464, 473) | condition `evidence.instrument`, `evidence.date` | unused at `claude-opus-5.5-d11`: tech debt |
+| 9 | `value-trade.ts:41` (+88, 91) | Unavailable `reason: 'FactsIncoherent'` | unused at the tag: tech debt |
+| 10 | `trade-detail/words.ts:72` | `export type Evaluation` | unused at the tag: tech debt |
+| 11 | `app/types.ts:60-64, 115` | `MigrationBlockedStatus`, `IntegrityBlockedStatus`, `IntegrityBlockedReason`, `TradeLifecycle` | unused at the tag: tech debt |
+
+Main session's rulings:
+- **Rows 1 to 7 are the agreed interface, so the user decides (Q7, queued behind Q6).** Each is named by a settled design answer or a planned case. Removing them would undo those answers; keeping them departs from the letter of the gate rule ("everything this prefactor made unused … is removed"). They are not removed until the user answers. An answer of (b) becomes T10P.23-F1, a removal only.
+- **Rows 8 to 11 go to `tech-debt.md`.** Row 8 carries the auditor's caveat: about 4,100 snapshot lines, and the evidence-date checks it would take away.
+- **`replayTrade`'s `meterOf` (`trade-views.ts`) keeps its own `valueTrade` while Q6 is open.** The audit left it alone, as briefed; it is reached.
+- **Not proved, recorded as notes only.** `MarkEvidence.revisionId` and `revisionNumber`: no reader found, deletion not run (`assemble-replay.ts:29` writes them). Already unused at the tag, outside the changed files: `settlementTimeOf` (`valuation/settlement.ts:22`, only a re-export), `BenchAsOf`, `PnlChart`, `CardMarkRows`, the backup-format line types, `readinessWriteGate` and `resetDrafts`. Out of this audit's scope; for the tech debt review to look at.
+- **Checked and reached:** `openRowsOf` (bench tooling), `markResolution`, `TradeChange.since`, `InstrumentChange.instrumentKey`, the Replay view's `change`, the holdings' `nextExpiration`.
+- The auditor's attempt to download knip was refused by the permission check; it used the TypeScript language service instead.
+
+**The gate waits** on Q6 (an answer of (b) or (c) adds T10P.16-D1) and on Q7 (an answer of (b) adds T10P.23-F1). Both come before the gate's full run and the critic.

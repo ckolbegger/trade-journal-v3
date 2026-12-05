@@ -241,3 +241,4 @@ The main session saves the reports itself (`implementing.md`, "Final report"). A
 ### Open questions
 
 - Q6 (T10P.16), asked 2026-12-05: keep Trade Detail's second valuation of the Trade for the meter (recommended), have the Replay carry today's figures, or build the meter in `getTradeDetail` (`evidence/D10P/DECISIONS-PENDING.md`).
+- Q7 (T10P.23), queued behind Q6: keep the agreed details no screen reads yet (audit rows 1 to 7: the Planned Leg's role, a Position's expiration, holds stock, the holdings' copy of the positions, a Mark's session, source and revision, a Provisional Price's time) (recommended), or remove them as T10P.23-F1 before the gate's full run. The gate waits on Q6 and Q7.
