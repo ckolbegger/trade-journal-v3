@@ -1,0 +1,290 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 15 selected item(s).",
+  "summary": {
+    "files_reviewed": 15,
+    "comments": 0,
+    "total_tokens": 125037,
+    "input_tokens": 123784,
+    "output_tokens": 1253,
+    "cache_read_tokens": 64896,
+    "elapsed": "22s"
+  },
+  "tool_calls": {
+    "total": 22,
+    "by_tool": {
+      "code_search": 6,
+      "file_read": 14,
+      "file_read_diff": 2
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "Replay domain analysis and daily-review coordination",
+      "files": [
+        "src/coordinators/daily-review/replay-strip.test.ts",
+        "src/coordinators/daily-review/replay-strip.ts",
+        "src/domain/trade-analysis/replay-plan.test.ts",
+        "src/domain/trade-analysis/replay-series.ts"
+      ]
+    },
+    {
+      "label": "Replay cockpit props and integration expectations",
+      "files": [
+        "src/ui/cockpit/replay/plan-block.props.test.ts",
+        "src/ui/cockpit/replay/readout.props.ts",
+        "src/ui/cockpit/replay/view-doubles.props.ts",
+        "tests/integration/d9ar/final.test.ts",
+        "tests/integration/d9ar/plan-comparison.test.ts",
+        "tests/support/replay-view-fields.ts"
+      ]
+    },
+    {
+      "label": "Screen action wording and plan presentation",
+      "files": [
+        "src/ui/screens/ActionForm.test.tsx",
+        "src/ui/screens/PlanBox.test.tsx",
+        "src/ui/screens/PlanBox.tsx",
+        "src/ui/screens/ReviewCards.test.tsx",
+        "src/ui/screens/action-words.ts"
+      ]
+    }
+  ],
+  "session_id": "2518e394-2b86-4473-982c-8253d1aad23c",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "2518e394-2b86-4473-982c-8253d1aad23c",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "011eb6fe",
+      "resolved_base": "56b6c09a7889e788887f1380373249a500695ff1",
+      "resolved_head": "011eb6fe2041267d32816f7e459b6d43d2ad5b37",
+      "exact_range": "56b6c09a7889e788887f1380373249a500695ff1..011eb6fe2041267d32816f7e459b6d43d2ad5b37",
+      "source_artifact_sha256": "66eca6b37d0abc6f160a06bc676d56bef4b6b606c872dcdd2038214afd80bc79"
+    },
+    "execution": {
+      "ocr_version": "v1.14.9",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "06129f7bc0959665459bced5dd2b2fe42e6eefa20b943b5bcb22e15d914c46d2",
+          "path": "src/ui/screens/ReviewCards.test.tsx",
+          "fingerprint": "670b46e58a5650898dbaa2344fc84dbf09f446aecf1433927f70ca63bf58d260"
+        },
+        {
+          "item_id": "234865b5d02a64277e34d2238199bbd19638d82382f13836c72352e18129bd43",
+          "path": "tests/integration/d9ar/plan-comparison.test.ts",
+          "fingerprint": "522516c3dfd140112efcc5b80b5972d24305267899a46cf825dc3c58242aae21"
+        },
+        {
+          "item_id": "27dc4518630fdccbf212d9338487034692413676250837017d64467024631bdf",
+          "path": "src/ui/screens/PlanBox.tsx",
+          "fingerprint": "c2cf75fafd3d8ea340d21ab9c651fd30ed0a1d45bb96253d1a08d8fecfc4bf1a"
+        },
+        {
+          "item_id": "2a7cf82e9b1b9e0377c987ba61198d4c53a248a7ba0e28868608fb81e568b56c",
+          "path": "src/ui/screens/ActionForm.test.tsx",
+          "fingerprint": "53c3a3f39eb46931b6d086c02dc93f6f2642b921542a047ee689f82ea4b3d034"
+        },
+        {
+          "item_id": "4768d842c61c9108af4f6b7f023bd8f0f3697f2be6bbff63b0842a25adb4e0a5",
+          "path": "src/ui/screens/action-words.ts",
+          "fingerprint": "1ffa72409e0eab4c3cf65cbba8333562dfe39c552821068d9fd90bdc7799792a"
+        },
+        {
+          "item_id": "506dc9fdba327cf720f5f134c1a72e2e12f5109f915abd4c845d4d21788c663f",
+          "path": "src/ui/screens/PlanBox.test.tsx",
+          "fingerprint": "29e93d305a28bedc7b7b9906ffc5215d9eae03c9edbd3483748de412299eef98"
+        },
+        {
+          "item_id": "6ed6d6038e0647026944586306a1a4685a2f55598fb92bdfac65706dd2dbabaf",
+          "path": "src/coordinators/daily-review/replay-strip.ts",
+          "fingerprint": "65ea18e3e8992271df4ae124037777ece09ee3e5863a1b08f6c00b5d562ef21b"
+        },
+        {
+          "item_id": "8629b81b00832c2b4ce200dc817a42574bb176db9767bf4c779a60f1e9d82e49",
+          "path": "tests/support/replay-view-fields.ts",
+          "fingerprint": "e86293507e1097a867f450ad092b2ba0a938707d3290c6e28d5ce8f9e41d247e"
+        },
+        {
+          "item_id": "8b513a4dc3f3a0bb37e210f170b1865c12ce5abe33a89f05ed01739058197e3f",
+          "path": "src/ui/cockpit/replay/view-doubles.props.ts",
+          "fingerprint": "0a64647f2d770254526e6cc898afa3eca932dc89bdb336f7c014b2814bed343c"
+        },
+        {
+          "item_id": "97f9f0e3c683f597aee7b0503f4803e42d85c73c0fcec512065b995b7820da16",
+          "path": "src/ui/cockpit/replay/readout.props.ts",
+          "fingerprint": "c3601a70b089519806f1c5acd93f95ce66807c0b1a2a29354de153f4a875ebbf"
+        },
+        {
+          "item_id": "ac53509d1a1e414f3340d69ca414b962ebc62bd7f43d0bae046572ef7201b25f",
+          "path": "src/coordinators/daily-review/replay-strip.test.ts",
+          "fingerprint": "555fd49de4d706f7303aff7bdd86d09bc5f1cadcf8a006b12b0da52185d20ac4"
+        },
+        {
+          "item_id": "cf69e28cef47012edde1f34cec6146d0b1301e8d74ca1d2c534620545e1e87b2",
+          "path": "src/ui/cockpit/replay/plan-block.props.test.ts",
+          "fingerprint": "4641df1600a03a7134ef8c93baf6b30646d49e7db532136365553ac325c5849b"
+        },
+        {
+          "item_id": "deb743b934e3e8afc88ad5e21aadb5b903557bdbf4c8dd72ceac06ee7b6b7481",
+          "path": "src/domain/trade-analysis/replay-plan.test.ts",
+          "fingerprint": "bd7884558cc0b18a8ab687bd82715cdfda1d9fdd4fbd12025bdaf992a6c26bce"
+        },
+        {
+          "item_id": "dfdfcb18f28569b5071aabb67f85b536832edb984e2c85f887674cad403f13cd",
+          "path": "src/domain/trade-analysis/replay-series.ts",
+          "fingerprint": "b00990632e6abc58f503b8ab23b226bc99e021b8148f2bcdad6c10c71605f23a"
+        },
+        {
+          "item_id": "fe5b159a3a50a1bc1328a64c2ef704e3c50e9d5196b811044e4802bbc81b74d4",
+          "path": "tests/integration/d9ar/final.test.ts",
+          "fingerprint": "73a1922eafcd229a99b25cdb94e7b5bddcd3de3e815d9cb297f3e980f8ec9296"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "06129f7bc0959665459bced5dd2b2fe42e6eefa20b943b5bcb22e15d914c46d2",
+          "path": "src/ui/screens/ReviewCards.test.tsx",
+          "fingerprint": "670b46e58a5650898dbaa2344fc84dbf09f446aecf1433927f70ca63bf58d260"
+        },
+        {
+          "item_id": "234865b5d02a64277e34d2238199bbd19638d82382f13836c72352e18129bd43",
+          "path": "tests/integration/d9ar/plan-comparison.test.ts",
+          "fingerprint": "522516c3dfd140112efcc5b80b5972d24305267899a46cf825dc3c58242aae21"
+        },
+        {
+          "item_id": "27dc4518630fdccbf212d9338487034692413676250837017d64467024631bdf",
+          "path": "src/ui/screens/PlanBox.tsx",
+          "fingerprint": "c2cf75fafd3d8ea340d21ab9c651fd30ed0a1d45bb96253d1a08d8fecfc4bf1a"
+        },
+        {
+          "item_id": "2a7cf82e9b1b9e0377c987ba61198d4c53a248a7ba0e28868608fb81e568b56c",
+          "path": "src/ui/screens/ActionForm.test.tsx",
+          "fingerprint": "53c3a3f39eb46931b6d086c02dc93f6f2642b921542a047ee689f82ea4b3d034"
+        },
+        {
+          "item_id": "4768d842c61c9108af4f6b7f023bd8f0f3697f2be6bbff63b0842a25adb4e0a5",
+          "path": "src/ui/screens/action-words.ts",
+          "fingerprint": "1ffa72409e0eab4c3cf65cbba8333562dfe39c552821068d9fd90bdc7799792a"
+        },
+        {
+          "item_id": "506dc9fdba327cf720f5f134c1a72e2e12f5109f915abd4c845d4d21788c663f",
+          "path": "src/ui/screens/PlanBox.test.tsx",
+          "fingerprint": "29e93d305a28bedc7b7b9906ffc5215d9eae03c9edbd3483748de412299eef98"
+        },
+        {
+          "item_id": "6ed6d6038e0647026944586306a1a4685a2f55598fb92bdfac65706dd2dbabaf",
+          "path": "src/coordinators/daily-review/replay-strip.ts",
+          "fingerprint": "65ea18e3e8992271df4ae124037777ece09ee3e5863a1b08f6c00b5d562ef21b"
+        },
+        {
+          "item_id": "8629b81b00832c2b4ce200dc817a42574bb176db9767bf4c779a60f1e9d82e49",
+          "path": "tests/support/replay-view-fields.ts",
+          "fingerprint": "e86293507e1097a867f450ad092b2ba0a938707d3290c6e28d5ce8f9e41d247e"
+        },
+        {
+          "item_id": "8b513a4dc3f3a0bb37e210f170b1865c12ce5abe33a89f05ed01739058197e3f",
+          "path": "src/ui/cockpit/replay/view-doubles.props.ts",
+          "fingerprint": "0a64647f2d770254526e6cc898afa3eca932dc89bdb336f7c014b2814bed343c"
+        },
+        {
+          "item_id": "97f9f0e3c683f597aee7b0503f4803e42d85c73c0fcec512065b995b7820da16",
+          "path": "src/ui/cockpit/replay/readout.props.ts",
+          "fingerprint": "c3601a70b089519806f1c5acd93f95ce66807c0b1a2a29354de153f4a875ebbf"
+        },
+        {
+          "item_id": "ac53509d1a1e414f3340d69ca414b962ebc62bd7f43d0bae046572ef7201b25f",
+          "path": "src/coordinators/daily-review/replay-strip.test.ts",
+          "fingerprint": "555fd49de4d706f7303aff7bdd86d09bc5f1cadcf8a006b12b0da52185d20ac4"
+        },
+        {
+          "item_id": "cf69e28cef47012edde1f34cec6146d0b1301e8d74ca1d2c534620545e1e87b2",
+          "path": "src/ui/cockpit/replay/plan-block.props.test.ts",
+          "fingerprint": "4641df1600a03a7134ef8c93baf6b30646d49e7db532136365553ac325c5849b"
+        },
+        {
+          "item_id": "deb743b934e3e8afc88ad5e21aadb5b903557bdbf4c8dd72ceac06ee7b6b7481",
+          "path": "src/domain/trade-analysis/replay-plan.test.ts",
+          "fingerprint": "bd7884558cc0b18a8ab687bd82715cdfda1d9fdd4fbd12025bdaf992a6c26bce"
+        },
+        {
+          "item_id": "dfdfcb18f28569b5071aabb67f85b536832edb984e2c85f887674cad403f13cd",
+          "path": "src/domain/trade-analysis/replay-series.ts",
+          "fingerprint": "b00990632e6abc58f503b8ab23b226bc99e021b8148f2bcdad6c10c71605f23a"
+        },
+        {
+          "item_id": "fe5b159a3a50a1bc1328a64c2ef704e3c50e9d5196b811044e4802bbc81b74d4",
+          "path": "tests/integration/d9ar/final.test.ts",
+          "fingerprint": "73a1922eafcd229a99b25cdb94e7b5bddcd3de3e815d9cb297f3e980f8ec9296"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "119183ede4c19fa1777a3c9ad63260dcf711548cea0293d144109d724f41c00d",
+          "path": "evidence/D10P/structural.md",
+          "exclude_reason": "user_exclude"
+        },
+        {
+          "item_id": "34a0fe2095560399517f679debb9b826bd8a79660faf4a78fa0d80957027773f",
+          "path": "tests/fixtures/backup-v8-provider/expected-views.json",
+          "exclude_reason": "default_path"
+        },
+        {
+          "item_id": "5be1d30f9e07cc89b78a59021cb1eca27785aef9bc095b0402de0bf26efd787e",
+          "path": "tests/fixtures/workspace-v8/expected-views.json",
+          "exclude_reason": "default_path"
+        },
+        {
+          "item_id": "824bd3a17bc43502bbce947146fd1f6bd38c398cfc4a72cbdfd24a4a86ba5bc5",
+          "path": "tests/fixtures/workspace-v7-seed6/expected-views.json",
+          "exclude_reason": "default_path"
+        },
+        {
+          "item_id": "94f8e1b782032db0cefec06a207126d11086a3fabe5157c52e56b0386212fe75",
+          "path": "tests/fixtures/backup-v8/expected-views.json",
+          "exclude_reason": "default_path"
+        },
+        {
+          "item_id": "aeb05f33b9b42ac5efb99644222d804bc7222b45c6c82f054f4174ea95757033",
+          "path": "tests/fixtures/workspace-v8-provider/expected-views.json",
+          "exclude_reason": "default_path"
+        },
+        {
+          "item_id": "c9a90de3b820b0eecc6a6b46714d0df0fc2ae6f1e634e967b8b545a67912ecb7",
+          "path": "tests/fixtures/backup-v7-seed6/expected-views.json",
+          "exclude_reason": "default_path"
+        },
+        {
+          "item_id": "e5b0ddcb89e05ba67ec607ef0ff02874ac81dd15036acfe57c26c12f1d7f9763",
+          "path": "evidence/D10P/tdd-log/T10P.6.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 21579
+  }
+}

@@ -189,3 +189,13 @@ ocr of T10P.5 (session cd226144): complete, 11 files, no findings. `evidence/D10
 | `grep -rn 'ReplayPlanLeg\|terms\.legs\|terms?\.legs\|l\.entryPrice\|leg\.entryPrice' src tools tests` | prints nothing |
 | the three earlier removal greps (contractStatuses etc.; trade-summary names; ContractExpiration etc.) | each prints nothing |
 | Browser: 15 spec files (grep of e2e for plan-box, "The Plan's exit", "Holding leaves the Plan", "Entry: ", "The Plan says", plan-block, "Reward to risk", replay-strip): d7/plan-open, d7sp/review-dated-line, d9/gaps, d9/replay, d9/review, d95/action-form, d95/action, d95/card, d95/replay-strip, d95/replay, d95/sale, d9ar/cards, d9ar/readout, d9ar/responsive-a11y, d9ar/states | 83 passed, 0 failed (one run; per-file counts not kept); ports 5175, 9341, 9342 free before and after |
+
+Main session's rulings on T10P.6 (for the final report):
+- The Replay's Planned Legs carry the Planned Leg's own fields (`PlannedLeg`: id, role, instrument, side, quantity, intended entry), not `fulfillment`; section 4's expected result said the snapshots gain "id, role and fulfillment". Passing derive's `FulfilledPlannedLeg` through failed the existing case "should leave the Plan column unchanged after a second lot" (`replay-series.test.ts`), since fulfillment changes as the Trade fills while the Plan column shows the Plan as it stood. The existing case keeps its values (section 8: a failing case is a defect to investigate, not an expectation to change); the snapshots gain `plannedLegId` and `role` only. Accepted as a correction of the breakdown's wording; no screen change.
+- Browser (decision 143): 15 spec files from the grep, 83 tests pass; per-file counts not given.
+
+## T10P.6
+
+ocr of T10P.6 (session 2518e394): complete, 15 files, no findings. `evidence/D10P/ocr/T10P.6-011eb6fe.json`.
+
+**Suite run `t10p.6`** (at `011eb6fe`; browser-auto `56b6c09a` chose the full tier: "first matching path since 56b6c09a: src/ui/cockpit/replay/readout.props.ts"): unit 291 files / 3559 tests pass; integration 180 / 462 pass; browser-1 129 pass (5.6 m), browser-2 79 pass (4.4 m), browser-3 55 pass (3.2 m), browser-4 193 pass, 4 skipped (5.4 m), browser-5 68 pass (1.9 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
