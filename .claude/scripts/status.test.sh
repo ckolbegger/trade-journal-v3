@@ -14,7 +14,8 @@
 # 14 a deliverable named with a hyphen (D98-R) reads the evidence folder named without it (D98R);
 # 15 --all lists every row, Done and Withdrawn included, under "All tasks"; 16 a Progress table without
 # Wave and Lane columns prints "—" for them; 17 a deliverable named with a dot (D99.5) reads the evidence
-# folder named by its digits without the leading zero and the dot (D995), when the named one is absent.
+# folder named by its digits without the leading zero and the dot (D995), when the named one is absent;
+# 18 D99P finds plan/D99-prefactor-*.md, and plain D99 skips a -prefactor- file and finds its own breakdown.
 here=$(cd "$(dirname "$0")" && pwd)
 st="$here/status.sh"
 t=$(mktemp -d)
@@ -192,6 +193,20 @@ if want 17; then
   mkdir -p "$d/evidence/D99.5"; printf '## Q2. Two — open\n\nText.\n' >"$d/evidence/D99.5/DECISIONS-PENDING.md"
   out=$(STATUS_ROOT="$d" "$st" D99.5 2>&1)
   [[ "$out" == *"Q2."* ]] || bad "the named folder (D99.5) was not preferred when present: $out"
+fi
+
+if want 18; then
+  d="$t/prefac"; mkdir -p "$d/plan" "$d/evidence/D99P"
+  printf '# D99P\n\n## 14. Progress\n\n| Task | Wave | Lane | Status | Commits |\n|---|---|---|---|---|\n| T99P.1 | 1 | A | Paused | `x` |\n' >"$d/plan/D99-prefactor-fixture.md"
+  out=$(STATUS_ROOT="$d" "$st" D99P 2>&1); code=$?
+  [[ $code == 0 && "$out" == *"T99P.1"* ]] || bad "D99P did not find the -prefactor- breakdown (exit $code): $out"
+  out=$(STATUS_ROOT="$d" "$st" D99 2>&1); code=$?
+  [[ $code == 1 && "$out" == *"no breakdown"* ]] || bad "D99 found the -prefactor- file alone (exit $code): $out"
+  printf '# D99\n\n## 14. Progress\n\n| Task | Wave | Lane | Status | Commits |\n|---|---|---|---|---|\n| T99.1 | 1 | A | Paused | `y` |\n' >"$d/plan/D99-own.md"
+  out=$(STATUS_ROOT="$d" "$st" D99 2>&1); code=$?
+  [[ $code == 0 && "$out" == *"T99.1"* && "$out" != *"T99P.1"* ]] || bad "D99 did not skip the -prefactor- file for its own (exit $code): $out"
+  out=$(STATUS_ROOT="$d" "$st" D99P 2>&1)
+  [[ "$out" == *"T99P.1"* && "$out" != *"T99.1 "* ]] || bad "D99P picked D99's own breakdown: $out"
 fi
 
 [[ $fail == 0 ]] && echo "status.test.sh: all requested cases passed"

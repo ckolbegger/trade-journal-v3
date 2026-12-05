@@ -35,3 +35,19 @@ One task at a time, in the Progress section's order; no waves or lanes. Each tas
 | T10P.21 | Full | T10P.20 |
 | T10P.22 | Full | T10P.21 |
 | T10P.23 | Gate | all |
+
+## T10P.1 — Tooling: the prefactor's names (Light)
+
+Light (decision 122): no ocr, no suite run.
+
+Change (P192): `status.sh` and `progress-sync.sh` resolve `D10P` (a name of the form D<digits>P) to `plan/D10-prefactor-*.md`, and every other name skips a file with `-prefactor-` in its name; handoff files stay skipped, the evidence-folder fallbacks (hyphen, D9.5 dot) are untouched. `package.json` `test:e2e:4` names `e2e/d10p` beside `e2e/d9 e2e/d11`. New cases: status.test.sh case 18 and progress-sync.test.sh case 8 (D99P finds the `-prefactor-` file; D99 alone finds nothing from it; D99 with its own breakdown beside it uses its own and D99P still uses the prefactor's).
+
+| Command | Result |
+|---|---|
+| `bash .claude/scripts/status.test.sh` | exit 0, "all requested cases passed" (18 cases) |
+| `bash .claude/scripts/progress-sync.test.sh` | exit 0, "all requested cases passed" (8 cases) |
+| `.claude/scripts/status.sh D10P` | exit 0, prints the 23 Progress rows (T10P.1 to T10P.23); T10P.1 "In progress from `9ef4904c`"; "23 open task(s), 0 open question(s)" (no decisions file yet) |
+| `.claude/scripts/status.sh D10` | exit 1, "no breakdown plan/D10-*.md" (D10's own breakdown does not exist yet, and the prefactor's file is no longer picked up) |
+| `npx playwright test e2e/d9 e2e/d11 e2e/d10p --list --grep-invert @release-history` | exit 0, "Total: 265 tests in 52 files" (e2e/d10p absent yet) |
+| `it-titles.test.sh`, `lane-setup.test.sh`, `ocr-record.test.sh`, `run-complete.test.sh`, `with-browser-lock.test.sh` | each exit 0, all passed |
+

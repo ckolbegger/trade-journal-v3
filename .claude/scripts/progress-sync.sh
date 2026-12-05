@@ -20,8 +20,13 @@ root=${SYNC_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}
 
 shopt -s nullglob
 plan=
-for f in "$root"/plan/"$d"-*.md; do
+# D10P (a name ending in P after its digits) is the prefactor's plan/D10-prefactor-*.md; any other name skips a
+# "-prefactor-" file, so D10 never finds the prefactor's breakdown (P192).
+prefactor=0; pat="$d-*.md"
+if [[ $d =~ ^(D[0-9]+)P$ ]]; then prefactor=1; pat="${BASH_REMATCH[1]}-prefactor-*.md"; fi
+for f in "$root"/plan/$pat; do
   [[ $f == *handoff.md ]] && continue
+  [[ $prefactor == 0 && ${f##*/} == *-prefactor-* ]] && continue
   awk '/^## .*Progress/ { p = 1; next } /^#/ { p = 0 } p && /^\|/ { found = 1; exit } END { exit !found }' "$f" && { plan=$f; break; }
 done
 if [[ -z $plan ]]; then echo "progress-sync.sh: no breakdown with a Progress table, plan/$d-*.md in $root" >&2; exit 1; fi

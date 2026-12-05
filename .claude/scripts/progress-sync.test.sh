@@ -7,7 +7,8 @@
 # row takes T9.16-D1, T9.17-D1 goes to T9.17, T9.66.5 is its own row); 3 evidence, plan and words commits are not
 # counted; 4 a cell with text keeps it unchanged and gets only the missing groups after "; "; 5 a second --write run
 # adds nothing and leaves the file unchanged; 6 a commit of the deliverable that matches no row is reported and no
-# row is added, and another deliverable's commits are ignored; 7 a missing breakdown exits 1 naming the folder.
+# row is added, and another deliverable's commits are ignored; 7 a missing breakdown exits 1 naming the folder;
+# 8 D99P finds plan/D99-prefactor-*.md, and plain D99 skips a -prefactor- file and finds its own breakdown.
 here=$(cd "$(dirname "$0")" && pwd)
 ps="$here/progress-sync.sh"
 t=$(mktemp -d)
@@ -84,6 +85,20 @@ if want 7; then
   mkdir -p "$t/seven/plan"; git -C "$t/seven" init -q
   out=$(SYNC_ROOT="$t/seven" "$ps" D99 2>&1); code=$?
   [[ $code == 1 && $out == *"plan/D99-"* ]] || bad "missing breakdown not named (exit $code): $out"
+fi
+
+if want 8; then
+  mkdir -p "$t/eight/plan"; git -C "$t/eight" init -q
+  printf '# D99P\n\n## 11. Progress\n\n| Task | Level | Status | Commits |\n|---|---|---|---|\n| T99P.1 | Light | Done | |\n' >"$t/eight/plan/D99-prefactor-fixture.md"
+  a=$(c eight 'feat(x): T99P.1 prefactor task')
+  out=$(SYNC_ROOT="$t/eight" "$ps" D99P --write 2>&1)
+  [[ $out == *"T99P.1: fill"* && $(grep -m1 '^| T99P.1 |' "$t/eight/plan/D99-prefactor-fixture.md") == *"\`$a\`"* ]] || bad "D99P did not write the -prefactor- breakdown: $out"
+  out=$(SYNC_ROOT="$t/eight" "$ps" D99 2>&1); code=$?
+  [[ $code == 1 && $out == *"plan/D99-"* ]] || bad "D99 found the -prefactor- file alone (exit $code): $out"
+  printf '# D99\n\n## 11. Progress\n\n| Task | Level | Status | Commits |\n|---|---|---|---|\n| T99.1 | Full | Done | |\n' >"$t/eight/plan/D99-own.md"
+  b=$(c eight 'feat(x): T99.1 own task')
+  out=$(SYNC_ROOT="$t/eight" "$ps" D99 --write 2>&1)
+  [[ $out == *"T99.1: fill"* && $(grep -m1 '^| T99.1 |' "$t/eight/plan/D99-own.md") == *"\`$b\`"* ]] || bad "D99 did not use its own breakdown beside the -prefactor- one: $out"
 fi
 
 [[ $fail == 0 ]] && echo "progress-sync.test.sh: all requested cases passed"
