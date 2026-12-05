@@ -10,38 +10,18 @@ import {
 } from '../journal/journal';
 import {
   CURRENT_SCHEMA_VERSION,
-  SCHEMA_VERSION_V1,
-  SCHEMA_VERSION_V2,
-  SCHEMA_VERSION_V3,
-  SCHEMA_VERSION_V4,
-  SCHEMA_VERSION_V5,
-  SCHEMA_VERSION_V6,
   SCHEMA_VERSION_V7,
   SCHEMA_VERSION_V8,
-  SCHEMA_VERSION_V9,
   type PersistenceSeam,
 } from '../persistence/idb';
 import type {
   AccountRecord,
   CatalogMetaRecord,
   CloseReasonRecord,
-  EntryDefinitionRecord,
   InstitutionRecord,
-  JournalMetaRecord,
   StrategyRecord,
   WorkspaceMetaRecord,
 } from '../shared/domain-records';
-import {
-  migrateWorkspaceV1ToV2,
-  migrateWorkspaceV2ToV3,
-  migrateWorkspaceV3ToV4,
-  migrateWorkspaceV4ToV5,
-  migrateWorkspaceV5ToV6,
-  migrateWorkspaceV6ToV7,
-  migrateWorkspaceV7ToV8,
-  migrateWorkspaceV8ToV9,
-  withWorkspaceMigrationLock,
-} from '../persistence/migrations';
 import type {
   RuntimeReadinessController,
   RuntimeReadinessSnapshot,
@@ -155,84 +135,6 @@ export interface Workspace {
     readonly expectedSettingsRevision: number;
   }): Promise<SaveWorkspaceSettingsResult>;
   requestDurability(): Promise<WorkspaceDurabilityResult>;
-}
-
-function reqToPromise<T>(req: IDBRequest<T>): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error('IDB request failed'));
-  });
-}
-
-async function seedCandidateDbForStep(params: {
-  readonly candidateDb: IDBDatabase;
-  readonly toSchemaVersion: number;
-  readonly hasJournal: boolean;
-  readonly now: string;
-}): Promise<string[]> {
-  const { candidateDb, toSchemaVersion, hasJournal, now } = params;
-  const additions: string[] = [];
-  if (toSchemaVersion === SCHEMA_VERSION_V7 && hasJournal) {
-    const tx = candidateDb.transaction(['journal_meta', 'journal_definitions'], 'readwrite');
-    const metaStore = tx.objectStore('journal_meta');
-    const defStore = tx.objectStore('journal_definitions');
-    const [meta, defs] = await Promise.all([
-      reqToPromise(metaStore.get('singleton')) as Promise<JournalMetaRecord | undefined>,
-      reqToPromise(defStore.getAll()) as Promise<EntryDefinitionRecord[]>,
-    ]);
-    const added = seedJournalDefinitions((d) => defStore.put(d), defs, now);
-    additions.push(...added);
-    if (!meta || meta.seedManifestVersion < JOURNAL_SEED_MANIFEST_VERSION || added.length > 0) {
-      metaStore.put({
-        key: 'singleton',
-        seedManifestVersion: JOURNAL_SEED_MANIFEST_VERSION,
-        seededAt: meta?.seededAt || now,
-      });
-    }
-    await new Promise<void>((resolve, reject) => {
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error('Candidate v7 journal seed failed'));
-      tx.onabort = () => reject(tx.error ?? new Error('Candidate v7 journal seed aborted'));
-    });
-  }
-  if (toSchemaVersion === SCHEMA_VERSION_V8) {
-    const tx = candidateDb.transaction(
-      ['catalog_meta', 'catalog_strategies', 'catalog_close_reasons'],
-      'readwrite',
-    );
-    const metaStore = tx.objectStore('catalog_meta');
-    const stratStore = tx.objectStore('catalog_strategies');
-    const crStore = tx.objectStore('catalog_close_reasons');
-    const [meta, strategies, closeReasons] = await Promise.all([
-      reqToPromise(metaStore.get('singleton')) as Promise<CatalogMetaRecord | undefined>,
-      reqToPromise(stratStore.getAll()) as Promise<StrategyRecord[]>,
-      reqToPromise(crStore.getAll()) as Promise<CloseReasonRecord[]>,
-    ]);
-    const added = seedCatalogRecords(
-      (s) => stratStore.put(s),
-      (c) => crStore.put(c),
-      strategies,
-      closeReasons,
-      now,
-    );
-    additions.push(...added);
-    const currentRevision = meta?.catalogRevision ?? 0;
-    const currentManifest = meta?.seedManifestVersion ?? 0;
-    if (currentManifest < CATALOG_SEED_MANIFEST_VERSION || added.length > 0) {
-      metaStore.put({
-        key: 'singleton',
-        catalogRevision: currentRevision + 1,
-        seedManifestVersion: CATALOG_SEED_MANIFEST_VERSION,
-        seededAt: meta?.seededAt || now,
-      });
-    }
-    await new Promise<void>((resolve, reject) => {
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error('Candidate v8 catalog seed failed'));
-      tx.onabort = () => reject(tx.error ?? new Error('Candidate v8 catalog seed aborted'));
-    });
-  }
-  return additions;
 }
 
 export function isValidIanaTimeZone(timeZone: string): boolean {
@@ -354,81 +256,82 @@ export function createWorkspace(options: {
       if (root.status === 'Present') {
         let activeMeta = root.workspaceMeta;
         let activeSchemaVersion = root.schemaVersion;
-        let activeGeneration = root.activeGeneration;
         let activeReadiness = readinessSnapshot;
-
-        const migrationSteps = [
-          { from: SCHEMA_VERSION_V1, to: SCHEMA_VERSION_V2, run: migrateWorkspaceV1ToV2 },
-          { from: SCHEMA_VERSION_V2, to: SCHEMA_VERSION_V3, run: migrateWorkspaceV2ToV3 },
-          { from: SCHEMA_VERSION_V3, to: SCHEMA_VERSION_V4, run: migrateWorkspaceV3ToV4 },
-          { from: SCHEMA_VERSION_V4, to: SCHEMA_VERSION_V5, run: migrateWorkspaceV4ToV5 },
-          { from: SCHEMA_VERSION_V5, to: SCHEMA_VERSION_V6, run: migrateWorkspaceV5ToV6 },
-          { from: SCHEMA_VERSION_V6, to: SCHEMA_VERSION_V7, run: migrateWorkspaceV6ToV7 },
-          { from: SCHEMA_VERSION_V7, to: SCHEMA_VERSION_V8, run: migrateWorkspaceV7ToV8 },
-          { from: SCHEMA_VERSION_V8, to: SCHEMA_VERSION_V9, run: migrateWorkspaceV8ToV9 },
-        ] as const;
 
         let migratedAny = false;
         const preActivationAdditions: string[] = [];
-        const migrationBlockedResult = await withWorkspaceMigrationLock(async () => {
-          const freshRoot = await persistence.inspectRoot();
-          if (freshRoot.status !== 'Present') {
+
+        if (activeSchemaVersion < CURRENT_SCHEMA_VERSION) {
+          const migrated = await persistence.migrateWorkspace({
+            afterCopyStep: async ({ toSchemaVersion, runCandidateWriteTx }) => {
+              const now = clock.nowIso();
+              if (toSchemaVersion === SCHEMA_VERSION_V7 && journal) {
+                const added = await runCandidateWriteTx(
+                  ['journal_meta', 'journal_definitions'],
+                  (tx) => journal.stageSeedDefaultsInTx(tx, now),
+                );
+                return {
+                  onActivated: () => preActivationAdditions.push(...added),
+                };
+              } else if (toSchemaVersion === SCHEMA_VERSION_V8) {
+                const added = await runCandidateWriteTx(
+                  ['catalog_meta', 'catalog_strategies', 'catalog_close_reasons'],
+                  async (tx) => {
+                    const [meta, strategies, closeReasons] = await Promise.all([
+                      tx.get('catalog_meta', 'singleton'),
+                      tx.getAll('catalog_strategies'),
+                      tx.getAll('catalog_close_reasons'),
+                    ]);
+                    const catalogAdded = seedCatalogRecords(
+                      (s: StrategyRecord) => tx.put('catalog_strategies', s),
+                      (c: CloseReasonRecord) => tx.put('catalog_close_reasons', c),
+                      strategies,
+                      closeReasons,
+                      now,
+                    );
+                    const currentRevision = meta?.catalogRevision ?? 0;
+                    const currentManifest = meta?.seedManifestVersion ?? 0;
+                    if (
+                      currentManifest < CATALOG_SEED_MANIFEST_VERSION ||
+                      catalogAdded.length > 0
+                    ) {
+                      const nextCatalogMeta: CatalogMetaRecord = {
+                        key: 'singleton',
+                        catalogRevision: currentRevision + 1,
+                        seedManifestVersion: CATALOG_SEED_MANIFEST_VERSION,
+                        seededAt: meta?.seededAt || now,
+                      };
+                      tx.put('catalog_meta', nextCatalogMeta);
+                    }
+                    return catalogAdded;
+                  },
+                );
+                return {
+                  onActivated: () => preActivationAdditions.push(...added),
+                };
+              }
+            },
+          });
+          if (migrated.status === 'MigrationBlocked') {
             return {
-              status: 'MigrationBlocked' as const,
-              reason: 'Bootstrap workspace pointer became unreadable or missing during migration.',
-              readiness: readinessSnapshot,
+              status: 'MigrationBlocked',
+              reason: migrated.reason,
+              readiness: await readiness.evaluate(),
             };
           }
-          activeMeta = freshRoot.workspaceMeta;
-          activeSchemaVersion = freshRoot.schemaVersion;
-          activeGeneration = freshRoot.activeGeneration;
-          for (const step of migrationSteps) {
-            if (activeSchemaVersion !== step.from) continue;
-            if (!persistence.indexedDB) {
-              return {
-                status: 'MigrationBlocked' as const,
-                reason: `IndexedDB factory is unavailable for v${step.from} to v${step.to} migration.`,
-                readiness: readinessSnapshot,
-              };
-            }
-            const migrated = await step.run({
-              indexedDB: persistence.indexedDB,
-              fromGeneration: activeGeneration,
-              lockHeld: true,
-              afterCopyCandidate: async (candidateDb) => {
-                const added = await seedCandidateDbForStep({
-                  candidateDb,
-                  toSchemaVersion: step.to,
-                  hasJournal: Boolean(journal),
-                  now: clock.nowIso(),
-                });
-                preActivationAdditions.push(...added);
-              },
-            });
-            if (migrated.status === 'MigrationBlocked') {
-              return {
-                status: 'MigrationBlocked' as const,
-                reason: migrated.reason,
-                readiness: readinessSnapshot,
-              };
-            }
+          if (migrated.toSchemaVersion > activeSchemaVersion) {
             const post = await persistence.inspectRoot();
-            if (post.status !== 'Present' || post.schemaVersion < step.to) {
+            if (post.status !== 'Present' || post.schemaVersion < migrated.toSchemaVersion) {
               return {
-                status: 'MigrationBlocked' as const,
-                reason: `Post-migration v${step.to} root verification failed.`,
-                readiness: readinessSnapshot,
+                status: 'MigrationBlocked',
+                reason: `Post-migration v${migrated.toSchemaVersion} root verification failed.`,
+                readiness: await readiness.evaluate(),
               };
             }
             activeMeta = post.workspaceMeta;
             activeSchemaVersion = post.schemaVersion;
-            activeGeneration = post.activeGeneration;
             migratedAny = true;
           }
-          return null;
-        });
-        if (migrationBlockedResult) {
-          return migrationBlockedResult;
         }
         if (migratedAny) {
           activeReadiness = await readiness.evaluate();
@@ -498,13 +401,12 @@ export function createWorkspace(options: {
           'journal_definitions',
         ],
         async (tx) => {
-          const [existingMeta, existingCatalogMeta, strategies, closeReasons, definitions] =
+          const [existingMeta, existingCatalogMeta, strategies, closeReasons] =
             await Promise.all([
               tx.get('workspace_meta', 'singleton'),
               tx.get('catalog_meta', 'singleton'),
               tx.getAll('catalog_strategies'),
               tx.getAll('catalog_close_reasons'),
-              tx.getAll('journal_definitions'),
             ]);
 
           if (existingMeta) {
@@ -536,18 +438,23 @@ export function createWorkspace(options: {
             seededAt: now,
           });
 
-          additions.push(
-            ...seedJournalDefinitions(
-              (def) => tx.put('journal_definitions', def),
-              definitions,
-              now,
-            ),
-          );
-          tx.put('journal_meta', {
-            key: 'singleton',
-            seedManifestVersion: JOURNAL_SEED_MANIFEST_VERSION,
-            seededAt: now,
-          });
+          if (journal) {
+            additions.push(...(await journal.stageSeedDefaultsInTx(tx, now)));
+          } else {
+            const definitions = await tx.getAll('journal_definitions');
+            additions.push(
+              ...seedJournalDefinitions(
+                (def) => tx.put('journal_definitions', def),
+                definitions,
+                now,
+              ),
+            );
+            tx.put('journal_meta', {
+              key: 'singleton',
+              seedManifestVersion: JOURNAL_SEED_MANIFEST_VERSION,
+              seededAt: now,
+            });
+          }
 
           return { fresh: true, meta: workspaceMeta, additions };
         },

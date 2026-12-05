@@ -12,7 +12,6 @@ import {
   createPersistenceSeam,
   ensureWorkspaceV3Stores,
 } from '../../src/persistence/idb';
-import { migrateWorkspaceV3ToV4 } from '../../src/persistence/migrations';
 import { createRuntimeReadinessController } from '../../src/runtime/readiness';
 import { createManualClock } from '../../src/shared/clock';
 import { createTradeViews } from '../../src/trade-views/trade-views';
@@ -320,18 +319,19 @@ describe('D4 Integration — v3->v4 migration, MarketData + TradeViews, OV-04 fa
       req.onerror = () => reject(req.error ?? new Error('v3 open failed'));
     });
 
-    // 1. Injected failure rolls back cleanly without touching active generation 1
-    const failed = await migrateWorkspaceV3ToV4({
-      indexedDB: idb,
-      fromGeneration: 1,
-      injectFailureStage: 'after_copy',
-    });
-    expect(failed.status).toBe('MigrationBlocked');
-
     const persistence = createPersistenceSeam({
       indexedDB: idb,
       writeGate: { checkWritable: () => ({ writable: true }) },
     });
+
+    // 1. Injected failure rolls back cleanly without touching active generation 1
+    const failed = await persistence.migrateWorkspace({
+      targetSchemaVersion: SCHEMA_VERSION_V4,
+      expectedSource: { generation: 1, schemaVersion: SCHEMA_VERSION_V3 },
+      injectFailureStage: 'after_copy',
+    });
+    expect(failed.status).toBe('MigrationBlocked');
+
     const rootStillV3 = await persistence.inspectRoot();
     expect(rootStillV3.status).toBe('Present');
     if (rootStillV3.status === 'Present') {
@@ -340,9 +340,9 @@ describe('D4 Integration — v3->v4 migration, MarketData + TradeViews, OV-04 fa
     }
 
     // 2. Real v3 -> v4 migration succeeds and preserves the trade + adds market_* stores
-    const ok = await migrateWorkspaceV3ToV4({
-      indexedDB: idb,
-      fromGeneration: 1,
+    const ok = await persistence.migrateWorkspace({
+      targetSchemaVersion: SCHEMA_VERSION_V4,
+      expectedSource: { generation: 1, schemaVersion: SCHEMA_VERSION_V3 },
     });
     expect(ok.status).toBe('Migrated');
     const rootV4 = await persistence.inspectRoot();

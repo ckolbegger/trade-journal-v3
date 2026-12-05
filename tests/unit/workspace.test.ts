@@ -5,9 +5,11 @@ import {
   CURRENT_SCHEMA_VERSION,
   SCHEMA_VERSION_V1,
   SCHEMA_VERSION_V3,
+  SCHEMA_VERSION_V8,
   WORKSPACE_DB_PREFIX,
   createPersistenceSeam,
   ensureWorkspaceV3Stores,
+  ensureWorkspaceV8Stores,
 } from '../../src/persistence/idb';
 import {
   createRuntimeReadinessController,
@@ -289,27 +291,7 @@ describe('Workspace seam', () => {
   it('chains a genuine v1 workspace through v1->v6 on Workspace.initialize preserving catalog records and seeding Close Reasons', async () => {
     const { idb, persistence, workspace, catalog } = createWorkspaceHarness();
 
-    await new Promise<void>((resolve, reject) => {
-      const req = idb.open(BOOTSTRAP_DB_NAME, 1);
-      req.onupgradeneeded = () => {
-        req.result.createObjectStore('pointer', { keyPath: 'key' });
-      };
-      req.onsuccess = () => {
-        const db = req.result;
-        const tx = db.transaction('pointer', 'readwrite');
-        tx.objectStore('pointer').put({
-          key: 'active',
-          activeGeneration: 1,
-          schemaVersion: SCHEMA_VERSION_V1,
-        });
-        tx.oncomplete = () => {
-          db.close();
-          resolve();
-        };
-        tx.onerror = () => reject(tx.error ?? new Error('pointer seed failed'));
-      };
-      req.onerror = () => reject(req.error ?? new Error('bootstrap open failed'));
-    });
+    await seedBootstrapPointerHelper(idb, 1, SCHEMA_VERSION_V1);
 
     await new Promise<void>((resolve, reject) => {
       const req = idb.open(`${WORKSPACE_DB_PREFIX}1`, SCHEMA_VERSION_V1);
@@ -393,27 +375,7 @@ describe('Workspace seam', () => {
   it('upgrades a genuine v3 workspace to v8 on Workspace.initialize preserving trades and projections', async () => {
     const { idb, persistence, workspace, catalog } = createWorkspaceHarness();
 
-    await new Promise<void>((resolve, reject) => {
-      const req = idb.open(BOOTSTRAP_DB_NAME, 1);
-      req.onupgradeneeded = () => {
-        req.result.createObjectStore('pointer', { keyPath: 'key' });
-      };
-      req.onsuccess = () => {
-        const db = req.result;
-        const tx = db.transaction('pointer', 'readwrite');
-        tx.objectStore('pointer').put({
-          key: 'active',
-          activeGeneration: 1,
-          schemaVersion: SCHEMA_VERSION_V3,
-        });
-        tx.oncomplete = () => {
-          db.close();
-          resolve();
-        };
-        tx.onerror = () => reject(tx.error ?? new Error('pointer seed failed'));
-      };
-      req.onerror = () => reject(req.error ?? new Error('bootstrap open failed'));
-    });
+    await seedBootstrapPointerHelper(idb, 1, SCHEMA_VERSION_V3);
 
     await new Promise<void>((resolve, reject) => {
       const req = idb.open(`${WORKSPACE_DB_PREFIX}1`, SCHEMA_VERSION_V3);
@@ -490,29 +452,10 @@ describe('Workspace seam', () => {
     expect(opened.receipt.seedAdditions).toContain('def_close_review_v1');
   });
 
-  it('returns MigrationBlocked instead of running stale steps if inspectRoot is IntegrityBlocked under migration lock', async () => {
+  it('returns MigrationBlocked if post-migration inspectRoot returns IntegrityBlocked', async () => {
     const { idb, clock, readiness, catalog } = createWorkspaceHarness();
     // Seed a valid v3 pointer + v3 gen_1 DB so readiness.evaluate() sees Writable + Present
-    await new Promise<void>((resolve, reject) => {
-      const req = idb.open(BOOTSTRAP_DB_NAME, 1);
-      req.onupgradeneeded = () => {
-        req.result.createObjectStore('pointer', { keyPath: 'key' });
-      };
-      req.onsuccess = () => {
-        const db = req.result;
-        const tx = db.transaction('pointer', 'readwrite');
-        tx.objectStore('pointer').put({
-          key: 'active',
-          activeGeneration: 1,
-          schemaVersion: SCHEMA_VERSION_V3,
-        });
-        tx.oncomplete = () => {
-          db.close();
-          resolve();
-        };
-        tx.onerror = () => reject(tx.error ?? new Error('seed pointer failed'));
-      };
-    });
+    await seedBootstrapPointerHelper(idb, 1, SCHEMA_VERSION_V3);
     await new Promise<void>((resolve, reject) => {
       const req = idb.open(`${WORKSPACE_DB_PREFIX}1`, SCHEMA_VERSION_V3);
       req.onupgradeneeded = () => ensureWorkspaceV3Stores(req.result);
@@ -560,6 +503,107 @@ describe('Workspace seam', () => {
       requestPersistentStorage: async () => ({ state: 'Protected' }),
     });
     const res = await ws.initialize({});
+    expect(inspectCalls).toBe(1);
     expect(res.status).toBe('MigrationBlocked');
+    if (res.status === 'MigrationBlocked') {
+      expect(res.reason).toContain('Post-migration');
+    }
+  });
+
+  it('refreshes activeMeta and schemaVersion when another caller completes migration right before migrateWorkspace runs', async () => {
+    const { idb, clock } = createWorkspaceHarness();
+    await seedBootstrapPointerHelper(idb, 1, SCHEMA_VERSION_V8);
+    await new Promise<void>((resolve, reject) => {
+      const req = idb.open(`${WORKSPACE_DB_PREFIX}1`, SCHEMA_VERSION_V8);
+      req.onupgradeneeded = () => ensureWorkspaceV8Stores(req.result);
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction('workspace_meta', 'readwrite');
+        tx.objectStore('workspace_meta').put({
+          key: 'singleton',
+          schemaVersion: SCHEMA_VERSION_V8,
+          timeZone: 'America/New_York',
+          settingsRevision: 1,
+          workspaceRevision: 1,
+          initializedAt: '2026-11-20T15:00:00.000Z',
+          updatedAt: '2026-11-20T15:00:00.000Z',
+        });
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => reject(tx.error ?? new Error('seed v8 gen_1 failed'));
+      };
+      req.onerror = () => reject(req.error ?? new Error('open v8 gen_1 failed'));
+    });
+
+    const persistence = createPersistenceSeam({
+      indexedDB: idb,
+      writeGate: { checkWritable: () => ({ writable: true }) },
+    });
+    let upgradedBetweenChecks = false;
+    const origMigrate = persistence.migrateWorkspace.bind(persistence);
+    const wrappedPersistence = {
+      ...persistence,
+      migrateWorkspace: async (options?: Parameters<typeof origMigrate>[0]) => {
+        // Simulate another caller completing v8 -> v9 right before this caller migrates
+        const raced = await origMigrate();
+        upgradedBetweenChecks =
+          raced.status === 'Migrated' && raced.toSchemaVersion === CURRENT_SCHEMA_VERSION;
+        return origMigrate(options);
+      },
+    };
+    const localReadiness = createRuntimeReadinessController({
+      clock,
+      probes: {
+        runStorageDiagnostic: () => wrappedPersistence.runDiagnosticProbe(),
+        inspectRoot: () => wrappedPersistence.inspectRoot(),
+        estimateCapacity: async () => ({ supported: true, quotaBytes: 500 * 1024 * 1024, usageBytes: 1024 }),
+        checkServiceWorkerControl: async () => ({ controlled: true, releaseId: 'rel-test' }),
+        verifyOfflineInventory: async () => ({ valid: true, releaseId: 'rel-test', assetCount: 4 }),
+        checkStorageProtection: async () => ({ state: 'Protected' }),
+      },
+    });
+
+    const localCatalog = createReferenceCatalog({ persistence: wrappedPersistence, clock });
+    const localJournal = createJournal({ persistence: wrappedPersistence, clock });
+    const ws = createWorkspace({
+      persistence: wrappedPersistence,
+      readiness: localReadiness,
+      catalog: localCatalog,
+      journal: localJournal,
+      clock,
+      requestPersistentStorage: async () => ({ state: 'Protected' }),
+    });
+    const opened = await ws.initialize({});
+    expect(upgradedBetweenChecks).toBe(true);
+    expect(opened.status).toBe('Opened');
+    if (opened.status === 'Opened') {
+      expect(opened.receipt.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+      expect(opened.workspaceStatus.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+      expect(opened.workspaceStatus.binding.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+    }
   });
 });
+
+async function seedBootstrapPointerHelper(idb: IDBFactory, gen: number, schemaVersion: number) {
+  await new Promise<void>((resolve, reject) => {
+    const req = idb.open(BOOTSTRAP_DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains('pointer')) {
+        req.result.createObjectStore('pointer', { keyPath: 'key' });
+      }
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      const tx = db.transaction('pointer', 'readwrite');
+      tx.objectStore('pointer').put({ key: 'active', activeGeneration: gen, schemaVersion });
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => reject(tx.error ?? new Error('seed pointer failed'));
+    };
+    req.onerror = () => reject(req.error ?? new Error('seed bootstrap open failed'));
+  });
+}

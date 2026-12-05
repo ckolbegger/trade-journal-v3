@@ -131,6 +131,7 @@ export type DebtResolutionOutcomeInput =
 
 export interface Journal {
   seedDefaults(): Promise<SeedJournalDefaultsResult>;
+  stageSeedDefaultsInTx(tx: WriteTxHandle, nowIso: string): Promise<readonly string[]>;
   getDefinitions(): Promise<{ readonly definitions: readonly EntryDefinitionRecord[] }>;
   query(filter: {
     readonly tradeId?: string;
@@ -572,32 +573,41 @@ export function createJournal(options: {
 }): Journal {
   const { persistence, clock } = options;
 
+  async function stageSeedDefaultsInTx(
+    tx: WriteTxHandle,
+    nowIso: string,
+  ): Promise<readonly string[]> {
+    const [meta, defs] = await Promise.all([
+      tx.get('journal_meta', 'singleton'),
+      tx.getAll('journal_definitions'),
+    ]);
+
+    const additions = seedJournalDefinitions(
+      (def) => tx.put('journal_definitions', def),
+      defs,
+      nowIso,
+    );
+
+    if (!meta || meta.seedManifestVersion < JOURNAL_SEED_MANIFEST_VERSION || additions.length > 0) {
+      const nextMeta: JournalMetaRecord = {
+        key: 'singleton',
+        seedManifestVersion: JOURNAL_SEED_MANIFEST_VERSION,
+        seededAt: meta?.seededAt || nowIso,
+      };
+      tx.put('journal_meta', nextMeta);
+    }
+
+    return additions;
+  }
+
   return {
+    stageSeedDefaultsInTx,
+
     async seedDefaults(): Promise<SeedJournalDefaultsResult> {
       const txResult = await persistence.runWriteTransaction(
         ['journal_meta', 'journal_definitions'],
         async (tx): Promise<Exclude<SeedJournalDefaultsResult, RuntimeNotWritableResult>> => {
-          const [meta, defs] = await Promise.all([
-            tx.get('journal_meta', 'singleton'),
-            tx.getAll('journal_definitions'),
-          ]);
-
-          const now = clock.nowIso();
-          const additions = seedJournalDefinitions(
-            (def) => tx.put('journal_definitions', def),
-            defs,
-            now,
-          );
-
-          if (!meta || meta.seedManifestVersion < JOURNAL_SEED_MANIFEST_VERSION || additions.length > 0) {
-            const nextMeta: JournalMetaRecord = {
-              key: 'singleton',
-              seedManifestVersion: JOURNAL_SEED_MANIFEST_VERSION,
-              seededAt: meta?.seededAt || now,
-            };
-            tx.put('journal_meta', nextMeta);
-          }
-
+          const additions = await stageSeedDefaultsInTx(tx, clock.nowIso());
           return {
             status: 'Seeded',
             seedManifestVersion: JOURNAL_SEED_MANIFEST_VERSION,

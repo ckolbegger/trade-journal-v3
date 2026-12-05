@@ -24,6 +24,7 @@ import type {
   WorkspaceMetaRecord,
 } from '../shared/domain-records';
 import type { ReadinessCheckId, RuntimeNotWritableReason } from '../shared/result';
+import { migrateWorkspaceForward, type MigrationRuntimeHelpers } from './migrations';
 
 export const SCHEMA_VERSION_V1 = 1 as const;
 export const SCHEMA_VERSION_V2 = 2 as const;
@@ -36,6 +37,7 @@ export const SCHEMA_VERSION_V8 = 8 as const;
 export const SCHEMA_VERSION_V9 = 9 as const;
 export const CURRENT_SCHEMA_VERSION = SCHEMA_VERSION_V9;
 export const BOOTSTRAP_DB_NAME = 'tjv3_bootstrap';
+export const BOOTSTRAP_DB_VERSION = 1;
 export const DIAGNOSTICS_DB_NAME = 'tjv3_diagnostics';
 export const WORKSPACE_DB_PREFIX = 'tjv3_ws_gen_';
 
@@ -112,10 +114,52 @@ export type WriteTransactionResult<T> =
       readonly failedChecks: readonly ReadinessCheckId[];
     };
 
+export type SupportedSchemaVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+
+export type CandidateWriteTxRunner = <T>(
+  stores: readonly StoreName[],
+  fn: (tx: WriteTxHandle) => T | Promise<T>,
+) => Promise<T>;
+
+export type WorkspaceMigrationStepHook = (ctx: {
+  readonly toSchemaVersion: SupportedSchemaVersion;
+  readonly runCandidateWriteTx: CandidateWriteTxRunner;
+}) => Promise<void | { readonly onActivated?: () => void }>;
+
+export interface WorkspaceMigrationOptions {
+  readonly targetSchemaVersion?: SupportedSchemaVersion;
+  readonly expectedSource?: {
+    readonly generation: number;
+    readonly schemaVersion: SupportedSchemaVersion;
+  };
+  readonly injectFailureStage?: 'after_copy';
+  readonly afterCopyStep?: WorkspaceMigrationStepHook;
+}
+
+/**
+ * Outcome of `migrateWorkspace`. On `'Migrated'`, `toGeneration` and `toSchemaVersion`
+ * reflect the active promoted pointer (which can exceed a lower requested `targetSchemaVersion`
+ * if a concurrent caller promoted further first). On `'MigrationBlocked'`, an earlier step in a
+ * multi-step migration may already have promoted the pointer; callers caching `expectedSource`
+ * should re-call `inspectRoot()` before retrying.
+ */
+export type MigrationResult =
+  | {
+      readonly status: 'Migrated';
+      readonly fromGeneration: number;
+      readonly toGeneration: number;
+      readonly fromSchemaVersion: number;
+      readonly toSchemaVersion: number;
+    }
+  | {
+      readonly status: 'MigrationBlocked';
+      readonly reason: string;
+    };
+
 export interface PersistenceSeam {
-  readonly indexedDB: IDBFactory | null | undefined;
   runDiagnosticProbe(): Promise<{ ok: true } | { ok: false; error: string }>;
   inspectRoot(): Promise<RootInspectionResult>;
+  migrateWorkspace(options?: WorkspaceMigrationOptions): Promise<MigrationResult>;
   runReadTransaction<T>(
     stores: readonly StoreName[],
     fn: (tx: ReadTxHandle) => Promise<T>,
@@ -124,6 +168,74 @@ export interface PersistenceSeam {
     stores: readonly StoreName[],
     fn: (tx: WriteTxHandle) => T | Promise<T>,
   ): Promise<WriteTransactionResult<T>>;
+}
+
+export function runWriteTxOnDatabase<T>(
+  db: IDBDatabase,
+  stores: readonly StoreName[],
+  fn: (tx: WriteTxHandle) => T | Promise<T>,
+  options?: { readonly onPut?: (store: StoreName) => void },
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const tx = db.transaction([...stores], 'readwrite');
+    let result!: T;
+    let callbackError: unknown = null;
+    let hasCallbackError = false;
+    let callbackDone = false;
+    let txDone = false;
+
+    const tryResolve = () => {
+      if (callbackDone && txDone && !hasCallbackError) {
+        resolve(result);
+      }
+    };
+
+    const handle: WriteTxHandle = {
+      get: <S extends StoreName>(store: S, key: string) =>
+        requestToPromise(tx.objectStore(store).get(key)) as Promise<
+          StoreSchemaMap[S] | undefined
+        >,
+      getAll: <S extends StoreName>(store: S) =>
+        requestToPromise(tx.objectStore(store).getAll()) as Promise<StoreSchemaMap[S][]>,
+      getAllByIndex: <S extends StoreName>(store: S, indexName: string, key: IDBValidKey) =>
+        requestToPromise(tx.objectStore(store).index(indexName).getAll(key)) as Promise<
+          StoreSchemaMap[S][]
+        >,
+      put: <S extends StoreName>(store: S, record: StoreSchemaMap[S]) => {
+        tx.objectStore(store).put(record);
+        options?.onPut?.(store);
+      },
+      delete: <S extends StoreName>(store: S, key: string) => {
+        tx.objectStore(store).delete(key);
+      },
+    };
+
+    tx.oncomplete = () => {
+      txDone = true;
+      tryResolve();
+    };
+    tx.onerror = () =>
+      reject(hasCallbackError ? callbackError : (tx.error ?? new Error('Write transaction failed')));
+    tx.onabort = () =>
+      reject(hasCallbackError ? callbackError : (tx.error ?? new Error('Write transaction aborted')));
+
+    Promise.resolve()
+      .then(() => fn(handle))
+      .then((res) => {
+        result = res;
+        callbackDone = true;
+        tryResolve();
+      })
+      .catch((err) => {
+        callbackError = err;
+        hasCallbackError = true;
+        try {
+          tx.abort();
+        } catch {
+          reject(err);
+        }
+      });
+  });
 }
 
 interface BootstrapPointerRecord {
@@ -143,13 +255,13 @@ export function openDatabase(
   idb: IDBFactory,
   name: string,
   version: number,
-  onUpgrade: (db: IDBDatabase) => void,
+  onUpgrade: (db: IDBDatabase, oldVersion: number, upgradeTx?: IDBTransaction) => void,
 ): Promise<IDBDatabase> {
   return new Promise<IDBDatabase>((resolve, reject) => {
     let settled = false;
     const req = idb.open(name, version);
-    req.onupgradeneeded = () => {
-      onUpgrade(req.result);
+    req.onupgradeneeded = (event) => {
+      onUpgrade(req.result, event.oldVersion, req.transaction ?? undefined);
     };
     req.onsuccess = () => {
       const db = req.result;
@@ -176,7 +288,7 @@ export function openDatabase(
   });
 }
 
-function ensureBootstrapStores(db: IDBDatabase): void {
+export function ensureBootstrapStores(db: IDBDatabase): void {
   if (!db.objectStoreNames.contains('pointer')) {
     db.createObjectStore('pointer', { keyPath: 'key' });
   }
@@ -330,17 +442,23 @@ export function ensureWorkspaceV9Stores(db: IDBDatabase): void {
   }
 }
 
-function isSupportedSchemaVersion(v: unknown): v is 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 {
+export const SCHEMA_ENSURERS: Readonly<Record<SupportedSchemaVersion, (db: IDBDatabase) => void>> = {
+  1: ensureWorkspaceV1Stores,
+  2: ensureWorkspaceV2Stores,
+  3: ensureWorkspaceV3Stores,
+  4: ensureWorkspaceV4Stores,
+  5: ensureWorkspaceV5Stores,
+  6: ensureWorkspaceV6Stores,
+  7: ensureWorkspaceV7Stores,
+  8: ensureWorkspaceV8Stores,
+  9: ensureWorkspaceV9Stores,
+};
+
+function isSupportedSchemaVersion(v: unknown): v is SupportedSchemaVersion {
   return (
-    v === SCHEMA_VERSION_V1 ||
-    v === SCHEMA_VERSION_V2 ||
-    v === SCHEMA_VERSION_V3 ||
-    v === SCHEMA_VERSION_V4 ||
-    v === SCHEMA_VERSION_V5 ||
-    v === SCHEMA_VERSION_V6 ||
-    v === SCHEMA_VERSION_V7 ||
-    v === SCHEMA_VERSION_V8 ||
-    v === SCHEMA_VERSION_V9
+    typeof v === 'number' &&
+    Number.isInteger(v) &&
+    Object.hasOwn(SCHEMA_ENSURERS, v)
   );
 }
 
@@ -396,7 +514,7 @@ export function createPersistenceSeam(options: {
     }
     let db: IDBDatabase | undefined;
     try {
-      db = await openDatabase(idb, BOOTSTRAP_DB_NAME, 1, ensureBootstrapStores);
+      db = await openDatabase(idb, BOOTSTRAP_DB_NAME, BOOTSTRAP_DB_VERSION, ensureBootstrapStores);
       const tx = db.transaction('pointer', 'readonly');
       const raw = await requestToPromise(tx.objectStore('pointer').get('active'));
       if (raw === undefined) {
@@ -423,7 +541,7 @@ export function createPersistenceSeam(options: {
     if (!idb) {
       throw new Error('IndexedDB is unavailable.');
     }
-    const db = await openDatabase(idb, BOOTSTRAP_DB_NAME, 1, ensureBootstrapStores);
+    const db = await openDatabase(idb, BOOTSTRAP_DB_NAME, BOOTSTRAP_DB_VERSION, ensureBootstrapStores);
     try {
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction('pointer', 'readwrite');
@@ -441,43 +559,35 @@ export function createPersistenceSeam(options: {
     if (!idb) {
       throw new Error('IndexedDB is unavailable.');
     }
-    let ensureFn: (db: IDBDatabase) => void;
-    switch (schemaVersion) {
-      case SCHEMA_VERSION_V1:
-        ensureFn = ensureWorkspaceV1Stores;
-        break;
-      case SCHEMA_VERSION_V2:
-        ensureFn = ensureWorkspaceV2Stores;
-        break;
-      case SCHEMA_VERSION_V3:
-        ensureFn = ensureWorkspaceV3Stores;
-        break;
-      case SCHEMA_VERSION_V4:
-        ensureFn = ensureWorkspaceV4Stores;
-        break;
-      case SCHEMA_VERSION_V5:
-        ensureFn = ensureWorkspaceV5Stores;
-        break;
-      case SCHEMA_VERSION_V6:
-        ensureFn = ensureWorkspaceV6Stores;
-        break;
-      case SCHEMA_VERSION_V7:
-        ensureFn = ensureWorkspaceV7Stores;
-        break;
-      case SCHEMA_VERSION_V8:
-        ensureFn = ensureWorkspaceV8Stores;
-        break;
-      case SCHEMA_VERSION_V9:
-        ensureFn = ensureWorkspaceV9Stores;
-        break;
-      default:
-        throw new Error(`Unsupported workspace schema version: ${schemaVersion}`);
+    if (!isSupportedSchemaVersion(schemaVersion)) {
+      throw new Error(`Unsupported workspace schema version: ${schemaVersion}`);
     }
-    return openDatabase(idb, `${WORKSPACE_DB_PREFIX}${generation}`, schemaVersion, ensureFn);
+    return openDatabase(
+      idb,
+      `${WORKSPACE_DB_PREFIX}${generation}`,
+      schemaVersion,
+      SCHEMA_ENSURERS[schemaVersion],
+    );
   }
 
+  const migrationHelpers: MigrationRuntimeHelpers = {
+    bootstrapDbName: BOOTSTRAP_DB_NAME,
+    bootstrapDbVersion: BOOTSTRAP_DB_VERSION,
+    workspaceDbPrefix: WORKSPACE_DB_PREFIX,
+    currentSchemaVersion: CURRENT_SCHEMA_VERSION,
+    checkWritable: () => writeGate.checkWritable(),
+    ensureBootstrapStores,
+    openDatabase,
+    requestToPromise,
+    runWriteTxOnDatabase,
+    schemaEnsurers: SCHEMA_ENSURERS,
+    isSupportedSchemaVersion,
+  };
+
   return {
-    indexedDB: idb,
+    async migrateWorkspace(options?: WorkspaceMigrationOptions): Promise<MigrationResult> {
+      return migrateWorkspaceForward(idb, migrationHelpers, options);
+    },
 
     async runDiagnosticProbe() {
       if (!idb) {
@@ -675,67 +785,12 @@ export function createPersistenceSeam(options: {
 
         let wroteWorkspaceMeta = false;
 
-        const value = await new Promise<T>((resolve, reject) => {
-          const tx = db.transaction([...stores], 'readwrite');
-          let result!: T;
-          let callbackError: unknown = null;
-          let hasCallbackError = false;
-          let callbackDone = false;
-          let txDone = false;
-
-          const tryResolve = () => {
-            if (callbackDone && txDone && !hasCallbackError) {
-              resolve(result);
+        const value = await runWriteTxOnDatabase(db, stores, fn, {
+          onPut: (store) => {
+            if (store === 'workspace_meta') {
+              wroteWorkspaceMeta = true;
             }
-          };
-
-          const handle: WriteTxHandle = {
-            get: <S extends StoreName>(store: S, key: string) =>
-              requestToPromise(tx.objectStore(store).get(key)) as Promise<
-                StoreSchemaMap[S] | undefined
-              >,
-            getAll: <S extends StoreName>(store: S) =>
-              requestToPromise(tx.objectStore(store).getAll()) as Promise<StoreSchemaMap[S][]>,
-            getAllByIndex: <S extends StoreName>(store: S, indexName: string, key: IDBValidKey) =>
-              requestToPromise(tx.objectStore(store).index(indexName).getAll(key)) as Promise<
-                StoreSchemaMap[S][]
-              >,
-            put: <S extends StoreName>(store: S, record: StoreSchemaMap[S]) => {
-              if (store === 'workspace_meta') {
-                wroteWorkspaceMeta = true;
-              }
-              tx.objectStore(store).put(record);
-            },
-            delete: <S extends StoreName>(store: S, key: string) => {
-              tx.objectStore(store).delete(key);
-            },
-          };
-
-          tx.oncomplete = () => {
-            txDone = true;
-            tryResolve();
-          };
-          tx.onerror = () =>
-            reject(hasCallbackError ? callbackError : (tx.error ?? new Error('Write transaction failed')));
-          tx.onabort = () =>
-            reject(hasCallbackError ? callbackError : (tx.error ?? new Error('Write transaction aborted')));
-
-          Promise.resolve()
-            .then(() => fn(handle))
-            .then((res) => {
-              result = res;
-              callbackDone = true;
-              tryResolve();
-            })
-            .catch((err) => {
-              callbackError = err;
-              hasCallbackError = true;
-              try {
-                tx.abort();
-              } catch {
-                reject(err);
-              }
-            });
+          },
         });
 
         if (needsPointer && wroteWorkspaceMeta) {

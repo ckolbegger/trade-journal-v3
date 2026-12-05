@@ -1,56 +1,59 @@
-import {
-  BOOTSTRAP_DB_NAME,
-  ensureWorkspaceV2Stores,
-  ensureWorkspaceV3Stores,
-  ensureWorkspaceV4Stores,
-  ensureWorkspaceV5Stores,
-  ensureWorkspaceV6Stores,
-  ensureWorkspaceV7Stores,
-  ensureWorkspaceV8Stores,
-  ensureWorkspaceV9Stores,
-  SCHEMA_VERSION_V1,
-  SCHEMA_VERSION_V2,
-  SCHEMA_VERSION_V3,
-  SCHEMA_VERSION_V4,
-  SCHEMA_VERSION_V5,
-  SCHEMA_VERSION_V6,
-  SCHEMA_VERSION_V7,
-  SCHEMA_VERSION_V8,
-  SCHEMA_VERSION_V9,
-  WORKSPACE_DB_PREFIX,
+import type {
+  MigrationResult,
+  StoreName,
+  SupportedSchemaVersion,
+  WorkspaceMigrationOptions,
+  WorkspaceMigrationStepHook,
+  WriteGateDecision,
+  WriteTxHandle,
 } from './idb';
 import type { WorkspaceMetaRecord } from '../shared/domain-records';
 
-export type MigrationResult =
-  | {
-      readonly status: 'Migrated';
-      readonly fromGeneration: number;
-      readonly toGeneration: number;
-      readonly fromSchemaVersion: number;
-      readonly toSchemaVersion: number;
-    }
-  | {
-      readonly status: 'MigrationBlocked';
-      readonly reason: string;
-    };
-
-export interface WorkspaceMigrationOptions {
-  readonly indexedDB: IDBFactory;
-  readonly fromGeneration: number;
-  readonly injectFailureStage?: 'after_copy';
-  readonly afterCopyCandidate?: (candidateDb: IDBDatabase) => Promise<void>;
-  /** @internal Used when outer coordinator already holds `withWorkspaceMigrationLock`. */
-  readonly lockHeld?: boolean;
+export interface MigrationRuntimeHelpers {
+  readonly bootstrapDbName: string;
+  readonly bootstrapDbVersion: number;
+  readonly workspaceDbPrefix: string;
+  readonly currentSchemaVersion: SupportedSchemaVersion;
+  readonly checkWritable: () => WriteGateDecision;
+  readonly ensureBootstrapStores: (db: IDBDatabase) => void;
+  readonly openDatabase: (
+    idb: IDBFactory,
+    name: string,
+    version: number,
+    onUpgrade: (db: IDBDatabase, oldVersion: number, upgradeTx?: IDBTransaction) => void,
+  ) => Promise<IDBDatabase>;
+  readonly requestToPromise: <T>(req: IDBRequest<T>) => Promise<T>;
+  readonly runWriteTxOnDatabase: <T>(
+    db: IDBDatabase,
+    stores: readonly StoreName[],
+    fn: (tx: WriteTxHandle) => T | Promise<T>,
+  ) => Promise<T>;
+  readonly schemaEnsurers: Readonly<Record<SupportedSchemaVersion, (db: IDBDatabase) => void>>;
+  readonly isSupportedSchemaVersion: (v: unknown) => v is SupportedSchemaVersion;
 }
 
+const DELETE_BLOCKED_TIMEOUT_MS = 2000;
 const MIGRATION_LOCK_NAME = 'tjv3_workspace_migration';
 let inProcessMigrationChain: Promise<void> = Promise.resolve();
+
+interface BootstrapPointerSnapshot {
+  readonly activeGeneration?: number;
+  readonly schemaVersion?: number;
+}
+
+type CasOutcome =
+  | { readonly kind: 'Flipped' }
+  | {
+      readonly kind: 'AlreadyPromoted';
+      readonly generation: number;
+      readonly schemaVersion: number;
+    };
 
 /**
  * Serializes schema migrations across concurrent in-process calls and, when supported
  * by the host runtime, across browser tabs via the Web Locks API.
  */
-export async function withWorkspaceMigrationLock<T>(fn: () => Promise<T>): Promise<T> {
+async function withWorkspaceMigrationLock<T>(fn: () => Promise<T>): Promise<T> {
   const prev = inProcessMigrationChain;
   let releaseInProcess!: () => void;
   inProcessMigrationChain = new Promise<void>((resolve) => {
@@ -74,120 +77,184 @@ export async function withWorkspaceMigrationLock<T>(fn: () => Promise<T>): Promi
   }
 }
 
-function reqToPromise<T>(req: IDBRequest<T>): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error('IDB request failed'));
-  });
-}
-
-function openRaw(
-  idb: IDBFactory,
-  name: string,
-  version: number,
-  onUpgrade?: (db: IDBDatabase) => void,
-): Promise<IDBDatabase> {
-  return new Promise<IDBDatabase>((resolve, reject) => {
-    const req = idb.open(name, version);
-    req.onupgradeneeded = () => {
-      onUpgrade?.(req.result);
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error(`Failed to open ${name}`));
-    req.onblocked = () => reject(new Error(`Opening ${name} was blocked`));
-  });
-}
-
 function deleteDb(idb: IDBFactory, name: string): Promise<void> {
-  return new Promise<void>((resolve) => {
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    let blockedTimer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (cb: () => void) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      if (blockedTimer !== undefined) {
+        clearTimeout(blockedTimer);
+        blockedTimer = undefined;
+      }
+      cb();
+    };
     const req = idb.deleteDatabase(name);
-    req.onsuccess = () => resolve();
-    req.onerror = () => resolve();
-    req.onblocked = () => resolve();
+    req.onsuccess = () => finish(resolve);
+    req.onerror = () =>
+      finish(() => reject(req.error ?? new Error(`Failed to delete database ${name}.`)));
+    req.onblocked = () => {
+      // IndexedDB has no cancelDelete API and FIFO-orders any later open behind a queued delete;
+      // bound wait so unclosed external/legacy handles release Web Locks rather than deadlocking
+      // (seam handles already close cleanly on versionchange).
+      console.warn(`Delete blocked on database ${name} while connections are open.`);
+      if (blockedTimer === undefined) {
+        blockedTimer = setTimeout(() => {
+          finish(() =>
+            reject(
+              new Error(
+                `Timed out deleting database ${name} while open connections held it blocked.`,
+              ),
+            ),
+          );
+        }, DELETE_BLOCKED_TIMEOUT_MS);
+      }
+    };
   });
+}
+
+async function readBootstrapPointerSnapshot(
+  idb: IDBFactory,
+  helpers: MigrationRuntimeHelpers,
+): Promise<BootstrapPointerSnapshot | undefined> {
+  const bootstrapDb = await helpers.openDatabase(
+    idb,
+    helpers.bootstrapDbName,
+    helpers.bootstrapDbVersion,
+    helpers.ensureBootstrapStores,
+  );
+  try {
+    const tx = bootstrapDb.transaction('pointer', 'readonly');
+    return (await helpers.requestToPromise(tx.objectStore('pointer').get('active'))) as
+      | BootstrapPointerSnapshot
+      | undefined;
+  } finally {
+    bootstrapDb.close();
+  }
+}
+
+function isStepAlreadyPromoted(
+  ptr: BootstrapPointerSnapshot | undefined,
+  toGeneration: number,
+  toSchemaVersion: SupportedSchemaVersion,
+): ptr is BootstrapPointerSnapshot & { activeGeneration: number; schemaVersion: number } {
+  return (
+    ptr !== undefined &&
+    (ptr.schemaVersion ?? 0) >= toSchemaVersion &&
+    (ptr.activeGeneration ?? 0) >= toGeneration
+  );
+}
+
+function matchesStepSource(
+  ptr: BootstrapPointerSnapshot | undefined,
+  fromGeneration: number,
+  fromSchemaVersion: SupportedSchemaVersion,
+): boolean {
+  return ptr?.activeGeneration === fromGeneration && ptr?.schemaVersion === fromSchemaVersion;
 }
 
 /**
- * Shared generation-isolated forward migration helper.
- * Derives copied stores from `sourceDb.objectStoreNames`, copies all rows into a fresh
- * candidate DB (`gen N+1`) initialized with `ensureTargetStores`, verifies exact row counts
- * via `count()`, and atomically flips `tjv3_bootstrap` to `gen N+1`.
- * Any failure before pointer flip deletes the candidate DB and leaves `gen N` untouched.
+ * Shared generation-isolated single-step forward migration helper.
+ * Copies all source stores into a fresh candidate DB (`gen N+1`) initialized via `schemaEnsurers`,
+ * verifies exact row counts via `count()`, runs optional `afterCopyStep` inside typed `WriteTxHandle`,
+ * and atomically flips `tjv3_bootstrap` to `gen N+1`.
  */
-async function runCandidateCopyMigration(config: {
-  readonly indexedDB: IDBFactory;
+async function runSingleStepCopyMigration(config: {
+  readonly idb: IDBFactory;
+  readonly helpers: MigrationRuntimeHelpers;
   readonly fromGeneration: number;
-  readonly fromSchemaVersion: number;
-  readonly toSchemaVersion: number;
-  readonly ensureTargetStores: (db: IDBDatabase) => void;
+  readonly fromSchemaVersion: SupportedSchemaVersion;
+  readonly toSchemaVersion: SupportedSchemaVersion;
   readonly injectFailureStage?: 'after_copy';
-  readonly afterCopyCandidate?: (candidateDb: IDBDatabase) => Promise<void>;
-  readonly lockHeld?: boolean;
-}): Promise<MigrationResult> {
-  const exec = () => runCandidateCopyMigrationBody(config);
-  return config.lockHeld ? exec() : withWorkspaceMigrationLock(exec);
-}
-
-async function runCandidateCopyMigrationBody(config: {
-  readonly indexedDB: IDBFactory;
-  readonly fromGeneration: number;
-  readonly fromSchemaVersion: number;
-  readonly toSchemaVersion: number;
-  readonly ensureTargetStores: (db: IDBDatabase) => void;
-  readonly injectFailureStage?: 'after_copy';
-  readonly afterCopyCandidate?: (candidateDb: IDBDatabase) => Promise<void>;
+  readonly afterCopyStep?: WorkspaceMigrationStepHook;
 }): Promise<MigrationResult> {
   const {
-    indexedDB: idb,
+    idb,
+    helpers,
     fromGeneration,
     fromSchemaVersion,
     toSchemaVersion,
-    ensureTargetStores,
     injectFailureStage,
-    afterCopyCandidate,
+    afterCopyStep,
   } = config;
   const toGeneration = fromGeneration + 1;
-  const sourceName = `${WORKSPACE_DB_PREFIX}${fromGeneration}`;
-  const candidateName = `${WORKSPACE_DB_PREFIX}${toGeneration}`;
+  const sourceName = `${helpers.workspaceDbPrefix}${fromGeneration}`;
+  const candidateName = `${helpers.workspaceDbPrefix}${toGeneration}`;
 
   let sourceDb: IDBDatabase | undefined;
   let candidateDb: IDBDatabase | undefined;
   let bootstrapDb: IDBDatabase | undefined;
+  let candidateCreated = false;
   let pointerFlipped = false;
 
-  try {
-    bootstrapDb = await openRaw(idb, BOOTSTRAP_DB_NAME, 1);
-    const preCheck = (await reqToPromise(
-      bootstrapDb.transaction('pointer', 'readonly').objectStore('pointer').get('active'),
-    )) as { activeGeneration?: number; schemaVersion?: number } | undefined;
-    bootstrapDb.close();
-    bootstrapDb = undefined;
-
-    if (
-      preCheck &&
-      (preCheck.schemaVersion ?? 0) >= toSchemaVersion &&
-      (preCheck.activeGeneration ?? 0) >= toGeneration
-    ) {
-      pointerFlipped = true;
+  const checkAlreadyPromotedOrMismatch = (
+    ptr: BootstrapPointerSnapshot | undefined,
+    mismatchReason?: string,
+  ): MigrationResult | null => {
+    if (isStepAlreadyPromoted(ptr, toGeneration, toSchemaVersion)) {
       return {
         status: 'Migrated',
         fromGeneration,
-        toGeneration: preCheck.activeGeneration!,
+        toGeneration: ptr.activeGeneration,
         fromSchemaVersion,
-        toSchemaVersion,
+        toSchemaVersion: ptr.schemaVersion,
       };
     }
-    if (
-      preCheck?.activeGeneration !== fromGeneration ||
-      preCheck?.schemaVersion !== fromSchemaVersion
-    ) {
+    if (!matchesStepSource(ptr, fromGeneration, fromSchemaVersion)) {
       return {
         status: 'MigrationBlocked',
-        reason: `Bootstrap pointer changed before v${fromSchemaVersion}->v${toSchemaVersion} migration started.`,
+        reason:
+          mismatchReason ??
+          `Workspace pointer changed from gen ${fromGeneration} v${fromSchemaVersion} to gen ${String(ptr?.activeGeneration ?? 'none')} v${String(ptr?.schemaVersion ?? 'none')} before migration.`,
       };
     }
+    return null;
+  };
 
-    sourceDb = await openRaw(idb, sourceName, fromSchemaVersion);
+  try {
+    const preCheckGuard = checkAlreadyPromotedOrMismatch(
+      await readBootstrapPointerSnapshot(idb, helpers),
+      `Bootstrap pointer changed before v${fromSchemaVersion}->v${toSchemaVersion} migration started.`,
+    );
+    if (preCheckGuard) {
+      return preCheckGuard;
+    }
+
+    const sourceOpenAbort: { autoCreated: boolean; reason: string | null } = {
+      autoCreated: false,
+      reason: null,
+    };
+    try {
+      sourceDb = await helpers.openDatabase(
+        idb,
+        sourceName,
+        fromSchemaVersion,
+        (_db, oldVersion, upgradeTx) => {
+          if (oldVersion === 0) {
+            sourceOpenAbort.autoCreated = true;
+            sourceOpenAbort.reason = `Source v${fromSchemaVersion} database ${sourceName} is missing; cannot migrate.`;
+          } else {
+            sourceOpenAbort.reason = `Source database ${sourceName} is at v${oldVersion}, expected v${fromSchemaVersion}; cannot migrate.`;
+          }
+          upgradeTx?.abort();
+        },
+      );
+    } catch (openErr) {
+      if (sourceOpenAbort.autoCreated) {
+        try {
+          await deleteDb(idb, sourceName);
+        } catch {
+          // Best-effort cleanup of an auto-created empty source handle; preserve primary reason below.
+        }
+      }
+      throw new Error(
+        sourceOpenAbort.reason ??
+          (openErr instanceof Error ? openErr.message : `Unable to open ${sourceName}.`),
+      );
+    }
     const sourceStores = Array.from(sourceDb.objectStoreNames);
     if (!sourceStores.includes('workspace_meta')) {
       sourceDb.close();
@@ -202,7 +269,7 @@ async function runCandidateCopyMigrationBody(config: {
     const storeData = new Map<string, unknown[]>();
     await Promise.all(
       sourceStores.map(async (storeName) => {
-        const rows = (await reqToPromise(readTx.objectStore(storeName).getAll())) as unknown[];
+        const rows = (await helpers.requestToPromise(readTx.objectStore(storeName).getAll())) as unknown[];
         storeData.set(storeName, rows);
       }),
     );
@@ -218,46 +285,29 @@ async function runCandidateCopyMigrationBody(config: {
       };
     }
 
-    // Re-check bootstrap pointer before deleting candidateName so a racing tab without Web Locks
-    // cannot delete an already-promoted generation.
-    const preDeleteBootstrap = await openRaw(idb, BOOTSTRAP_DB_NAME, 1);
-    const preDeletePtr = await new Promise<
-      { activeGeneration?: number; schemaVersion?: number } | undefined
-    >((resolve, reject) => {
-      const tx = preDeleteBootstrap.transaction('pointer', 'readonly');
-      const getReq = tx.objectStore('pointer').get('active');
-      getReq.onsuccess = () =>
-        resolve(getReq.result as { activeGeneration?: number; schemaVersion?: number } | undefined);
-      getReq.onerror = () =>
-        reject(getReq.error ?? new Error(`Bootstrap pointer v${toSchemaVersion} recheck failed`));
-    }).finally(() => {
-      preDeleteBootstrap.close();
-    });
-    if (
-      preDeletePtr &&
-      (preDeletePtr.schemaVersion ?? 0) >= toSchemaVersion &&
-      (preDeletePtr.activeGeneration ?? 0) >= toGeneration
-    ) {
-      return {
-        status: 'Migrated',
-        fromGeneration,
-        toGeneration: preDeletePtr.activeGeneration!,
-        fromSchemaVersion,
-        toSchemaVersion,
-      };
-    }
-    if (
-      preDeletePtr?.activeGeneration !== fromGeneration ||
-      preDeletePtr?.schemaVersion !== fromSchemaVersion
-    ) {
+    // Re-check writability and bootstrap pointer before deleting/creating candidateName
+    const preDeleteGate = helpers.checkWritable();
+    if (!preDeleteGate.writable) {
       return {
         status: 'MigrationBlocked',
-        reason: `Workspace pointer changed from gen ${fromGeneration} v${fromSchemaVersion} to gen ${String(preDeletePtr?.activeGeneration ?? 'none')} v${String(preDeletePtr?.schemaVersion ?? 'none')} before migration.`,
+        reason: `Workspace is read-only (${preDeleteGate.reason}); migration aborted.`,
       };
+    }
+    const preDeleteGuard = checkAlreadyPromotedOrMismatch(
+      await readBootstrapPointerSnapshot(idb, helpers),
+    );
+    if (preDeleteGuard) {
+      return preDeleteGuard;
     }
 
     await deleteDb(idb, candidateName);
-    candidateDb = await openRaw(idb, candidateName, toSchemaVersion, ensureTargetStores);
+    candidateCreated = true;
+    candidateDb = await helpers.openDatabase(
+      idb,
+      candidateName,
+      toSchemaVersion,
+      helpers.schemaEnsurers[toSchemaVersion],
+    );
 
     const missingInTarget = sourceStores.filter((s) => !candidateDb!.objectStoreNames.contains(s));
     if (missingInTarget.length > 0) {
@@ -286,18 +336,16 @@ async function runCandidateCopyMigrationBody(config: {
         reject(tx.error ?? new Error(`Candidate v${toSchemaVersion} migration write aborted`));
     });
 
-    // Controlled failure hook for rollback verification (AC-REST-004)
     if (injectFailureStage === 'after_copy') {
       throw new Error(
         `Injected v${fromSchemaVersion}->v${toSchemaVersion} migration failure after candidate copy.`,
       );
     }
 
-    // Verify exact row counts across all copied stores before pointer flip
     const verifyTx = candidateDb.transaction(sourceStores, 'readonly');
     const countsOk = await Promise.all(
       sourceStores.map(async (storeName) => {
-        const copied = await reqToPromise(verifyTx.objectStore(storeName).count());
+        const copied = await helpers.requestToPromise(verifyTx.objectStore(storeName).count());
         return copied === (storeData.get(storeName)?.length ?? 0);
       }),
     );
@@ -305,37 +353,48 @@ async function runCandidateCopyMigrationBody(config: {
       throw new Error(`Candidate v${toSchemaVersion} migration verification count mismatch.`);
     }
 
-    if (afterCopyCandidate) {
-      await afterCopyCandidate(candidateDb);
+    let stepHookResult: void | { readonly onActivated?: () => void } = undefined;
+    if (afterCopyStep) {
+      const activeCandidateDb = candidateDb;
+      stepHookResult = await afterCopyStep({
+        toSchemaVersion,
+        runCandidateWriteTx: <T>(stores: readonly StoreName[], fn: (tx: WriteTxHandle) => T | Promise<T>) =>
+          helpers.runWriteTxOnDatabase(activeCandidateDb, stores, fn),
+      });
     }
 
     candidateDb.close();
     candidateDb = undefined;
 
-    bootstrapDb = await openRaw(idb, BOOTSTRAP_DB_NAME, 1);
+    const latestGate = helpers.checkWritable();
+    if (!latestGate.writable) {
+      throw new Error(`Workspace is read-only (${latestGate.reason}); migration aborted before activation.`);
+    }
+
+    bootstrapDb = await helpers.openDatabase(
+      idb,
+      helpers.bootstrapDbName,
+      helpers.bootstrapDbVersion,
+      helpers.ensureBootstrapStores,
+    );
     let casAbortReason: string | null = null;
-    const casOutcome = await new Promise<'Flipped' | number>((resolve, reject) => {
+    const casOutcome = await new Promise<CasOutcome>((resolve, reject) => {
       const tx = bootstrapDb!.transaction('pointer', 'readwrite');
       const store = tx.objectStore('pointer');
       const getReq = store.get('active');
-      let outcome: 'Flipped' | number = 'Flipped';
+      let outcome: CasOutcome = { kind: 'Flipped' };
       getReq.onsuccess = () => {
-        const current = getReq.result as
-          | { activeGeneration?: number; schemaVersion?: number }
-          | undefined;
-        if (
-          current &&
-          (current.schemaVersion ?? 0) >= toSchemaVersion &&
-          (current.activeGeneration ?? 0) >= toGeneration
-        ) {
+        const current = getReq.result as BootstrapPointerSnapshot | undefined;
+        if (isStepAlreadyPromoted(current, toGeneration, toSchemaVersion)) {
           pointerFlipped = true;
-          outcome = current.activeGeneration!;
+          outcome = {
+            kind: 'AlreadyPromoted',
+            generation: current.activeGeneration,
+            schemaVersion: current.schemaVersion,
+          };
           return;
         }
-        if (
-          current?.activeGeneration !== fromGeneration ||
-          current?.schemaVersion !== fromSchemaVersion
-        ) {
+        if (!matchesStepSource(current, fromGeneration, fromSchemaVersion)) {
           casAbortReason = `Bootstrap pointer changed concurrently to gen ${String(current?.activeGeneration ?? 'none')} v${String(current?.schemaVersion ?? 'none')}.`;
           tx.abort();
           return;
@@ -357,58 +416,39 @@ async function runCandidateCopyMigrationBody(config: {
     pointerFlipped = true;
     bootstrapDb.close();
     bootstrapDb = undefined;
+    if (casOutcome.kind === 'Flipped') {
+      try {
+        stepHookResult?.onActivated?.();
+      } catch (hookError) {
+        // Post-activation callbacks must never mark an already-committed promotion as blocked.
+        console.warn('Migration post-activation hook failed:', hookError);
+      }
+    }
 
     return {
       status: 'Migrated',
       fromGeneration,
-      toGeneration: casOutcome === 'Flipped' ? toGeneration : casOutcome,
+      toGeneration: casOutcome.kind === 'Flipped' ? toGeneration : casOutcome.generation,
       fromSchemaVersion,
-      toSchemaVersion,
+      toSchemaVersion: casOutcome.kind === 'Flipped' ? toSchemaVersion : casOutcome.schemaVersion,
     };
   } catch (error) {
     sourceDb?.close();
     candidateDb?.close();
     bootstrapDb?.close();
     if (!pointerFlipped) {
-      // Re-check bootstrap pointer before deleting candidateName so a racing tab without Web Locks
-    // cannot delete an already-promoted generation.
-    const preDeleteBootstrap = await openRaw(idb, BOOTSTRAP_DB_NAME, 1);
-    const preDeletePtr = await new Promise<
-      { activeGeneration?: number; schemaVersion?: number } | undefined
-    >((resolve, reject) => {
-      const tx = preDeleteBootstrap.transaction('pointer', 'readonly');
-      const getReq = tx.objectStore('pointer').get('active');
-      getReq.onsuccess = () =>
-        resolve(getReq.result as { activeGeneration?: number; schemaVersion?: number } | undefined);
-      getReq.onerror = () =>
-        reject(getReq.error ?? new Error(`Bootstrap pointer v${toSchemaVersion} recheck failed`));
-    }).finally(() => {
-      preDeleteBootstrap.close();
-    });
-    if (
-      preDeletePtr &&
-      (preDeletePtr.schemaVersion ?? 0) >= toSchemaVersion &&
-      (preDeletePtr.activeGeneration ?? 0) >= toGeneration
-    ) {
-      return {
-        status: 'Migrated',
-        fromGeneration,
-        toGeneration: preDeletePtr.activeGeneration!,
-        fromSchemaVersion,
-        toSchemaVersion,
-      };
-    }
-    if (
-      preDeletePtr?.activeGeneration !== fromGeneration ||
-      preDeletePtr?.schemaVersion !== fromSchemaVersion
-    ) {
-      return {
-        status: 'MigrationBlocked',
-        reason: `Workspace pointer changed from gen ${fromGeneration} v${fromSchemaVersion} to gen ${String(preDeletePtr?.activeGeneration ?? 'none')} v${String(preDeletePtr?.schemaVersion ?? 'none')} before migration.`,
-      };
-    }
-
-    await deleteDb(idb, candidateName);
+      try {
+        const latestPtr = await readBootstrapPointerSnapshot(idb, helpers);
+        const cleanupGuard = checkAlreadyPromotedOrMismatch(latestPtr);
+        if (cleanupGuard?.status === 'Migrated') {
+          return cleanupGuard;
+        }
+        if (candidateCreated && latestPtr?.activeGeneration !== toGeneration) {
+          await deleteDb(idb, candidateName);
+        }
+      } catch {
+        // Best-effort rollback cleanup: preserve MigrationBlocked outcome with primary failure reason.
+      }
     }
     return {
       status: 'MigrationBlocked',
@@ -420,90 +460,167 @@ async function runCandidateCopyMigrationBody(config: {
   }
 }
 
-export function migrateWorkspaceV1ToV2(
-  options: WorkspaceMigrationOptions,
+/**
+ * Serialized version-table migration engine used exclusively behind `PersistenceSeam.migrateWorkspace`.
+ */
+export async function migrateWorkspaceForward(
+  idb: IDBFactory | null | undefined,
+  helpers: MigrationRuntimeHelpers,
+  options: WorkspaceMigrationOptions = {},
 ): Promise<MigrationResult> {
-  return runCandidateCopyMigration({
-    ...options,
-    fromSchemaVersion: SCHEMA_VERSION_V1,
-    toSchemaVersion: SCHEMA_VERSION_V2,
-    ensureTargetStores: ensureWorkspaceV2Stores,
-  });
-}
+  if (!idb) {
+    return {
+      status: 'MigrationBlocked',
+      reason: 'IndexedDB factory is unavailable for workspace migration.',
+    };
+  }
+  const initialGate = helpers.checkWritable();
+  if (!initialGate.writable) {
+    return {
+      status: 'MigrationBlocked',
+      reason: `Workspace is read-only (${initialGate.reason}); migration skipped.`,
+    };
+  }
 
-export function migrateWorkspaceV2ToV3(
-  options: WorkspaceMigrationOptions,
-): Promise<MigrationResult> {
-  return runCandidateCopyMigration({
-    ...options,
-    fromSchemaVersion: SCHEMA_VERSION_V2,
-    toSchemaVersion: SCHEMA_VERSION_V3,
-    ensureTargetStores: ensureWorkspaceV3Stores,
-  });
-}
+  const targetSchemaVersion = options.targetSchemaVersion ?? helpers.currentSchemaVersion;
+  if (!helpers.isSupportedSchemaVersion(targetSchemaVersion)) {
+    return {
+      status: 'MigrationBlocked',
+      reason: `Unsupported target schema version v${String(targetSchemaVersion)}.`,
+    };
+  }
 
-export function migrateWorkspaceV3ToV4(
-  options: WorkspaceMigrationOptions,
-): Promise<MigrationResult> {
-  return runCandidateCopyMigration({
-    ...options,
-    fromSchemaVersion: SCHEMA_VERSION_V3,
-    toSchemaVersion: SCHEMA_VERSION_V4,
-    ensureTargetStores: ensureWorkspaceV4Stores,
-  });
-}
+  return withWorkspaceMigrationLock(async (): Promise<MigrationResult> => {
+    const lockedGate = helpers.checkWritable();
+    if (!lockedGate.writable) {
+      return {
+        status: 'MigrationBlocked',
+        reason: `Workspace is read-only (${lockedGate.reason}); migration skipped.`,
+      };
+    }
+    let ptr: BootstrapPointerSnapshot | undefined;
+    try {
+      ptr = await readBootstrapPointerSnapshot(idb, helpers);
+    } catch (error) {
+      return {
+        status: 'MigrationBlocked',
+        reason:
+          error instanceof Error
+            ? error.message
+            : 'Bootstrap workspace pointer became unreadable before migration.',
+      };
+    }
 
-export function migrateWorkspaceV4ToV5(
-  options: WorkspaceMigrationOptions,
-): Promise<MigrationResult> {
-  return runCandidateCopyMigration({
-    ...options,
-    fromSchemaVersion: SCHEMA_VERSION_V4,
-    toSchemaVersion: SCHEMA_VERSION_V5,
-    ensureTargetStores: ensureWorkspaceV5Stores,
-  });
-}
+    if (
+      !ptr ||
+      typeof ptr.activeGeneration !== 'number' ||
+      !Number.isInteger(ptr.activeGeneration) ||
+      ptr.activeGeneration < 1 ||
+      typeof ptr.schemaVersion !== 'number' ||
+      !Number.isInteger(ptr.schemaVersion) ||
+      ptr.schemaVersion < 1
+    ) {
+      return {
+        status: 'MigrationBlocked',
+        reason: 'Bootstrap pointer changed or is missing before migration started.',
+      };
+    }
 
-export function migrateWorkspaceV5ToV6(
-  options: WorkspaceMigrationOptions,
-): Promise<MigrationResult> {
-  return runCandidateCopyMigration({
-    ...options,
-    fromSchemaVersion: SCHEMA_VERSION_V5,
-    toSchemaVersion: SCHEMA_VERSION_V6,
-    ensureTargetStores: ensureWorkspaceV6Stores,
-  });
-}
+    if (!helpers.isSupportedSchemaVersion(ptr.schemaVersion)) {
+      return {
+        status: 'MigrationBlocked',
+        reason: `Unsupported workspace schema version v${ptr.schemaVersion}.`,
+      };
+    }
 
-export function migrateWorkspaceV6ToV7(
-  options: WorkspaceMigrationOptions,
-): Promise<MigrationResult> {
-  return runCandidateCopyMigration({
-    ...options,
-    fromSchemaVersion: SCHEMA_VERSION_V6,
-    toSchemaVersion: SCHEMA_VERSION_V7,
-    ensureTargetStores: ensureWorkspaceV7Stores,
-  });
-}
+    if (options.expectedSource) {
+      const { generation: expGen, schemaVersion: expSchema } = options.expectedSource;
+      if (
+        ptr.schemaVersion >= targetSchemaVersion &&
+        ptr.schemaVersion > expSchema &&
+        ptr.activeGeneration - expGen === ptr.schemaVersion - expSchema
+      ) {
+        return {
+          status: 'Migrated',
+          fromGeneration: expGen,
+          toGeneration: ptr.activeGeneration,
+          fromSchemaVersion: expSchema,
+          toSchemaVersion: ptr.schemaVersion,
+        };
+      }
+      if (ptr.activeGeneration !== expGen) {
+        return {
+          status: 'MigrationBlocked',
+          reason: `Bootstrap pointer changed from gen ${expGen} to gen ${ptr.activeGeneration} before migration started.`,
+        };
+      }
+      if (ptr.schemaVersion !== expSchema) {
+        return {
+          status: 'MigrationBlocked',
+          reason: `Bootstrap pointer schema changed from v${expSchema} to v${ptr.schemaVersion} before migration started.`,
+        };
+      }
+    }
 
-export function migrateWorkspaceV7ToV8(
-  options: WorkspaceMigrationOptions,
-): Promise<MigrationResult> {
-  return runCandidateCopyMigration({
-    ...options,
-    fromSchemaVersion: SCHEMA_VERSION_V7,
-    toSchemaVersion: SCHEMA_VERSION_V8,
-    ensureTargetStores: ensureWorkspaceV8Stores,
-  });
-}
+    if (ptr.schemaVersion >= targetSchemaVersion) {
+      return {
+        status: 'Migrated',
+        fromGeneration: ptr.activeGeneration,
+        toGeneration: ptr.activeGeneration,
+        fromSchemaVersion: ptr.schemaVersion,
+        toSchemaVersion: ptr.schemaVersion,
+      };
+    }
 
-export function migrateWorkspaceV8ToV9(
-  options: WorkspaceMigrationOptions,
-): Promise<MigrationResult> {
-  return runCandidateCopyMigration({
-    ...options,
-    fromSchemaVersion: SCHEMA_VERSION_V8,
-    toSchemaVersion: SCHEMA_VERSION_V9,
-    ensureTargetStores: ensureWorkspaceV9Stores,
+    const initialGeneration = ptr.activeGeneration;
+    const initialSchemaVersion = ptr.schemaVersion;
+    let curGen = initialGeneration;
+    let curSchema: SupportedSchemaVersion = initialSchemaVersion;
+
+    while (curSchema < targetSchemaVersion) {
+      const nextSchema = (curSchema + 1) as SupportedSchemaVersion;
+      const stepRes = await runSingleStepCopyMigration({
+        idb,
+        helpers,
+        fromGeneration: curGen,
+        fromSchemaVersion: curSchema,
+        toSchemaVersion: nextSchema,
+        injectFailureStage: options.injectFailureStage,
+        afterCopyStep: options.afterCopyStep,
+      });
+      if (stepRes.status === 'MigrationBlocked') {
+        return curSchema > initialSchemaVersion
+          ? {
+              status: 'MigrationBlocked',
+              reason: `Progressed to v${curSchema} (gen ${curGen}) before failure: ${stepRes.reason}`,
+            }
+          : stepRes;
+      }
+      if (stepRes.toSchemaVersion >= targetSchemaVersion) {
+        return {
+          status: 'Migrated',
+          fromGeneration: options.expectedSource?.generation ?? initialGeneration,
+          toGeneration: stepRes.toGeneration,
+          fromSchemaVersion: options.expectedSource?.schemaVersion ?? initialSchemaVersion,
+          toSchemaVersion: stepRes.toSchemaVersion,
+        };
+      }
+      if (!helpers.isSupportedSchemaVersion(stepRes.toSchemaVersion)) {
+        return {
+          status: 'MigrationBlocked',
+          reason: `Unsupported intermediate schema version v${stepRes.toSchemaVersion} after migration step.`,
+        };
+      }
+      curGen = stepRes.toGeneration;
+      curSchema = stepRes.toSchemaVersion;
+    }
+
+    return {
+      status: 'Migrated',
+      fromGeneration: options.expectedSource?.generation ?? initialGeneration,
+      toGeneration: curGen,
+      fromSchemaVersion: options.expectedSource?.schemaVersion ?? initialSchemaVersion,
+      toSchemaVersion: curSchema,
+    };
   });
 }
