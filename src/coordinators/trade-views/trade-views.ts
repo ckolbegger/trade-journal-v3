@@ -278,6 +278,9 @@ export interface OpenCurrentEvaluation {
   // Absent outside session-policy coverage, where there is no Expected Mark Date (decision 54).
   readonly expectedMarkDate?: string;
   readonly markResolution?: MarkResolution;
+  // Present when an option's Underlying has its Mark for the Expected Mark Date acknowledged unavailable. It follows the Mark, not the
+  // price in `evaluation`, which a Provisional Price replaces.
+  readonly underlyingAcknowledged?: true;
   readonly evaluation: TradeEvaluation;
   readonly datedLine?: DatedLine;
   // Present when `evaluation` is valued from Provisional Prices (A346); the Mark and the rest stay Mark-based.
@@ -575,6 +578,10 @@ function incoherentAttention(findings: readonly IncoherentFact[]): Attention {
 // The Detail's meter from the prices; a valuation with no outcomes or standing (a contract due for settlement) has none.
 const provisionalMeterOf = (provisional: ProvisionalValuation, tradingDate: string, markBased: TradeEvaluation): MeterReading | undefined =>
   provisional.evaluation.outcomes && provisional.evaluation.standing ? meterReadingOf(provisional.evaluation, { tradingDate, evaluation: markBased }) : undefined;
+
+// The Mark-based evaluation's entry for the option's Underlying says its Mark was acknowledged unavailable.
+const underlyingAcknowledgedOf = (evaluation: TradeEvaluation): true | undefined =>
+  evaluation.instruments.some((entry) => entry.standing === 'UnderlyingOnly' && entry.price.kind === 'None' && entry.price.reason === 'AcknowledgedUnavailable') ? true : undefined;
 
 const provisionalFiguresOf = ({ markValued, prices, pricesAt }: ProvisionalValuation): ProvisionalFigures => ({ markValued, prices, pricesAt });
 
@@ -887,6 +894,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
         const current: OpenCurrentEvaluation = {
           // After its expiration date an option requires no Mark, so the module reads none and Detail reports none missing (A110, as the Review does).
           ...expectedMarkOf(session, frame),
+          ...optional('underlyingAcknowledged', underlyingAcknowledgedOf(evaluation)),
           // The figures are the provisional valuation's when Market Data holds a price for the Trade; the Mark and the rest stay Mark-based.
           evaluation: valuation.provisional?.evaluation ?? evaluation,
           ...optional('provisional', valuation.provisional && { ...provisionalFiguresOf(valuation.provisional), ...optional('meter', provisionalMeterOf(valuation.provisional, session.tradingDate, evaluation)) }),

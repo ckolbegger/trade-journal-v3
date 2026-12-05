@@ -1,6 +1,6 @@
 import type { ClosedTradeDetail, OpenTradeDetail, TradeDetailView } from '../../../app/types.ts';
 import { expiredOn, instrumentKey, type Instrument } from '../../../domain/instrument/index.ts';
-import { isAcknowledgedUnavailablePrice, text, unavailableWords } from '../../calculation-words.ts';
+import { text, unavailableWords } from '../../calculation-words.ts';
 import { parseDecimal, type Rational } from '../../../domain/values/index.ts';
 import { decimalMoney, decimalUnderlyingPrice, money, shortDate, underlyingPrice } from '../../format.ts';
 import { toWorkspaceLocal } from '../../../domain/time/index.ts';
@@ -299,15 +299,12 @@ function notesOf({ timeZone }: TodayInput, view: OpenTradeDetail): TodayDrawerPr
   const held = heldEntryOf(evaluation);
   const stale = held?.price.kind === 'None' ? held.price.olderMark : undefined;
   const heldInstrument = heldInstrumentOf(view);
-  // The Underlying the Trade watches only as an option's Underlying: a stock Trade's own Instrument is its held one.
   const underlyingStock: Instrument = { kind: 'Stock', symbol: view.plan.underlying };
-  const underlying = underlyingOnly(watchedOf(view), underlyingStock) ? underlyingStock : undefined;
   // The same words for each Mark, the Underlying's (the table's first row) before the contract's.
   const acknowledgmentOf = (instrument: Instrument): string =>
     `${text(unavailableWords({ reason: 'AcknowledgedUnavailable', instrument, date: evaluation.valuationDate }, 'sentence', timeZone), timeZone)}: your acknowledgment, not a price`;
-  const underlyingPrice = underlying && entryOf(evaluation, underlying)?.price;
   const acknowledged = [
-    ...(underlyingPrice && isAcknowledgedUnavailablePrice(underlyingPrice) ? [acknowledgmentOf(underlyingStock)] : []),
+    ...(view.current.underlyingAcknowledged ? [acknowledgmentOf(underlyingStock)] : []),
     ...(markResolution?.kind === 'AcknowledgedUnavailable' && heldInstrument ? [acknowledgmentOf(heldInstrument)] : []),
   ];
   if (!stale && acknowledged.length === 0) return undefined;

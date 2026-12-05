@@ -383,3 +383,28 @@ ocr of T10P.12 (session baa3e161): complete, 44 files, 3 findings. `evidence/D10
 | medium | bug | `src/coordinators/trade-views/trade-views.ts:534` | `noLotsAfterMarksOf` infers a Mark from `marketValue.kind === 'Value'`, wrong when every Lot opened after the Mark's close | Wrong: the old `observation.mark` came from `usableMark`, already null when the Lots opened after the close, so the result is today's; `option-views.test.ts` covers it | dismissed |
 
 **Suite run `t10p.12`** (at `e593384c`; browser-auto `4d696a85` chose the full tier: "first matching path since 4d696a85: src/ui/cockpit/drawers/today.props.ts"): unit 292 files / 3562 tests pass; integration 180 / 462 pass; browser-1 129 pass (6.0 m), browser-2 79 pass (4.6 m), browser-3 55 pass (3.4 m), browser-4 193 pass, 4 skipped (5.6 m), browser-5 68 pass (1.7 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
+
+## T10P.13 — Valuation gives `evaluate` its observations (Full)
+
+Commit `193d7974` (38 files). Base `5a86e122`. Five cases: three valid reds; **two first-run passes, flagged** (built by T10P.12's `evaluate`, which ignores observations for Instruments not required): "no frame for a Planned, Closed or expired-contract Trade" (mutation: `observationsOf` reads the held Positions' frames when nothing is required; failed `expected [ { on: 'store', …(2) }, …(2) ] to deeply equal []`) and "the dated line gets one observation per requirement" (mutation: `datedLineOf` passes only the contract's; failed `Error: evaluate: no observation was given for the required Instrument XYZ`), both restored. Unit 2705 to 2710 in the scoped run (five added, none removed); integration 462. 16 snapshots: 158 keys removed (`details[].current.mark` 42, `underlyingMark` 12, `underlyingMarkResolution` 12, `reviewTrades[].frame` 92), none added, no value changed. Stored-data diffs and removal greps empty.
+
+Main session's rulings (for the final report):
+- `reviewTrades[].frame` (92 keys) is the Review card's `frame` that section 1.5 line 209 names "if `figuresOf` built it"; line 191 did not count it. Accepted.
+- A352 reads: `d11/open-recovery.test.ts:55,102` now read the Bar from the card's replay Mark for the Review Date (`:102` gained a `toBeDefined()`); `daily-review.test.ts`'s `closeInstant` check on the removed `frame` has no entry equivalent (its `valuationDate` is still asserted); `savedAt` and `correctionReason` are read from `markResolution.mark`. Accepted, recorded for review.
+- `TradeValuation.frame` stays until T10P.15, now the held Instrument's frame (the first Position with open Lots, `evaluate`'s rule).
+- **Screen change found, carried out as bug task T10P.13-B1** (ocr reported it too, Valid; the plan's "nothing changes on screen" is the requirement; no user decision): the Today drawer's "acknowledged unavailable" note ("your acknowledgment, not a price") no longer shows when the Underlying was acknowledged unavailable for the Expected Mark Date and also has a Provisional Price, since the note now reads the provisional evaluation's entry. Reachable (acknowledge yesterday's Mark, then Get latest prices during today's session); no case or spec pinned it. B1 pins it with a case and restores it.
+- Browser (decision 143): 40 spec files, 192 tests pass; per-file counts partly given.
+
+### T10P.13-B1
+
+From ocr of T10P.13 (Valid) and the subagent's own report. Restore the Today drawer's "acknowledged unavailable" note for an Underlying acknowledged unavailable for the Expected Mark Date that also has a Provisional Price, as at `5a86e122`, with a case that pins it (red first). Words unchanged.
+
+Done. The view now carries `current.underlyingAcknowledged` (true only when the Mark-based evaluation's Underlying-only entry is acknowledged unavailable), and the Today drawer's note reads it alone, in place of the current price's kind. Red: provisional.test.ts "should keep the Underlying's Mark acknowledged unavailable on Trade Detail" (expected undefined to be true); green after. Checks: typecheck, tsc6, lint, lint:deps exit 0; vitest trade-analysis, coordinators, ui 2712 passed; test:integration 462 passed; verify:fixtures OK (no regeneration); dump.json and src/persistence diffs empty; T10P.13's three greps print nothing. Browser: 14 spec files that check or make an acknowledgment, 45 passed.
+
+## T10P.13
+
+ocr of T10P.13 (session 15f6657d): complete, 21 files, 1 finding. `evidence/D10P/ocr/T10P.13-193d7974.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | bug | `src/ui/cockpit/drawers/today.props.ts:310` | The Today drawer's "acknowledged unavailable" note for the Underlying is lost when that Underlying also has a Provisional Price: Detail shows the provisional evaluation, whose Underlying entry is a Provisional Price | Valid (the subagent had reported the same); reachable; the held contract's note is unaffected | bug task T10P.13-B1 (replaces the follow-on the main session had defined for it) |

@@ -293,11 +293,10 @@ describe('Today drawer: the Marks table (W29)', () => {
     const acknowledged = { kind: 'AcknowledgedUnavailable' as const, acknowledgment };
     const CONTRACT_NOTE = 'Mark acknowledged unavailable for XYZ Nov 20 $55 Call on Fri Oct 16: your acknowledgment, not a price';
     const UNDERLYING_NOTE = 'Mark acknowledged unavailable for XYZ on Fri Oct 16: your acknowledgment, not a price';
-    // The Underlying's acknowledgment is its entry's price: none, for the reason the trader gave.
+    // The view says the Underlying's Mark was acknowledged unavailable (T10P.13-B1), whatever price its entry now holds.
     const fridayView = ({ underlyingAcknowledged, ...current }: { readonly markResolution?: OpenTradeDetail['current']['markResolution']; readonly underlyingAcknowledged?: true }): OpenTradeDetail => {
       const view = withColumns(openAt('2026-10-16', '2026-10-16T20:00:00Z', '3.40'), '2026-10-16', '2026-10-15');
-      const instruments = underlyingAcknowledged ? view.current.evaluation.instruments.map((entry) => (entry.instrument.kind === 'Stock' ? { ...entry, price: { kind: 'None' as const, reason: 'AcknowledgedUnavailable' as const } } : entry)) : view.current.evaluation.instruments;
-      return { ...view, current: { ...view.current, ...current, evaluation: { ...view.current.evaluation, instruments } } };
+      return { ...view, current: { ...view.current, ...current, ...(underlyingAcknowledged && { underlyingAcknowledged }) } };
     };
     const noteTexts = () => [...document.querySelectorAll('.grid-note')].map((note) => note.textContent);
 
@@ -305,6 +304,13 @@ describe('Today drawer: the Marks table (W29)', () => {
       drawer(fridayView({ underlyingAcknowledged: true }), replayOfOc([sessionOf('2026-10-15', '51.80', '2.90')]));
       expect(noteTexts()).toEqual([UNDERLYING_NOTE]);
       expect(screen.getByRole('table').compareDocumentPosition(screen.getByText(UNDERLYING_NOTE)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("should note the Underlying's acknowledged Mark while a Provisional Price is its current price, T10P.13-B1", () => {
+      const view = fridayView({ underlyingAcknowledged: true });
+      const instruments = view.current.evaluation.instruments.map((entry) => (entry.instrument.kind === 'Stock' ? { ...entry, price: { kind: 'ProvisionalPrice' as const, instrument: entry.instrument, tradingDate: '2026-10-16', asOf: '2026-10-16T15:00:00Z', price: '52.00', observedAt: '2026-10-16T14:55:00Z' } } : entry));
+      drawer({ ...view, current: { ...view.current, evaluation: { ...view.current.evaluation, instruments } } });
+      expect(noteTexts()).toEqual([UNDERLYING_NOTE]);
     });
 
     it('should note both acknowledged Marks in the table order, the Underlying first', () => {
