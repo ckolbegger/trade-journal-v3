@@ -9,10 +9,10 @@ import { abs, marksWord, plannedLegOf, watchedOf } from '../../screens/trade-det
 import { PnlCardView } from './pnl-card.tsx';
 import type { PnlCardProps, Tone } from './pnl.types.ts';
 
-// The slice of the replay this card reads (A211): each completed session's change in Trade P&L since the previous session with a figure,
-// oldest first. It is declared here because a UI file may not import the coordinator's type; `TradeReplayView` is assignable to it.
+// The slice of the replay this card reads: the Trade's Change on Marks alone, from Valuation (Q19), against the session just before. It is
+// declared here because a UI file may not import the coordinator's type; `TradeReplayView` is assignable to it.
 export interface PnlReplay {
-  readonly sessions: readonly { readonly change: { readonly since: string; readonly dollars: Rational } | null }[];
+  readonly change?: { readonly trade?: { readonly since: string; readonly dollars: Rational } };
 }
 
 const ZERO = Rational.of(0n);
@@ -46,7 +46,8 @@ function datedLineProps(view: OpenTradeDetail): Pick<PnlCardProps, 'datedLine' |
 
 function openProps(view: OpenTradeDetail, replay: PnlReplay | undefined, timeZone: string | undefined): Omit<PnlCardProps, 'name'> {
   const pnl = view.current.evaluation.currentMarkedPnl;
-  const change = replay?.sessions.at(-1)?.change;
+  // The Detail's own Change while the figure is provisional, else the replay's: chosen by which is present, then read as given.
+  const change = (view.current.change ?? replay?.change)?.trade;
   // Before any Marks, Trade Views names the session whose close brings them (revision 90); the card infers nothing.
   const { firstMarksDue } = view.current;
   if (firstMarksDue !== undefined) return { figure: NO_FIGURE, line: `Trade P&L once the ${shortDate(firstMarksDue)} session ends`, openLine: openLineOf(view) };
@@ -80,7 +81,7 @@ function closedProps(view: ClosedTradeDetail): Omit<PnlCardProps, 'name'> {
   };
 }
 
-// The adapter from a Detail to the P&L card's plain props (A216, W3, W4). The change line needs the replay (T8P.22 passes it).
+// The adapter from a Detail to the P&L card's plain props (A216, W3, W4). The change line needs the replay on Marks alone (T8P.22 passes it).
 export function pnlProps(view: TradeDetailView, replay?: PnlReplay, timeZone?: string): PnlCardProps {
   return { name: 'Trade P&L', ...figuresOf(view, replay, timeZone) };
 }

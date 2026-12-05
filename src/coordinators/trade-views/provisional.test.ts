@@ -542,7 +542,7 @@ describe("each Instrument's Change, built once (design 5.3)", () => {
     if (replayed.kind !== 'Ready' || !('sessions' in replayed.view)) throw new Error('expected a replay');
 
     // XYZ: 53.25 against Tuesday's 52.50. The call: Tuesday had no Mark, so nothing, not 2.60 against Monday's 2.20.
-    expect(replayed.view.change).toEqual([{ instrumentKey: 'XYZ', dollars: Rational.of(3n, 4n) }]);
+    expect(replayed.view.change?.instruments).toEqual([{ instrumentKey: 'XYZ', dollars: Rational.of(3n, 4n) }]);
   }, 60_000);
 
   it('should give each Instrument Change while provisional as its Provisional Price minus the newest completed session Mark, T11.36-D11', async () => {
@@ -555,7 +555,7 @@ describe("each Instrument's Change, built once (design 5.3)", () => {
     const detail = await book.detailOf(tradeId);
 
     // The call: 2.50 against Monday's 2.20. XYZ is valued from its Mark, so it has no Change.
-    expect(detail.current.change).toEqual([{ instrumentKey: CALL_KEY, dollars: Rational.of(3n, 10n) }]);
+    expect(detail.current.change?.instruments).toEqual([{ instrumentKey: CALL_KEY, dollars: Rational.of(3n, 10n) }]);
   });
 
   it('should give the Settlement Due Underlying row Change the same way', async () => {

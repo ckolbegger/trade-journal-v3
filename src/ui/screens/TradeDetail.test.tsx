@@ -162,9 +162,9 @@ describe('Trade Detail: the replay read (P95)', () => {
   it('should read replayTrade with the Detail\'s binding and fill the change line, the Today comparison, Price History and the Journal cards from it', async () => {
     const user = userEvent.setup();
     const facade = show();
-    // The change line, in the rail's P&L card.
-    const rail = await screen.findByRole('region', { name: 'State of play' });
-    expect(await within(rail).findByText('+$200.00 since Mon Oct 12')).toBeTruthy();
+    // The replay's own text, once it has arrived: the tab's count of sessions without Marks.
+    await screen.findByRole('region', { name: 'State of play' });
+    expect(await within(screen.getByRole('tab', { name: 'Price History' })).findByText('2')).toBeTruthy();
     expect(facade.TradeViewsAndReporting.replayTrade).toHaveBeenCalledTimes(1);
     expect(facade.TradeViewsAndReporting.replayTrade).toHaveBeenCalledWith({ tradeId: 'trade-1', binding: BINDING });
     // The Today table: Thursday's Mark from the replay, and Wednesday, which had none, a dash.
@@ -197,8 +197,8 @@ describe('Trade Detail: the replay read (P95)', () => {
       .mockResolvedValueOnce({ kind: 'ChangedDuringAssembly' } as never)
       .mockResolvedValue({ kind: 'Ready', view: replay(), binding: moved } as never);
     renderWith(facade);
-    const rail = await screen.findByRole('region', { name: 'State of play' });
-    expect(await within(rail).findByText('+$200.00 since Mon Oct 12')).toBeTruthy();
+    await screen.findByRole('region', { name: 'State of play' });
+    expect(await within(screen.getByRole('tab', { name: 'Price History' })).findByText('2')).toBeTruthy();
     expect(facade.TradeViewsAndReporting.getTradeDetail).toHaveBeenCalledTimes(2);
     expect(facade.TradeViewsAndReporting.replayTrade).toHaveBeenCalledTimes(2);
     // The second replay is read with the second Detail's binding.
@@ -214,7 +214,8 @@ describe('Trade Detail: the replay read (P95)', () => {
     const rail = await screen.findByRole('region', { name: 'State of play' });
     expect(within(rail).getByRole('heading', { name: 'XYZ', level: 1 })).toBeTruthy();
     expect(within(rail).getByRole('region', { name: 'Needs you' })).toBeTruthy();
-    expect(within(rail).queryByText(/since Mon Oct 12/)).toBeNull();
+    expect(within(screen.getByRole('tab', { name: 'Price History' })).queryByText('2')).toBeNull();
+    expect(screen.queryByRole('table', { name: 'Marks', hidden: true })).toBeNull();
     expect(screen.getByRole('tabpanel', { name: 'Today' })).toBeTruthy();
     // Price History and Journal show the existing Loading words in their own panels, hidden or not, and the old Journal list is not shown instead.
     const panelOf = (id: string) => document.getElementById(`drawer-panel-${id}`)!;
@@ -223,7 +224,7 @@ describe('Trade Detail: the replay read (P95)', () => {
     expect(panelOf('price-history').hidden).toBe(true);
 
     arrive({ kind: 'Ready', view: replay(), binding: BINDING });
-    expect(await within(rail).findByText('+$200.00 since Mon Oct 12')).toBeTruthy();
+    expect(await within(screen.getByRole('tab', { name: 'Price History' })).findByText('2')).toBeTruthy();
     expect(screen.queryAllByText('Loading the Trade…')).toEqual([]);
   });
 
@@ -880,7 +881,7 @@ describe('Replay: audit navigation (W46)', () => {
     const load = await arrivalHeld();
     await user.click(screen.getByRole('tab', { name: 'Position' }));
     await load();
-    await screen.findAllByText('+$200.00 since Mon Oct 12');
+    await screen.findByRole('table', { name: 'Marks', hidden: true });
     expect(screen.getByRole('tab', { selected: true }).getAttribute('aria-label')).toBe('Position');
     expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Position' }));
   });

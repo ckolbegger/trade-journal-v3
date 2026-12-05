@@ -2,7 +2,7 @@ import type { Instrument, OptionInstrument } from '../../domain/instrument/index
 import type { CalculationResult, IncoherentFact, KeyMoment, PlanCall, ReplayedSession, ReplayResult } from '../../domain/trade-analysis/index.ts';
 import type { Rational } from '../../domain/values/index.ts';
 import type { AcknowledgmentVersion } from '../../modules/market-data/index.ts';
-import type { InstrumentChange, MeterReading } from '../valuation/index.ts';
+import type { Change, MeterReading } from '../valuation/index.ts';
 import type { ReadViewResult, TradeDetailNarrativeItem, ViewBinding } from './view-types.ts';
 
 // D08P's slice of `replayTrade` (P94, P95, A211 to A213): per completed session, the Position held, the realized
@@ -144,9 +144,10 @@ export interface TradeReplayView {
   // A260: the meter's reading of an Open Trade at its latest session, with the session before's result from this replay (P130). Absent for a
   // Closed Trade and for one with a contract due for settlement. Additive.
   readonly meter?: MeterReading;
-  // The Marks table's Change cells on Marks alone, per Instrument: its Mark in the newest session against its Mark in the session just before (T10P.17). Present for an
-  // Open Trade whose newest session is the Today column's; an Instrument with no Mark in either session has no entry.
-  readonly change?: readonly InstrumentChange[];
+  // The Changes on Marks alone, from the session just before the newest (Q19): the Trade's, for the P&L card's since line, none when either session has no
+  // figure; and the Marks table's, per Instrument: its Mark in the newest session against its Mark in the session just before, only while the newest session is
+  // the Today column's, and none for an Instrument with no Mark in either (T10P.17). Absent for a Closed Trade.
+  readonly change?: Change;
 }
 
 export type ReplayNotApplicable =

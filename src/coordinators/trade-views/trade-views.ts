@@ -39,7 +39,7 @@ import { payoffOf } from '../settlement.ts';
 import { assembleReplay } from '../replay/index.ts';
 import type { ReplayNotApplicable, ReplaySession, ReplayTradeRequest, ReplayTradeResult, TradeReplayView } from './replay-view.ts';
 import type { ReadViewResult, TradeDetailDebt, TradeDetailNarrativeItem, ViewBinding } from './view-types.ts';
-import { attentionOf, byAttention, change, changesOf, holdsBefore, meter, planExitFactsOf, provisionalChangesOf, valueTrade, type Attention, type DatedLine, type InstrumentChange, type PlanExitFacts, type MeterReading, type SettlementItem } from '../valuation/index.ts';
+import { attentionOf, beforeOfClose, byAttention, change, changesOf, holdsBefore, meter, planExitFactsOf, provisionalChangeOf, tradeChangeOf, valueTrade, type Attention, type Before, type Change, type DatedLine, type InstrumentChange, type PlanExitFacts, type MeterReading, type SettlementItem } from '../valuation/index.ts';
 
 export interface TradeViewsDeps {
   readonly persistence: Persistence;
@@ -284,9 +284,10 @@ export interface OpenCurrentEvaluation {
   readonly provisionalLabel?: ProvisionalLabel;
   // Present while `evaluation` is valued from Provisional Prices: the Stop-to-Target meter's reading from the prices, with the last close's result as its earlier one.
   readonly meter?: MeterReading;
-  // Present while `evaluation` is valued from Provisional Prices: each Instrument's Provisional Price less the newest completed session's Mark (T11.36-D11);
-  // an Instrument with none has no entry. On Marks alone the Replay's `change` gives the Marks table's Change.
-  readonly change?: readonly InstrumentChange[];
+  // Present while `evaluation` is valued from Provisional Prices (Q19): the Trade's Change from the newest completed session's result, none when that
+  // session has no figure (the P&L card's since line), and each Instrument's Provisional Price less that session's Mark (T11.36-D11); an Instrument with
+  // none has no entry. On Marks alone the Replay's `change` gives them.
+  readonly change?: Change;
   // The trading date whose close brings the Trade's first Marks: present only while no session's Marks have valued it
   // (no dated line, every Lot at entry, nothing settling) and its figures wait on that close, not on a Mark (revision 90).
   readonly firstMarksDue?: string;
@@ -463,15 +464,28 @@ async function meterOf(session: MarketDataReadSession, analysis: TradeAnalysisRe
   if (whole.expectedLifecycle === 'Closed') return undefined;
   const valuation = await valueTrade(session, analysis);
   if (valuation.kind !== 'Valued' || valuation.settlement.length > 0) return undefined;
-  const before = replay.sessions.at(-2);
-  return meter(valuation.marks, before && { tradingDate: before.date, evaluation: { currentMarkedPnl: before.tradePnl, standing: before.figures?.standing } });
+  return meter(valuation.marks, replayBeforeOf(replay));
 }
 
-// The Marks table's Change cells on Marks alone: each Instrument's Mark in the newest session against its Mark in the session just before (none when that
-// session had none). They belong to the Today column's session, so there are none while that session has not ended, and none for a Closed Trade.
-function replayChangesOf(session: MarketDataReadSession, whole: DerivedTradeState, replay: TradeReplayView): readonly InstrumentChange[] | undefined {
+// The session just before the replay's newest, as Valuation's before: its Trade P&L (the realized P&L when nothing was held, the Replay's rule) and standing.
+function replayBeforeOf(replay: TradeReplayView): Before | undefined {
+  const before = replay.sessions.at(-2);
+  return before && { tradingDate: before.date, evaluation: { currentMarkedPnl: before.tradePnl, standing: before.figures?.standing } };
+}
+
+// The Changes on Marks alone, all measured against the session just before the newest (Q19): the Trade's, and the Marks table's cells, each Instrument's Mark in
+// the newest session against its Mark in the session just before (none when that session had none). The cells belong to the Today column's session, so there
+// are none while that session has not ended. A Closed Trade has no Change.
+function replayChangeOf(session: MarketDataReadSession, whole: DerivedTradeState, replay: TradeReplayView): Change | undefined {
+  const latest = replay.sessions.at(-1);
+  if (whole.expectedLifecycle === 'Closed' || !latest) return undefined;
+  const trade = tradeChangeOf({ currentMarkedPnl: latest.tradePnl }, replayBeforeOf(replay));
+  return { ...(trade && { trade }), instruments: replayInstrumentChangesOf(session, replay) };
+}
+
+function replayInstrumentChangesOf(session: MarketDataReadSession, replay: TradeReplayView): readonly InstrumentChange[] {
   const [latest, before] = [replay.sessions.at(-1), replay.sessions.at(-2)];
-  if (whole.expectedLifecycle === 'Closed' || !latest || !before || latest.date !== marksColumnsOf(session)?.today.date) return undefined;
+  if (!latest || !before || latest.date !== marksColumnsOf(session)?.today.date) return [];
   const pricesOf = (marks: ReplaySession['marks']) => marks.map(({ instrument, resolution }) => ({ instrument, price: resolution.kind === 'Available' ? resolution.mark.price : undefined }));
   return changesOf(pricesOf(latest.marks), pricesOf(before.marks));
 }
@@ -899,6 +913,8 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
         }
         const { current: shown, marks, settlement, frame, datedLine } = valuation;
         const provisionalLabel = provisionalLabelOf(shown, marks);
+        // While provisional the session just before is the newest completed one: its Marks.
+        const provisionalBefore: Before = { tradingDate: session.tradingDate, evaluation: marks };
         const current: OpenCurrentEvaluation = {
           // After its expiration date an option requires no Mark, so the module reads none and Detail reports none missing (A110, as the Review does).
           ...expectedMarkOf(session, frame),
@@ -906,8 +922,8 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
           // The figures are Valuation's `current`: the provisional valuation's when Market Data holds a price for the Trade; the Mark and the rest stay Mark-based.
           evaluation: shown,
           ...optional('provisionalLabel', provisionalLabel),
-          ...optional('meter', provisionalLabel && meter(shown, { tradingDate: session.tradingDate, evaluation: marks })),
-          ...optional('change', provisionalLabel && provisionalChangesOf(shown, marks)),
+          ...optional('meter', provisionalLabel && meter(shown, provisionalBefore)),
+          ...optional('change', provisionalLabel && provisionalChangeOf(shown, marks, provisionalBefore)),
           ...optional('datedLine', datedLine),
           // Provisional Prices value the Trade now, so no first Marks are awaited.
           ...optional('firstMarksDue', provisionalLabel ? undefined : firstMarksDueOf(session, marks, datedLine, settlement)),
@@ -948,7 +964,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
         if ('kind' in view) return { binding, view };
         // P130: an Open Trade's meter reading at its latest session; the session before is that session's neighbour in this replay (no extra read).
         const replayMeter = await meterOf(session, analysis, whole, view);
-        return { binding, view: { ...view, ...optional('meter', replayMeter), ...optional('change', replayChangesOf(session, whole, view)) } };
+        return { binding, view: { ...view, ...optional('meter', replayMeter), ...optional('change', replayChangeOf(session, whole, view)) } };
       });
       return result.kind === 'Ready' && 'kind' in result.view ? result.view : (result as ReadViewResult<TradeReplayView>);
     },
@@ -1000,7 +1016,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
           if (session && valuation) {
             if (valuation.kind !== 'Valued') return incoherentItem(summary, analysis, labelsOf(summary), valuation.findings, holdingsOf(valuation));
             const earlierValuation = earlier[i];
-            const before = beforeSession && earlierValuation?.kind === 'Valued' ? { tradingDate: beforeSession.tradingDate, evaluation: earlierValuation.marks } : undefined;
+            const before = beforeSession && earlierValuation?.kind === 'Valued' ? beforeOfClose(beforeSession.tradingDate, earlierValuation) : undefined;
             // A provisional row's meter reads the price, with the last close (the Expected Mark Date's Mark-based result) as its earlier reading.
             const rowMeter = meter(valuation.current, valuation.current !== valuation.marks ? { tradingDate: session.tradingDate, evaluation: valuation.marks } : before);
             return {

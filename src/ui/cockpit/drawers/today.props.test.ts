@@ -44,7 +44,7 @@ const session = (date: string, marks: readonly ReplayMark[]): ReplaySession => (
 // An Instrument's Change as Valuation gives it (T10P.17): the table selects it and subtracts nothing.
 const changeOf = (instrument: Instrument, amount: string) => ({ instrumentKey: instrumentKey(instrument), dollars: rational(amount) });
 
-const replayOf = (sessions: readonly ReplaySession[], change?: TodayReplay['change']): TodayReplay => ({ instruments: [MNO, PUT], sessions, ...(change && { change }) });
+const replayOf = (sessions: readonly ReplaySession[], instruments?: NonNullable<TodayReplay['change']>['instruments']): TodayReplay => ({ instruments: [MNO, PUT], sessions, ...(instruments && { change: { instruments } }) });
 
 // O-S2 (MNO's Cash-Secured Put) valued at the Thu Oct 15 Marks: put $3.20, MNO 43.00.
 const thursday = (): OpenTradeDetail => ({
@@ -178,7 +178,7 @@ describe('Today drawer: the Marks table (W29)', () => {
   const withColumns = (view: OpenTradeDetail, date: string, yesterday: string, next = false): OpenTradeDetail => ({ ...view, marksColumns: { today: { date, next }, yesterday } });
   // One session of both Instruments' Marks.
   const sessionOf = (date: string, xyz: string | undefined, call: string | undefined): ReplaySession => session(date, [mark(XYZ, xyz), mark(CALL, call)]);
-  const replayOfOc = (sessions: readonly ReplaySession[], change?: TodayReplay['change']): TodayReplay => ({ instruments: [XYZ, CALL], sessions, ...(change && { change }) });
+  const replayOfOc = (sessions: readonly ReplaySession[], instruments?: NonNullable<TodayReplay['change']>['instruments']): TodayReplay => ({ instruments: [XYZ, CALL], sessions, ...(instruments && { change: { instruments } }) });
   const bothChanged = [changeOf(XYZ, '0.50'), changeOf(CALL, '0.20')];
   const tableCells = () => {
     const table = screen.getByRole('table');

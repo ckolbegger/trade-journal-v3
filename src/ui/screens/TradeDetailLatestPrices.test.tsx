@@ -93,7 +93,7 @@ const provisionalDetail = (atMark: readonly string[] = [], expectedMarkDate?: st
   const instruments = atMark.length > 0 ? view.current.evaluation.instruments : view.current.evaluation.instruments.map((entry) => ({ ...entry, price: { kind: 'ProvisionalPrice', price: '57.80', observedAt: PRICES_AT } }));
   return {
     ...view,
-    current: { ...view.current, ...(expectedMarkDate && { expectedMarkDate }), evaluation: { ...view.current.evaluation, instruments }, provisionalLabel: { oldestPriceAt: PRICES_AT, someAtMark: atMark.length > 0 }, change: atMark.length > 0 ? [] : [{ instrumentKey: 'XYZ', dollars: Rational.of(24n, 5n) }] },
+    current: { ...view.current, ...(expectedMarkDate && { expectedMarkDate }), evaluation: { ...view.current.evaluation, instruments }, provisionalLabel: { oldestPriceAt: PRICES_AT, someAtMark: atMark.length > 0 }, change: { instruments: atMark.length > 0 ? [] : [{ instrumentKey: 'XYZ', dollars: Rational.of(24n, 5n) }] } },
   } as unknown as TradeDetailView;
 };
 

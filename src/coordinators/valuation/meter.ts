@@ -37,7 +37,13 @@ function shareOf(pnl: Rational, fraction: Rational): NonNullable<MeterNowReading
 
 const directionOf = (now: Rational, then: Rational): 'Up' | 'Down' | 'Level' => ['Down' as const, 'Level' as const, 'Up' as const][now.compare(then) + 1]!;
 
-export function meter(evaluation: TradeEvaluation, before?: { readonly tradingDate: string; readonly evaluation: Pick<TradeEvaluation, 'currentMarkedPnl'> & Partial<Pick<TradeEvaluation, 'standing'>> }): MeterReading {
+// The session just before: its date and the Trade's result and standing then (Valuation's one "before", design record 5.3).
+export interface Before {
+  readonly tradingDate: string;
+  readonly evaluation: Pick<TradeEvaluation, 'currentMarkedPnl'> & Partial<Pick<TradeEvaluation, 'standing'>>;
+}
+
+export function meter(evaluation: TradeEvaluation, before?: Before): MeterReading {
   const { outcomes, standing } = evaluation;
   if (!outcomes || !standing) throw new Error('meter: the evaluation carries no outcomes or standing');
   const now: MeterReading['now'] =

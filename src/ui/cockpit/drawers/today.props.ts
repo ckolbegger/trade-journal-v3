@@ -27,7 +27,7 @@ export interface TodayReplay {
   readonly instruments: readonly Instrument[];
   readonly sessions: readonly Session[];
   // Each Instrument's Change on Marks alone; an Instrument with none has no entry.
-  readonly change?: readonly InstrumentChange[];
+  readonly change?: { readonly instruments: readonly InstrumentChange[] };
 }
 
 interface InstrumentChange {
@@ -85,7 +85,7 @@ function marksOf({ replay, timeZone }: TodayInput, view: OpenTradeDetail): Today
   // A Change is given while a Provisional Price is Today's price (the Detail's), else on Marks alone (the replay's).
   const changes = view.current.change ?? replay.change;
   const change = (instrument: Instrument): string => {
-    const dollars = changes?.find((c) => c.instrumentKey === instrumentKey(instrument))?.dollars;
+    const dollars = changes?.instruments.find((c) => c.instrumentKey === instrumentKey(instrument))?.dollars;
     return dollars ? signed(underlyingOnly(watched, instrument) ? underlyingPrice : money)(dollars) : '—';
   };
   return {

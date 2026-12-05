@@ -26,14 +26,8 @@ function oc3(): OpenTradeDetail {
   return { ...view, current: { ...view.current, evaluation: { ...view.current.evaluation, currentMarkedPnl: cents(18805n) } } };
 }
 
-// Wednesday's session changed by +$169.35 since Monday's, as the replay's newest session reports it.
-const sinceMonday: PnlReplay = {
-  sessions: [
-    { change: null },
-    { change: null },
-    { change: { since: '2026-10-12', dollars: Rational.of(16935n, 100n) } },
-  ],
-};
+// The Trade changed by +$169.35 since Monday's session, as the replay's Change (Valuation's, from the session just before) reports it.
+const sinceMonday: PnlReplay = { change: { trade: { since: '2026-10-12', dollars: Rational.of(16935n, 100n) } } };
 
 function show(view: TradeDetailView, replay?: PnlReplay) {
   render(createElement(PnlCard, { view, timeZone: 'America/New_York', ...(replay && { replay }) }));
@@ -55,6 +49,18 @@ describe('P&L card (W3, W4)', () => {
 
     // A stock Trade counts shares (A221).
     expect(within(show(openDetailOf([PC1, PC2]))).getByText('100 of 100 shares open')).toBeTruthy();
+  });
+
+  it('should take the since line from the Detail Change while provisional, and show none when that Change has no Trade change', () => {
+    const detail = oc3();
+    const provisional = (change: NonNullable<typeof detail.current.change>) => ({ ...detail, current: { ...detail.current, provisionalLabel: { oldestPriceAt: '2026-10-15T15:40:00Z', someAtMark: false }, change } });
+    // The Provisional Price's result less the newest completed session's, dated that session: not the replay's own change, which is Mark-based.
+    const card = show(provisional({ trade: { since: '2026-10-14', dollars: Rational.of(100n) }, instruments: [] }), sinceMonday);
+    expect(within(card).getByText('+$100.00 since Wed Oct 14')).toBeTruthy();
+    expect(within(card).queryByText(/since Mon Oct 12/)).toBeNull();
+    cleanup();
+    // The newest completed session has no figure: no line, and the replay's is not reached for.
+    expect(show(provisional({ instruments: [] }), sinceMonday).querySelector('.pnl-line')).toBeNull();
   });
 
   it('should show the reason at the figure length and no change line when the current Trade P&L is unavailable', () => {
