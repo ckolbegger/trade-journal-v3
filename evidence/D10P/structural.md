@@ -434,3 +434,20 @@ ocr of T10P.14 (session 127f13aa): complete, 2 files, no findings. `evidence/D10
 ocr of T10P.14-D1 (session 22ab31d0): complete, 1 file, no findings. `evidence/D10P/ocr/T10P.14-D1-147b80cd.json`.
 
 **Suite run `t10p.14`** (covers T10P.14 and T10P.14-D1, at `147b80cd`; browser-auto `2c52be18` chose the task tier: "no changed path since 2c52be18 is on the full-tier list"): unit 292 files / 3571 tests pass; integration 180 / 462 pass; browser `@every-task` 5 pass (14.5 s; no `e2e/d10p` folder); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
+
+## T10P.15 — `valueTrade` returns `current` and `marks` (Full)
+
+Commit `6d67f3fb` (8 files). Base `da8908ab`. Four cases, four valid reds (one earlier red row was a fixture error, noted in the log, and rerun). No first-run passes. Unit 3403 to 3407 in the scoped run (none removed); integration 462. No snapshot changed. `TradeValuation` Valued is `{ state, current, marks, settlement, gaps, frame?, datedLine? }`; with no Provisional Prices `current` is `marks` (the same object); `ProvisionalValuation` is gone; settlement, the Plan Exit facts and the sale's measure read `marks`. Browser (decision 143): 32 spec files, 108 tests pass.
+
+Main session's rulings (for the final report):
+- **The UI lines T10P.15 lists as merges** (`today.props.ts:76,80,240`, `needs-you.props.ts:44,52`, `TradeList.tsx:346`) were already at `claude-opus-5.5-d11` reads of the view's `current.provisional` figures and its `provisional.prices.find` lookups, which section 1.5 (line 77) and T10P.18 assign to T10P.18. The merges between two evaluations, in Trade Views, are gone. Left for T10P.18, accepted.
+- **Case 2's figures**: the file's Long Call (2 contracts; current +$98.70 from a Provisional Price, marks +$38.70) instead of O-C3's "$250.00 and $188.05", which came from the design's deleted temporary test. Same rule, a recordable Trade. Accepted. Case 1's name still says "O-C3"; to tech debt.
+- **Case 4 drops "a sale's measure"**: `measureSale` asks `valueTrade` for no Provisional Prices, so its `current` and `marks` are one evaluation; it now reads `marks` by name, and no case could fail on it. Accepted.
+- **`frame` and `gaps` stay** on `TradeValuation` (the interface line at section 1.3 line 99 omits them, but no removal assigns them; `frame` feeds the Open list's `expectedMarkOf`). Accepted; the gate's unused-code audit checks them.
+- `provisionalMeterOf` and the Open list's inline meter remain for T10P.16.
+
+## T10P.15
+
+ocr of T10P.15 (session e8bccdd6): complete, 7 files, no findings. `evidence/D10P/ocr/T10P.15-6d67f3fb.json`.
+
+**Suite run `t10p.15`** (at `6d67f3fb`; browser-auto `da8908ab` chose the task tier: "no changed path since da8908ab is on the full-tier list"): unit 292 files / 3575 tests pass; integration 180 / 462 pass; browser `@every-task` 5 pass (13.7 s); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
