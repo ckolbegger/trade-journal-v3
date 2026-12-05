@@ -362,3 +362,5 @@ Light (decision 122): no ocr, no suite run. The rule is `legsReadSelectors` in `
 | `npm run lint:deps` | exit 0: no dependency violations, `lint:deps OK (src)`. (First run without `legsReadExemptRules` in the default export flagged the allowed folders; fixed.) |
 
 Note: the first planted run also reported a wording-rule error at `TradeList.tsx:342:39` ("A price is a Mark, never a close") that a clean `npx eslint` of the restored file does not; it came with the planted line and was not investigated (not this task's rule).
+
+Main session's note on T10P.11: the planted run's extra wording-rule error (`TradeList.tsx:342:39`, "A price is a Mark, never a close") came from the planted file only (a line inserted at the top of a module, where `view` is not in scope); the restored file lints clean, and the full lint passes. `eslint.deps.config.js` also carries the exemption, since `lint:deps` reads only its default export.
