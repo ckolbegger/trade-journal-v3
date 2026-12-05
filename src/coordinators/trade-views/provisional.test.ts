@@ -484,6 +484,8 @@ describe('the meter, built once (design 5.2)', () => {
     if (list.kind !== 'Ready') throw new Error('expected Ready');
     const row = list.view.items.find((i) => i.tradeId === tradeId)!;
 
+    expect(replayed.view.meter).toBeDefined();
+    expect(replayed.view.meter?.previous?.tradingDate).toBe('2026-11-13');
     expect(replayed.view.meter).toEqual((row as OpenTradeItem).meter);
   }, 60_000);
 
@@ -505,7 +507,11 @@ describe('the meter, built once (design 5.2)', () => {
     const card = await dated.dailyReview.getTrade({ reviewDate: overview.reviewDate, tradeId: xyz.tradeId, binding: overview.binding });
     if (card.kind !== 'Ready') throw new Error('expected Ready');
 
-    expect(opened.families.find((f) => f.family === 'Trades')!.trades.find((t) => t.tradeId === tradeId)!.meter).toEqual(row.meter);
+    const cardMeter = opened.families.find((f) => f.family === 'Trades')!.trades.find((t) => t.tradeId === tradeId)!.meter;
+    expect(cardMeter).toBeDefined();
+    expect(cardMeter?.previous?.tradingDate).toBe('2026-11-13');
+    expect(cardMeter).toEqual(row.meter);
+    expect(card.trade.datedLastClose?.meter).toBeDefined();
     expect(card.trade.datedLastClose?.meter?.now.kind).toBe('Value');
     expect(card.trade.datedLastClose?.meter).not.toHaveProperty('previous');
   }, 60_000);
