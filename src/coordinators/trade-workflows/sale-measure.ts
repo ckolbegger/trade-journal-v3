@@ -62,7 +62,7 @@ export async function measureSale(
   if (!measurePlanExit({ held, change: { side, quantity }, conditions: [], heldPast: [] })) return undefined;
   const session = await deps.marketData.openReadSession({ kind: 'Current', asOf: deps.clock.now() });
   const valuation = await valueTrade(session, analysis);
-  const conditions = valuation.kind === 'Valued' ? planExitConditionsOf(valuation.evaluation, first.instrument) : [];
+  const conditions = valuation.kind === 'Valued' ? planExitConditionsOf(valuation.marks, first.instrument) : [];
   const { actions, snapshot } = await deps.journal.queryActionHistory({ tradeId: analysis.tradeId });
   // A Hold counts when its Review Date is earlier than the sale's own exchange-local date, whatever session the latest Marks belong to.
   // The sale's moment is its earliest Execution's, as recordPositionChange takes it for the reflections, whatever order they arrive in.

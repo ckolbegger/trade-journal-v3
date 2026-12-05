@@ -146,7 +146,7 @@ function dayChangeOf(ranked: readonly { readonly valuation: ValuedTrade | undefi
   if (markMissing) return { kind: 'Unavailable' };
   let change = Rational.of(0n);
   for (const { valuation, before } of ranked) {
-    const now = valuation?.evaluation.currentMarkedPnl;
+    const now = valuation?.marks.currentMarkedPnl;
     if (now?.kind !== 'Value') return { kind: 'Unavailable' };
     const earlier = before?.evaluation.currentMarkedPnl;
     const exposureStart = valuation?.state.exposureStart;
@@ -336,7 +336,7 @@ function reviewItem({ summary, derivation, integrity, valuation, before }: Eligi
   if (!valuation) throw new Error(`Trade ${summary.tradeId} was not valued`);
   const held = derivation.summary;
   const exitCarry = lastAction?.action === 'Exit' ? exitCarryOf(integrity, lastAction.reviewDate) : undefined;
-  const item: ReviewTradeItem = { ...identity, ...(held && { summary: held }), ...(exitCarry && { exitCarry }), ...attentionOf(derivation, valuation.evaluation, integrity.findings, lastAction) };
+  const item: ReviewTradeItem = { ...identity, ...(held && { summary: held }), ...(exitCarry && { exitCarry }), ...attentionOf(derivation, valuation.marks, integrity.findings, lastAction) };
   return { item, valuation, before };
 }
 
@@ -427,7 +427,7 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
           read.beforeSession && valueTrade(read.beforeSession, analysis, { factsAtClose: true, skipDatedLine: true }),
         ]);
         if (valuation.kind === 'Unavailable') return { summary, analysis, integrity, derivation: { kind: 'IncoherentFacts', findings: valuation.findings, plannedLegs: valuation.plannedLegs } };
-        const before = read.beforeSession && earlier?.kind === 'Valued' ? { tradingDate: read.beforeSession.tradingDate, evaluation: earlier.evaluation } : undefined;
+        const before = read.beforeSession && earlier?.kind === 'Valued' ? { tradingDate: read.beforeSession.tradingDate, evaluation: earlier.marks } : undefined;
         return { summary, analysis, integrity, derivation: valuation.state, valuation, ...(before && { before }) };
       }),
     );
@@ -543,7 +543,7 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
     const runs = await Promise.all(
       ranked.map(async ({ item, valuation }) => {
         const entry = byId.get(item.tradeId)!;
-        const roles = (['Stop', 'Target'] as const).filter((role) => valuation !== undefined && crossedNow(valuation.evaluation, role));
+        const roles = (['Stop', 'Target'] as const).filter((role) => valuation !== undefined && crossedNow(valuation.marks, role));
         if (roles.length === 0 || entry.integrity.kind !== 'Derived' || entry.analysis.positionChanges.length === 0) return [];
         const replayed = await assembleReplay(deps, entry.analysis, entry.integrity, read, { withJournal: false });
         const last = 'kind' in replayed ? undefined : replayed.sessions.at(-1);
@@ -700,7 +700,7 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
         ...item,
         progress: progressOf(item.tradeId),
         ...(valuation?.state.positions.some(({ contractStatus }) => contractStatus === 'DueToday') && { expiresOnReviewDate: true as const }),
-        ...(valuation && { meter: meterReadingOf(valuation.evaluation, before), figures: { riskToStop: valuation.evaluation.ongoingRiskToStop, pnl: valuation.evaluation.currentMarkedPnl, rewardRiskNow: valuation.evaluation.rewardRiskNow }, pnl: { dollars: valuation.evaluation.currentMarkedPnl, planR: valuation.evaluation.currentMarkedPnlInPlanR, change: dayChangeOf([{ valuation, before }], false, reviewDate, read.previousSessionDate !== undefined) } }),
+        ...(valuation && { meter: meterReadingOf(valuation.marks, before), figures: { riskToStop: valuation.marks.ongoingRiskToStop, pnl: valuation.marks.currentMarkedPnl, rewardRiskNow: valuation.marks.rewardRiskNow }, pnl: { dollars: valuation.marks.currentMarkedPnl, planR: valuation.marks.currentMarkedPnlInPlanR, change: dayChangeOf([{ valuation, before }], false, reviewDate, read.previousSessionDate !== undefined) } }),
       }),
     );
     const families: ReviewFamily[] = [
@@ -740,7 +740,7 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
           : {
               instruments: acknowledged.map((row) => row.instrument),
               trades: affected.map(({ item }) => item.tradeId),
-              families: unavailableFamilies(affected.flatMap(({ valuation }) => (valuation ? [valuation.evaluation] : []))),
+              families: unavailableFamilies(affected.flatMap(({ valuation }) => (valuation ? [valuation.marks] : []))),
             };
       if (settledLater.size > 0) return { kind: 'CompleteWithSettlementToRecord', trades: [...settledLater], ...(unavailable && { unavailable }) };
       return unavailable ? { kind: 'CompleteWithUnavailableMarks', ...unavailable } : { kind: 'Complete' };
@@ -971,7 +971,7 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
     const since = await unreviewedSince(read, actions.earlier?.at(-1)?.reviewDate, valuation?.state.exposureStart);
     // A309: the Plan Exit facts. What is held is the whole lifetime's; the conditions' status is at the Review Date's Marks; a Hold counts before the Review Date,
     // and the Exit is the most recent Action, the Review Date's own included.
-    const planExit = valuation && found.integrity.kind === 'Derived' ? planExitFactsOf({ state: found.integrity, evaluation: valuation.evaluation, sessions: replay?.sessions, history, before: reviewDate }) : undefined;
+    const planExit = valuation && found.integrity.kind === 'Derived' ? planExitFactsOf({ state: found.integrity, evaluation: valuation.marks, sessions: replay?.sessions, history, before: reviewDate }) : undefined;
     const decisions = lastDecisionsOf(actions.earlier ?? [], replay, reviewDate, since === undefined ? [] : missedSessions(read, since, dayBefore(reviewDate)));
     // The Trade's Outstanding Debt, each classified against the closes around the Review Date (A63).
     const outstanding = await boundDebts(analysis.tradeId, request.binding);
@@ -983,7 +983,7 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
     const needed = rows.filter((frame) => frame.resolution.kind === 'Missing').length;
     const due = reflections.filter((reflection) => reflection.classification === 'Due').length;
     const progress = cardProgress({ resolved: rows.length - needed, needed }, { due, later: reflections.length - due }, saved !== undefined, settlement.length > 0 ? { settledLater: saved?.action === 'Settle Later' } : undefined);
-    const planCallNow = valuation && planCall(valuation.evaluation);
+    const planCallNow = valuation && planCall(valuation.marks);
     const form: ActionForm = saved ? { kind: 'Saved', action: saved } : { kind: 'New', viewState: planCallNow?.call === 'Hold' ? { selectedAction: 'Hold' } : {} };
     // A saved Action's form is the Entry's first version's definition; a new form takes the latest.
     let definitionRevision = saved?.definitionId;
@@ -1006,7 +1006,7 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
           plan: { thesis: analysis.plan.thesis, invalidation: analysis.plan.invalidation },
           labels,
           ...(valuation?.state.summary && { summary: valuation.state.summary }),
-          ...(valuation && { evaluation: valuation.evaluation }),
+          ...(valuation && { evaluation: valuation.marks }),
           ...(datedLine && { datedLastClose: { ...datedLine, ...(datedMeter && { meter: datedMeter }) } }),
           settlement,
           ...(next && { nextExpiration: { ...next, ...(sessions?.kind === 'Sessions' && { sessionsLeft: sessions.dates.length }) } }),
@@ -1108,7 +1108,7 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
     const settlementDue = entry?.derivation.kind === 'Derived' && entry.derivation.positions.some(({ contractStatus }) => contractStatus !== undefined && contractStatus !== 'Live');
     const valued = needsCall && !stale && unresolved.size === 0 && entry && entry.derivation.kind === 'Derived' && entry.integrity.kind === 'Derived' ? await valueTrade(read, entry.analysis, { factsAtClose: true, skipDatedLine: true }) : undefined;
     let call: PlanCall | undefined;
-    if (valued?.kind === 'Valued') call = planCall(valued.evaluation);
+    if (valued?.kind === 'Valued') call = planCall(valued.marks);
     else if (needsCall) call = { call: 'Unknown' };
     // Settled through `coherently`, so the Workspace is also the same before and after; the binding's Workspace is compared by database name.
     return {

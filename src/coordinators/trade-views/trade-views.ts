@@ -39,7 +39,7 @@ import { payoffOf } from '../settlement.ts';
 import { assembleReplay } from '../replay/index.ts';
 import type { ReplayChange, ReplayNotApplicable, ReplayTradeRequest, ReplayTradeResult, TradeReplayView } from './replay-view.ts';
 import type { ReadViewResult, TradeDetailDebt, TradeDetailNarrativeItem, ViewBinding } from './view-types.ts';
-import { attentionOf, byAttention, holdsBefore, meterReadingOf, planExitFactsOf, valueTrade, type Attention, type DatedLine, type PlanExitFacts, type MeterReading, type ProvisionalValuation, type SettlementItem } from '../valuation/index.ts';
+import { attentionOf, byAttention, holdsBefore, meterReadingOf, planExitFactsOf, valueTrade, type Attention, type DatedLine, type PlanExitFacts, type MeterReading, type SettlementItem } from '../valuation/index.ts';
 
 export interface TradeViewsDeps {
   readonly persistence: Persistence;
@@ -466,9 +466,9 @@ const optional = <K extends string, V>(key: K, value: V | undefined) => (value =
 async function meterOf(session: MarketDataReadSession, analysis: TradeAnalysisRecord, whole: DerivedTradeState, replay: TradeReplayView): Promise<MeterReading | undefined> {
   if (whole.expectedLifecycle === 'Closed') return undefined;
   const valuation = await valueTrade(session, analysis);
-  if (valuation.kind !== 'Valued' || valuation.settlement.length > 0 || !valuation.evaluation.outcomes || !valuation.evaluation.standing) return undefined;
+  if (valuation.kind !== 'Valued' || valuation.settlement.length > 0 || !valuation.marks.outcomes || !valuation.marks.standing) return undefined;
   const before = replay.sessions.at(-2);
-  return meterReadingOf(valuation.evaluation, before && { tradingDate: before.date, evaluation: { currentMarkedPnl: before.tradePnl } });
+  return meterReadingOf(valuation.marks, before && { tradingDate: before.date, evaluation: { currentMarkedPnl: before.tradePnl } });
 }
 
 // An "Expires" line carries the calendar days from the View Moment's exchange-local date (A208), counted here: the next expiration holds the date, and Trade Analysis has no clock. An "Expired" one does not.
@@ -576,14 +576,21 @@ function incoherentAttention(findings: readonly IncoherentFact[]): Attention {
 }
 
 // The Detail's meter from the prices; a valuation with no outcomes or standing (a contract due for settlement) has none.
-const provisionalMeterOf = (provisional: ProvisionalValuation, tradingDate: string, markBased: TradeEvaluation): MeterReading | undefined =>
-  provisional.evaluation.outcomes && provisional.evaluation.standing ? meterReadingOf(provisional.evaluation, { tradingDate, evaluation: markBased }) : undefined;
+const provisionalMeterOf = (current: TradeEvaluation, tradingDate: string, marks: TradeEvaluation): MeterReading | undefined =>
+  current.outcomes && current.standing ? meterReadingOf(current, { tradingDate, evaluation: marks }) : undefined;
 
 // The Mark-based evaluation's entry for the option's Underlying says its Mark was acknowledged unavailable.
 const underlyingAcknowledgedOf = (evaluation: TradeEvaluation): true | undefined =>
   evaluation.instruments.some((entry) => entry.standing === 'UnderlyingOnly' && entry.price.kind === 'None' && entry.price.reason === 'AcknowledgedUnavailable') ? true : undefined;
 
-const provisionalFiguresOf = ({ markValued, prices, pricesAt }: ProvisionalValuation): ProvisionalFigures => ({ markValued, prices, pricesAt });
+// What labels the figures while `current` is valued from Provisional Prices (it is then not `marks`): read from each Instrument's entry, until the view's figures are replaced.
+function provisionalFiguresOf(current: TradeEvaluation, marks: TradeEvaluation): ProvisionalFigures | undefined {
+  if (current === marks) return undefined;
+  const prices = current.instruments.flatMap(({ instrument, price }) => (price.kind === 'ProvisionalPrice' ? [{ instrumentKey: instrumentKey(instrument), price: price.price, observedAt: price.observedAt }] : []));
+  const markValued = current.instruments.filter(({ price }) => price.kind !== 'ProvisionalPrice').map(({ instrument }) => instrumentKey(instrument));
+  const pricesAt = prices.map((p) => p.observedAt).reduce((oldest, at) => (Temporal.Instant.compare(at, oldest) < 0 ? at : oldest));
+  return { markValued, prices, pricesAt };
+}
 
 // The Open list's default order: the Review's attention order at the current Expected Mark Date (A262).
 const byAttentionOrder = <T extends OpenTradeItem | IncoherentOpenTradeItem>(items: readonly T[]): T[] =>
@@ -883,25 +890,26 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
           const closeReason = analysis.closeReason && (await closeReasonOf(analysis.closeReason.closeReasonId));
           const closes = narrative.some((item) => item.kind === 'Debt') ? await sessionCloses(analysis.plan.underlying, asOf) : undefined;
           // A Closed Trade holds nothing, so no contract is awaiting settlement. Its evaluation is at its terminal date, with no read (A92).
-          const closedEvaluation = valuation.evaluation;
+          const closedEvaluation = valuation.marks;
           const current: ClosedCurrentEvaluation = { evaluation: closedEvaluation };
           // The exit session is the Today column's date of a read taken at the terminal time (the session in progress, or the next one): the calendar alone, no stored read.
           const exitSessionDate = marksColumnsOf(await openSession(terminalTimeOf(analysis, derived)))?.today.date;
           const view = closedDetail({ ...detailWithoutValuation(planned, analysis, derived, withDueStatus(narrative, closes), lastActivity, []), ...optional('marksColumns', marksColumnsOf(session)) }, current, analysis, derived, closeReason, exitSessionDate);
           return { binding, view };
         }
-        const { evaluation, settlement, frame, datedLine } = valuation;
+        const { current: shown, marks, settlement, frame, datedLine } = valuation;
+        const provisional = provisionalFiguresOf(shown, marks);
         const current: OpenCurrentEvaluation = {
           // After its expiration date an option requires no Mark, so the module reads none and Detail reports none missing (A110, as the Review does).
           ...expectedMarkOf(session, frame),
-          ...optional('underlyingAcknowledged', underlyingAcknowledgedOf(evaluation)),
-          // The figures are the provisional valuation's when Market Data holds a price for the Trade; the Mark and the rest stay Mark-based.
-          evaluation: valuation.provisional?.evaluation ?? evaluation,
-          ...optional('provisional', valuation.provisional && { ...provisionalFiguresOf(valuation.provisional), ...optional('meter', provisionalMeterOf(valuation.provisional, session.tradingDate, evaluation)) }),
+          ...optional('underlyingAcknowledged', underlyingAcknowledgedOf(marks)),
+          // The figures are Valuation's `current`: the provisional valuation's when Market Data holds a price for the Trade; the Mark and the rest stay Mark-based.
+          evaluation: shown,
+          ...optional('provisional', provisional && { ...provisional, ...optional('meter', provisionalMeterOf(shown, session.tradingDate, marks)) }),
           ...optional('datedLine', datedLine),
           // Provisional Prices value the Trade now, so no first Marks are awaited.
-          ...optional('firstMarksDue', valuation.provisional ? undefined : firstMarksDueOf(session, evaluation, datedLine, settlement)),
-          ...optional('noLotsAfterMarks', noLotsAfterMarksOf(evaluation, datedLine)),
+          ...optional('firstMarksDue', provisional ? undefined : firstMarksDueOf(session, marks, datedLine, settlement)),
+          ...optional('noLotsAfterMarks', noLotsAfterMarksOf(marks, datedLine)),
         };
         // The closes behind a Debt's due status come from the frame read; with none (after expiration, or no Position), from Market Data's frame for the Underlying.
         const hasDebt = narrative.some((item) => item.kind === 'Debt');
@@ -914,7 +922,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
         const openAverage = settlement.length === 0 ? openLotsAverageOf(derived) : undefined;
         // A309: the Plan Exit facts. The Trade's replay is read only when a saved Hold counts (decision 133): the Holds saved past a line are read from it.
         const replayed = holdsBefore(actions, session.tradingDate).length > 0 ? await assembleReplay(deps, analysis, derived, session, { withJournal: false }) : undefined;
-        const planExit = planExitFactsOf({ state: derived, evaluation, sessions: replayed && !('kind' in replayed) ? replayed.sessions : undefined, history: actions, before: session.tradingDate });
+        const planExit = planExitFactsOf({ state: derived, evaluation: marks, sessions: replayed && !('kind' in replayed) ? replayed.sessions : undefined, history: actions, before: session.tradingDate });
         const view: OpenTradeDetail = { ...detailWithoutValuation(planned, analysis, derived, withDueStatus(narrative, closes), lastActivity, settlement), planExit, ...optional('expirationLine', expiration), ...optional('marksColumns', columns), ...optional('settlementUnderlying', settlementUnderlying), ...optional('openAverage', openAverage), current };
         return { binding, view, ...optional('marketDataSnapshotId', snapshotIdOf(session)) };
       });
@@ -990,12 +998,12 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
           if (session && valuation) {
             if (valuation.kind !== 'Valued') return incoherentItem(summary, analysis, labelsOf(summary), valuation.findings, holdingsOf(valuation));
             const earlierValuation = earlier[i];
-            const before = beforeSession && earlierValuation?.kind === 'Valued' ? { tradingDate: beforeSession.tradingDate, evaluation: earlierValuation.evaluation } : undefined;
+            const before = beforeSession && earlierValuation?.kind === 'Valued' ? { tradingDate: beforeSession.tradingDate, evaluation: earlierValuation.marks } : undefined;
             // A provisional row's meter reads the price, with the last close (the Expected Mark Date's Mark-based result) as its earlier reading.
-            const meter = valuation.provisional ? meterReadingOf(valuation.provisional.evaluation, { tradingDate: session.tradingDate, evaluation: valuation.evaluation }) : meterReadingOf(valuation.evaluation, before);
+            const meter = valuation.current !== valuation.marks ? meterReadingOf(valuation.current, { tradingDate: session.tradingDate, evaluation: valuation.marks }) : meterReadingOf(valuation.marks, before);
             return {
-              ...openItem(summary, analysis, valuation.state, labelsOf(summary), expectedMarkOf(session, valuation.frame), valuation.provisional?.evaluation ?? valuation.evaluation, valuation.settlement, valuation.datedLine, valuation.provisional && provisionalFiguresOf(valuation.provisional)),
-              attention: attentionOf(valuation.state, valuation.evaluation, valuation.state.findings, lastActions.get(summary.tradeId)),
+              ...openItem(summary, analysis, valuation.state, labelsOf(summary), expectedMarkOf(session, valuation.frame), valuation.current, valuation.settlement, valuation.datedLine, provisionalFiguresOf(valuation.current, valuation.marks)),
+              attention: attentionOf(valuation.state, valuation.marks, valuation.state.findings, lastActions.get(summary.tradeId)),
               meter,
             };
           }

@@ -60,11 +60,11 @@ describe('Mark-to-Market Valuation (P77, P78, P80)', () => {
     const valuation = await valueTrade(await open({ kind: 'Review', reviewDate: MONDAY }), await analysisOf(tradeId), { factsAtClose: true });
 
     if (valuation.kind !== 'Valued') throw new Error(`expected Valued, got ${valuation.kind}`);
-    expect(valuation.evaluation.valuationDate).toBe(MONDAY);
+    expect(valuation.marks.valuationDate).toBe(MONDAY);
     expect(valuation.frame).toMatchObject({ instrumentKey: 'XYZ', tradingDate: MONDAY, resolution: { kind: 'Available', mark: { price: '52' } } });
     // Source: trade-views/current-evaluation.test.ts, 'should add to each item the Expected Mark Date ...': 100 shares at 50.00 with a
     // 1.00 fee, marked 52.00, 1R = 250.
-    expect(valuation.evaluation).toEqual(
+    expect(valuation.marks).toEqual(
       expect.objectContaining({
         remainingOpenPnl: value(Rational.of(199n)),
         currentMarkedPnl: value(Rational.of(199n)),
@@ -88,7 +88,7 @@ describe('Mark-to-Market Valuation (P77, P78, P80)', () => {
     // naming the Instrument and the Expected Mark Date; realized-to-date is still a Value (0).
     const missing = { kind: 'Unavailable', reason: 'MarkMissing', instrument: { kind: 'Stock', symbol: 'DEF' }, date: MONDAY };
     expect(valuation.frame?.resolution).toEqual({ kind: 'Missing' });
-    expect(valuation.evaluation).toEqual(
+    expect(valuation.marks).toEqual(
       expect.objectContaining({
         remainingOpenPnl: missing,
         currentMarkedPnl: missing,
@@ -111,15 +111,15 @@ describe('Mark-to-Market Valuation (P77, P78, P80)', () => {
 
     if (valuation.kind !== 'Valued') throw new Error(`expected Valued, got ${valuation.kind}`);
     expect(valuation.frame).toMatchObject({ instrumentKey: instrumentKey(XYZ_CALL), resolution: { kind: 'Available', mark: { price: '2.2' } } });
-    expect(valuation.evaluation.instruments.find((i) => i.instrument.kind === 'Stock')?.price).toMatchObject({ kind: 'Mark', price: '52' });
+    expect(valuation.marks.instruments.find((i) => i.instrument.kind === 'Stock')?.price).toMatchObject({ kind: 'Mark', price: '52' });
     // Source: trade-views/option-views.test.ts, 'should add the dated line from Monday close valuing 2 contracts at the call Mark 2.20
     // with XYZ at 52.00': market value 440, remaining open P&L 38.70; and the Stop reading is evidenced by XYZ's Mark.
-    expect(valuation.evaluation.marketValue).toEqual(value(Rational.of(440n)));
-    expect(valuation.evaluation.remainingOpenPnl).toEqual(value(Rational.of(3870n, 100n)));
-    const stop = valuation.evaluation.conditions.find((c) => c.role === 'Stop')!.result;
+    expect(valuation.marks.marketValue).toEqual(value(Rational.of(440n)));
+    expect(valuation.marks.remainingOpenPnl).toEqual(value(Rational.of(3870n, 100n)));
+    const stop = valuation.marks.conditions.find((c) => c.role === 'Stop')!.result;
     if (stop.kind !== 'Value') throw new Error(`expected a Value, got ${stop.kind}`);
     expect(stop.value.evidence.mark.price).toBe('52');
-    expect(valuation.evaluation.ongoingRiskToStop.kind).toBe('Value');
+    expect(valuation.marks.ongoingRiskToStop.kind).toBe('Value');
   });
 
   it("should value O-C at Mon 11-23 with no read for its contract or XYZ, its figures Unavailable(SettlementDue), and one Due settlement item with Fri 11-20's close", async () => {
@@ -134,10 +134,10 @@ describe('Mark-to-Market Valuation (P77, P78, P80)', () => {
     // Neither the contract's Mark nor XYZ's is read after the expiration date (P25, A110).
     expect(requests).toEqual([]);
     const settlementDue = { kind: 'Unavailable', reason: 'SettlementDue', instrument: XYZ_CALL, expiration: '2026-11-20' };
-    expect(valuation.evaluation).toEqual(expect.objectContaining({ remainingOpenPnl: settlementDue, currentMarkedPnl: settlementDue, ongoingRiskToStop: settlementDue }));
+    expect(valuation.marks).toEqual(expect.objectContaining({ remainingOpenPnl: settlementDue, currentMarkedPnl: settlementDue, ongoingRiskToStop: settlementDue }));
     // Source: trade-views/option-views.test.ts, 'should return O-S at Friday 17:00 ...': the item and its settlement time, Friday 16:00;
     // and 'no Mark is requested after the expiration date (T7.32-B6)': the evaluation's item is Due.
-    expect(valuation.evaluation.settlement).toEqual([expect.objectContaining({ status: 'Due' })]);
+    expect(valuation.marks.settlement).toEqual([expect.objectContaining({ status: 'Due' })]);
     expect(valuation.settlement).toEqual([{ tradeId, instrument: XYZ_CALL, quantity: Rational.of(1n), expiration: '2026-11-20', settlementTime: { kind: 'Value', value: FRIDAY_1600 } }]);
   });
 
@@ -153,8 +153,8 @@ describe('Mark-to-Market Valuation (P77, P78, P80)', () => {
     // Source: trade-views/option-views.test.ts, 'should still report a missing contract Mark on the expiration date itself' and
     // 'should return O-S at Friday 17:00': on the expiration date the Mark is still read and the item is Due, its time Friday 16:00.
     expect(valuation.frame?.resolution).toEqual({ kind: 'Available', mark: expect.objectContaining({ price: '0.05' }) as unknown });
-    expect(valuation.evaluation.marketValue).toEqual(value(Rational.of(5n)));
-    expect(valuation.evaluation.settlement).toEqual([expect.objectContaining({ status: 'Due' })]);
+    expect(valuation.marks.marketValue).toEqual(value(Rational.of(5n)));
+    expect(valuation.marks.settlement).toEqual([expect.objectContaining({ status: 'Due' })]);
     expect(valuation.settlement).toEqual([{ tradeId, instrument: XYZ_CALL, quantity: Rational.of(1n), expiration: '2026-11-20', settlementTime: { kind: 'Value', value: FRIDAY_1600 } }]);
   });
 
@@ -173,8 +173,8 @@ describe('Mark-to-Market Valuation (P77, P78, P80)', () => {
     expect(requests).toEqual([]);
     // Source: trade-views/current-evaluation.test.ts, 'Open views outside session-policy coverage'.
     const notCovered = { kind: 'Unavailable', reason: 'SessionPolicyNotCovered', instrument: { kind: 'Stock', symbol: 'XYZ' }, date: '2029-01-03' };
-    expect(valuation.evaluation.instruments.map((i) => i.price)).toEqual([{ kind: 'None', reason: 'OutsideCoverage' }]);
-    expect(valuation.evaluation).toEqual(
+    expect(valuation.marks.instruments.map((i) => i.price)).toEqual([{ kind: 'None', reason: 'OutsideCoverage' }]);
+    expect(valuation.marks).toEqual(
       expect.objectContaining({
         marketValue: notCovered,
         remainingOpenPnl: notCovered,
@@ -218,9 +218,9 @@ describe('Mark-to-Market Valuation (P77, P78, P80)', () => {
     // every Mark-dependent figure NotApplicable(NoRemainingPosition); the evaluation is dated at the terminal date (A92).
     expect(requests).toEqual([]);
     expect(valuation.frame).toBeUndefined();
-    expect(valuation.evaluation.valuationDate).toBe('2026-10-13');
+    expect(valuation.marks.valuationDate).toBe('2026-10-13');
     const none = { kind: 'NotApplicable', reason: 'NoRemainingPosition' };
-    expect(valuation.evaluation).toEqual(expect.objectContaining({ currentMarkedPnl: none, ongoingRiskToStop: none, remainingOpenPnl: none }));
+    expect(valuation.marks).toEqual(expect.objectContaining({ currentMarkedPnl: none, ongoingRiskToStop: none, remainingOpenPnl: none }));
     expect(valuation.settlement).toEqual([]);
   });
 
@@ -259,7 +259,7 @@ describe('Mark-to-Market Valuation (P77, P78, P80)', () => {
     // Source: trade-views/current-evaluation.test.ts, 'should return Unavailable figures naming the Instrument and date when the
     // Mark is Missing, with the dated last-close and at-entry lines (P13)': the 100 shares held at Friday's close, valued with
     // Friday's own Mark, 5100 - 5000 - 1; the 40 shares bought after it measured from their execution price.
-    expect(valuation.evaluation.atEntry).toEqual({ label: 'AtEntry', quantity: Rational.of(40n), averageEntry: Rational.of(52n), riskFromEntry: Rational.of(180n), rewardFromEntry: Rational.of(160n), riskFromEntryInPlanR: Rational.of(12n, 25n), rewardFromEntryInPlanR: Rational.of(32n, 75n) });
+    expect(valuation.marks.atEntry).toEqual({ label: 'AtEntry', quantity: Rational.of(40n), averageEntry: Rational.of(52n), riskFromEntry: Rational.of(180n), rewardFromEntry: Rational.of(160n), riskFromEntryInPlanR: Rational.of(12n, 25n), rewardFromEntryInPlanR: Rational.of(32n, 75n) });
     expect(valuation.datedLine).toEqual({
       tradingDate: '2026-10-09',
       evaluation: expect.objectContaining({ remainingOpenPnl: value(Rational.of(99n)), currentMarkedPnl: value(Rational.of(99n)), atEntry: null }) as unknown,
@@ -279,7 +279,7 @@ describe('Mark-to-Market Valuation (P77, P78, P80)', () => {
 
     if (valuation.kind !== 'Valued') throw new Error(`expected Valued, got ${valuation.kind}`);
     expect(session.nextSessionDate).toBeDefined();
-    expect(valuation.evaluation.currentMarkedPnl).toEqual({ kind: 'Unavailable', reason: 'AwaitingClose', after: MONDAY, due: session.nextSessionDate });
+    expect(valuation.marks.currentMarkedPnl).toEqual({ kind: 'Unavailable', reason: 'AwaitingClose', after: MONDAY, due: session.nextSessionDate });
   });
 
   it("should add the dated line for O-C at Monday's close, with XYZ's frame at that close (decision 97)", async () => {
@@ -323,7 +323,7 @@ describe('Mark-to-Market Valuation (P77, P78, P80)', () => {
     expect(valuation.datedLine).toBeUndefined();
     // Only Tuesday's frames are read: no earlier date's observations.
     expect(requests.filter((r) => r.store === 'observations' && r.method === 'getAll')).toHaveLength(1);
-    expect(valuation.evaluation).toEqual(withLine.evaluation);
+    expect(valuation.marks).toEqual(withLine.marks);
   });
 
   // Beyond the planned cases (reported, T7SP.8, decision 104): the frames and gaps a recovering session reads for a Trade share the date's snapshot, as recover's do.
@@ -350,7 +350,7 @@ describe('Mark-to-Market Valuation (P77, P78, P80)', () => {
 
     if (valuation.kind !== 'Valued') throw new Error(`expected Valued, got ${valuation.kind}`);
     expect(requests).toEqual([]);
-    expect(valuation.evaluation.currentMarkedPnl).toEqual({ kind: 'NotApplicable', reason: 'NoRemainingPosition' });
+    expect(valuation.marks.currentMarkedPnl).toEqual({ kind: 'NotApplicable', reason: 'NoRemainingPosition' });
     expect(valuation.frame).toBeUndefined();
   });
 
@@ -403,7 +403,7 @@ describe('valueTrade gives one observation per required Instrument (design 4.1)'
     for (const { result: valuation, requests } of [plannedRead, closedRead, expiredRead]) {
       if (valuation.kind !== 'Valued') throw new Error(`expected Valued, got ${valuation.kind}`);
       expect(requests).toEqual([]);
-      expect(valuation.evaluation.instruments).toEqual([]);
+      expect(valuation.marks.instruments).toEqual([]);
       expect(valuation.frame).toBeUndefined();
     }
   });

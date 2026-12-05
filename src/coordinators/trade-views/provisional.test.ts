@@ -89,9 +89,9 @@ async function world(now = NOON) {
     return tradeId;
   };
   // The trader's press: the provider answers with these prices, stamped at the given instants, and Market Data holds them.
-  const press = async (prices: readonly (readonly [instrumentKey: string, price: string, observedAt: string])[]) => {
+  const press = async (prices: readonly (readonly [instrumentKey: string, price: string, observedAt: string])[], tradingDate = TUESDAY) => {
     quotes.clear();
-    for (const [key, price, observedAt] of prices) quotes.set(key, { kind: 'Quote', instrumentKey: key, tradingDate: TUESDAY, price, observedAt });
+    for (const [key, price, observedAt] of prices) quotes.set(key, { kind: 'Quote', instrumentKey: key, tradingDate, price, observedAt });
     const result = await marketData.recover({ context: { kind: 'Current', asOf: time.now }, instruments: prices.map(([key]) => ({ instrumentKey: key, earliestExposure: MONDAY_10 })) });
     if (result.kind !== 'Recovered') throw new Error('expected a recovery');
     return result;
@@ -370,10 +370,87 @@ describe('valueTrade gives one observation per required Instrument (design 4.1)'
     const valuation = await valueTrade(await book.marketData.openReadSession({ kind: 'Current', asOf: NOON }), found.projection as TradeAnalysisRecord, { provisional: { asOf: NOON } });
 
     if (valuation.kind !== 'Valued') throw new Error(`expected Valued, got ${valuation.kind}`);
-    const priceOf = (instrument: { kind: 'Stock'; symbol: string } | typeof XYZ_CALL) => valuation.provisional?.evaluation.instruments.find((i) => instrumentKey(i.instrument) === instrumentKey(instrument))?.price;
+    const priceOf = (instrument: { kind: 'Stock'; symbol: string } | typeof XYZ_CALL) => valuation.current.instruments.find((i) => instrumentKey(i.instrument) === instrumentKey(instrument))?.price;
     expect(priceOf(XYZ_CALL)).toEqual({ kind: 'ProvisionalPrice', price: '2.50', observedAt: '2026-10-13T15:41:00Z' });
     expect(priceOf({ kind: 'Stock', symbol: 'XYZ' })).toEqual(containing({ kind: 'Mark', price: '52' }));
     // The Mark-based valuation beside it is unchanged: the contract has no Mark yet.
-    expect(valuation.evaluation.instruments.map((i) => i.price.kind)).not.toContain('ProvisionalPrice');
+    expect(valuation.marks.instruments.map((i) => i.price.kind)).not.toContain('ProvisionalPrice');
+  });
+});
+
+describe('current and marks (design 5.1)', () => {
+  // The Long Call's valuation as the Open list asks for it: with Provisional Prices if the session is open and Market Data holds them.
+  const valuedAt = async (book: Awaited<ReturnType<typeof world>>, tradeId: string, asOf: string) => {
+    const found = await book.stack.tradeRecord.getRecord({ tradeId, projection: 'AnalysisInput' });
+    if (found.kind !== 'Found') throw new Error('no Trade');
+    const valuation = await valueTrade(await book.marketData.openReadSession({ kind: 'Current', asOf }), found.projection as TradeAnalysisRecord, { provisional: { asOf } });
+    if (valuation.kind !== 'Valued') throw new Error(`expected Valued, got ${valuation.kind}`);
+    return valuation;
+  };
+
+  it('should give one evaluation as both current and marks with no Provisional Prices (O-C3 on Mon Marks)', async () => {
+    const book = await world();
+    const tradeId = await book.longCall();
+    await book.stack.saveMark('XYZ', '52.00');
+    await book.stack.saveMark(CALL_KEY, '2.20');
+
+    const valuation = await valuedAt(book, tradeId, NOON);
+
+    // 2 contracts bought for 400.00 with 1.30 in fees, Marked 2.20: 2 x 100 x 2.20 - 400 - 1.30.
+    expect(valuation.marks.currentMarkedPnl).toEqual(value(Rational.of(3870n, 100n)));
+    expect(valuation.current).toBe(valuation.marks);
+  });
+
+  it('should give current from Provisional Prices while the session is open and the trader asked, and marks from the Expected Mark Date Marks', async () => {
+    const book = await world();
+    const tradeId = await book.longCall();
+    await book.stack.saveMark('XYZ', '52.00');
+    await book.stack.saveMark(CALL_KEY, '2.20');
+    await book.press([[CALL_KEY, '2.50', '2026-10-13T15:41:00Z']]);
+
+    const valuation = await valuedAt(book, tradeId, NOON);
+
+    expect(valuation.current.currentMarkedPnl).toEqual(value(Rational.of(9870n, 100n)));
+    expect(valuation.current.instruments.find((i) => instrumentKey(i.instrument) === CALL_KEY)?.price.kind).toBe('ProvisionalPrice');
+    expect(valuation.marks.currentMarkedPnl).toEqual(value(Rational.of(3870n, 100n)));
+    expect(valuation.marks.instruments.map((i) => i.price.kind)).not.toContain('ProvisionalPrice');
+  });
+
+  it('should give current from Marks once the session completes, even after a press (Tue 16:40)', async () => {
+    const book = await world();
+    const tradeId = await book.longCall();
+    await book.stack.saveMark('XYZ', '52.00');
+    await book.stack.saveMark(CALL_KEY, '2.20');
+    await book.press([[CALL_KEY, '2.50', '2026-10-13T15:41:00Z']]);
+    book.time.now = '2026-10-13T20:40:00Z';
+    for (const [key, price] of [['XYZ', '51.00'], [CALL_KEY, '2.30']] as const) {
+      const saved = await book.marketData.save({ intention: 'RecordInitialManualMark', instrumentKey: key, tradingDate: TUESDAY, price, expectedResolutionRevision: 'None' });
+      if (saved.kind !== 'Saved') throw new Error(`expected Saved, got ${saved.kind}`);
+    }
+
+    const valuation = await valuedAt(book, tradeId, book.time.now);
+
+    // 2 x 100 x 2.30 - 400 - 1.30.
+    expect(valuation.marks.currentMarkedPnl).toEqual(value(Rational.of(5870n, 100n)));
+    expect(valuation.current).toBe(valuation.marks);
+  });
+
+  it('should give settlement and the Plan Exit conditions from marks while current is provisional', async () => {
+    // Friday 2026-11-20 at 12:00 New York: the contract expires today, so its valuation today finds it Due, and Thursday's Marks do not.
+    const FRIDAY_NOON = '2026-11-20T17:00:00Z';
+    const book = await world(FRIDAY_NOON);
+    const tradeId = await book.longCall();
+    await book.stack.saveMark('XYZ', '52.00', '2026-11-19');
+    await book.stack.saveMark(CALL_KEY, '2.20', '2026-11-19');
+    await book.press([[CALL_KEY, '2.50', '2026-11-20T16:41:00Z']], '2026-11-20');
+
+    const valuation = await valuedAt(book, tradeId, FRIDAY_NOON);
+
+    expect(valuation.current.settlement.map((s) => s.status)).toEqual(['Due']);
+    expect(valuation.settlement).toEqual([]);
+    expect(valuation.marks.settlement.map((s) => s.status)).toEqual(['NotYetDue']);
+    for (const condition of valuation.marks.conditions) {
+      expect(condition.result).toEqual({ kind: 'Value', value: containing({ evidence: containing({ date: '2026-11-19' }) }) });
+    }
   });
 });
