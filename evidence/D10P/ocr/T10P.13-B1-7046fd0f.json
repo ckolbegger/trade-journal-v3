@@ -1,0 +1,145 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 5 selected item(s).",
+  "summary": {
+    "files_reviewed": 5,
+    "comments": 0,
+    "total_tokens": 70130,
+    "input_tokens": 69383,
+    "output_tokens": 747,
+    "cache_read_tokens": 41728,
+    "elapsed": "18s"
+  },
+  "tool_calls": {
+    "total": 12,
+    "by_tool": {
+      "code_search": 3,
+      "file_read": 7,
+      "file_read_diff": 2
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "Trade view coordination and provisional tests",
+      "files": [
+        "src/coordinators/trade-views/provisional.test.ts",
+        "src/coordinators/trade-views/trade-views.ts"
+      ]
+    },
+    {
+      "label": "Today drawer properties and calculation wording",
+      "files": [
+        "src/ui/calculation-words.ts",
+        "src/ui/cockpit/drawers/today.props.test.ts",
+        "src/ui/cockpit/drawers/today.props.ts"
+      ]
+    }
+  ],
+  "session_id": "8f9732c9-6cd2-4925-a706-5ff4048ff0c2",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "8f9732c9-6cd2-4925-a706-5ff4048ff0c2",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "7046fd0f",
+      "resolved_base": "193d79749051ee2964256be5bc9d2f0eedbf6ce0",
+      "resolved_head": "7046fd0f6c67c60df85c6dc50d31e6f01ac897f9",
+      "exact_range": "193d79749051ee2964256be5bc9d2f0eedbf6ce0..7046fd0f6c67c60df85c6dc50d31e6f01ac897f9",
+      "source_artifact_sha256": "7db222bd696826baa1f40d4e9c17fea059c8aea27e279013aa24ce464f186e16"
+    },
+    "execution": {
+      "ocr_version": "v1.14.9",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "13033c5d57dbb68c47de6d3b8c9b66b3f9c270f5dcac8dfc0d3abb862c44fc5d",
+          "path": "src/ui/cockpit/drawers/today.props.ts",
+          "fingerprint": "b4b7a2f9285416625507013a1f870823d7607683fdc93ed37c1ea9d0de813f3d"
+        },
+        {
+          "item_id": "19309ba10137695e3a49df35b4ba439b71135abb6397a4478ef2bb1062c7fd35",
+          "path": "src/coordinators/trade-views/provisional.test.ts",
+          "fingerprint": "fb43f1b5f4f685515385538d278c61a468e5275e6429fee476ed7e375bfb4686"
+        },
+        {
+          "item_id": "3184381af3a4dc1ed41cfa385235a1bc1bba75e524cdb33d268576fdaa6d2652",
+          "path": "src/coordinators/trade-views/trade-views.ts",
+          "fingerprint": "44dbe8ffe679cd003dc09e9dfe0456efa4f4f063b9391d4739dc6d26756758e6"
+        },
+        {
+          "item_id": "3d0115b251110086341f7337a4cc51124dc1674e1a25fa485322476ed661a31e",
+          "path": "src/ui/cockpit/drawers/today.props.test.ts",
+          "fingerprint": "d93f9d631c7c0828c6daf5e3f153ec60b4dec2da7974e8eb846cf80bbcfadd34"
+        },
+        {
+          "item_id": "e1d2a6e20fc363ca1e18ec79af181d72fdc859550c22cf63ad51fd75c7d7b877",
+          "path": "src/ui/calculation-words.ts",
+          "fingerprint": "eb60ab905aeb2a7df8c3f34c9b52b20f03ea0030e309ce05b636abd02d589baa"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "13033c5d57dbb68c47de6d3b8c9b66b3f9c270f5dcac8dfc0d3abb862c44fc5d",
+          "path": "src/ui/cockpit/drawers/today.props.ts",
+          "fingerprint": "b4b7a2f9285416625507013a1f870823d7607683fdc93ed37c1ea9d0de813f3d"
+        },
+        {
+          "item_id": "19309ba10137695e3a49df35b4ba439b71135abb6397a4478ef2bb1062c7fd35",
+          "path": "src/coordinators/trade-views/provisional.test.ts",
+          "fingerprint": "fb43f1b5f4f685515385538d278c61a468e5275e6429fee476ed7e375bfb4686"
+        },
+        {
+          "item_id": "3184381af3a4dc1ed41cfa385235a1bc1bba75e524cdb33d268576fdaa6d2652",
+          "path": "src/coordinators/trade-views/trade-views.ts",
+          "fingerprint": "44dbe8ffe679cd003dc09e9dfe0456efa4f4f063b9391d4739dc6d26756758e6"
+        },
+        {
+          "item_id": "3d0115b251110086341f7337a4cc51124dc1674e1a25fa485322476ed661a31e",
+          "path": "src/ui/cockpit/drawers/today.props.test.ts",
+          "fingerprint": "d93f9d631c7c0828c6daf5e3f153ec60b4dec2da7974e8eb846cf80bbcfadd34"
+        },
+        {
+          "item_id": "e1d2a6e20fc363ca1e18ec79af181d72fdc859550c22cf63ad51fd75c7d7b877",
+          "path": "src/ui/calculation-words.ts",
+          "fingerprint": "eb60ab905aeb2a7df8c3f34c9b52b20f03ea0030e309ce05b636abd02d589baa"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "119183ede4c19fa1777a3c9ad63260dcf711548cea0293d144109d724f41c00d",
+          "path": "evidence/D10P/structural.md",
+          "exclude_reason": "user_exclude"
+        },
+        {
+          "item_id": "3607e85e4a9f76fed5c597b58067b410faf1c24308eba6570094265acbb65f01",
+          "path": "evidence/D10P/tdd-log/T10P.13-B1.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 17530
+  }
+}

@@ -401,6 +401,8 @@ From ocr of T10P.13 (Valid) and the subagent's own report. Restore the Today dra
 
 Done. The view now carries `current.underlyingAcknowledged` (true only when the Mark-based evaluation's Underlying-only entry is acknowledged unavailable), and the Today drawer's note reads it alone, in place of the current price's kind. Red: provisional.test.ts "should keep the Underlying's Mark acknowledged unavailable on Trade Detail" (expected undefined to be true); green after. Checks: typecheck, tsc6, lint, lint:deps exit 0; vitest trade-analysis, coordinators, ui 2712 passed; test:integration 462 passed; verify:fixtures OK (no regeneration); dump.json and src/persistence diffs empty; T10P.13's three greps print nothing. Browser: 14 spec files that check or make an acknowledgment, 45 passed.
 
+ocr of T10P.13-B1 (session 8f9732c9): complete, 5 files, no findings. `evidence/D10P/ocr/T10P.13-B1-7046fd0f.json`.
+
 ## T10P.13
 
 ocr of T10P.13 (session 15f6657d): complete, 21 files, 1 finding. `evidence/D10P/ocr/T10P.13-193d7974.json`.
@@ -408,3 +410,5 @@ ocr of T10P.13 (session 15f6657d): complete, 21 files, 1 finding. `evidence/D10P
 | Severity | Category | Location | Claim | Assessment | Outcome |
 |---|---|---|---|---|---|
 | medium | bug | `src/ui/cockpit/drawers/today.props.ts:310` | The Today drawer's "acknowledged unavailable" note for the Underlying is lost when that Underlying also has a Provisional Price: Detail shows the provisional evaluation, whose Underlying entry is a Provisional Price | Valid (the subagent had reported the same); reachable; the held contract's note is unaffected | bug task T10P.13-B1 (replaces the follow-on the main session had defined for it) |
+
+**Suite run `t10p.13`** (covers T10P.13 and T10P.13-B1, at `7046fd0f`; browser-auto `5a86e122` chose the full tier: "first matching path since 5a86e122: src/ui/cockpit/drawers/today.props.ts"): unit 292 files / 3569 tests pass; integration 180 / 462 pass; browser-1 129 pass (5.8 m), browser-2 79 pass (4.6 m), browser-3 55 pass (3.2 m), browser-4 193 pass, 4 skipped (5.9 m), browser-5 68 pass (1.7 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
