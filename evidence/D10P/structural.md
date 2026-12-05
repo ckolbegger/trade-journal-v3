@@ -98,3 +98,24 @@ ocr of T10P.2-D1 (session 33fbe188): complete, 2 files, no findings. `evidence/D
 **Suite run `t10p.2`** (after T10P.2, T10P.2-B1 and T10P.2-D1, at `46987583`; browser-auto `d0698658` chose the full tier: "first matching path since d0698658: src/app/types.ts"): unit 290 files / 3550 tests pass; integration 179 / 457 pass; browser-1 129 pass (6.2 m), browser-2 79 pass (5.3 m), browser-3 55 pass (3.9 m), browser-4 261 pass, 4 skipped (8.6 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete. One run covers the task, its bug task and its follow-on (each reviewed clean first), recorded as a main-session choice.
 - Integration count: D11's last recorded run (`evidence/D11/suite-runs/T11.36-D7-B3-integration.txt`) lists 178 files / 455 tests; this run lists every one of those names plus T10P.2's two new cases (457). The 459 in `provenance.md` came from the session-start run through the output filter; no case was lost.
 - browser-4 took 8.6 minutes, over the 8-minute line of `implementing.md` ("add a `browser-5` stage for the newest folders"): follow-on T10P.2-F1 (Light, tooling) adds it before T10P.3.
+
+## T10P.2-F1 — Tooling: a browser-5 stage (Light)
+
+Light (decision 122): no ocr, no suite run.
+
+Why: browser-4 took 8.6 minutes in the complete run after T10P.2 (`evidence/D10P/suite-runs/t10p.2-browser-4.txt`), over the 8-minute limit in `.claude/docs/implementing.md`, "After each task", step 3.
+
+Change:
+- `package.json`: `test:e2e:4` keeps `e2e/d9` (which also matches d9ar, d95, d9r2); new `test:e2e:5` names `e2e/d11 e2e/d10p`; `test:e2e` also runs `:5`.
+- `.claude/scripts/full-suite.sh`: stage `browser-5` (usage, header, stage list, the `browser-full` and `browser-auto` next-step messages, the removed-`browser` message), `browser-task` reads `test:e2e:5` too. Its `--current-folder` mapping is derived from the evidence name (`D10P` gives `e2e/d10p`, `D11` gives `e2e/d11`), so it needed no change; browser-auto's path rule (`choose_tier`) is untouched.
+- `.claude/scripts/run-complete.sh`: a full-tier run needs eight files (browser-5 added); any of browser-1 to browser-5 marks the full tier.
+- `.claude/scripts/acceptance-commands.sh`: accepts `npm run test:e2e:5` and counts it in `npm run test:e2e`.
+- `.claude/agents/suite-runner.md` and `.claude/docs/implementing.md`: five stages, eight files, new deliverables join browser-5, a browser-6 stage is the next split.
+- `run-complete.test.sh`: the full-tier case now has browser-5; new cases pin "four-stage run missing browser-5 is INCOMPLETE" and "browser-5 alone names browser-1 and browser-4". All earlier cases kept.
+
+Verification:
+- `bash .claude/scripts/run-complete.test.sh`: PASS, exit 0. `bash .claude/scripts/status.test.sh` and `progress-sync.test.sh`: all cases passed, exit 0. `full-suite.sh` and `acceptance-commands.sh` have no .test.sh; `bash -n` on both: exit 0; `full-suite.sh --current-folder evidence/D10P` prints `e2e/d10p`.
+- `npx playwright test e2e/d9 --list --grep-invert @release-history`: exit 0, Total: 197 tests in 49 files.
+- `npx playwright test e2e/d11 e2e/d10p --list --grep-invert @release-history`: exit 0, Total: 68 tests in 3 files. 197 + 68 = 265, T10P.1's combined count.
+- `.claude/scripts/run-complete.sh evidence/D10P t10p.2` (an old four-browser-stage run): prints `browser-5: missing` and `run INCOMPLETE`, exit 1. Old four-stage runs no longer read as complete; this is deliberate (as decision 119's browser-4 did), so a new full-tier run cannot skip browser-5. A five-stage run (browser-1 to browser-5) is accepted, pinned by the updated run-complete.test.sh. Only the next full-tier run needs browser-5; recorded runs of earlier labels are not rechecked.
+- Plan text naming `test:e2e:4` (grep over plan/ and specs/, read-only): plan/D10-prefactor-trade-analysis-and-valuation.md lines 294 and 574 (the line 574 command lists `e2e/d9 e2e/d11 e2e/d10p` directly, so it still covers all three); plan/D09.5-daily-review-redesign.md lines 154 and 2111 and plan/D09R2-review-marks-grid.md line 365 concern e2e/d95 and e2e/d9r2, which stay in `test:e2e:4` by the `e2e/d9` prefix. No line would stop covering e2e/d11 or e2e/d10p, except that the T10P.1 note at line 294 and structural.md line 45 above name `test:e2e:4` as holding d11 and d10p historically; they are history, not commands.
