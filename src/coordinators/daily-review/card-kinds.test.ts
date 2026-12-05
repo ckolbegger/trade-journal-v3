@@ -69,7 +69,11 @@ describe('owed-reflection cards (A90)', () => {
       closeReason: { id: closeReason.id, label: closeReason.label },
       closeReviewOutcome: { kind: 'Debt', id: debtOf('M').debtId },
       terminalTime: '2026-10-12T19:00:00Z',
-      plan: expect.any(Object) as unknown,
+      plannedLegs: expect.any(Array) as unknown,
+      stops: expect.any(Array) as unknown,
+      targets: expect.any(Array) as unknown,
+      plannedReward: expect.any(Object) as unknown,
+      plannedR: expect.any(Object) as unknown,
       fills: expect.any(Array) as unknown,
       expirations: [],
     });
@@ -222,16 +226,11 @@ describe('the closed card Plan and what happened (T95.58, W150)', () => {
     const card = owedCard(await cardOf(stack, await openTuesday(stack), trades.M!));
 
     if (card.summary?.kind !== 'Closed') throw new Error('expected a Closed summary');
-    expect(card.summary.plan).toEqual({
-      side: 'Long',
-      instrument: leg.instrument,
-      quantity: '100',
-      intendedEntry: leg.intendedEntry,
-      stops: stored.plan.stops.map(({ kind, price }) => ({ kind, price })),
-      targets: stored.plan.targets.map(({ kind, price }) => ({ kind, price })),
-      plannedReward: derived.baseline.originalPlannedReward,
-      plannedR: derived.baseline.rewardRiskRatio,
-    });
+    expect(card.summary.plannedLegs).toEqual([expect.objectContaining({ side: 'Long', instrument: leg.instrument, plannedQuantity: Rational.of(100n), intendedEntry: derived.plannedLegs[0]!.intendedEntry })]);
+    expect(card.summary.stops).toEqual(stored.plan.stops.map(({ kind, price }) => ({ kind, price })));
+    expect(card.summary.targets).toEqual(stored.plan.targets.map(({ kind, price }) => ({ kind, price })));
+    expect(card.summary.plannedReward).toEqual(derived.baseline.originalPlannedReward);
+    expect(card.summary.plannedR).toEqual(derived.baseline.rewardRiskRatio);
     // Bought 100 at 40.00, sold 100 at 41.00 at the terminal time; no expiration.
     expect(card.summary.fills).toEqual([
       { action: 'Buy', quantity: '100', price: '40.00', economicTime: derived.exposureStart },

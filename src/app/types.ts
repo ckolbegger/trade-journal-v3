@@ -159,6 +159,8 @@ export type {
   EntryResolution,
   ExecutionEffect,
   ExecutionFact,
+  FulfilledPlannedLeg,
+  NextExpiration,
   ExpirationFact,
   InstrumentPosition,
   IntegrityFinding,

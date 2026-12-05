@@ -26,7 +26,7 @@ describe('I95.17-D1 The Review card carries its contract expiration', () => {
     const card = await countRequests(() => fresh.DailyReview.getTrade({ reviewDate: opened.reviewDate, tradeId, binding: opened.binding }));
 
     if (card.result.kind !== 'Ready') throw new Error(`getTrade: ${card.result.kind}`);
-    expect(card.result.trade.expiration?.date).toBe(BREN_CALL.expiration);
+    expect(card.result.trade.nextExpiration?.date).toBe(BREN_CALL.expiration);
     expect(tallyOf(card.requests)).toEqual(CARD);
   });
 });

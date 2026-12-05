@@ -347,26 +347,19 @@ function owedSummary(lifecycle: LifecycleState, state: DerivedTradeState, analys
     const position = state.summary;
     return { kind: 'Open', ...(position && { position }), entryResolution: state.entryResolution };
   }
-  const leg = analysis.plan.legs[0]!;
   return {
     kind: 'Closed',
     realizedPnl: state.realizedToDate,
     realizedR: state.realizedR,
     terminalDisposition: state.terminalDisposition,
-    ...(analysis.plan.legs[0]!.instrument.kind === 'Option' && { optionSide: analysis.plan.legs[0]!.side }),
     ...(closeReason && { closeReason }),
     ...(closeReviewOutcome && { closeReviewOutcome }),
     ...(analysis.terminalTime && { terminalTime: analysis.terminalTime }),
-    plan: {
-      side: leg.side,
-      instrument: leg.instrument,
-      quantity: leg.quantity,
-      intendedEntry: leg.intendedEntry,
-      stops: analysis.plan.stops.map(({ kind, price }) => ({ kind, price })),
-      targets: analysis.plan.targets.map(({ kind, price }) => ({ kind, price })),
-      plannedReward: state.baseline.originalPlannedReward,
-      plannedR: state.baseline.rewardRiskRatio,
-    },
+    plannedLegs: state.plannedLegs,
+    stops: analysis.plan.stops.map(({ kind, price }) => ({ kind, price })),
+    targets: analysis.plan.targets.map(({ kind, price }) => ({ kind, price })),
+    plannedReward: state.baseline.originalPlannedReward,
+    plannedR: state.baseline.rewardRiskRatio,
     fills: state.facts.map(({ action, quantity, price, economicTime }) => ({ action, quantity, price, economicTime })),
     expirations: analysis.positionChanges.flatMap(({ settlements = [] }) => settlements.map(({ quantity, economicTime }) => ({ quantity, economicTime }))),
   };
@@ -374,13 +367,12 @@ function owedSummary(lifecycle: LifecycleState, state: DerivedTradeState, analys
 
 // What replaying the Trade yields at the Review-date frame, with the dated line the module found (P83).
 function figuresOf(analysis: TradeAnalysisRecord, valuation: ValuedTrade) {
-  const contract = analysis.plan.legs[0]!.instrument;
-  const summary = valuation.state.summary;
+  const { summary, holdsOption } = valuation.state;
   // The card shows the Underlying's frame: a stock's own, an option's paired one.
-  const frame = contract.kind === 'Stock' ? valuation.frame : valuation.underlyingFrame;
+  const frame = holdsOption ? valuation.underlyingFrame : valuation.frame;
   const { evaluation, datedLine } = valuation;
   // After its expiration date an option requires no Mark, so the module read no frame (A110).
-  if (!frame && contract.kind === 'Stock') throw new Error(`Market Data returned no frame for ${analysis.plan.underlying}`);
+  if (!frame && !holdsOption) throw new Error(`Market Data returned no frame for ${analysis.plan.underlying}`);
   // The dated close's meter reading needs the evaluation's outcomes and standing, which every evaluation the module builds carries.
   const datedMeter = datedLine?.evaluation.outcomes && datedLine.evaluation.standing && meterReadingOf(datedLine.evaluation);
   return { ...(summary && { summary }), ...(frame && { frame }), evaluation, ...(datedLine && { datedLastClose: { ...datedLine, ...(datedMeter && { meter: datedMeter }) } }) };
@@ -975,8 +967,9 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
     // Facts that cannot be replayed have no figures.
     const figures = valuation ? figuresOf(analysis, valuation) : {};
     const settlement = settlementItems([{ valuation }]);
-    const contract = valuation?.state.positions.find(({ instrument, openLots }) => instrument.kind === 'Option' && openLots.length > 0)?.instrument;
-    const sessions = contract?.kind === 'Option' && !settlementDueOn(contract, reviewDate) ? read.sessionDatesBetween(dayAfter(reviewDate), contract.expiration) : undefined;
+    // Trade Analysis's next expiration at the Review Date; the sessions left are counted from the calendar while the contract is Live.
+    const next = valuation?.state.nextExpiration;
+    const sessions = next?.status === 'Live' ? read.sessionDatesBetween(dayAfter(reviewDate), next.date) : undefined;
     const payoff = entry.derivation.kind === 'Derived' ? payoffOf(analysis, entry.derivation) : undefined;
     // The Trade's saved Actions, the Review Date's own included: the replay places them on their sessions from this one read (P171).
     const history = [...(actions.earlier ?? []), ...(actions.onDate ? [actions.onDate] : [])];
@@ -1026,7 +1019,7 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
           labels,
           ...figures,
           settlement,
-          ...(contract?.kind === 'Option' && { expiration: { date: contract.expiration, ...(sessions?.kind === 'Sessions' && { sessionsLeft: sessions.dates.length }) } }),
+          ...(next && { nextExpiration: { ...next, ...(sessions?.kind === 'Sessions' && { sessionsLeft: sessions.dates.length }) } }),
           ...(standing && { expirationStanding: standing }),
           ...(settledLaterOn && { settledLaterOn }),
           ...(payoff && { payoff }),

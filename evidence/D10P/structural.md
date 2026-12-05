@@ -236,3 +236,23 @@ ocr of T10P.7 (session ec7e0936): complete, 19 files, 1 finding. `evidence/D10P/
 Q4 answered (a) on 2026-12-05: decision 151, revision 144, A371; no follow-on.
 
 **Suite run `t10p.7`** (started at `f4f13c46`; browser-auto `98efca80` chose the full tier: "first matching path since 98efca80: src/app/types.ts"): unit 291 files / 3560 tests pass (no eslint-spawning timeouts); integration 180 / 462 pass; browser-1 129 pass (6.5 m), browser-2 79 pass (5.2 m), browser-3 55 pass (3.6 m), browser-4 193 pass, 4 skipped (5.8 m), browser-5 68 pass (2.4 m); checks 14 of 14 exit 0. HEAD moved during the run by two plan-only commits (revisions 143 and 144, `a2d58eca`, `d841f16e`; no source change), so browser-2 and browser-3 ran at `a2d58eca` and browser-4, browser-5 and the checks at `d841f16e`, on the same code. Ports free before and after. `run-complete.sh`: run complete.
+
+## T10P.8 — The Review card reads derive's answer (Full)
+
+The Review card's expiration line (`DailyTradeReview.nextExpiration`, replacing `expiration`) comes from derive's next expiration (date, status, contracts), the sessions left counted from the calendar while the contract is Live; `figuresOf` chooses its frame from derive's `holdsOption` (its removal is T10P.13's); the Closed card's sale or buyback words and Entry cell come from the Planned Leg (`OwedTradeSummary` Closed: `plannedLegs`, `stops`, `targets`, `plannedReward`, `plannedR`; `plan` and `optionSide` gone). Words unchanged. See `tdd-log/T10P.8.md`.
+
+| Command | Result |
+|---|---|
+| `npm run typecheck`; `npx tsc6 --noEmit`; `npm run lint` (2 pre-existing warnings in OwedDebtItem.tsx); `npm run lint:deps` | each exit 0 |
+| `npx vitest run src/coordinators/daily-review src/ui` | 131 files / 1976 tests pass |
+| `npx vitest run src/domain/trade-analysis src/coordinators` | 93 files / 997 tests pass |
+| `npm run test:unit` | before 291 files / 3560 tests, after 291 / 3560 |
+| `npm run test:integration` | before 180 / 462, after 180 / 462 pass (first run after the source change failed 4 backup-v8 view comparisons until the snapshots were regenerated) |
+| `npm run verify:fixtures` | OK, all 10 workspace fixtures and 8 backup fixtures views equal |
+| `git diff --stat tests/fixtures` | 6 files changed, 162 insertions, 18 deletions (expected-views.json only) |
+| `git diff --stat claude-opus-5.5-d11 -- 'tests/fixtures/*/dump.json'`; `git diff claude-opus-5.5-d11 -- src/persistence` | both print nothing |
+| `grep -rn --exclude=ExitReceipt.tsx 'optionSide\|summary\.plan\b' src tools tests` | prints nothing |
+| `grep -n 'readonly expiration' src/coordinators/daily-review/types.ts` | as written prints 4 lines, all the fields that stay (`expirations` :216, :242, :465; `expirationStanding` :401); the tightened `grep -n 'readonly expiration?' ...` prints nothing |
+| the earlier removal greps (contractStatuses etc.; trade-summary names; ContractExpiration etc.; ReplayPlanLeg etc.; T10P.7's three) | each prints nothing |
+| Browser (decision 143): grep of e2e specs for "now-box", "NowBox", "How it ended", "Plan and what happened", "sold all", "bought back", "'Expiration'", "Expires", "Expired", "sessions left", "Close Review", "Settle Later", "owed" gave 44 spec files; three runs under with-browser-lock.sh | 155 passed, 0 failed: first 15 files 37 (d2/migration, d2/narrow, d4/responsive-a11y, d4/review, d5/due-timing, d5/faults, d5/responsive, d5/review-debt, d5r/review, d5r/sliders, d6/close-review, d6/exit-requirements, d6/kill, d6/responsive-a11y, d6/runtime-failure); next 15 files 28 (d7/kill 1, d7/no-save 1, d7/offline 1, d7/plan-open 3, d7/responsive-a11y 4, d7/review-expiration 1, d7/runtime-failure 2, d7/settlement-due 1, d7s/responsive-a11y 2, d7sp/review-dated-line 1, d8p/cockpit 1, d8p/history 2, d8p/planned 2, d8p/states 3, d8r/states 3 (the batch's counts, from its output)); last 14 files 90 (d95/action 5, d95/card 8, d95/close-review 6, d95/closed-card 1, d95/exit-banner 7, d95/expiration 10, d95/replay 5, d95/sale 8, d95/settle-later 2, d95/upgrade 1, d9ar/chart 15, d9ar/readout 13, d9ar/review 5, d9ar/states 4). Ports 5175, 9341, 9342 free before and after |
+

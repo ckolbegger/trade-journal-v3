@@ -2,7 +2,7 @@ import type { RuntimeNotWritable } from '../../delivery/runtime-not-writable.ts'
 import type { DueClassification } from '../../domain/journal-debt/index.ts';
 import type { Instrument, OptionInstrument } from '../../domain/instrument/index.ts';
 import type { Instant } from '../../domain/time/index.ts';
-import type { CalculationResult, EntryResolution, ExecutionEffect, ExecutionFact, ExpirationFact, ExpirationPayoffs, ExpirationStandingFigures, IncoherentFacts, IntegrityFinding, LifecycleState, NotApplicableReason, PlanCall, TerminalDisposition, TradeEvaluation } from '../../domain/trade-analysis/index.ts';
+import type { CalculationResult, EntryResolution, ExecutionEffect, ExecutionFact, ExpirationFact, ExpirationPayoffs, ExpirationStandingFigures, FulfilledPlannedLeg, IncoherentFacts, IntegrityFinding, LifecycleState, NextExpiration, NotApplicableReason, PlanCall, TerminalDisposition, TradeEvaluation } from '../../domain/trade-analysis/index.ts';
 import type { TradeSummary } from '../../domain/trade-analysis/index.ts';
 import type { Rational } from '../../domain/values/index.ts';
 import type { WorkspaceSnapshotBinding } from '../../persistence/index.ts';
@@ -389,9 +389,10 @@ export interface DailyTradeReview {
   readonly evaluation?: TradeEvaluation;
   // The Position held at the Stale context's close, valued with that session's own exact Mark (P13, A54).
   readonly datedLastClose?: { readonly tradingDate: string; readonly evaluation: TradeEvaluation; readonly meter?: MeterReading };
-  // The open option contract's expiration date and the session dates after the Review Date through it (T95.17, decision 131); absent for a Trade
-  // that holds no option, and the sessions where the calendar does not cover them or the contract expires on or before the Review Date.
-  readonly expiration?: { readonly date: string; readonly sessionsLeft?: number };
+  // The Trade's next expiration as Trade Analysis answers it at the Review Date (date, status, contracts), with the session dates after the Review Date
+  // through it (T95.17, decision 131); absent for a Trade that holds no option, and the sessions where the calendar does not cover them or the
+  // contract is due on or before the Review Date.
+  readonly nextExpiration?: NextExpiration & { readonly sessionsLeft?: number };
   // The option contracts the Trade still holds at or past expiration; empty otherwise. The signed quantity carries the
   // assignment or exercise explanation, the settlement time the Record expiration route (A111, A112, decision 88).
   readonly settlement: readonly ReviewSettlementItem[];
@@ -446,26 +447,19 @@ export type OwedTradeSummary =
       readonly realizedPnl: Rational;
       readonly realizedR: CalculationResult<Rational, never, Extract<NotApplicableReason, { reason: 'NotClosed' }>>;
       readonly terminalDisposition: TerminalDisposition;
-      // The side of an option Trade's leg, which words its disposition mechanisms (a Long leg's Executions are sales); absent for stock.
-      readonly optionSide?: 'Long' | 'Short';
       // The Close Reason the Trade was closed with; absent only when it was closed without one. The label is blank when the
       // Catalog cannot resolve the identity.
       readonly closeReason?: { readonly id: string; readonly label: string };
       // The current outcome of the Trade's Close Review obligation: a completed Entry, a decline, or the Debt still owed.
       readonly closeReviewOutcome?: ObligationOutcome;
       readonly terminalTime?: Instant;
-      // The Plan the Trade set out with, for the closed card's Plan column (W150): the leg, its Stop and Target conditions, and the
-      // planned result (the Plan Baseline's original reward and its reward-to-risk ratio in R).
-      readonly plan: {
-        readonly side: 'Long' | 'Short';
-        readonly instrument: Instrument;
-        readonly quantity: string;
-        readonly intendedEntry: string;
-        readonly stops: readonly { readonly kind: 'UnderlyingPrice' | 'StructureValue'; readonly price: string }[];
-        readonly targets: readonly { readonly kind: 'UnderlyingPrice' | 'StructureValue'; readonly price: string }[];
-        readonly plannedReward: Rational;
-        readonly plannedR: Rational;
-      };
+      // The Planned Legs as Trade Analysis answers them (their side, Instrument, quantity and intended entry word the closed card's disposition and Entry cell).
+      readonly plannedLegs: readonly FulfilledPlannedLeg[];
+      // The Plan's Stop and Target conditions and the planned result (the Plan Baseline's original reward and its reward-to-risk ratio in R), for the closed card's Plan column (W150).
+      readonly stops: readonly { readonly kind: 'UnderlyingPrice' | 'StructureValue'; readonly price: string }[];
+      readonly targets: readonly { readonly kind: 'UnderlyingPrice' | 'StructureValue'; readonly price: string }[];
+      readonly plannedReward: Rational;
+      readonly plannedR: Rational;
       // What happened: each effective fill in Fact Order and each expiration the Trade recorded, one line each (never summed).
       readonly fills: readonly { readonly action: 'Buy' | 'Sell'; readonly quantity: string; readonly price: string; readonly economicTime: Instant }[];
       readonly expirations: readonly { readonly quantity: string; readonly economicTime: Instant }[];

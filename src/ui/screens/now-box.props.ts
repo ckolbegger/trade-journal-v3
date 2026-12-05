@@ -110,12 +110,12 @@ function worthWords(underlying: string, atClose: Evaluation['expirationValueAtUn
 
 // The Expiration row (W90): the date, the sessions left or "expired", and what the Position is worth at expiration with the Underlying where its latest Mark has it.
 function expirationRow(trade: DailyTradeReview, evaluation: Evaluation, timeZone: string | undefined): readonly NowRow[] {
-  const { expiration } = trade;
-  if (!expiration) return [];
-  const date = shortDate(expiration.date);
+  const { nextExpiration } = trade;
+  if (!nextExpiration) return [];
+  const date = shortDate(nextExpiration.date);
   if (trade.settlement.length > 0) return [{ label: 'Expiration', value: `${date} · expired` }];
   const { expirationValueAtUnderlyingClose: atClose } = evaluation;
-  const sessions = expiration.sessionsLeft === undefined ? [] : [plural(expiration.sessionsLeft, 'session', 'sessions')];
+  const sessions = nextExpiration.sessionsLeft === undefined ? [] : [plural(nextExpiration.sessionsLeft, 'session', 'sessions')];
   const worth = worthWords(trade.underlying, atClose, timeZone);
   return [{ label: 'Expiration', value: [date, ...sessions, ...worth].join(' · ') }];
 }

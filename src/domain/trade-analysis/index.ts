@@ -55,6 +55,8 @@ export {
   type IntegrityFinding,
   type ObservationRequirement,
   type OpenLot,
+  type FulfilledPlannedLeg,
+  type NextExpiration,
   type PlannedLeg,
   type PositionChangeFact,
   type RecordedDeviation,

@@ -343,14 +343,19 @@ describe('the summary of an option Trade on the Review (T7.31-F2, C2)', () => {
 // T95.17-D1 (decision 131): what the Now box needs of the card that no field carried.
 describe('the card carries its contract expiration and a meter reading for its dated close (T95.17)', () => {
   it('should give a card its contract expiration date and the sessions left to it', async () => {
-    const { stack, t2, t4 } = await settlementFixture(FRIDAY_1700, true);
+    const { stack, t1, t2, t4 } = await settlementFixture(FRIDAY_1700, true);
 
     const option = await cardOf(stack, FRIDAY_1700, t4);
     const stock = await cardOf(stack, FRIDAY_1700, t2);
 
     // Mon 11-23 through Fri 12-18, less Thanksgiving: 4 + 5 + 5 + 5 sessions.
-    expect(option.expiration).toEqual({ date: '2026-12-18', sessionsLeft: 19 });
-    expect(stock.expiration).toBeUndefined();
+    expect(option.nextExpiration).toMatchObject({ date: '2026-12-18', status: 'Live', sessionsLeft: 19 });
+    expect(option.nextExpiration?.contracts.map(({ expiration }) => expiration)).toEqual(['2026-12-18']);
+    expect(stock.nextExpiration).toBeUndefined();
+    // A contract due on the Review Date has no sessions left to count.
+    const due = await cardOf(stack, FRIDAY_1700, t1);
+    expect(due.nextExpiration).toMatchObject({ date: '2026-11-20', status: 'DueToday' });
+    expect(due.nextExpiration).not.toHaveProperty('sessionsLeft');
   }, 60_000);
 
   it('should give the dated last close the meter reading at that close', async () => {

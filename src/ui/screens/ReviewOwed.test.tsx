@@ -74,7 +74,11 @@ const CLOSED_CARD: OwedReflectionsCard = {
     terminalDisposition: { kind: 'Value', value: [{ mechanism: 'Executions', quantity: rational(100n) }] },
     closeReason: { id: 'cr-1', label: 'Target Reached' },
     terminalTime: '2026-10-12T18:00:00Z',
-    plan: { side: 'Long', instrument: symbol, quantity: '100', intendedEntry: '50.00', stops: [{ kind: 'UnderlyingPrice', price: '48.00' }], targets: [{ kind: 'UnderlyingPrice', price: '55.00' }], plannedReward: rational(500n), plannedR: rational(3n) },
+    plannedLegs: [{ plannedLegId: 'pl-1', role: { side: 'Long', instrument: 'Stock' }, instrument: symbol, side: 'Long', plannedQuantity: rational(100n), intendedEntry: rational(50n), fulfillment: 'FilledAsPlanned' }],
+    stops: [{ kind: 'UnderlyingPrice', price: '48.00' }],
+    targets: [{ kind: 'UnderlyingPrice', price: '55.00' }],
+    plannedReward: rational(500n),
+    plannedR: rational(3n),
     fills: [
       { action: 'Buy', quantity: '100', price: '50.00', economicTime: '2026-10-09T14:30:00Z' },
       { action: 'Sell', quantity: '100', price: '52.48', economicTime: '2026-10-12T18:00:00Z' },
@@ -197,7 +201,7 @@ describe('the closed card says how it ended (T95.58, W150)', () => {
     const closed = CLOSED_CARD.summary as Extract<OwedTradeSummary, { kind: 'Closed' }>;
     const optionCard = (side: 'Long' | 'Short', mechanisms: { mechanism: 'Executions' | 'Expiration'; quantity: Rational }[]): OwedReflectionsCard => ({
       ...CLOSED_CARD,
-      summary: { ...closed, optionSide: side, plan: { ...closed.plan, side, instrument: { kind: 'Option', symbol: 'ABC', root: 'ABC', expiration: '2026-11-20', strike: '50', right: 'Call', multiplier: 100 } }, terminalDisposition: { kind: 'Value', value: mechanisms } },
+      summary: { ...closed, plannedLegs: [{ ...closed.plannedLegs[0]!, side, instrument: { kind: 'Option', symbol: 'ABC', root: 'ABC', expiration: '2026-11-20', strike: '50', right: 'Call', multiplier: 100 } }], terminalDisposition: { kind: 'Value', value: mechanisms } },
     });
     const sentenceOf = async (card: OwedReflectionsCard): Promise<string> => {
       const facade = reviewFacade(ready());

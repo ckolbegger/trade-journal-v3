@@ -288,21 +288,21 @@ describe('the "Now" box (T95.17)', () => {
   it('should show the Expiration row for an option', () => {
     const atClose = { kind: 'Value', value: { underlyingPrice: rational(5320n, 100n), value: rational(-2016n) } };
     const row = (root: HTMLElement) => within(root).queryByText('Expiration', { selector: 'dt' })?.nextElementSibling?.textContent;
-    const open = render(<Box trade={trade({ underlying: 'DALE', expiration: { date: '2026-11-20', sessionsLeft: 4 }, evaluation: evaluation({ expirationValueAtUnderlyingClose: atClose }) })} />);
+    const open = render(<Box trade={trade({ underlying: 'DALE', nextExpiration: { date: '2026-11-20', contracts: [], sessionsLeft: 4 }, evaluation: evaluation({ expirationValueAtUnderlyingClose: atClose }) })} />);
     expect(row(open.container)).toBe('Fri Nov 20 · 4 sessions · with DALE at $53.20 then: −$2,016.00');
     cleanup();
 
-    const last = render(<Box trade={trade({ underlying: 'DALE', expiration: { date: '2026-11-20', sessionsLeft: 1 }, evaluation: evaluation({ expirationValueAtUnderlyingClose: atClose }) })} />);
+    const last = render(<Box trade={trade({ underlying: 'DALE', nextExpiration: { date: '2026-11-20', contracts: [], sessionsLeft: 1 }, evaluation: evaluation({ expirationValueAtUnderlyingClose: atClose }) })} />);
     expect(row(last.container)).toBe('Fri Nov 20 · 1 session · with DALE at $53.20 then: −$2,016.00');
     cleanup();
 
-    const expired = render(<Box trade={trade({ underlying: 'DALE', expiration: { date: '2026-11-20' }, settlement: [{ tradeId: 't1' }] as never, evaluation: evaluation({ expirationValueAtUnderlyingClose: atClose }) })} />);
+    const expired = render(<Box trade={trade({ underlying: 'DALE', nextExpiration: { date: '2026-11-20', contracts: [] }, settlement: [{ tradeId: 't1' }] as never, evaluation: evaluation({ expirationValueAtUnderlyingClose: atClose }) })} />);
     expect(row(expired.container)).toBe('Fri Nov 20 · expired');
     cleanup();
 
     // The figure the Underlying Mark cannot give says why, never 0.
     const gone = { kind: 'Unavailable', reason: 'MarkMissing', instrument: { kind: 'Stock', symbol: 'DALE' }, date: '2026-11-19' };
-    const waiting = render(<Box trade={trade({ underlying: 'DALE', expiration: { date: '2026-11-20', sessionsLeft: 4 }, evaluation: evaluation({ expirationValueAtUnderlyingClose: gone }) })} />);
+    const waiting = render(<Box trade={trade({ underlying: 'DALE', nextExpiration: { date: '2026-11-20', contracts: [], sessionsLeft: 4 }, evaluation: evaluation({ expirationValueAtUnderlyingClose: gone }) })} />);
     expect(row(waiting.container)).toBe('Fri Nov 20 · 4 sessions · with DALE then: Mark missing: DALE, Thu Nov 19');
     cleanup();
 
@@ -312,7 +312,7 @@ describe('the "Now" box (T95.17)', () => {
 
   it('should show its Expiration row as Fri Nov 20 · expired', () => {
     const atClose = { kind: 'Value', value: { underlyingPrice: rational(5320n, 100n), value: rational(-2016n) } };
-    const { container } = render(<Box trade={trade({ underlying: 'DALE', expiration: { date: '2026-11-20' }, settlement: [{ tradeId: 't1' }] as never, evaluation: evaluation({ expirationValueAtUnderlyingClose: atClose }) })} />);
+    const { container } = render(<Box trade={trade({ underlying: 'DALE', nextExpiration: { date: '2026-11-20', contracts: [] }, settlement: [{ tradeId: 't1' }] as never, evaluation: evaluation({ expirationValueAtUnderlyingClose: atClose }) })} />);
     expect(within(container).getByText('Expiration', { selector: 'dt' }).nextElementSibling?.textContent).toBe('Fri Nov 20 · expired');
   });
 

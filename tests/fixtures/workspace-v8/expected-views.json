@@ -24328,8 +24328,20 @@
           "beforeCloseTime": "2026-11-20T20:59:00Z"
         }
       ],
-      "expiration": {
-        "date": "2026-11-20"
+      "nextExpiration": {
+        "date": "2026-11-20",
+        "status": "DueToday",
+        "contracts": [
+          {
+            "kind": "Option",
+            "symbol": "XYZ",
+            "root": "XYZ",
+            "expiration": "2026-11-20",
+            "right": "Call",
+            "strike": "55",
+            "multiplier": 100
+          }
+        ]
       },
       "expirationStanding": {
         "kind": "Unavailable",
@@ -35217,8 +35229,20 @@
         }
       },
       "settlement": [],
-      "expiration": {
+      "nextExpiration": {
         "date": "2026-12-18",
+        "status": "Live",
+        "contracts": [
+          {
+            "kind": "Option",
+            "symbol": "MNO",
+            "root": "MNO",
+            "expiration": "2026-12-18",
+            "right": "Put",
+            "strike": "45",
+            "multiplier": 100
+          }
+        ],
         "sessionsLeft": 19
       },
       "payoff": {
