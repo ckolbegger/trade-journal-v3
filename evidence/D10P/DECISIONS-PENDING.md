@@ -60,3 +60,17 @@ Asked one at a time (decision 113 as amended by decision 115); the others are qu
 **What waits on it:** nothing; T10P.8 goes on. An answer of (b) becomes T10P.7-D1.
 
 **Answer (the user, 2026-12-05):** "(a)". Recorded as decision 151, plan revision 144 (tag `claude-opus-5.5-plan-r144`), the breakdown's A371. No task.
+
+## Q5 (T10P.12): the "Stale context" line after a contract's expiration
+
+**Status:** asked 2026-12-05.
+
+**The question.** Since T10P.12, `evaluate` reports a price entry only for the Instruments a Trade needs priced; past a contract's expiration it needs none (A354: the settlement decides the outcome). The Today drawer's "Stale context" line came from the old single observation, so it now disappears in one case. Example: O-C (2 XYZ Nov 20 $55 Calls). Thursday Nov 19's call Mark is $1.20; Friday Nov 20's call Mark was never saved. On Monday Nov 23 at 11:00 the trader opens the Trade (Settlement Due, the expiration not yet recorded) and presses Get latest prices: XYZ gets a Provisional Price, the call none. Before: the Today drawer showed "Stale context: $1.20 from Thu Nov 19 close (stale, not used in any current figure)". Now: no such line. Everything else is the same (the Settlement Due panel, the figures shown as Settlement Due, the "Mark missing" link). Group 4 does not touch this line.
+
+**Options.**
+- (a) **Drop the line past expiration** (recommended): once the contract has expired, its last price before expiry feeds no figure and the settlement is what's owed; A354 already says nothing is required then. No work.
+- (b) **Keep the line**: `evaluate` still reports an entry for a held contract past its expiration, with its older Mark, used by no figure. A follow-on T10P.12-D1.
+
+**Recommendation:** (a).
+
+**What waits on it:** nothing; T10P.13 goes on. An answer of (b) becomes T10P.12-D1.
