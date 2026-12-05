@@ -68,6 +68,7 @@ describe('Entry window cut by an option exit', () => {
     const { d, app, tradeId } = await threeContractCall();
     const bought = await recordOption(app, tradeId, 'Buy', PC1);
     const pc1 = bought.receipt.createdFactIds[0]!;
+    const plannedLegId = bought.postCommit.trade.plan.legs[0]!.factId;
     const pc1Execution = bought.receipt.createdFactIds[1]!;
     const pc2 = (await recordOption(app, tradeId, 'Buy', PC2)).receipt.createdFactIds[0]!;
     expect((await openDetail(app, tradeId)).entryResolution).toEqual({ kind: 'Resolved', positionChangeId: pc2 });
@@ -95,7 +96,7 @@ describe('Entry window cut by an option exit', () => {
     const detail = await openDetail(await restart(app, d), tradeId);
     expect(detail.entryResolution).toEqual({ kind: 'Resolved', positionChangeId: pc1 });
     expect(detail.entryQuality).toEqual(PC1_ONLY_QUALITY);
-    expect(detail.holdings.plannedLegs.map(({ plannedLegId, fulfillment }) => ({ plannedLegId, fulfillment }))).toEqual([{ plannedLegId: detail.holdings.plannedLegs[0]!.plannedLegId, fulfillment: 'FilledWithDeviation' }]);
+    expect(detail.holdings.plannedLegs.map(({ plannedLegId, fulfillment }) => ({ plannedLegId, fulfillment }))).toEqual([{ plannedLegId, fulfillment: 'FilledWithDeviation' }]);
     expect(detail.deviations).toEqual(await storedDeviations(d, tradeId));
     expect((await storedDeviations(d, tradeId)).map(({ versions }) => versions.map((v) => v['causingPositionChangeId']))).toEqual([[exit]]);
   }, 60_000);

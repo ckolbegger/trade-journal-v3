@@ -44,7 +44,9 @@ describe('I6.7 shortfall and the moving cutoff', () => {
     const d = await device(undefined, TUESDAY_1700);
     const app = await onboarded(d);
     const tradeId = await planStock(app, 'QRS', '50.00', '47.50', '56.00');
-    const pc1 = (await record(app, tradeId, PC1)).receipt.createdFactIds[0]!;
+    const entered = await record(app, tradeId, PC1);
+    const pc1 = entered.receipt.createdFactIds[0]!;
+    const plannedLegId = entered.postCommit.trade.plan.legs[0]!.factId;
     const exit = await recordExit(app, tradeId, [SELL_30]);
     const xs = exit.receipt.createdFactIds[0]!;
 
@@ -53,12 +55,11 @@ describe('I6.7 shortfall and the moving cutoff', () => {
     // The window is cut at XS with 60 entered, so the Entry Quality is over PC1 only.
     expect(detail.entryResolution).toEqual({ kind: 'Resolved', positionChangeId: pc1 });
     expect(detail.entryQuality).toEqual(PC1_ONLY_QUALITY);
-    const leg = detail.holdings.plannedLegs[0]!;
-    expect(detail.holdings.plannedLegs.map(({ plannedLegId, fulfillment }) => ({ plannedLegId, fulfillment }))).toEqual([{ plannedLegId: leg.plannedLegId, fulfillment: 'FilledWithDeviation' }]);
+    expect(detail.holdings.plannedLegs.map(({ plannedLegId: id, fulfillment }) => ({ plannedLegId: id, fulfillment }))).toEqual([{ plannedLegId, fulfillment: 'FilledWithDeviation' }]);
     const shortfall = (await storedDeviations(d, tradeId)).flatMap(({ occurrenceId, versions }) => versions.map((version) => ({ occurrenceId, ...version })));
     expect(shortfall).toEqual([
       expect.objectContaining({
-        fingerprint: { tradeId, plannedLegId: leg.plannedLegId, form: 'Shortfall' },
+        fingerprint: { tradeId, plannedLegId, form: 'Shortfall' },
         type: 'EntrySize',
         form: 'Shortfall',
         quantityBelowPlan: '40',
@@ -98,7 +99,9 @@ describe('I6.7 shortfall and the moving cutoff', () => {
     const d = await device(undefined, TUESDAY_1700);
     const app = await onboarded(d);
     const tradeId = await confirmReference(app);
-    const pc1 = (await record(app, tradeId, PC1)).receipt.createdFactIds[0]!;
+    const entered = await record(app, tradeId, PC1);
+    const pc1 = entered.receipt.createdFactIds[0]!;
+    const plannedLegId = entered.postCommit.trade.plan.legs[0]!.factId;
     const pc2 = (await record(app, tradeId, PC2)).receipt.createdFactIds[0]!;
     expect((await detailOf(app, tradeId)).entryResolution).toEqual({ kind: 'Resolved', positionChangeId: pc2 });
 
@@ -116,7 +119,7 @@ describe('I6.7 shortfall and the moving cutoff', () => {
     const detail = await detailOf(again, tradeId);
     expect(detail.entryResolution).toEqual({ kind: 'Resolved', positionChangeId: pc1 });
     expect(detail.entryQuality).toEqual(PC1_ONLY_QUALITY);
-    expect(detail.holdings.plannedLegs.map(({ plannedLegId, fulfillment }) => ({ plannedLegId, fulfillment }))).toEqual([{ plannedLegId: detail.holdings.plannedLegs[0]!.plannedLegId, fulfillment: 'FilledWithDeviation' }]);
+    expect(detail.holdings.plannedLegs.map(({ plannedLegId, fulfillment }) => ({ plannedLegId, fulfillment }))).toEqual([{ plannedLegId, fulfillment: 'FilledWithDeviation' }]);
     expect(detail.deviations).toEqual(await storedDeviations(d, tradeId));
     expect((await storedDeviations(d, tradeId)).map(({ versions }) => versions.map((v) => v['causingPositionChangeId']))).toEqual([[sellChange]]);
   }, 60_000);

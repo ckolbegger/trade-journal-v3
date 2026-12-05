@@ -24,6 +24,7 @@ describe('I2.6 scale-in, Entry Quality, Entry Size', () => {
     await record(app, tradeId, PC1, await complete(app));
     const second = await record(app, tradeId, PC2, await complete(app));
     const pc2 = second.postCommit.trade.positionChanges.at(-1)!.factId;
+    const plannedLegId = second.postCommit.trade.plan.legs[0]!.factId;
     expect(second.postCommit.derivation.entryResolution).toEqual({ kind: 'Resolved', positionChangeId: pc2 });
     expect(second.postCommit.derivation.entryQuality).toEqual(REFERENCE_ENTRY_QUALITY);
     const third = await record(app, tradeId, PC3, await decline(app, 'Added on strength; reflecting later.'));
@@ -36,13 +37,13 @@ describe('I2.6 scale-in, Entry Quality, Entry Size', () => {
     const view = detail.view;
     expect(view.entryResolution).toEqual({ kind: 'Resolved', positionChangeId: pc2 });
     expect(view.entryQuality).toEqual(REFERENCE_ENTRY_QUALITY);
-    expect(view.holdings.plannedLegs.map(({ plannedLegId, fulfillment }) => ({ plannedLegId, fulfillment }))).toEqual([{ plannedLegId: view.holdings.plannedLegs[0]!.plannedLegId, fulfillment: 'FilledWithDeviation' }]);
+    expect(view.holdings.plannedLegs.map(({ plannedLegId, fulfillment }) => ({ plannedLegId, fulfillment }))).toEqual([{ plannedLegId, fulfillment: 'FilledWithDeviation' }]);
     expect(view.deviations).toEqual([
       {
         occurrenceId: expect.any(String) as string,
         versions: [
           {
-            fingerprint: { tradeId, plannedLegId: view.holdings.plannedLegs[0]!.plannedLegId, positionChangeId: pc3 },
+            fingerprint: { tradeId, plannedLegId, positionChangeId: pc3 },
             type: 'EntrySize',
             form: 'Excess',
             quantityAbovePlan: '20',

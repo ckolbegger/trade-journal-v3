@@ -322,3 +322,24 @@ Deviations and notes for review:
 - `derive`'s `watched` is built from Positions, so it is empty while derive's lifecycle is Planned. A Detail of the Open form whose facts have no Execution yet (stored Open, facts Planned: a lifecycle disagreement) therefore words an option Trade's rows with the ordinary price format, "Mark" and "Where the price sits", where the `plan.legs` flag gave the plural and Underlying forms. A wording difference on a broken record only; no case or fixture reaches it.
 - `d7/lifecycle.test.ts:32` is listed in section 1.5 among the stored-record reads that stay; its other half read `planned.plan.legs` (the view), so that half moved to `planned.holdings.plannedLegs`.
 - `LotMatchesTable`'s header reads each row's opening Execution (an option's: "Opened / Closed"); a table with no rows reads "Bought / Sold". No receipt or drawer renders it empty.
+
+Main session's rulings on T10P.10 (for the final report):
+- Deviation "an Open-form Detail of an option Trade with no Execution words its rows as a stock": asked back, the subagent traced it from the code. Only a Trade saved Open whose facts are Planned reaches it: the Today drawer's heading would read "Where the price sits" for "Where the prices sit", and an Underlying condition's distance might show "$3.00 away" for "3.00 away". An option Trade whose facts cannot be replayed uses the Incoherent form, which reads none of these helpers; a Planned Trade's Detail reads none either. Today's app cannot produce that record (an Open lifecycle is committed with its first Execution, and Restore repairs a lifecycle that disagrees with the facts), so under the standing rule (implement only for Trades the app handles today) it is accepted without a question; noted for D10, whose Trades may legitimately hold nothing while Open (legged out).
+- `storedQuantity` in `trade-detail/words.ts` turns a short option's unsigned planned quantity back into the Plan's signed one for "0 of -2 entered", repeating on the UI side the A100 sign rule T10P.5 put in `trade-views.ts` (`plannedTotalOf`). Words unchanged. A sign flip in the UI sits against ADR 0001 (the UI calculates nothing); listed for the gate's review with `plannedTotalOf`, both to go when group 4 or D10 settles how a short quantity is shown.
+- `tests/integration/d7/lifecycle.test.ts:32`: its stored-record half stays; its view half now reads `holdings.plannedLegs`, every field kept (A352).
+- Browser (decision 143): 167 spec files in two batches, 515 tests pass, 4 skipped; per-file counts in the subagent's run logs.
+
+## T10P.10
+
+ocr of T10P.10 (session 896f09bc): complete, 45 files, 2 findings. `evidence/D10P/ocr/T10P.10-0cdeb972.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | test | `tests/integration/d2/scale-in.test.ts:39` (and the fingerprint at :45) | The expected `plannedLegId` is read from the `holdings.plannedLegs` row being asserted, so a wrong or missing id would still pass | Valid: the old test compared with `view.plan.legs[0].factId`, an independent source; an independent id is at hand in `postCommit.trade.plan.legs[0].factId` (a stored-record read, allowed in tests) | bug task T10P.10-B1 |
+| low | test | `tests/integration/d7/entry-window.test.ts:98` | The same self-comparison after the restart | Valid, same defect | bug task T10P.10-B1 (with the row above) |
+
+### T10P.10-B1
+
+From ocr of T10P.10 (two Valid findings, one defect): `tests/integration/d2/scale-in.test.ts:39,45` and `tests/integration/d7/entry-window.test.ts:98` take the expected Planned Leg id from the very `holdings.plannedLegs` row they assert, so the identity check is gone (the A352 edit of T10P.10 lost the independent source). Each expected id comes again from an independent source (the stored record's Planned Leg id, `postCommit.trade.plan.legs[0].factId`, or the confirmation before the restart), values unchanged; a mutation (a wrong Planned Leg id in the view) shows each assertion fails.
+
+Done: four self-comparisons fixed, not three (the two Shortfall cases in `d6/shortfall.test.ts` read the same way); each expected id is the stored Plan's Planned Leg id from the recording result held in the case (`postCommit.trade.plan.legs[0]!.factId`). Weakness shown by a temporary mutation of the view (wrong id on the first read after a restart): unfixed, the Planned Leg assertions passed; fixed, all four cases fail with `expected [ { plannedLegId: 'wrong', ... } ] to deeply equal [ { plannedLegId: 'id-0018', ... } ]`; mutation removed, they pass. Checks: typecheck, tsc6, lint (2 pre-existing warnings), lint:deps exit 0; `npm run test:integration` 180 files / 462 tests; `npm run verify:fixtures` OK; the removal greps print nothing; dump.json and src/persistence diffs empty; `git diff --stat -- src` empty. Log: `evidence/D10P/tdd-log/T10P.10-B1.md`.
