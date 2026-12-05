@@ -74,3 +74,22 @@ Asked one at a time (decision 113 as amended by decision 115); the others are qu
 **Recommendation:** (a).
 
 **What waits on it:** nothing; T10P.13 goes on. An answer of (b) becomes T10P.12-D1.
+
+## Q6 (T10P.16): Trade Detail's meter needs its own valuation of the Trade
+
+**Status:** queued 2026-12-05 (behind Q5).
+
+**Raised by:** T10P.16's subagent, which stopped before any edit; its two cases came from a throwaway test of the current code, deleted.
+
+**The question.** Trade Detail values the Trade a second time only to build the meter on the Conditions card. The plan removes that second valuation, believing the Replay already holds what the meter needs. In two cases that happen today it doesn't, and removing it would change the meter:
+- **No completed session yet.** A Trade entered Mon Oct 12 at 10:00 and opened at noon. Today the Conditions card shows the dashed "awaiting first Marks" meter, Stop at −$251.00 and Target at +$599.00 (the dashed track is pinned by `conditions.props.test.ts`, "should show the dashed track at the top of the card on an Open Detail awaiting its first Marks"). The Replay has no session yet, so without the valuation there would be no meter.
+- **Shares bought after the last completed close.** Shares held at Monday's close, more bought Tuesday morning. Today the meter's Stop and Target cover everything held now (−$472.00 and +$718.00). The Replay's newest session is Monday's, before the purchase, so it would give −$251.00 and +$599.00.
+
+**Options.**
+- (a) **Keep that valuation** (recommended). The meter is still built once, by the one meter function; Detail's meter stays exactly as today; no store request is added (the valuation is answered from the cache, as now). Only this one removal is dropped. The plan already expects the call to remain: T10P.21 removes "the `settlement.length > 0` check left by T10P.16", which reads this valuation's result.
+- (b) **Have the Replay carry the Trade's evaluation at the Expected Mark Date with today's facts**, so Detail needs no second valuation. Screens unchanged; a larger change to the Replay, needing its own design.
+- (c) **Build Detail's meter in `getTradeDetail` instead.** One more store read per Detail page, breaking the pinned request counts, and against A365.
+
+**Recommendation:** (a).
+
+**What waits on it:** only that removal (`replayTrade`'s `valueTrade` in `meterOf`, `trade-views.ts`). T10P.16 runs now with the call kept and the rest of the task done; the grep `grep -nE 'provisionalMeterOf|function meterOf' src/coordinators/trade-views/trade-views.ts` prints `function meterOf` until this is answered. An answer of (b) or (c) becomes T10P.16-D1.

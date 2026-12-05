@@ -699,7 +699,7 @@ Applied by plan revision 141 on 2026-12-04, before T10P.1, except the row marked
 | T10P.13 | Done | `193d7974`; B1 `7046fd0f` |
 | T10P.14 | Done | `71d93ef3`; D1 `147b80cd` |
 | T10P.15 | Done | `6d67f3fb` |
-| T10P.16 | Not started | |
+| T10P.16 | Done (the removal of `replayTrade`'s `valueTrade` waits on Q6) | `9350c47f`; B1 `8f50e140` |
 | T10P.17 | Not started | |
 | T10P.18 | Not started | |
 | T10P.19 | Not started | |

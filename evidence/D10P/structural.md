@@ -451,3 +451,31 @@ Main session's rulings (for the final report):
 ocr of T10P.15 (session e8bccdd6): complete, 7 files, no findings. `evidence/D10P/ocr/T10P.15-6d67f3fb.json`.
 
 **Suite run `t10p.15`** (at `6d67f3fb`; browser-auto `da8908ab` chose the task tier: "no changed path since da8908ab is on the full-tier list"): unit 292 files / 3575 tests pass; integration 180 / 462 pass; browser `@every-task` 5 pass (13.7 s); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
+
+## T10P.16 — The meter, built once (Full)
+
+Commit `9350c47f` (7 files). Base `43fb9160`. Three cases in `provisional.test.ts`. Case 2 a valid red: `replayTrade`'s meter passed only the earlier P&L, so its `previous` had no zone while the Open row's had one; fixed by passing the Replay session's standing too (screen words unchanged: `meterProps` passes only the earlier P&L, its date and the direction). **Cases 1 and 3 first-run passes, flagged**; mutations: Detail's provisional meter called without its before (failed on the missing `previous.tradingDate`); the dated-line meter given a before (failed on `not.toHaveProperty('previous')`); the Review card's meter without its before (failed on equality with the Open row); each restored (the log records "1 failed" without the first assertion line). `meterReadingOf` is renamed `meter(current, before?)`; `provisionalMeterOf`, the Open list's inline meter and the dead guards are gone; clashing locals renamed `replayMeter` and `rowMeter`. Unit +3 (none removed); integration 462, request-count pins unchanged; no snapshot changed. Calls of `meter`: the Open list (current against marks while provisional, else against the session before), `getTradeDetail` (current against marks), `replayTrade` (the exception below), the Review card (marks against the session before), the Review's dated line (no before).
+
+Main session's rulings (for the final report):
+- **Stop before any edit, then resumed.** The subagent found that removing `replayTrade`'s second `valueTrade` (`meterOf`) changes Detail's meter in two cases that happen today (no completed session yet: the dashed "awaiting first Marks" meter; shares bought after the last completed close: Stop and Target over all shares held now). Removing it is a plan deviation, so it is the user's question **Q6** (queued behind Q5). Ruling meanwhile: T10P.16 runs with the call kept (today's behaviour, deciding nothing), its `settlement.length > 0` drop left for T10P.21 as the breakdown already expects; `grep -nE 'provisionalMeterOf|function meterOf'` prints the `function meterOf` line until Q6 is answered. Listed for the gate's unused-code audit and the final report.
+- `daily-review.ts`'s dated-line guard (~:956) is not in the removal list; left.
+- `conditions.props.ts:105` already reads Detail's meter, else the Replay's (A365); unchanged.
+- Browser (decision 143): 6 of the 26 spec files that mention the meter, 33 tests pass, no per-file counts. The other 20 are run with the suite run `t10p.16`.
+
+## T10P.16
+
+ocr of T10P.16 (session 98d5afd7): complete, 6 files, 1 finding. `evidence/D10P/ocr/T10P.16-9350c47f.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| low | test | `src/coordinators/trade-views/provisional.test.ts:487` | Case 2's `toEqual` between the Replay's meter and the Open row's meter passes when both are `undefined`; case 3's card-versus-row comparison has the same gap | Valid: only case 1 asserts the meter is defined and its `previous.tradingDate`; if both coordinators dropped their meters, case 2 would still pass | bug task T10P.16-B1 |
+
+### T10P.16-B1
+
+From ocr of T10P.16 (Valid). Cases 2 and 3 of "the meter, built once" also assert that each meter they compare is defined and that its `previous.tradingDate` is the expected session (none for the dated line), so dropping both meters fails them. Test only.
+
+Strengthened in `provisional.test.ts`: case 2 asserts the Replay's meter is defined with `previous.tradingDate` 2026-11-13 (the session before Mon Nov 16); case 3 asserts the card's meter likewise and the dated-line meter is defined (its no-`previous` assertion kept). Mutation: the Replay's `meterOf`, the Open row's `meter` and the Review card's `meter` all made undefined; cases 2 and 3 failed on `AssertionError: expected undefined to be defined`, then restored (`git diff --stat -- src ':!*.test.ts'` empty). Runs in `tdd-log/T10P.16-B1.md`.
+
+ocr of T10P.16-B1 (session a7eb50ca): complete, 1 file, no findings. `evidence/D10P/ocr/T10P.16-B1-8f50e140.json`.
+
+**Suite run `t10p.16`** (covers T10P.16 and T10P.16-B1, at `8f50e140`; browser-auto `43fb9160` chose the task tier: "no changed path since 43fb9160 is on the full-tier list"): unit 292 files / 3578 tests pass; integration 180 / 462 pass; browser `@every-task` 5 pass (14.0 s); the 15 other spec files that mention the meter (`t10p.16-browser-meter.txt`) 97 pass (4.8 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
