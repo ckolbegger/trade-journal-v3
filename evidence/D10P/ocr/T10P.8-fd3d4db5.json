@@ -1,0 +1,252 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 12 selected item(s).",
+  "summary": {
+    "files_reviewed": 12,
+    "comments": 0,
+    "total_tokens": 97684,
+    "input_tokens": 96736,
+    "output_tokens": 948,
+    "cache_read_tokens": 56448,
+    "elapsed": "31s"
+  },
+  "tool_calls": {
+    "total": 18,
+    "by_tool": {
+      "code_search": 6,
+      "file_read": 10,
+      "file_read_diff": 2
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "Daily review coordination and shared trade-analysis types",
+      "files": [
+        "src/app/types.ts",
+        "src/coordinators/daily-review/card-kinds.test.ts",
+        "src/coordinators/daily-review/daily-review.ts",
+        "src/coordinators/daily-review/settlement.test.ts",
+        "src/coordinators/daily-review/types.ts",
+        "src/domain/trade-analysis/index.ts"
+      ]
+    },
+    {
+      "label": "Review screen card presentation and NowBox integration",
+      "files": [
+        "src/ui/screens/NowBox.test.tsx",
+        "src/ui/screens/ReviewOwed.test.tsx",
+        "src/ui/screens/closed-card.test.ts",
+        "src/ui/screens/closed-card.ts",
+        "src/ui/screens/now-box.props.ts",
+        "tests/integration/d95/now-box.test.ts"
+      ]
+    }
+  ],
+  "session_id": "2d780f3c-b69e-4c13-912f-3a1434652d21",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "2d780f3c-b69e-4c13-912f-3a1434652d21",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "fd3d4db5",
+      "resolved_base": "25b999d0e2d796ccfca666ed0e43add744c8064d",
+      "resolved_head": "fd3d4db5fa9bf873df3b35fe33020f9c87bd8f07",
+      "exact_range": "25b999d0e2d796ccfca666ed0e43add744c8064d..fd3d4db5fa9bf873df3b35fe33020f9c87bd8f07",
+      "source_artifact_sha256": "e3d679f39a136a6eff70ef4848978323fa940619e86b2f20d20d06e5f26c2dc5"
+    },
+    "execution": {
+      "ocr_version": "v1.14.9",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "0d960367fbe439fef5b1d5ea3efed32b940a9d748cbdecc2bac3e3e10f72e646",
+          "path": "src/coordinators/daily-review/daily-review.ts",
+          "fingerprint": "75a3ea66137e8ee501bc2be1d58f04f6f86e38acd2cbdb536950e95493b879b7"
+        },
+        {
+          "item_id": "18b6b01ed98f6d00b64a2e2fe8392a7b542a29a5e4bd0cb775cefb4bbb11a1ab",
+          "path": "src/coordinators/daily-review/settlement.test.ts",
+          "fingerprint": "a854a32e78310d4054049eababcf3fa89277b57300ec2f21a7c349a64b90518b"
+        },
+        {
+          "item_id": "41e5b5fd9120773618275de28795e788717356305ec8adf32df169ba69aacacb",
+          "path": "src/app/types.ts",
+          "fingerprint": "8971e545b55a95b7ee214accc49853663be7fc40096a7af5a67a88291486f401"
+        },
+        {
+          "item_id": "63891947b6e746ce1db02d88e7728d31aed73b6dc2180ffbcc63d3983f792163",
+          "path": "src/ui/screens/now-box.props.ts",
+          "fingerprint": "d4c92e8beeecdde274ec1314325c9c03ff5b1c5aadcad30bb4f91bbeb108610f"
+        },
+        {
+          "item_id": "8411810b972f01aae046b61cff46f2696ec8bf23a4e9d6abff256a42fc139477",
+          "path": "src/domain/trade-analysis/index.ts",
+          "fingerprint": "f2f662c9a0b5f8f403c80daa0933a69c4ca58a267acf3549c6d27964781ece98"
+        },
+        {
+          "item_id": "964f30536910024176638b56f2189c099007b160122e17ea46a4fbad916a1671",
+          "path": "src/coordinators/daily-review/types.ts",
+          "fingerprint": "5ea1a53671c21cf0763d064be1039ab0bda185c140197319618a82230af2224a"
+        },
+        {
+          "item_id": "98db5ad2db0b3988dece5134da716747e042d3f6c854a9b563ddb3d31efb96fa",
+          "path": "tests/integration/d95/now-box.test.ts",
+          "fingerprint": "2b4f5a26ecca67bab798f3828cc798bc4a10bdbc69f7e9b2b0ddf58d278e3c7d"
+        },
+        {
+          "item_id": "ad31c51e12ceeeb4102a024e23cd34c878fad430a8a062778a9fa5aefe65fc89",
+          "path": "src/ui/screens/closed-card.ts",
+          "fingerprint": "d31bc4e0a257c64a8c9ca39a257365bbc3301cfae03cfa0ffb05d867b50d0c39"
+        },
+        {
+          "item_id": "d3b0e476336debedae17e83bab9198bf23ead094c81f9a7aa114447b3fba6437",
+          "path": "src/ui/screens/NowBox.test.tsx",
+          "fingerprint": "6320ec907d2dfa3bc6f852359251238968769632c522c1ca63161134cdc98f5c"
+        },
+        {
+          "item_id": "e39f65cfe378937a72cf3eb89fd37537135f67d4955f43685034696af03b6d8e",
+          "path": "src/ui/screens/closed-card.test.ts",
+          "fingerprint": "a64c565465e1bc7d49e9fff0bf7b26a08215e0601c1e66703d48a007f64044fb"
+        },
+        {
+          "item_id": "f60d40a2fcf211e72668946f9d6c2357941e916774d36dd5cb14b2a35255d3a9",
+          "path": "src/ui/screens/ReviewOwed.test.tsx",
+          "fingerprint": "b8d1ad01534bcb93e61a291976a23dcdb1e5ffa8439791947e79da10983fecbe"
+        },
+        {
+          "item_id": "faf221cf31623695ce2612116b2cc352b77033b2c58ea5ad80739fb16860f12c",
+          "path": "src/coordinators/daily-review/card-kinds.test.ts",
+          "fingerprint": "2a0ccce7c29aae4eaefb6383bb6f50049cfd719d37fd2fdbf456ccea6f08132a"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "0d960367fbe439fef5b1d5ea3efed32b940a9d748cbdecc2bac3e3e10f72e646",
+          "path": "src/coordinators/daily-review/daily-review.ts",
+          "fingerprint": "75a3ea66137e8ee501bc2be1d58f04f6f86e38acd2cbdb536950e95493b879b7"
+        },
+        {
+          "item_id": "18b6b01ed98f6d00b64a2e2fe8392a7b542a29a5e4bd0cb775cefb4bbb11a1ab",
+          "path": "src/coordinators/daily-review/settlement.test.ts",
+          "fingerprint": "a854a32e78310d4054049eababcf3fa89277b57300ec2f21a7c349a64b90518b"
+        },
+        {
+          "item_id": "41e5b5fd9120773618275de28795e788717356305ec8adf32df169ba69aacacb",
+          "path": "src/app/types.ts",
+          "fingerprint": "8971e545b55a95b7ee214accc49853663be7fc40096a7af5a67a88291486f401"
+        },
+        {
+          "item_id": "63891947b6e746ce1db02d88e7728d31aed73b6dc2180ffbcc63d3983f792163",
+          "path": "src/ui/screens/now-box.props.ts",
+          "fingerprint": "d4c92e8beeecdde274ec1314325c9c03ff5b1c5aadcad30bb4f91bbeb108610f"
+        },
+        {
+          "item_id": "8411810b972f01aae046b61cff46f2696ec8bf23a4e9d6abff256a42fc139477",
+          "path": "src/domain/trade-analysis/index.ts",
+          "fingerprint": "f2f662c9a0b5f8f403c80daa0933a69c4ca58a267acf3549c6d27964781ece98"
+        },
+        {
+          "item_id": "964f30536910024176638b56f2189c099007b160122e17ea46a4fbad916a1671",
+          "path": "src/coordinators/daily-review/types.ts",
+          "fingerprint": "5ea1a53671c21cf0763d064be1039ab0bda185c140197319618a82230af2224a"
+        },
+        {
+          "item_id": "98db5ad2db0b3988dece5134da716747e042d3f6c854a9b563ddb3d31efb96fa",
+          "path": "tests/integration/d95/now-box.test.ts",
+          "fingerprint": "2b4f5a26ecca67bab798f3828cc798bc4a10bdbc69f7e9b2b0ddf58d278e3c7d"
+        },
+        {
+          "item_id": "ad31c51e12ceeeb4102a024e23cd34c878fad430a8a062778a9fa5aefe65fc89",
+          "path": "src/ui/screens/closed-card.ts",
+          "fingerprint": "d31bc4e0a257c64a8c9ca39a257365bbc3301cfae03cfa0ffb05d867b50d0c39"
+        },
+        {
+          "item_id": "d3b0e476336debedae17e83bab9198bf23ead094c81f9a7aa114447b3fba6437",
+          "path": "src/ui/screens/NowBox.test.tsx",
+          "fingerprint": "6320ec907d2dfa3bc6f852359251238968769632c522c1ca63161134cdc98f5c"
+        },
+        {
+          "item_id": "e39f65cfe378937a72cf3eb89fd37537135f67d4955f43685034696af03b6d8e",
+          "path": "src/ui/screens/closed-card.test.ts",
+          "fingerprint": "a64c565465e1bc7d49e9fff0bf7b26a08215e0601c1e66703d48a007f64044fb"
+        },
+        {
+          "item_id": "f60d40a2fcf211e72668946f9d6c2357941e916774d36dd5cb14b2a35255d3a9",
+          "path": "src/ui/screens/ReviewOwed.test.tsx",
+          "fingerprint": "b8d1ad01534bcb93e61a291976a23dcdb1e5ffa8439791947e79da10983fecbe"
+        },
+        {
+          "item_id": "faf221cf31623695ce2612116b2cc352b77033b2c58ea5ad80739fb16860f12c",
+          "path": "src/coordinators/daily-review/card-kinds.test.ts",
+          "fingerprint": "2a0ccce7c29aae4eaefb6383bb6f50049cfd719d37fd2fdbf456ccea6f08132a"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "119183ede4c19fa1777a3c9ad63260dcf711548cea0293d144109d724f41c00d",
+          "path": "evidence/D10P/structural.md",
+          "exclude_reason": "user_exclude"
+        },
+        {
+          "item_id": "1d2604d42de2589ceb6638d1291bf64e5c51a91fa96a3b9eed9160b395a2a94f",
+          "path": "evidence/D10P/tdd-log/T10P.8.md",
+          "exclude_reason": "user_exclude"
+        },
+        {
+          "item_id": "34a0fe2095560399517f679debb9b826bd8a79660faf4a78fa0d80957027773f",
+          "path": "tests/fixtures/backup-v8-provider/expected-views.json",
+          "exclude_reason": "default_path"
+        },
+        {
+          "item_id": "5be1d30f9e07cc89b78a59021cb1eca27785aef9bc095b0402de0bf26efd787e",
+          "path": "tests/fixtures/workspace-v8/expected-views.json",
+          "exclude_reason": "default_path"
+        },
+        {
+          "item_id": "824bd3a17bc43502bbce947146fd1f6bd38c398cfc4a72cbdfd24a4a86ba5bc5",
+          "path": "tests/fixtures/workspace-v7-seed6/expected-views.json",
+          "exclude_reason": "default_path"
+        },
+        {
+          "item_id": "94f8e1b782032db0cefec06a207126d11086a3fabe5157c52e56b0386212fe75",
+          "path": "tests/fixtures/backup-v8/expected-views.json",
+          "exclude_reason": "default_path"
+        },
+        {
+          "item_id": "aeb05f33b9b42ac5efb99644222d804bc7222b45c6c82f054f4174ea95757033",
+          "path": "tests/fixtures/workspace-v8-provider/expected-views.json",
+          "exclude_reason": "default_path"
+        },
+        {
+          "item_id": "c9a90de3b820b0eecc6a6b46714d0df0fc2ae6f1e634e967b8b545a67912ecb7",
+          "path": "tests/fixtures/backup-v7-seed6/expected-views.json",
+          "exclude_reason": "default_path"
+        }
+      ]
+    },
+    "elapsed_ms": 30956
+  }
+}

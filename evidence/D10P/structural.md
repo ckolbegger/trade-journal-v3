@@ -256,3 +256,15 @@ The Review card's expiration line (`DailyTradeReview.nextExpiration`, replacing 
 | the earlier removal greps (contractStatuses etc.; trade-summary names; ContractExpiration etc.; ReplayPlanLeg etc.; T10P.7's three) | each prints nothing |
 | Browser (decision 143): grep of e2e specs for "now-box", "NowBox", "How it ended", "Plan and what happened", "sold all", "bought back", "'Expiration'", "Expires", "Expired", "sessions left", "Close Review", "Settle Later", "owed" gave 44 spec files; three runs under with-browser-lock.sh | 155 passed, 0 failed: first 15 files 37 (d2/migration, d2/narrow, d4/responsive-a11y, d4/review, d5/due-timing, d5/faults, d5/responsive, d5/review-debt, d5r/review, d5r/sliders, d6/close-review, d6/exit-requirements, d6/kill, d6/responsive-a11y, d6/runtime-failure); next 15 files 28 (d7/kill 1, d7/no-save 1, d7/offline 1, d7/plan-open 3, d7/responsive-a11y 4, d7/review-expiration 1, d7/runtime-failure 2, d7/settlement-due 1, d7s/responsive-a11y 2, d7sp/review-dated-line 1, d8p/cockpit 1, d8p/history 2, d8p/planned 2, d8p/states 3, d8r/states 3 (the batch's counts, from its output)); last 14 files 90 (d95/action 5, d95/card 8, d95/close-review 6, d95/closed-card 1, d95/exit-banner 7, d95/expiration 10, d95/replay 5, d95/sale 8, d95/settle-later 2, d95/upgrade 1, d9ar/chart 15, d9ar/readout 13, d9ar/review 5, d9ar/states 4). Ports 5175, 9341, 9342 free before and after |
 
+Main session's rulings on T10P.8 (for the final report):
+- Section 4's grep `grep -n 'readonly expiration' src/coordinators/daily-review/types.ts` also matches the Day card's `readonly expirations` list and `expirationStanding`, which stay; the tightened `grep -n 'readonly expiration?'` prints nothing. Accepted: the breakdown's grep was looser than its intent.
+- The Closed owed summary loses `plan` and `optionSide`; its `stops`, `targets`, `plannedReward` and `plannedR` move to the summary's top level (design record section 3.6 names only the Leg copies). Accepted.
+- `closed-card.test.ts`'s two short-sign cases now pass the Planned Leg's unsigned quantity (the stored Plan's signed one no longer reaches the card); their expected words are unchanged, and the sign-stripping is covered at `derive` (`planned-legs.test.ts`). A352 (shape), recorded for review.
+- The mutation check found the `sessionsLeft` gate unpinned by any case (only `verify:fixtures` caught it); a due-day assertion was added to `settlement.test.ts`. Unit count unchanged (3560).
+- Browser (decision 143): 44 spec files, 155 tests pass; per-file counts given for two of the three batches.
+
+## T10P.8
+
+ocr of T10P.8 (session 2d780f3c): complete, 12 files, no findings. `evidence/D10P/ocr/T10P.8-fd3d4db5.json`.
+
+**Suite run `t10p.8`** (at `fd3d4db5`; browser-auto `25b999d0` chose the full tier: "first matching path since 25b999d0: src/app/types.ts"): unit 291 files / 3560 tests pass; integration 180 / 462 pass; browser-1 129 pass (6.5 m), browser-2 79 pass (4.7 m), browser-3 55 pass (3.6 m), browser-4 193 pass, 4 skipped (6.3 m), browser-5 68 pass (2.1 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
