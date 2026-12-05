@@ -479,3 +479,19 @@ Strengthened in `provisional.test.ts`: case 2 asserts the Replay's meter is defi
 ocr of T10P.16-B1 (session a7eb50ca): complete, 1 file, no findings. `evidence/D10P/ocr/T10P.16-B1-8f50e140.json`.
 
 **Suite run `t10p.16`** (covers T10P.16 and T10P.16-B1, at `8f50e140`; browser-auto `43fb9160` chose the task tier: "no changed path since 43fb9160 is on the full-tier list"): unit 292 files / 3578 tests pass; integration 180 / 462 pass; browser `@every-task` 5 pass (14.0 s); the 15 other spec files that mention the meter (`t10p.16-browser-meter.txt`) 97 pass (4.8 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
+
+## T10P.17 — The Change, built once (Full)
+
+Commit `c3b84a2e` (16 files). Base `dcd54b63`. Three cases in `provisional.test.ts`, three valid reds, no first-run passes. New `src/coordinators/valuation/change.ts` (`change`, `changesOf`, `provisionalChangesOf`, `InstrumentChange`); `OpenTradeDetail.current.change` (present only while provisional) and `TradeReplayView.change` (on Marks alone) carry each Instrument's Change for T10P.19; the Today drawer's Marks table shows them, its subtraction and "is the previous Mark Yesterday's" check gone; the Settlement Due Underlying row's change is built the same way. Unit 2721 to 2724 in the scoped run (none removed); integration 462. Browser (decision 143): 21 spec files, 71 pass, per-file counts given.
+
+Main session's rulings (for the final report):
+- `settlementUnderlying.change` is now a plain amount (its `since` had no reader); `option-views.test.ts` and `tests/integration/d8r/settlement.test.ts` change only their expected shape (A352). The two provider snapshots regenerated through the app's code: `details[9].settlementUnderlying.change` reshaped, value unchanged ("1/2"). Accepted.
+- On Marks alone `replayTrade` gives `change` only for an Open Trade whose newest session is the Today column's, keeping today's dashes before the session ends (the old UI check, now in the coordinator). T10P.19 changes the before rule. Accepted.
+- `ReplayMark.change` and `ReplaySession.change` stay: the Replay's own since figures read them (A357).
+- Case titles drop apostrophes and parentheses for `-t` filtering (as T10P.14 and T10P.15 did). Recorded; no tool checks titles against the breakdown.
+
+## T10P.17
+
+ocr of T10P.17 (session 51fdf73f): complete, 11 files, no findings. `evidence/D10P/ocr/T10P.17-c3b84a2e.json`.
+
+**Suite run `t10p.17`** (at `c3b84a2e`; browser-auto `dcd54b63` chose the full tier: "first matching path since dcd54b63: src/ui/cockpit/drawers/today.props.ts"): unit 292 files / 3581 tests pass; integration 180 / 462 pass; browser-1 129 pass (5.8 m), browser-2 79 pass (4.5 m), browser-3 55 pass (3.3 m), browser-4 193 pass, 4 skipped (5.7 m), browser-5 68 pass (1.7 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
