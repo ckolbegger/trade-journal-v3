@@ -13,6 +13,7 @@ type Props = {
   onSelectReplay: (index: number) => void
   onOpenReview: () => void
   onOpenReplay: () => void
+  onRecordEntry: () => void
 }
 
 function figure(label: string, value: string) {
@@ -132,7 +133,7 @@ function SessionRail({
   )
 }
 
-export function CompleteDetailView({ loaded, replayIndex, onSelectReplay, onOpenReview, onOpenReplay }: Props) {
+export function CompleteDetailView({ loaded, replayIndex, onSelectReplay, onOpenReview, onOpenReplay, onRecordEntry }: Props) {
   const [drawer, setDrawer] = useState<Drawer>('Today')
   if (loaded.status !== 'Ready') return <p role="status">Trade not found.</p>
   const { detail, series, underlyingSeries } = loaded
@@ -178,6 +179,9 @@ export function CompleteDetailView({ loaded, replayIndex, onSelectReplay, onOpen
               {detail.identity.underlying} · {detail.identity.strategy} · {detail.identity.lifecycle} · revision {detail.identity.revision}
             </p>
             <span className="badge badge-open">{detail.identity.strategy}, {detail.identity.lifecycle}</span>
+            {detail.identity.lifecycle === 'Planned' && (
+              <button type="button" className="detail-link action-link" onClick={onRecordEntry}>Record entry</button>
+            )}
             <h4>Integrity</h4>
             <p data-testid="detail-integrity">{integrityLabel}</p>
           </div>

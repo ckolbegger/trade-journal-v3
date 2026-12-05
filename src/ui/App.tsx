@@ -288,6 +288,18 @@ export function App() {
     setReplayOpen(false)
   }, [])
 
+  const onRecordEntryFromDetail = useCallback((tradeId: string) => {
+    const entry = plan.confirmed.find(p => p.trade.id === tradeId)
+    if (!entry) return
+    setSelectedOpen(null)
+    setCompleteDetail(null)
+    setReplayOpen(false)
+    setPlan({ ...plan, screen: 'detail', selected: entry })
+    setExecutingId(tradeId)
+    setPositionForm(emptyPositionForm())
+    setPositionError('')
+  }, [plan])
+
   const onConfirmPlan = useCallback(async () => {
     try {
       const { error } = await confirmPlanFromDraft(draft, state.accounts, state.institutions)
@@ -917,6 +929,7 @@ export function App() {
                             }
                             setReplayOpen(true)
                           }}
+                          onRecordEntry={() => onRecordEntryFromDetail(completeDetail.detail.identity.tradeId)}
                         />
                       )}
                     </>

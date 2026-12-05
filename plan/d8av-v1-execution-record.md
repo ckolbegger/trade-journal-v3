@@ -33,3 +33,13 @@ Task: V1 of `plan/d8av-task-breakdown.md`. Prototype reference: `prototypes/trad
 **Verification:** 353 Vitest, 65 integration, 70 browser, 1 offline, lint, both typechecks, build. Offline Release Inventory `sha256-c16fa74b509f728b0e69eb5db7fb9d11602a0615fc12c11c8c7ed6fca25c7e2c`.
 
 **Follow-up critic:** `plan/d8av-v1-followup-critic-brief.md`, fresh independent subagent. 4 PASS / 0 FAIL. It replayed the trader's exact path: Review status `Available` and `Saved Mark: 90 on 2026-11-23`; cockpit Conditions `Underlying Mark: 90 on 2026-11-23`; Price History rows `Underlying Mark → 90`, `Call Mark → —`, no fabricated Call Mark; Today still waiting with zero `table.cmp` and no previous/now markers; Review remained `Available` after nav and full reload; store counts `{trade:2, journal:3, market:1}` unchanged; V1 regressions (cockpit, tabs, figures, 480px overflow, no forbidden text) all PASS. Findings-case banner was not re-exercised (previously verified in critic round 2). Chrome 158.0.8127.37 on macOS 26.6.2 (25G83).
+
+## Second follow-up — Record entry from the cockpit (trader-reported, 2026-12-05)
+
+**Report:** the trader created planned trades, opened Complete detail, and found no way to add an execution. Diagnosis confirmed two panels: clicking the trade row opens the plan detail with `Add execution`; clicking the row's `Complete detail` button opens the read-only cockpit, which had no execution control. The prototype's Identity card includes `Record entry` / `Record exit` links, which the first V1 implementation omitted.
+
+**RED→GREEN:** a browser case asserted a `Record entry` control in the cockpit and that clicking it opens the existing `Add execution` form; it failed before the fix. `CompleteDetailView` now shows `Record entry` for Planned trades only; `App` routes it to the existing plan detail with the `Add execution` sheet already open. No new command or fact was introduced.
+
+**Verification:** 361 Vitest, 65 integration, 86 browser, 1 offline, lint, both typechecks, build. Offline Release Inventory `sha256-11965c7f1a9fce40a9fa9b3bf61927c9cace4a8f96685c91644b5b4b50713fc3`.
+
+**Critic:** `plan/d8av-v1-record-entry-critic-brief.md`, fresh independent subagent. 4 PASS / 0 FAIL: `Record entry` is visible in the Planned cockpit Identity card with link styling; clicking it closes the cockpit and opens the existing empty `Add execution` form; recording one execution produces the Open trade, position, lot and fee without an extra click; no store counts change on cockpit open or link click; an Open trade's cockpit has no `Record entry` link; rail, six tabs, 480px single column, figure labels and forbidden-text checks all PASS. HeadlessChrome 158.0.0.0 on macOS 26.6.2 (25G83).

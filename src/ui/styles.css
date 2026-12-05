@@ -346,6 +346,8 @@ table.history-grid th:first-child { text-align: left; }
 table.history-grid thead th { color: #6b6559; font-size: 0.7rem; }
 .c-rail { position: sticky; top: 1rem; display: grid; gap: 0.6rem; }
 .c-rail .card { padding: 0.8rem; }
+.detail-link { border: 0; background: none; padding: 0; color: #163b75; text-decoration: underline; font: inherit; font-size: 0.8rem; cursor: pointer; }
+.c-rail .action-link { display: inline-block; margin: 0.35rem 0; }
 .c-rail h4 { margin: 0.45rem 0 0.25rem; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: #6b6559; }
 .sec-title { margin: 0 0 0.55rem; font-size: 0.95rem; }
 .c-pnl { font-size: 1.6rem; font-weight: 700; color: #1f6b45; }

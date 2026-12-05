@@ -75,6 +75,15 @@ test('should render the Cockpit rail and drawer tabs from the prototype', async 
   await expect(page.getByRole('tabpanel')).toBeVisible()
 })
 
+test('should offer Record entry in the cockpit and open the existing execution sheet', async ({ page }) => {
+  await onboardWithCall(page)
+  const link = page.getByRole('button', { name: 'Record entry' })
+  await expect(link).toBeVisible()
+  await link.click()
+  await expect(page.getByRole('form', { name: 'Add execution' })).toBeVisible()
+  await expect(page.getByTestId('complete-detail')).toHaveCount(0)
+})
+
 test('should render Today tracks, a comparison table and the payoff SVG', async ({ page }) => {
   await onboardWithCall(page)
   await seedMarks(page)
