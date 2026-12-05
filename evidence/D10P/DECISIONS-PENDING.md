@@ -63,7 +63,7 @@ Asked one at a time (decision 113 as amended by decision 115); the others are qu
 
 ## Q5 (T10P.12): the "Stale context" line after a contract's expiration
 
-**Status:** asked 2026-12-05.
+**Status:** answered 2026-12-05: (a).
 
 **The question.** Since T10P.12, `evaluate` reports a price entry only for the Instruments a Trade needs priced; past a contract's expiration it needs none (A354: the settlement decides the outcome). The Today drawer's "Stale context" line came from the old single observation, so it now disappears in one case. Example: O-C (2 XYZ Nov 20 $55 Calls). Thursday Nov 19's call Mark is $1.20; Friday Nov 20's call Mark was never saved. On Monday Nov 23 at 11:00 the trader opens the Trade (Settlement Due, the expiration not yet recorded) and presses Get latest prices: XYZ gets a Provisional Price, the call none. Before: the Today drawer showed "Stale context: $1.20 from Thu Nov 19 close (stale, not used in any current figure)". Now: no such line. Everything else is the same (the Settlement Due panel, the figures shown as Settlement Due, the "Mark missing" link). Group 4 does not touch this line.
 
@@ -75,9 +75,11 @@ Asked one at a time (decision 113 as amended by decision 115); the others are qu
 
 **What waits on it:** nothing; T10P.13 goes on. An answer of (b) becomes T10P.12-D1.
 
+**Answer (the user, 2026-12-05):** "For Q5 my answer is (a)". Recorded as decision 152, plan revision 145 (tag `claude-opus-5.5-plan-r145`), the breakdown's A372. No task.
+
 ## Q6 (T10P.16): Trade Detail's meter needs its own valuation of the Trade
 
-**Status:** queued 2026-12-05 (behind Q5).
+**Status:** asked 2026-12-05 (queued behind Q5 until then).
 
 **Raised by:** T10P.16's subagent, which stopped before any edit; its two cases came from a throwaway test of the current code, deleted.
 
