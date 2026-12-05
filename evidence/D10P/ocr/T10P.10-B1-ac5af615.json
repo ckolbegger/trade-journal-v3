@@ -1,0 +1,114 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 3 selected item(s).",
+  "summary": {
+    "files_reviewed": 3,
+    "comments": 0,
+    "total_tokens": 10588,
+    "input_tokens": 10476,
+    "output_tokens": 112,
+    "cache_read_tokens": 3328,
+    "elapsed": "8s"
+  },
+  "tool_calls": {
+    "total": 0,
+    "by_tool": {},
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "small change set",
+      "files": [
+        "tests/integration/d2/scale-in.test.ts",
+        "tests/integration/d6/shortfall.test.ts",
+        "tests/integration/d7/entry-window.test.ts"
+      ]
+    }
+  ],
+  "session_id": "6a3cecd9-199f-439c-8f52-4dd0f51994a1",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "6a3cecd9-199f-439c-8f52-4dd0f51994a1",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "ac5af615",
+      "resolved_base": "0cdeb9720cc6ce7c1e9bf6ec610d678c679750c1",
+      "resolved_head": "ac5af615a33f433db9e57ae02de31317691ccfb3",
+      "exact_range": "0cdeb9720cc6ce7c1e9bf6ec610d678c679750c1..ac5af615a33f433db9e57ae02de31317691ccfb3",
+      "source_artifact_sha256": "f5da82d18b47912564e0ef5274e7a3ba2693cb115f22ed606d0f5574da99951c"
+    },
+    "execution": {
+      "ocr_version": "v1.14.9",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "6d65ddf2cea9965465780a5b68fc4d6e71d7c0c38f06aaa7e40ab11a4694110c",
+          "path": "tests/integration/d7/entry-window.test.ts",
+          "fingerprint": "98305025ba76a8eb00c3d32e11a351f87bbef973c8213f51e955c20437610dc8"
+        },
+        {
+          "item_id": "8adf4f03d2003c28a342d500a717444f4303be954149ea5aea271b098fca0a5c",
+          "path": "tests/integration/d6/shortfall.test.ts",
+          "fingerprint": "b93d2afdcb3af6ddc431c1fd953d7c6134e047234af35547d010a751e5fcdf8c"
+        },
+        {
+          "item_id": "cbaa86ae9ac8a638d64884450d5ec7fd55706d158fd1df62f25f7b75398b24c2",
+          "path": "tests/integration/d2/scale-in.test.ts",
+          "fingerprint": "8c8e0d401c4d9c5d719e0cf958dddec6d03589cc323a1e39f829c1e59d2a1d6e"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "6d65ddf2cea9965465780a5b68fc4d6e71d7c0c38f06aaa7e40ab11a4694110c",
+          "path": "tests/integration/d7/entry-window.test.ts",
+          "fingerprint": "98305025ba76a8eb00c3d32e11a351f87bbef973c8213f51e955c20437610dc8"
+        },
+        {
+          "item_id": "8adf4f03d2003c28a342d500a717444f4303be954149ea5aea271b098fca0a5c",
+          "path": "tests/integration/d6/shortfall.test.ts",
+          "fingerprint": "b93d2afdcb3af6ddc431c1fd953d7c6134e047234af35547d010a751e5fcdf8c"
+        },
+        {
+          "item_id": "cbaa86ae9ac8a638d64884450d5ec7fd55706d158fd1df62f25f7b75398b24c2",
+          "path": "tests/integration/d2/scale-in.test.ts",
+          "fingerprint": "8c8e0d401c4d9c5d719e0cf958dddec6d03589cc323a1e39f829c1e59d2a1d6e"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "119183ede4c19fa1777a3c9ad63260dcf711548cea0293d144109d724f41c00d",
+          "path": "evidence/D10P/structural.md",
+          "exclude_reason": "user_exclude"
+        },
+        {
+          "item_id": "f3767de726faf6a86322baf682169885f5f2661f9523adbc6a3979c51fa7880d",
+          "path": "evidence/D10P/tdd-log/T10P.10-B1.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 8021
+  }
+}
