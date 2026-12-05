@@ -25,10 +25,15 @@ describe('I10P.2 the views carry the answer derive gives', () => {
       intendedEntry: dec('1.20'),
       fulfillment,
     });
-    expect(planned.holdings).toEqual({ kind: 'Derived', plannedLegs: [legTerms('Unfilled')], positions: [] });
-    expect((await listed(app, 'Planned'))[0]!.holdings).toEqual(planned.holdings);
+    const underlying = { instrument: { kind: 'Stock', symbol: 'MNO' }, standing: 'UnderlyingOnly', servesPlannedLegs: [] };
+    const expiring = { date: '2026-11-20', status: 'DueToday', contracts: [MNO_PUT] };
+    const answers = { holdsStock: false, holdsOption: true };
+    expect(planned.holdings).toEqual({ kind: 'Derived', plannedLegs: [legTerms('Unfilled')], positions: [], watched: [], nextExpiration: expiring, ...answers });
+    // The Planned and Closed lists and the confirm save result derive without a valuation date, so their nearest expiration has no status.
+    const dateless = { ...expiring, status: undefined };
+    expect((await listed(app, 'Planned'))[0]!.holdings).toEqual({ ...planned.holdings, nextExpiration: dateless });
     // The save result hands the same answer to the Detail it builds, so presenting it needs no read.
-    expect(confirmed.postCommit.holdings).toEqual(planned.holdings);
+    expect(confirmed.postCommit.holdings).toEqual({ ...planned.holdings, nextExpiration: dateless });
 
     const sold = await recordOption(app, tradeId, 'Sell', OS_S1);
     expect(sold.postCommit.trade.plan.legs[0]!.factId).toBe(plannedLeg.plannedLegId);
@@ -42,7 +47,11 @@ describe('I10P.2 the views carry the answer derive gives', () => {
       ...status,
     });
     const open = await detailOf(app, tradeId);
-    expect(open.holdings).toEqual({ kind: 'Derived', plannedLegs: [legTerms('FilledAsPlanned')], positions: [heldPut('-2', { contractStatus: 'DueToday' })] });
+    expect(open.holdings).toEqual({ kind: 'Derived', plannedLegs: [legTerms('FilledAsPlanned')], positions: [heldPut('-2', { contractStatus: 'DueToday' })],
+      watched: [{ instrument: MNO_PUT, standing: 'Held', servesPlannedLegs: [plannedLeg.plannedLegId] }, underlying],
+      nextExpiration: expiring,
+      ...answers,
+    });
     expect((await listed(app, 'Open'))[0]!.holdings).toEqual(open.holdings);
 
     await recordExpiration(app, tradeId, '2', FRIDAY_1600);
@@ -52,8 +61,11 @@ describe('I10P.2 the views carry the answer derive gives', () => {
       kind: 'Derived',
       plannedLegs: [legTerms('FilledAsPlanned')],
       positions: [{ instrument: MNO_PUT, quantity: dec('0'), openLots: [], servesPlannedLegs: [plannedLeg.plannedLegId], expiration: '2026-11-20' }],
+      watched: [{ instrument: MNO_PUT, standing: 'Held', servesPlannedLegs: [plannedLeg.plannedLegId] }, underlying],
+      nextExpiration: expiring,
+      ...answers,
     });
-    expect((await listed(app, 'Closed'))[0]!.holdings).toEqual(closed.holdings);
+    expect((await listed(app, 'Closed'))[0]!.holdings).toEqual({ ...closed.holdings, nextExpiration: dateless });
   }, 60_000);
 
   it('should give an incoherent Detail and row the Planned Legs from IncoherentFacts', async () => {

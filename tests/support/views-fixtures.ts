@@ -41,6 +41,9 @@ export const plannedDetail = {
       },
     ],
     positions: [],
+    watched: [],
+    holdsStock: true,
+    holdsOption: false,
   },
   lifecycle: { stored: 'Planned', agreement: { kind: 'Agrees' } },
   // Long Stock has no option expiration: both payoff views are NotApplicable (AC-CALC-004).

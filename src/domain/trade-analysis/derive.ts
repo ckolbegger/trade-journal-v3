@@ -175,6 +175,27 @@ export interface InstrumentPosition {
   readonly contractStatus?: ContractStatus;
 }
 
+// An option Trade's next expiration, by lifecycle (design record 3.4): a Planned Trade's nearest date among its Planned Legs' contracts, an
+// Open Trade's among the contracts held now, a Closed Trade's the last date an Expiration disposed of contracts. Days or sessions left are counted by the caller.
+export interface NextExpiration {
+  readonly date: string;
+  // At the valuation date (P81); none without a date.
+  readonly status?: ContractStatus;
+  // The contracts expiring on that date.
+  readonly contracts: readonly OptionInstrument[];
+}
+
+// An Instrument a Trade is valued or worded by (glossary, Watched Instrument): held now or before, an option's Underlying only, or both, as a Covered
+// Call's stock is. An Underlying only serves no Planned Leg.
+export interface WatchedInstrument {
+  readonly instrument: ExecutionFact['instrument'];
+  readonly standing: 'Held' | 'UnderlyingOnly' | 'HeldAndUnderlying';
+  readonly servesPlannedLegs: readonly string[];
+}
+
+// Whether an Execution opened exposure or closed it, from Lot matching: an Execution that disposed of Lots closes, any other opens (A359: never both).
+export type ExecutionEffect = 'Opens' | 'Closes';
+
 // D2's Entry Resolution Point: the Position Change at which the entry window resolves (A23).
 export type EntryResolution = { readonly kind: 'Unresolved' } | { readonly kind: 'Resolved'; readonly positionChangeId: string };
 
@@ -386,6 +407,15 @@ export interface DerivedTradeState {
   // The Plan's intent in the Strategy's role order, each with its fulfillment (design record 3.2).
   readonly plannedLegs: readonly FulfilledPlannedLeg[];
   readonly positions: readonly InstrumentPosition[];
+  // The contract the trader acts on next, by lifecycle (design record 3.4); none for a Trade with no option to act on. Its status needs a valuation date.
+  readonly nextExpiration?: NextExpiration;
+  // Whether the Trade holds a stock position and an option position, by lifecycle (design record 3.5).
+  readonly holdsStock: boolean;
+  readonly holdsOption: boolean;
+  // Every Instrument held now or before, then each option's Underlying not held (design record 3.5).
+  readonly watched: readonly WatchedInstrument[];
+  // Each effective Execution's effect, by its id.
+  readonly executionEffects: Readonly<Record<string, ExecutionEffect>>;
   // Expected FIFO Lot Matches in disposing Fact Order, oldest Lot first within one Execution (A79).
   readonly lotMatches: readonly LotMatch[];
   // One result per Lot Match, in the same order, keyed by the match's identity (A78, A80, A81).
@@ -447,11 +477,15 @@ export interface IncoherentFacts {
 export type DerivationResult = DerivedTradeState | IncoherentFacts;
 
 // What derive tells a view about a Trade, as the one object every view and save result carries (design record 3.6). It grows as derive's
-// answer does: T10P.3 and T10P.4 add to it, so no view changes shape again.
+// answer does: T10P.4 adds to it, so no view changes shape again.
 export interface DerivedHoldings {
   readonly kind: 'Derived';
   readonly plannedLegs: DerivedTradeState['plannedLegs'];
   readonly positions: DerivedTradeState['positions'];
+  readonly watched: DerivedTradeState['watched'];
+  readonly nextExpiration?: NextExpiration;
+  readonly holdsStock: boolean;
+  readonly holdsOption: boolean;
 }
 
 // Facts that cannot be replayed still answer the Plan's intent (design record 3.3).
@@ -468,7 +502,15 @@ type HoldingsOf<T> = T extends DerivedTradeState ? DerivedHoldings : IncoherentH
 
 export function holdingsOf<T extends DerivationResult | Pick<IncoherentFacts, 'plannedLegs'>>(answer: T): HoldingsOf<T> {
   const holdings: Holdings = 'positions' in answer
-    ? { kind: 'Derived', plannedLegs: answer.plannedLegs, positions: answer.positions }
+    ? {
+        kind: 'Derived',
+        plannedLegs: answer.plannedLegs,
+        positions: answer.positions,
+        watched: answer.watched,
+        ...(answer.nextExpiration && { nextExpiration: answer.nextExpiration }),
+        holdsStock: answer.holdsStock,
+        holdsOption: answer.holdsOption,
+      }
     : { kind: 'IncoherentFacts', plannedLegs: answer.plannedLegs };
   return holdings as HoldingsOf<T>;
 }
@@ -714,7 +756,54 @@ function optionDispositionTimingOf(lifecycle: LifecycleState, positions: readonl
 // An option Position holding contracts has a status once there is a valuation date; nothing else does.
 function contractStatusOf(position: Omit<InstrumentPosition, 'servesPlannedLegs'>, valuationDate: string | undefined): { contractStatus?: ContractStatus } {
   if (valuationDate === undefined || position.instrument.kind !== 'Option' || position.quantity.compare(Rational.of(0n)) === 0) return {};
-  return { contractStatus: expiredOn(position.instrument, valuationDate) ? 'PastExpiration' : settlementDueOn(position.instrument, valuationDate) ? 'DueToday' : 'Live' };
+  return { contractStatus: contractStatusAt(position.instrument, valuationDate) };
+}
+
+function contractStatusAt(contract: OptionInstrument, valuationDate: string): ContractStatus {
+  return expiredOn(contract, valuationDate) ? 'PastExpiration' : settlementDueOn(contract, valuationDate) ? 'DueToday' : 'Live';
+}
+
+// The Instruments the Trade holds by lifecycle (design record 3.4): a Planned Trade's from its Planned Legs, an Open Trade's from what is held
+// now, a Closed Trade's from what it held over its life.
+function heldByLifecycle(lifecycle: LifecycleState, plannedLegs: readonly PlannedLeg[], positions: readonly InstrumentPosition[]): ExecutionFact['instrument'][] {
+  if (lifecycle === 'Planned') return plannedLegs.map((leg) => leg.instrument);
+  return positions.filter((p) => lifecycle === 'Closed' || p.quantity.compare(Rational.of(0n)) !== 0).map((p) => p.instrument);
+}
+
+function watchedOf(positions: readonly InstrumentPosition[]): WatchedInstrument[] {
+  const heldKeys = new Set(positions.map((p) => instrumentKey(p.instrument)));
+  const underlyings = [...new Set(positions.flatMap((p) => (p.instrument.kind === 'Option' ? [p.instrument.symbol] : [])))];
+  return [
+    ...positions.map((p): WatchedInstrument => ({
+      instrument: p.instrument,
+      standing: p.instrument.kind === 'Stock' && underlyings.includes(p.instrument.symbol) ? 'HeldAndUnderlying' : 'Held',
+      servesPlannedLegs: p.servesPlannedLegs,
+    })),
+    ...underlyings
+      .filter((symbol) => !heldKeys.has(symbol))
+      .map((symbol): WatchedInstrument => ({ instrument: { kind: 'Stock', symbol }, standing: 'UnderlyingOnly', servesPlannedLegs: [] })),
+  ];
+}
+
+function executionEffectsOf(facts: readonly ExecutionFact[], lotMatches: readonly LotMatch[]): Record<string, ExecutionEffect> {
+  const closing = new Set(lotMatches.map((m) => m.disposingExecutionId));
+  return Object.fromEntries(facts.map((e): [string, ExecutionEffect] => [e.factId, closing.has(e.factId) ? 'Closes' : 'Opens']));
+}
+
+function nextExpirationOf(
+  lifecycle: LifecycleState,
+  held: readonly ExecutionFact['instrument'][],
+  steps: readonly Step[],
+  valuationDate: string | undefined,
+): NextExpiration | undefined {
+  // A Closed Trade's is the last date an Expiration disposed of contracts; none when Executions alone closed it.
+  const considered = lifecycle === 'Closed' ? steps.flatMap((s) => (s.kind === 'Expiration' ? [s.fact.instrument] : [])) : held;
+  const options = considered.filter((i): i is OptionInstrument => i.kind === 'Option');
+  if (options.length === 0) return undefined;
+  const dates = options.map((c) => c.expiration).sort();
+  const date = lifecycle === 'Closed' ? dates[dates.length - 1]! : dates[0]!;
+  const contracts = options.filter((c, i) => c.expiration === date && options.findIndex((o) => instrumentKey(o) === instrumentKey(c)) === i);
+  return { date, ...(valuationDate !== undefined && { status: contractStatusAt(contracts[0]!, valuationDate) }), contracts };
 }
 
 function observationRequirementsOf(
@@ -1142,6 +1231,9 @@ export function derive(input: TradeDerivationInput): DerivationResult {
   const closed = expectedLifecycle === 'Closed';
   const realizedToDate = lotMatchResults.reduce((sum, r) => (r.realized.kind === 'Value' ? sum.add(r.realized.value) : sum), Rational.of(0n));
   const deviations = [...deviationsOf(record, opens), ...shortfallsOf(record, entry)];
+  const plannedLegs = fulfilledPlannedLegsOf(record.plan, facts, deviations, opens);
+  const held = heldByLifecycle(expectedLifecycle, plannedLegs, positions);
+  const nextExpiration = nextExpirationOf(expectedLifecycle, held, steps, input.valuationDate);
   const before = input.candidate && derive({ record: input.candidate.before, ...(input.cutoff && { cutoff: input.cutoff }) });
   if (before?.kind === 'IncoherentFacts') return before;
   const agreement: LifecycleAgreement =
@@ -1159,8 +1251,13 @@ export function derive(input: TradeDerivationInput): DerivationResult {
     expectedLifecycle,
     agreement,
     facts,
-    plannedLegs: fulfilledPlannedLegsOf(record.plan, facts, deviations, opens),
+    plannedLegs,
     positions,
+    ...(nextExpiration && { nextExpiration }),
+    watched: watchedOf(positions),
+    executionEffects: executionEffectsOf(facts, lotMatches),
+    holdsStock: held.some((i) => i.kind === 'Stock'),
+    holdsOption: held.some((i) => i.kind === 'Option'),
     lotMatches,
     lotMatchResults,
     realizedToDate,
