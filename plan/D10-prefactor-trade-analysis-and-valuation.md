@@ -1,6 +1,6 @@
 # D10 prefactor: Trade Analysis and Valuation deepened, task breakdown
 
-Status: **Draft, not agreed.** Drafted 2026-12-04 from the settled design ([D10-prefactor-design.md](D10-prefactor-design.md), plan decision 147, revision 140) as [D10-prefactor-drafting-handoff.md](D10-prefactor-drafting-handoff.md) asks. No question is open (section 1.6: O1 answered (a), the marker only; O2 answered (a), the lists' description) and two new screen texts await approval (section 1.7, W186 and W187). Once agreed, plan revision 141 (decision 148) adds this breakdown and its amendment notes (section 8) to the frozen plan.
+Status: **Agreed** by the user on 2026-12-04: plan decision 148, revision 141, tag `claude-opus-5.5-plan-r141`. Drafted 2026-12-04 from the settled design ([D10-prefactor-design.md](D10-prefactor-design.md), plan decision 147, revision 140) as [D10-prefactor-drafting-handoff.md](D10-prefactor-drafting-handoff.md) asks. O1 and O2 are answered (section 1.6) and W186 and W187 approved (section 1.7); revision 141 made the amendment notes of section 8. The implementing session starts from [D10-prefactor-handoff.md](D10-prefactor-handoff.md).
 
 The prefactor runs **after D11 and before D10's breakdown is drafted** (decision 142). It starts from D11's tag, `claude-opus-5.5-d11` (`acc25e5c`). It changes product code, tests, the fixture view snapshots, one lint config and two tooling scripts. No stored data, schema, index or backup changes.
 
@@ -249,7 +249,7 @@ Asked one at a time; each answer is recorded here and in section 9 before the ne
 | O1 | **Does the held expiration reading keep its tick?** The agreed text (item 3.2) says the meter "holds the expiration session's reading, labelled with that date". (a) **The marker only** (recommended): the marker stays where it stood at the expiration session's close and its label replaces the "Up from … on …" sentence; the Open list and the Review read one more date only when the session before is not the expiration session. (b) **The marker and its tick**, exactly as the expiration session showed it: one more date per distinct expiration date on every session after expiration, including the first; `d7/query-count.test.ts` `:93`, `:98`, `:99` change too. | **(a), the marker only** (2026-12-04). |
 | O2 | **Restore's repair line** (`restore.ts:617`, `RestorePreview.tsx:74`) names each repaired Trade by its *planned* Trade Summary. With `trade-summary.ts` gone, the Summary comes from `derive` by lifecycle. (a) The repair line takes the lifecycle Trade Summary, as every list does (a visible change, in group 1, for a repaired Open or Closed Trade: for a plan of 100 XYZ at $50.00 with 60 shares held at $50.20, the line names the 60 shares at $50.20 where today it names the planned 100 at $50.00). (b) The repair line keeps the planned Summary: `derive` also answers the Planned Trade Summary for any lifecycle (one more field read by one caller). No test pins the words (`d8/repairs.test.ts:95` maps the line without its summary). | **(a), the lists' description** (2026-12-04). |
 
-### 1.7 New words for approval (one batch)
+### 1.7 New words (approved by the user on 2026-12-04, as written)
 
 | # | Where | Proposed words | Nearest approved row |
 |---|---|---|---|
@@ -646,7 +646,7 @@ No new row, and no row changes status. The full tier runs every row's command; t
 
 ## 8. Amendments to other plan documents (decision 148, revision 141)
 
-Applied by plan revision 141 once the user agrees this breakdown, before T10P.1, except the row marked as later. Each is a dated note at the place it changes.
+Applied by plan revision 141 on 2026-12-04, before T10P.1, except the row marked as later. Each is a dated note at the place it changes.
 
 | Document | Where | Amendment |
 |---|---|---|
@@ -655,7 +655,7 @@ Applied by plan revision 141 once the user agrees this breakdown, before T10P.1,
 | `implementation-plan.md` | Decision 48 | The Trade Summary is built by `derive`, by lifecycle (T10P.4); its variants are unchanged. Also `D02-ui-alignment.md`, section 2a. |
 | `revisions.md` | Top | The revision entry. |
 | `D11-pricing-provider.md` | A347 | From T10P.20 the Open list's order follows the valuation it shows (decision 147); "rows don't move when prices arrive" no longer holds. |
-| `D11-pricing-provider.md` | T11.36-D11 | The provisional Change is built in Valuation (T10P.17), and every Change is measured from the session just before (T10P.19). |
+| `D11-pricing-provider.md` | The gates' section (T11.36), for its follow-on T11.36-D11 | The provisional Change is built in Valuation (T10P.17), and every Change is measured from the session just before (T10P.19). |
 | `D09-trade-replay.md` | P130, P133, A260, W52 | The meter is built once in Valuation (T10P.16); Detail shows it while settlement is due (T10P.21) and it holds the expiration session's reading, with the read of P194 (T10P.22); the Open list's note while provisional is W186. |
 | `D08P-trade-detail-cockpit.md` | A211 and W3 | The P&L card's since line reads Valuation's before (T10P.19); the Replay's own change is unchanged. |
 | `D07S-prefactor-mark-to-market-valuation.md` | P77 and T7SP.17 | `valueTrade` returns `current` and `marks` (T10P.15); Detail's expiration line comes from `derive`'s nearest expiration (T10P.5). |
@@ -669,6 +669,7 @@ Applied by plan revision 141 once the user agrees this breakdown, before T10P.1,
 |---|---|---|
 | 2026-12-04 | O1, the held reading's tick | (a), the marker only: the meter holds the expiration session's reading with its label and no tick. Recorded in P194, section 1.5 (Reads) and T10P.22. |
 | 2026-12-04 | O2, Restore's repair line | (a), the lists' description: the repair line names a repaired Trade by its Trade Summary by lifecycle, as the Open and Closed lists do. Recorded in section 1.1, T10P.4 and the gate. |
+| 2026-12-04 | Agreement | The breakdown agreed, with W186 and W187 as written: decision 148, revision 141. The user asked for the implementation to run in a new session. |
 
 ---
 

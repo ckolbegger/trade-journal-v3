@@ -75,6 +75,8 @@ The task IDs continue D2's numbering, T2.36–T2.55, so `tdd.sh` and the evidenc
 
 ## 2a. The Trade column and Net cost (plan revision 8, decision 48)
 
+**Amended by decision 148 (revision 141):** the Trade Summary is built by Trade Analysis's `derive`, by lifecycle, and `src/domain/trade-summary.ts` goes (the D10 prefactor's T10P.4); its variants and words are unchanged.
+
 Settled with the user on 2026-10-25, replacing the I1 proposal. A column per figure cannot describe a four-leg structure, but one short text can, from one Long Stock position to an Iron Condor. The design is fixed now, through D10, so that every later deliverable extends it rather than reshaping the Trades tables again.
 
 ### The Trade Summary (read model)
