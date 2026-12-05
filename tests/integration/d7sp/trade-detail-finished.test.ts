@@ -18,7 +18,7 @@ describe('Trade Detail as a finished read (decision 105)', () => {
 
     if (!('positions' in detail)) throw new Error('expected an Open Detail');
     expect(detail.heldQuantity).toEqual(dec('100'));
-    expect('contractExpiration' in detail).toBe(false);
+    expect('expirationLine' in detail).toBe(false);
   });
 
   it('should give an Open option Trade Detail the expiration line Expires with its contract expiration date', async () => {
@@ -28,7 +28,7 @@ describe('Trade Detail as a finished read (decision 105)', () => {
 
     const detail = await detailOf(app, tradeId);
 
-    expect('positions' in detail && detail.contractExpiration).toEqual({ status: 'Expires', date: '2026-11-20', days: 1 });
+    expect('positions' in detail && detail.expirationLine).toEqual({ status: 'Expires', date: '2026-11-20', days: 1 });
   });
 
   it('should give a Planned option Trade Detail the expiration line Expires', async () => {
@@ -38,7 +38,7 @@ describe('Trade Detail as a finished read (decision 105)', () => {
     const detail = await detailOf(app, tradeId);
 
     expect(detail.lifecycle).toEqual({ stored: 'Planned', agreement: { kind: 'Agrees' } });
-    expect('contractExpiration' in detail && detail.contractExpiration).toEqual({ status: 'Expires', date: '2026-11-20', days: 1 });
+    expect('expirationLine' in detail && detail.expirationLine).toEqual({ status: 'Expires', date: '2026-11-20', days: 1 });
   });
 
   it('should give no expiration line to an Open option Trade whose contract is Settlement Due, since its panel says so', async () => {
@@ -50,7 +50,7 @@ describe('Trade Detail as a finished read (decision 105)', () => {
 
     if (!('positions' in detail)) throw new Error('expected an Open Detail');
     expect(detail.settlement).toHaveLength(1);
-    expect('contractExpiration' in detail).toBe(false);
+    expect('expirationLine' in detail).toBe(false);
   });
 
   it('should give a Closed option Trade whose Terminal Disposition includes an Expiration the line Expired with the date', async () => {
@@ -64,7 +64,7 @@ describe('Trade Detail as a finished read (decision 105)', () => {
     const detail = await detailOf(app, tradeId);
 
     if (!('terminalDisposition' in detail)) throw new Error('expected a Closed Detail');
-    expect(detail.contractExpiration).toEqual({ status: 'Expired', date: '2026-11-20' });
+    expect(detail.expirationLine).toEqual({ status: 'Expired', date: '2026-11-20' });
   });
 
   it('should give no expiration line to a Closed option Trade that only Executions disposed of (decision 94)', async () => {
@@ -77,6 +77,6 @@ describe('Trade Detail as a finished read (decision 105)', () => {
 
     if (!('terminalDisposition' in detail)) throw new Error('expected a Closed Detail');
     expect(detail.terminalDisposition).toEqual(expect.objectContaining({ kind: 'Value' }));
-    expect('contractExpiration' in detail).toBe(false);
+    expect('expirationLine' in detail).toBe(false);
   });
 });

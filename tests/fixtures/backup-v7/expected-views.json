@@ -2434,7 +2434,7 @@
         "strike": "60",
         "right": "Call"
       },
-      "contractExpiration": {
+      "expirationLine": {
         "status": "Expires",
         "date": "2026-11-20",
         "days": 0
@@ -8907,7 +8907,7 @@
           ]
         }
       ],
-      "contractExpiration": {
+      "expirationLine": {
         "status": "Expires",
         "date": "2026-12-18",
         "days": 28
@@ -9756,7 +9756,7 @@
         "strike": "45",
         "right": "Put"
       },
-      "contractExpiration": {
+      "expirationLine": {
         "status": "Expired",
         "date": "2026-11-20"
       },

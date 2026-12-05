@@ -22,7 +22,7 @@ function longCall<V extends TradeDetailView & { readonly plan: { readonly legs: 
   expiration: { readonly status: 'Expires' | 'Expired'; readonly date: string; readonly days?: number },
 ): V {
   const leg = view.plan.legs[0]!;
-  return { ...view, plan: { ...view.plan, legs: [{ ...leg, instrument: { ...leg.instrument, strike: '150' } }] }, contractExpiration: expiration };
+  return { ...view, plan: { ...view.plan, legs: [{ ...leg, instrument: { ...leg.instrument, strike: '150' } }] }, expirationLine: expiration };
 }
 
 function show(view: TradeDetailView, writable = true) {

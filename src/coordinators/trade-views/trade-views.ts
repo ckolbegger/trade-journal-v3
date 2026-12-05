@@ -235,9 +235,10 @@ export interface TradeDetailRequest {
   readonly tradeId: string;
 }
 
-export interface ContractExpiration {
+// A Trade's expiration line, worked from derive's next expiration by lifecycle (design record 3.4).
+export interface ExpirationLine {
   readonly status: 'Expires' | 'Expired';
-  // The contract's expiration date as stored.
+  // The next expiration's date as stored.
   readonly date: string;
   // Calendar days from the View Moment's exchange-local date to `date` (A208); present only for "Expires", 0 on the date itself.
   readonly days?: number;
@@ -267,7 +268,7 @@ export interface PlannedTradeDetail {
   // The planned quantity at the intended entry (Planned form) or the open Position (Open form).
   readonly summary?: TradeSummary;
   // An option Trade's expiration line (decision 105): absent for stock, and for an Open contract whose Settlement Due panel says so.
-  readonly contractExpiration?: ContractExpiration;
+  readonly expirationLine?: ExpirationLine;
   readonly labels: { readonly strategy: string; readonly account: string; readonly institution: string };
   readonly journal: readonly NarrativeEntry[];
 }
@@ -465,6 +466,10 @@ function decimal(text: string): Rational {
 
 const sum = (values: readonly Rational[]) => values.reduce((a, b) => a.add(b), Rational.of(0n));
 
+// The Plan's planned quantity as the Open list words it against the signed open quantity: a short option's is negative (A100), as the Plan stores it.
+const plannedTotalOf = (legs: readonly { readonly instrument: { readonly kind: string }; readonly side: string; readonly plannedQuantity: Rational }[]) =>
+  sum(legs.map((l) => (l.instrument.kind === 'Option' && l.side === 'Short' ? Rational.of(0n).sub(l.plannedQuantity) : l.plannedQuantity)));
+
 // Active recorded Deviation occurrences.
 const activeDeviations = (analysis: TradeAnalysisRecord) =>
   (analysis.recordedDeviations ?? []).filter((d) => d.versions.at(-1)?.status === 'Active').length;
@@ -484,20 +489,9 @@ async function meterOf(session: MarketDataReadSession, analysis: TradeAnalysisRe
   return meterReadingOf(valuation.evaluation, before && { tradingDate: before.date, evaluation: { currentMarkedPnl: before.tradePnl } });
 }
 
-// What the Trade holds, by the contract its Plan names: Long Stock, or an option's direction and contracts.
-const optionContractOf = (analysis: TradeAnalysisRecord) => {
-  const instrument = analysis.plan.legs[0]!.instrument;
-  return instrument.kind === 'Option' ? instrument : undefined;
-};
-
-// An "Expires" line carries the calendar days from the View Moment's exchange-local date (A208); an "Expired" one does not.
-export const expirationLineOf = (analysis: TradeAnalysisRecord, status: ContractExpiration['status'], viewMoment?: Instant): ContractExpiration | undefined => {
-  const contract = optionContractOf(analysis);
-  return contract && { status, date: contract.expiration, ...(status === 'Expires' && viewMoment && { days: daysToExpiration(contract, viewMoment) }) };
-};
-
-const closedByExpiration = (derived: DerivedTradeState) =>
-  derived.terminalDisposition.kind === 'Value' && derived.terminalDisposition.value.some(({ mechanism }) => mechanism === 'Expiration');
+// An "Expires" line carries the calendar days from the View Moment's exchange-local date (A208), counted here: the next expiration holds the date, and Trade Analysis has no clock. An "Expired" one does not.
+export const expirationLineFor = (next: DerivedHoldings['nextExpiration'], status: ExpirationLine['status'], viewMoment?: Instant): ExpirationLine | undefined =>
+  next && { status, date: next.date, ...(status === 'Expires' && viewMoment && { days: daysToExpiration(next.contracts[0]!, viewMoment) }) };
 
 // The Expected Mark Date and the resolution of the Mark that values the Trade, as the module read them. None outside
 // session-policy coverage (decision 54); no resolution when no frame was read: after expiration or with no Position.
@@ -561,7 +555,7 @@ function openItem(summary: RecordSummary, analysis: TradeAnalysisRecord, derived
     underlying: summary.underlying,
     ...labels,
     openQuantity,
-    plannedQuantity: sum(analysis.plan.legs.map((l) => decimal(l.quantity))),
+    plannedQuantity: plannedTotalOf(derived.plannedLegs),
     averageOpenCost: average ? { kind: 'Value', value: average } : { kind: 'NotApplicable', reason: 'NoRemainingPosition' },
     holdings: holdingsOf(derived),
     ...optional('summary', derived.summary),
@@ -615,7 +609,7 @@ function incoherentItem(summary: RecordSummary, analysis: TradeAnalysisRecord, l
     tradeId: summary.tradeId,
     underlying: summary.underlying,
     ...labels,
-    plannedQuantity: sum(analysis.plan.legs.map((l) => decimal(l.quantity))),
+    plannedQuantity: plannedTotalOf(holdings.plannedLegs),
     deviationCount: activeDeviations(analysis),
     integrity: 'Disagrees',
     lastActivity: summary.lastActivity ?? summary.planTime,
@@ -639,7 +633,7 @@ function closedItem(summary: RecordSummary, analysis: TradeAnalysisRecord, deriv
     netRealizedPnl: derived.realizedToDate,
     realizedR: derived.realizedR,
     terminalDisposition: derived.terminalDisposition,
-    ...optionTimingOf(analysis, derived),
+    ...optionTimingOf(derived),
     ...optional('closeReason', closeReason),
     terminalTime: terminalTimeOf(analysis, derived),
     deviationCount: activeDeviations(analysis),
@@ -709,19 +703,19 @@ export function feeReconciliationOf(derived: DerivedTradeState): FeeReconciliati
 }
 
 // Option Disposition Timing belongs to option Trades; a stock Trade carries none.
-const optionTimingOf = (analysis: TradeAnalysisRecord, derived: DerivedTradeState) =>
-  analysis.plan.legs[0]!.instrument.kind === 'Option' ? { optionDispositionTiming: derived.optionDispositionTiming } : {};
+const optionTimingOf = (derived: DerivedTradeState) =>
+  derived.holdsOption ? { optionDispositionTiming: derived.optionDispositionTiming } : {};
 
 function closedDetail(open: Omit<OpenTradeDetail, 'current' | 'openAverage'>, current:ClosedCurrentEvaluation, analysis: TradeAnalysisRecord, derived: DerivedTradeState, closeReason: CloseReasonLabel | undefined, exitSessionDate: string | undefined): ClosedTradeDetail {
   return {
     ...open,
     // The entered quantity, since no Lot is open (decision 48).
     ...optional('summary', derived.summary),
-    // Expired only when an Expiration disposed of contracts; a Trade only Executions closed has no line (decision 94, row 23.19).
-    ...optional('contractExpiration', closedByExpiration(derived) ? expirationLineOf(analysis, 'Expired') : undefined),
+    // Expired only when an Expiration disposed of contracts: derive gives a Trade only Executions closed no next expiration, so no line (decision 94, row 23.19).
+    ...optional('expirationLine', expirationLineFor(derived.nextExpiration, 'Expired')),
     current,
     terminalDisposition: derived.terminalDisposition,
-    ...optionTimingOf(analysis, derived),
+    ...optionTimingOf(derived),
     ...optional('closeReason', closeReason),
     terminalTime: terminalTimeOf(analysis, derived),
     ...optional('exitSessionDate', exitSessionDate),
@@ -899,7 +893,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
         // A Trade that is Planned by both its stored lifecycle and its facts keeps D1's Detail, whose
         // narrative holds Entries only, without the item kind; any other Trade gets the Open form.
         if (analysis.storedLifecycle === 'Planned' && derived.expectedLifecycle === 'Planned') {
-          const view: TradeDetailView = { ...planned, summary: derived.summary!, ...optional('contractExpiration', expirationLineOf(analysis, 'Expires', asOf)), journal: narrative.flatMap((item) => (item.kind === 'Entry' ? [withoutKind(item)] : [])) };
+          const view: TradeDetailView = { ...planned, summary: derived.summary!, ...optional('expirationLine', expirationLineFor(derived.nextExpiration, 'Expires', asOf)), journal: narrative.flatMap((item) => (item.kind === 'Entry' ? [withoutKind(item)] : [])) };
           return { binding, view };
         }
         const lastActivity = s.lastActivity ?? s.planTime;
@@ -937,7 +931,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
         const hasDebt = narrative.some((item) => item.kind === 'Debt');
         const closes = !hasDebt ? undefined : frame ? closesOf(frame) : session.covered ? await sessionCloses(analysis.plan.underlying, asOf) : undefined;
         // A contract due for settlement has its panel, which says so, so it has no line (decision 105).
-        const expiration = settlement.length === 0 ? expirationLineOf(analysis, 'Expires', asOf) : undefined;
+        const expiration = settlement.length === 0 ? expirationLineFor(derived.nextExpiration, 'Expires', asOf) : undefined;
         const columns = marksColumnsOf(session);
         const settlementUnderlying = settlement.length > 0 && columns ? await settlementUnderlyingOf(session, analysis.plan.underlying, columns) : undefined;
         // The open lots' average is the Trade Summary's price, for the tracks; a Settlement Due Detail has no tracks (A236).
@@ -945,7 +939,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
         // A309: the Plan Exit facts. The Trade's replay is read only when a saved Hold counts (decision 133): the Holds saved past a line are read from it.
         const replayed = holdsBefore(actions, session.tradingDate).length > 0 ? await assembleReplay(deps, analysis, derived, session, { withJournal: false }) : undefined;
         const planExit = planExitFactsOf({ state: derived, evaluation, sessions: replayed && !('kind' in replayed) ? replayed.sessions : undefined, history: actions, before: session.tradingDate });
-        const view: OpenTradeDetail = { ...detailWithoutValuation(planned, analysis, derived, withDueStatus(narrative, closes), lastActivity, settlement), planExit, ...optional('contractExpiration', expiration), ...optional('marksColumns', columns), ...optional('settlementUnderlying', settlementUnderlying), ...optional('openAverage', openAverage), current };
+        const view: OpenTradeDetail = { ...detailWithoutValuation(planned, analysis, derived, withDueStatus(narrative, closes), lastActivity, settlement), planExit, ...optional('expirationLine', expiration), ...optional('marksColumns', columns), ...optional('settlementUnderlying', settlementUnderlying), ...optional('openAverage', openAverage), current };
         return { binding, view, ...optional('marketDataSnapshotId', snapshotIdOf(session)) };
       });
     },

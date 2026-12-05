@@ -7,7 +7,7 @@ export function confirmedDetail(
   definition: EntryDefinitionRecord,
   labels: PlannedTradeDetail['labels'],
 ): PlannedTradeDetail {
-  const { trade, derivation, entry, payoff, holdings, contractExpiration } = success.postCommit;
+  const { trade, derivation, entry, payoff, holdings, expirationLine } = success.postCommit;
   const prompts = new Map(definition.prompts.map((p) => [p.id, p]));
   return {
     tradeId: trade.tradeId,
@@ -27,7 +27,7 @@ export function confirmedDetail(
     baseline: derivation.baseline,
     // As Trade Views gives a Planned Detail: derive's planned quantity at its first leg's intended entry.
     summary: holdings.summary!,
-    ...(contractExpiration && { contractExpiration }),
+    ...(expirationLine && { expirationLine }),
     payoff,
     labels,
     journal: [

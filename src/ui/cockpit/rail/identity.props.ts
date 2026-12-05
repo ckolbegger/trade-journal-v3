@@ -26,7 +26,7 @@ function actionsOf(view: TradeDetailView): readonly IdentityAction[] {
 export function identityProps(view: TradeDetailView, writable: boolean): IdentityCardProps {
   const leg = view.plan.legs[0];
   const contract = leg?.instrument.kind === 'Option' ? leg.instrument : undefined;
-  const expiration = 'contractExpiration' in view ? view.contractExpiration : undefined;
+  const expiration = 'expirationLine' in view ? view.expirationLine : undefined;
   const lines = [
     ...(contract ? [`Strike ${contract.strike}`] : []),
     ...(expiration ? [`${expiration.status} ${expirationDate(expiration.date)}${daysText(expiration.days)}`] : []),

@@ -63,10 +63,10 @@ describe('confirmedDetail', () => {
   });
 
   it('should show "Expires" on the handed-over Planned Detail without a read', () => {
-    const contractExpiration = { status: 'Expires', date: '2026-11-20', days: 39 } as const;
-    const withLine = { ...optionSuccess, postCommit: { ...optionSuccess.postCommit, contractExpiration } } as unknown as ConfirmedResult;
+    const expirationLine = { status: 'Expires', date: '2026-11-20', days: 39 } as const;
+    const withLine = { ...optionSuccess, postCommit: { ...optionSuccess.postCommit, expirationLine } } as unknown as ConfirmedResult;
     const detail = confirmedDetail(withLine, { prompts: [] } as unknown as EntryDefinitionRecord, { strategy: '', account: '', institution: '' });
-    expect(detail.contractExpiration).toEqual(contractExpiration);
+    expect(detail.expirationLine).toEqual(expirationLine);
   });
 
   it('should give the just-confirmed Planned Detail the Trade Summary of the Plan, as a Planned list item has', () => {

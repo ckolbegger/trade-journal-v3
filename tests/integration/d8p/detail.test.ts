@@ -15,7 +15,7 @@ describe('expiration line: days (A208)', () => {
 
     const detail = await detailOf(app, tradeId);
 
-    expect('positions' in detail && detail.contractExpiration).toEqual({ status: 'Expires', date: '2026-12-18', days: 66 });
+    expect('positions' in detail && detail.expirationLine).toEqual({ status: 'Expires', date: '2026-12-18', days: 66 });
   });
 
   it('should give 0 days on the expiration date, before the contract is Settlement Due', async () => {
@@ -26,7 +26,7 @@ describe('expiration line: days (A208)', () => {
 
     if (!('positions' in detail)) throw new Error('expected an Open Detail');
     expect(detail.settlement).toHaveLength(0);
-    expect(detail.contractExpiration).toEqual({ status: 'Expires', date: '2026-12-18', days: 0 });
+    expect(detail.expirationLine).toEqual({ status: 'Expires', date: '2026-12-18', days: 0 });
   });
 
   it('should give no days on an Expired line', async () => {
@@ -40,7 +40,7 @@ describe('expiration line: days (A208)', () => {
     const detail = await detailOf(app, tradeId);
 
     if (!('terminalDisposition' in detail)) throw new Error('expected a Closed Detail');
-    expect(detail.contractExpiration).toEqual({ status: 'Expired', date: '2026-11-20' });
+    expect(detail.expirationLine).toEqual({ status: 'Expired', date: '2026-11-20' });
   });
 });
 
@@ -51,8 +51,8 @@ describe('just-confirmed Plan: expiration line (A209, tech debt item 23)', () =>
     const confirmed = await confirmOs2(app);
     const detail = await detailOf(app, confirmed.receipt.tradeId);
 
-    expect(confirmed.postCommit.contractExpiration).toEqual({ status: 'Expires', date: '2026-12-18', days: 66 });
-    expect('contractExpiration' in detail && detail.contractExpiration).toEqual(confirmed.postCommit.contractExpiration);
+    expect(confirmed.postCommit.expirationLine).toEqual({ status: 'Expires', date: '2026-12-18', days: 66 });
+    expect('expirationLine' in detail && detail.expirationLine).toEqual(confirmed.postCommit.expirationLine);
   });
 });
 
@@ -68,7 +68,7 @@ describe('I8P.5 Nearest and days', () => {
 
     if (!('positions' in detail)) throw new Error('expected an Open Detail');
     expect(detail.current.evaluation.conditions.map((c) => c.id)).toEqual(['stop-1', 'stop-2', 'target-1', 'target-2']);
-    expect(detail.contractExpiration).toEqual({ status: 'Expires', date: '2026-12-18', days: 66 });
+    expect(detail.expirationLine).toEqual({ status: 'Expires', date: '2026-12-18', days: 66 });
   });
 });
 
@@ -81,7 +81,7 @@ describe('I8P.6 Confirmed Plan (AC-RESP-001, re-proven)', () => {
     const detail = await detailOf(app, confirmed.receipt.tradeId);
 
     // O-C3's 18 Dec 2026 55 Call, on Monday 10-12: 67 days.
-    expect(confirmed.postCommit.contractExpiration).toEqual({ status: 'Expires', date: '2026-12-18', days: 67 });
-    expect('contractExpiration' in detail && detail.contractExpiration).toEqual(confirmed.postCommit.contractExpiration);
+    expect(confirmed.postCommit.expirationLine).toEqual({ status: 'Expires', date: '2026-12-18', days: 67 });
+    expect('expirationLine' in detail && detail.expirationLine).toEqual(confirmed.postCommit.expirationLine);
   });
 });
