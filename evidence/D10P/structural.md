@@ -156,3 +156,18 @@ Subagent notes and the main session's rulings (for the final report):
 ocr of T10P.4 (session 6db646b9): complete, 21 files, no findings. `evidence/D10P/ocr/T10P.4-7a5bff06.json`.
 
 **Suite run `t10p.4`** (at `7a5bff06`; browser-auto `d689d49f` chose the full tier: "first matching path since d689d49f: src/ui/screens/confirmed-detail.ts"): unit 291 files / 3559 tests pass; integration 179 / 459 pass (T10P.4's two repair cases); browser-1 129 pass (6.0 m), browser-2 79 pass (4.6 m), browser-3 55 pass (3.2 m), browser-4 193 pass, 4 skipped (5.8 m), browser-5 68 pass (1.7 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
+
+## T10P.5 — Trade Views: the expiration line from the next expiration (Full)
+
+Commit `d2c262b0`. Base `c3c3f0de`. Three cases, all valid reds (`tests/integration/d10p/expiration-line.test.ts`); no first-run passes. Detail (every form) and the Plan confirmation's `postCommit` carry `expirationLine?: ExpirationLine` {status Expires | Expired, date, days?}, the removed `ContractExpiration`'s shape, built by `expirationLineFor(nextExpiration, status, viewMoment?)` in `trade-views.ts` (the days counted there from the View Moment; the confirmation's from `deps.clock.now()`, its derive left dateless). Removed: `ContractExpiration`, `expirationLineOf`, `optionContractOf`, `closedByExpiration`, `contractExpiration`. Closed's "Expired" gate is now the presence of the next expiration (none for a Trade closed only by Executions, T10P.3). Other Leg reads: the planned quantity sums the Planned Legs; `optionTimingOf` reads `holdsOption`; the planned-side read at :497 had gone with T10P.4; `trade-views.ts` keeps only T10P.10's `plan.legs` reads. Unit count unchanged; integration 459 to 462. Stored-data diffs and the three removal greps empty.
+
+Subagent notes and the main session's rulings (for the final report):
+- Value trap caught by existing cases: the Plan stores a short option's quantity signed (A100), so the Open list shows "-2 of -2" (fx-0223), while derive's `plannedQuantity` is unsigned. `plannedTotalOf` in `trade-views.ts` negates a short option's sum to keep today's value. Noted for group 4 (whether the screen should show it unsigned is not this prefactor's question).
+- Snapshots: 9 files held the key (section 1.5 counts 10). The key was renamed in place (28 keys) after a scratch script built on the app's own code asserted that the app produces each committed value under the new key and no longer produces the old one: equivalent to regeneration pruned to the snapshot's keys; no value differs. The app also gives `days` on two lines (details[0], details[12]) whose snapshot never held it; the old rule gave days there too (both functions give days for "Expires" with a View Moment), so nothing new. Accepted.
+- Browser (decision 143): 8 spec files (`d8p/cockpit`, `d8p/planned`, `d8p/states`, `d7/plan-open`, `d7/confirm-option-plan`, `d7/short-put`, `d7s/plan`, `d1/plan`), 15 tests pass; per-file counts not given. The other "Expires"/"Expired" hits (Review, Replay, chart) don't read this field.
+
+## T10P.5
+
+ocr of T10P.5 (session cd226144): complete, 11 files, no findings. `evidence/D10P/ocr/T10P.5-d2c262b0.json`.
+
+**Suite run `t10p.5`** (at `d2c262b0`; browser-auto `c3c3f0de` chose the full tier: "first matching path since c3c3f0de: src/ui/cockpit/rail/identity.props.ts"): unit 291 files / 3559 tests pass; integration 180 / 462 pass; browser-1 129 pass (5.5 m), browser-2 79 pass (4.3 m), browser-3 55 pass (3.1 m), browser-4 193 pass, 4 skipped (5.4 m), browser-5 68 pass (1.6 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.

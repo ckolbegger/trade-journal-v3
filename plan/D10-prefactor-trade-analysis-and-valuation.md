@@ -684,7 +684,7 @@ Applied by plan revision 141 on 2026-12-04, before T10P.1, except the row marked
 | T10P.2-F1 | Done (browser-5 stage; Light) | `bbf1e009` |
 | T10P.3 | Done | `9b9ea031` |
 | T10P.4 | Done | `7a5bff06` |
-| T10P.5 | Not started | |
+| T10P.5 | Done | `d2c262b0` |
 | T10P.6 | Not started | |
 | T10P.7 | Not started | |
 | T10P.8 | Not started | |
