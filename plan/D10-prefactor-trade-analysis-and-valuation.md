@@ -1,6 +1,6 @@
 # D10 prefactor: Trade Analysis and Valuation deepened, task breakdown
 
-Status: **Draft, not agreed.** Drafted 2026-12-04 from the settled design ([D10-prefactor-design.md](D10-prefactor-design.md), plan decision 147, revision 140) as [D10-prefactor-drafting-handoff.md](D10-prefactor-drafting-handoff.md) asks. One question is open (section 1.6: O1 answered (a), the marker only; O2 asked) and two new screen texts await approval (section 1.7, W186 and W187). Once agreed, plan revision 141 (decision 148) adds this breakdown and its amendment notes (section 8) to the frozen plan.
+Status: **Draft, not agreed.** Drafted 2026-12-04 from the settled design ([D10-prefactor-design.md](D10-prefactor-design.md), plan decision 147, revision 140) as [D10-prefactor-drafting-handoff.md](D10-prefactor-drafting-handoff.md) asks. No question is open (section 1.6: O1 answered (a), the marker only; O2 answered (a), the lists' description) and two new screen texts await approval (section 1.7, W186 and W187). Once agreed, plan revision 141 (decision 148) adds this breakdown and its amendment notes (section 8) to the frozen plan.
 
 The prefactor runs **after D11 and before D10's breakdown is drafted** (decision 142). It starts from D11's tag, `claude-opus-5.5-d11` (`acc25e5c`). It changes product code, tests, the fixture view snapshots, one lint config and two tooling scripts. No stored data, schema, index or backup changes.
 
@@ -29,7 +29,7 @@ The prefactor runs **after D11 and before D10's breakdown is drafted** (decision
 
 **Stays unchanged:**
 - **Stored data:** every store, index, record, the schema version and the backup format. Every `dump.json` stays byte-identical.
-- **Screens through group 3** (T10P.1, T10P.2, T10P.3, T10P.4, T10P.5, T10P.6, T10P.7, T10P.8, T10P.9, T10P.10, T10P.11, T10P.12, T10P.13, T10P.14, T10P.15, T10P.16, T10P.17, T10P.18): nothing changes on screen, unless O2 is answered (a) (Restore's repair line). Each of today's differences stays where it is until its group 4 task (design record section 7).
+- **Screens through group 3** (T10P.1, T10P.2, T10P.3, T10P.4, T10P.5, T10P.6, T10P.7, T10P.8, T10P.9, T10P.10, T10P.11, T10P.12, T10P.13, T10P.14, T10P.15, T10P.16, T10P.17, T10P.18): nothing changes on screen except Restore's repair line, which names a repaired Trade as the lists do from T10P.4 (O2 (a)). Each of today's differences stays where it is until its group 4 task (design record section 7).
 - **Facade operations:** names and requests. Result fields are removed or renamed only as section 1.3 lists, under decision 78's rule (A352).
 - **Request counts:** every pinned request list passes unchanged, except `tests/integration/d7/query-count.test.ts:57-107`, which T10P.22 changes with the reason (section 1.5, Reads).
 - **Mark-only consumers:** the Daily Review, the Plan Call, the Plan Exit check saved with an Action, settlement and a sale's measure never see a Provisional Price (ADR 0007, A346, AC-MARK-007).
@@ -247,7 +247,7 @@ Asked one at a time; each answer is recorded here and in section 9 before the ne
 | # | Question | Answer |
 |---|---|---|
 | O1 | **Does the held expiration reading keep its tick?** The agreed text (item 3.2) says the meter "holds the expiration session's reading, labelled with that date". (a) **The marker only** (recommended): the marker stays where it stood at the expiration session's close and its label replaces the "Up from … on …" sentence; the Open list and the Review read one more date only when the session before is not the expiration session. (b) **The marker and its tick**, exactly as the expiration session showed it: one more date per distinct expiration date on every session after expiration, including the first; `d7/query-count.test.ts` `:93`, `:98`, `:99` change too. | **(a), the marker only** (2026-12-04). |
-| O2 | **Restore's repair line** (`restore.ts:617`, `RestorePreview.tsx:74`) names each repaired Trade by its *planned* Trade Summary. With `trade-summary.ts` gone, the Summary comes from `derive` by lifecycle. (a) The repair line takes the lifecycle Trade Summary, as every list does (a visible change, in group 1, for a repaired Open or Closed Trade: for a plan of 100 XYZ at $50.00 with 60 shares held at $50.20, the line names the 60 shares at $50.20 where today it names the planned 100 at $50.00). (b) The repair line keeps the planned Summary: `derive` also answers the Planned Trade Summary for any lifecycle (one more field read by one caller). No test pins the words (`d8/repairs.test.ts:95` maps the line without its summary). | Asked 2026-12-04. |
+| O2 | **Restore's repair line** (`restore.ts:617`, `RestorePreview.tsx:74`) names each repaired Trade by its *planned* Trade Summary. With `trade-summary.ts` gone, the Summary comes from `derive` by lifecycle. (a) The repair line takes the lifecycle Trade Summary, as every list does (a visible change, in group 1, for a repaired Open or Closed Trade: for a plan of 100 XYZ at $50.00 with 60 shares held at $50.20, the line names the 60 shares at $50.20 where today it names the planned 100 at $50.00). (b) The repair line keeps the planned Summary: `derive` also answers the Planned Trade Summary for any lifecycle (one more field read by one caller). No test pins the words (`d8/repairs.test.ts:95` maps the line without its summary). | **(a), the lists' description** (2026-12-04). |
 
 ### 1.7 New words for approval (one batch)
 
@@ -377,9 +377,14 @@ describe("the Trade Summary by lifecycle (design 3.7)")
   it should give an Open Trade what it holds at the open Lots' average price (D2's scale-in, part filled)
   it should give a Closed Trade what it traded at its average entry price (D6's closed Long Stock)
   it should give O-C its Option summary (direction, contracts, expiration, strike, right) Planned, Open and Closed
+describe("Restore's repair line names the Trade as the lists do (O2 (a))")
+  it should name d8's repaired Open Trade fx-0075 (Entry Size deviation missing) by the summary the Open list gives it, not its planned summary
+  it should name d8's repaired Closed Trade fx-0145 (lifecycle recorded Open) by the summary the Closed list gives it
 ```
 
-Removes `src/domain/trade-summary.ts` and Trade Views' `plannedSummaryOf`, `closedSummaryOf` and `openSummaryOf`; every caller reads `derive`'s summary (`trade-views.ts`, `daily-review.ts:338,348,379`, `confirmed-detail.ts:29`, and `restore.ts:617` as O2 decides); the doubles `option-detail-fixtures.ts` and `closed-detail-fixtures.ts` stop importing the builders. `src/coordinators/trade-views/trade-summary.test.ts` (5 mocked cases, `:97,107,122,140,161`) goes, each case listed against its covering `derive` case. `verify:fixtures` passes **with no regeneration**, because the summary keeps its type, its two variants and its seven view paths, and every value is today's (A367). If a path or the shape had to change, the task would regenerate the snapshots and list the change. Verification adds `grep -rnE "domain/trade-summary|plannedLongStockSummary|plannedTradeSummary|closedLongStockSummary|openTradeSummary|openLongStockSummary|plannedSummaryOf|closedSummaryOf|openSummaryOf" src tools tests e2e` and `test ! -e src/domain/trade-summary.ts`.
+The repair cases extend `tests/integration/d8/repairs.test.ts` (today's `:95` maps the line without its summary); `RestoreFlow.test.tsx:385,386` feed the preview its summary and stay. On screen the repair sentence's words are unchanged; only the summary inside its brackets changes, for example "XYZ (Long 120 shares @ $50.20): Entry Size deviation missing. It will be added." for a plan of 100 at $50.00 with 120 bought at $50.20.
+
+Removes `src/domain/trade-summary.ts` and Trade Views' `plannedSummaryOf`, `closedSummaryOf` and `openSummaryOf`; every caller reads `derive`'s summary (`trade-views.ts`, `daily-review.ts:338,348,379`, `confirmed-detail.ts:29`, and `restore.ts:617`, whose repair line now names the Trade by its Trade Summary by lifecycle, as the lists do (O2 (a))); the doubles `option-detail-fixtures.ts` and `closed-detail-fixtures.ts` stop importing the builders. `src/coordinators/trade-views/trade-summary.test.ts` (5 mocked cases, `:97,107,122,140,161`) goes, each case listed against its covering `derive` case. `verify:fixtures` passes **with no regeneration**, because the summary keeps its type, its two variants and its seven view paths, and every value is today's (A367). If a path or the shape had to change, the task would regenerate the snapshots and list the change. Verification adds `grep -rnE "domain/trade-summary|plannedLongStockSummary|plannedTradeSummary|closedLongStockSummary|openTradeSummary|openLongStockSummary|plannedSummaryOf|closedSummaryOf|openSummaryOf" src tools tests e2e` and `test ! -e src/domain/trade-summary.ts`.
 
 ### T10P.5 Trade Views: the expiration line from the nearest expiration
 
@@ -588,7 +593,7 @@ In this order:
    - the Open list's order and its note through the same times;
    - the MNO puts once their settlement is due, valued at Friday's Marks: Trade Detail's meter beside the Settlement Due panel, matching the Open row;
    - Mon Nov 23 and Tue Nov 24 after the close: the held reading on Trade Detail, the Open list and the Review card, then recording the Expiration, after which the meter is gone;
-   - and **that groups 1, 2 and 3 left every other screen as it was**: Trade Detail for a Planned, an Open stock, an Open option, a Closed and an incoherent Trade; the Replay's Plan column; the Position Change, Exit and Expiration receipts; the Review cards (owed reflections' "Buy to open" words, the Closed card's disposition words, the expiration line); Restore's preview (O2).
+   - and **that groups 1, 2 and 3 left every other screen as it was**: Trade Detail for a Planned, an Open stock, an Open option, a Closed and an incoherent Trade; the Replay's Plan column; the Position Change, Exit and Expiration receipts; the Review cards (owed reflections' "Buy to open" words, the Closed card's disposition words, the expiration line); and Restore's preview, whose repair line now names the Trade as the lists do (O2 (a)).
 4. **Then**, after the gate closes and before the tag: the benchmark (decision 114), alone, results in `evidence/D10P/bench.md` beside `evidence/D11/bench-run.md`. A failed step or a missed budget stops for the user's choice.
 
 The prefactor is complete when T10P.1, T10P.2, T10P.3, T10P.4, T10P.5, T10P.6, T10P.7, T10P.8, T10P.9, T10P.10, T10P.11, T10P.12, T10P.13, T10P.14, T10P.15, T10P.16, T10P.17, T10P.18, T10P.19, T10P.20, T10P.21, T10P.22 and every follow-on are committed with their ocr findings resolved; the gate's run and critic pass; `git diff claude-opus-5.5-d11 -- src/persistence` is empty and every `dump.json` is unchanged; and the benchmark is recorded. The tag `claude-opus-5.5-d10p` goes on the final commit. **Then:** check D10's section of the plan for references to code this prefactor removed or renamed, and draft D10's breakdown from the tag.
@@ -599,7 +604,7 @@ The prefactor is complete when T10P.1, T10P.2, T10P.3, T10P.4, T10P.5, T10P.6, T
 
 ### 6.1 Unit and integration cases that stay unchanged
 
-Through T10P.2, T10P.3, T10P.4, T10P.5, T10P.6, T10P.7, T10P.8, T10P.9, T10P.10, T10P.11, T10P.12, T10P.13, T10P.14, T10P.15, T10P.16, T10P.17, T10P.18 every existing case keeps its expected values, and every screen its words. A case that fails is a defect to investigate, not an expectation to change. The exceptions, each listed in its task's evidence: the reads and shapes of A352; the unit cases each task removes, listed against their covering cases (section 3); the Trade Analysis unit tests moved to observations with a valuation date (A353); the coverage rewrites of A354; and the snapshot regenerations of section 1.5. Group 4 changes the expectations it names: `TradeDetail.test.tsx:167,201,226,883` (T10P.19), `provisional.test.ts:222-239` (T10P.20), `d7/query-count.test.ts:100,104,106` and `TradeList.test.tsx:904-910` (T10P.22).
+Through T10P.2, T10P.3, T10P.4, T10P.5, T10P.6, T10P.7, T10P.8, T10P.9, T10P.10, T10P.11, T10P.12, T10P.13, T10P.14, T10P.15, T10P.16, T10P.17, T10P.18 every existing case keeps its expected values, and every screen its words. A case that fails is a defect to investigate, not an expectation to change. The exceptions, each listed in its task's evidence: the reads and shapes of A352; the unit cases each task removes, listed against their covering cases (section 3); the Trade Analysis unit tests moved to observations with a valuation date (A353); the coverage rewrites of A354; and the snapshot regenerations of section 1.5. Restore's repair line names a repaired Trade by its Trade Summary by lifecycle from T10P.4 (O2 (a)); no existing case pins that summary. Group 4 changes the expectations it names: `TradeDetail.test.tsx:167,201,226,883` (T10P.19), `provisional.test.ts:222-239` (T10P.20), `d7/query-count.test.ts:100,104,106` and `TradeList.test.tsx:904-910` (T10P.22).
 
 ### 6.2 New integration and browser files
 
@@ -663,7 +668,7 @@ Applied by plan revision 141 once the user agrees this breakdown, before T10P.1,
 | Date | Question | Answer |
 |---|---|---|
 | 2026-12-04 | O1, the held reading's tick | (a), the marker only: the meter holds the expiration session's reading with its label and no tick. Recorded in P194, section 1.5 (Reads) and T10P.22. |
-| 2026-12-04 | O2, Restore's repair line | (asked; awaiting the answer) |
+| 2026-12-04 | O2, Restore's repair line | (a), the lists' description: the repair line names a repaired Trade by its Trade Summary by lifecycle, as the Open and Closed lists do. Recorded in section 1.1, T10P.4 and the gate. |
 
 ---
 
