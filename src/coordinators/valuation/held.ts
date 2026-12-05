@@ -13,6 +13,9 @@ export function heldDateOf({ state, marks, settlement }: Pick<Valued, 'state' | 
   if (settlement.length === 0 || settlement.some((item) => item.settlementTime.kind !== 'Value') || state.observationRequirements.length > 0) return undefined;
   const expiration = settlement.map((item) => item.expiration).reduce((latest, date) => (date > latest ? date : latest));
   if (expiration >= marks.valuationDate) return undefined;
+  // The expiration's own date first: a week before it may fall before the calendar's coverage though the expiration session is covered.
+  const own = calendar.sessionDatesBetween(expiration, expiration);
+  if (own.kind === 'Sessions' && own.dates.length > 0) return own.dates.at(-1);
   const sessions = calendar.sessionDatesBetween(Temporal.PlainDate.from(expiration).subtract({ days: 7 }).toString(), expiration);
   return sessions.kind === 'Sessions' ? sessions.dates.at(-1) : undefined;
 }

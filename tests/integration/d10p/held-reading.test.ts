@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Application } from '../../../src/app/compose.ts';
 import { instrumentKey } from '../../../src/domain/instrument/index.ts';
 import type { OpenTradeItem } from '../../../src/coordinators/trade-views/index.ts';
-import { confirmOption, dec, FRIDAY_1600, MNO_PUT, OS_S1, recordExpiration, recordOption } from '../d7/support.ts';
+import { confirmOption, dec, FRIDAY_1600, MNO_PUT, optionPlanCommand, OS_S1, recordExpiration, recordOption } from '../d7/support.ts';
 import { closeWorlds, enableProvider, launchWith, seededWorld, track, type World } from '../d11/support.ts';
 
 afterEach(closeWorlds);
@@ -86,6 +86,26 @@ function expectHeldFriday(shown: Awaited<ReturnType<typeof readings>>) {
 }
 
 describe('I10P.22 the held expiration reading (Q18, Q25)', () => {
+  it('should hold Fridays reading for a contract expiring in the first week of the calendars coverage', async () => {
+    // The short put recorded Tue 2024-01-02, expiring Fri 2024-01-05, the first week the calendar covers (from 2024-01-01); read Mon 2024-01-08 at 17:00 New York.
+    const JAN_PUT = { ...MNO_PUT, expiration: '2024-01-05' };
+    const w = await seededWorld('2024-01-06T15:00:00Z', async (app) => {
+      const base = await optionPlanCommand(app, 'O-S', '2024-01-02T14:00:00Z');
+      const result = await app.TradeWorkflows.confirmPlan({ ...base, plan: { ...base.plan, legs: [{ ...base.plan.legs[0]!, instrument: JAN_PUT }] } });
+      if (result.kind !== 'Confirmed') throw new Error(`confirmPlan: ${JSON.stringify(result)}`);
+      await recordOption(app, result.receipt.tradeId, 'Sell', { ...OS_S1, economicTime: '2024-01-02T15:00:00Z' });
+      return result.receipt.tradeId;
+    });
+    const app = await reopen({ ...w, tradeId: w.seeded } as never, '2024-01-08T22:00:00Z');
+    const { pnl, detail, row, card } = await readings(app, w.seeded, '2024-01-08T22:00:00Z');
+
+    expect(pnl).toMatchObject({ kind: 'Unavailable', reason: 'SettlementDue' });
+    for (const [place, meter] of Object.entries({ detail, row, card })) {
+      expect(meter, place).toBeDefined();
+      expect(meter!.held, place).toEqual({ tradingDate: '2024-01-05' });
+    }
+  });
+
   it('should give the MNO puts on Mon Nov 23 after the close, unsettled, the Friday reading on Detail, the Open row and the Review card, with no tick, while the P&L reads Settlement Due', async () => {
     const w = await book(true);
     const app = await reopen(w, MON_1700);
