@@ -1,11 +1,11 @@
 ---
 name: ocr-review
-description: Run an OpenCodeReview (OCR) pass with Anthropic Claude Opus 5.5 on uncommitted changes before committing (or on an explicit commit/range), ground every finding against the code, and act on Valid/Doubtful defects before committing.
+description: Run a pre-commit OpenCodeReview pass using `ocr delegate` + `claude -p` (max 2 passes per commit) on uncommitted changes, ground every finding against the code, and fix real Valid/Doubtful defects before committing.
 ---
 
-# OCR Review (Anthropic / Claude Opus 5.5)
+# Pre-Commit Code Review (`ocr delegate` + `claude -p`)
 
-OCR (`ocr`, `@alibaba-group/open-code-review`) is a diff-based LLM reviewer configured with the `anthropic` provider (`claude-opus-5-5`, `medium` effort). Treat it as **review input, not a replacement for the deliverable's independent browser critic**: findings can be real, stylistic, or wrong.
+Review uncommitted source and test changes using `ocr delegate` to resolve `.agents/ocr-rule.json` review rules and `claude -p` (local Claude Code CLI) to inspect the diff and newly added files, capped at **2 passes max per commit**. Treat review output as **review input, not a replacement for the deliverable's independent browser critic**: findings can be real, stylistic, or wrong.
 
 Run this pass **before committing** every source or test change (and whenever the user asks for an OCR review).
 
@@ -17,17 +17,28 @@ To keep the reviewer isolated from implementation context, run the review via a 
 
 1. Note the current branch (`git branch --show-current`) and `git status --short` so you can confirm at the end that neither changed.
 2. Create a scratch directory under `.ocr/` inside the repository (gitignored and excluded by `.agents/ocr-rule.json`, e.g., `.ocr/<tag>`).
-3. If a deliverable or task plan section is relevant, write a concise summary to `.ocr/<tag>/background.md` (**under 2,000 characters**): heading, scope/seams, and key checks. Trim prose before requirements. Skip `-B` if no background applies.
-4. Run `ocr review` from the repository root with literal paths (avoid `$VAR` / `$(...)` in the `ocr review` command so prefix-based command approval stays intact; `ocr review` requires `BypassSandbox: true` for `api.anthropic.com` and git worktree metadata):
-   - **Pre-commit working tree (default):**
+3. If a deliverable or task plan section is relevant, write a concise summary to `.ocr/<tag>/background.md` (**under 2,000 characters**): heading, scope/seams, Test Matrix / assertion rules, and key checks. Trim prose before requirements. Omit `--background-file` if none applies.
+4. Run `ocr delegate` + `claude -p` from the repository root with literal paths under `.ocr/<tag>/` (never write OCR artifacts to `/tmp`, and avoid `$VAR` / `$(...)` command substitutions so prefix-based command approval stays intact; `BypassSandbox: true` is needed for git worktree metadata and `claude -p`):
+   - **Preview reviewable files:**
      ```sh
-     ocr review --provider anthropic --model claude-opus-5-5 --effort medium --rule .agents/ocr-rule.json --audience agent --format json --color never --output .ocr/<tag>/ocr.json --background-file .ocr/<tag>/background.md
+     ocr delegate preview --rule .agents/ocr-rule.json --format json --color never > .ocr/<tag>/preview.json
      ```
-     *(Omit `--background-file ...` if no background file was created.)*
-   - **Explicit commit or range (only when requested):** add `--commit <sha>` or `--from <base> --to <head>`.
+     *(Add `--commit <sha>` or `--from <base> --to <head>` only when explicitly reviewing a committed range.)*
+   - **Generate grouped rules from `.ocr/<tag>/preview.json` paths** (pass the explicit file paths listed in `reviewable_files`):
+     ```sh
+     ocr delegate rule --rule .agents/ocr-rule.json --background-file .ocr/<tag>/background.md --color never <file1> <file2> ... > .ocr/<tag>/rules.txt
+     ```
+   - **Generate the uncommitted diff:**
+     ```sh
+     git diff HEAD > .ocr/<tag>/diff.patch
+     ```
+   - **Run local Claude review:**
+     ```sh
+     claude -p "Review the uncommitted changes in .ocr/<tag>/diff.patch and any added files listed in .ocr/<tag>/preview.json strictly against the rules in .ocr/<tag>/rules.txt. Report every finding as file, line, severity, category, and issue (or state No findings if clean)." --allowedTools Read > .ocr/<tag>/claude-review.txt
+     ```
    - `.agents/ocr-rule.json` brings test files (`**/*.test.ts`, `**/*.test.tsx`, `e2e/**/*.spec.ts`) into the review and excludes `evidence/**`, `prototypes/**`, and `.ocr/**`.
-   - If authentication fails, stop and report the exact error so the user can update `providers.anthropic.api_key` locally. Never try to read or print `~/.opencodereview/config.json`.
-5. Read `.ocr/<tag>/ocr.json`. Note `session_id`, model, reviewed/excluded file counts, and every comment in `comments[]`.
+   - If `claude -p` fails due to authentication or CLI error, stop and report the exact error so the user can fix local auth. Never try to read or print `~/.opencodereview/config.json` or credential files.
+5. Read `.ocr/<tag>/claude-review.txt` and `.ocr/<tag>/preview.json`. Note reviewed/excluded file counts and every reported finding.
 6. **Ground every finding in code you read:** For each comment, read the cited lines (and surrounding context) and classify it:
    - **Valid:** real defect or missing test protecting a contract.
    - **Doubtful:** plausible issue, not conclusively shown by the code.
@@ -40,7 +51,7 @@ To keep the reviewer isolated from implementation context, run the review via a 
 Return **only** this Markdown structure (ordered most severe first; report excluded files as a count only; never paste raw JSON, code, or logs):
 
 ```markdown
-Session <id>, model <model>, <n> files reviewed (<m> excluded), <k> comments. Output: /tmp/ocr-review-<tag>/ocr.json
+Reviewed <n> files (<m> excluded), <k> findings. Output: .ocr/<tag>/claude-review.txt
 
 | Severity | Category | Location | Claim | Assessment |
 |---|---|---|---|---|
@@ -59,9 +70,11 @@ Read the reviewer table and handle each row before creating the commit:
 - **Requires new capability, spec change, durable-format change, or layer-rule change:** stop and ask the user. Never implement it on OCR's authority.
 - **Real defect outside the current task's ownership:** stop and ask before widening the task.
 
-## 3. Re-review until clean
+## 3. Hard cap — 2 passes max per commit
 
-If you made source or test fixes from OCR findings, run another pre-commit OCR pass (fresh output file, e.g. `ocr2.json`) and repeat until clean (or only explicitly accepted/deferred items remain), then commit. One initial pass plus one re-review per fix is normal.
+- **Pass 1:** Run on the uncommitted changes, ground every finding, fix all Valid/Doubtful `high`/`medium` bugs or missing contract tests test-first, and re-run `tsc --noEmit`, `eslint . --max-warnings=0`, and `vitest run`. Leave `low`/style nits as non-blocking unless trivial.
+- **Pass 2 (verification only — only if Pass 1 caused source/test edits for `high`/`medium` fixes):** Run one final `ocr delegate` + `claude -p` pass (`preview2.json` / `rules2.txt` / `diff2.patch` / `claude-review2.txt`) to confirm the fixes introduced no new regressions.
+- **Stop after Pass 2.** Never run a 3rd review pass unless explicitly requested by the user. If Pass 2 surfaces a critical/high bug, fix it test-first and verify with full static and test suites before committing.
 
 ## Boundaries
 
