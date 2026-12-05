@@ -1,0 +1,101 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 2 selected item(s).",
+  "summary": {
+    "files_reviewed": 2,
+    "comments": 0,
+    "total_tokens": 51999,
+    "input_tokens": 51009,
+    "output_tokens": 990,
+    "cache_read_tokens": 27648,
+    "elapsed": "37s"
+  },
+  "tool_calls": {
+    "total": 9,
+    "by_tool": {
+      "code_search": 3,
+      "file_read": 6
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "small change set",
+      "files": [
+        "src/domain/trade-analysis/replay-series.test.ts",
+        "src/domain/trade-analysis/replay-series.ts"
+      ]
+    }
+  ],
+  "session_id": "127f13aa-9b36-4d21-bf07-d06fa49bfb4d",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "127f13aa-9b36-4d21-bf07-d06fa49bfb4d",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "71d93ef3",
+      "resolved_base": "2c52be185fb012773927b0f8ac82bdb06fb5cc3a",
+      "resolved_head": "71d93ef31e83d600d460f74c77104bebc65f171a",
+      "exact_range": "2c52be185fb012773927b0f8ac82bdb06fb5cc3a..71d93ef31e83d600d460f74c77104bebc65f171a",
+      "source_artifact_sha256": "fe19b4e93b710a0898a5571c489be294f4de69351b813a456795a333f3ab5e5f"
+    },
+    "execution": {
+      "ocr_version": "v1.14.9",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "4562bdb1160e110b50237bb7a6ca22e50c401b935fae7067ae817999bccf63e2",
+          "path": "src/domain/trade-analysis/replay-series.test.ts",
+          "fingerprint": "2e49174d8067f6f8691b87712a059a1e9daa54a84a0ba10c4e92776b23f12c2d"
+        },
+        {
+          "item_id": "dfdfcb18f28569b5071aabb67f85b536832edb984e2c85f887674cad403f13cd",
+          "path": "src/domain/trade-analysis/replay-series.ts",
+          "fingerprint": "bef7660b9c1bf6aa3b513718a15bd81670c04a39d1cc261dd6326d9c5b6e5b06"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "4562bdb1160e110b50237bb7a6ca22e50c401b935fae7067ae817999bccf63e2",
+          "path": "src/domain/trade-analysis/replay-series.test.ts",
+          "fingerprint": "2e49174d8067f6f8691b87712a059a1e9daa54a84a0ba10c4e92776b23f12c2d"
+        },
+        {
+          "item_id": "dfdfcb18f28569b5071aabb67f85b536832edb984e2c85f887674cad403f13cd",
+          "path": "src/domain/trade-analysis/replay-series.ts",
+          "fingerprint": "bef7660b9c1bf6aa3b513718a15bd81670c04a39d1cc261dd6326d9c5b6e5b06"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "9262c1ca6b5c074a3546068b4898ee2ee41fb6aa8d56d6f72f93108958bd1ba6",
+          "path": "evidence/D10P/tdd-log/T10P.14.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 36584
+  }
+}

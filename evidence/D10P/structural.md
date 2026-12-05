@@ -428,3 +428,9 @@ Done. Case 1 now runs on O-C3 as recorded and checks the first session's implied
 ## T10P.14
 
 ocr of T10P.14 (session 127f13aa): complete, 2 files, no findings. `evidence/D10P/ocr/T10P.14-71d93ef3.json`.
+
+### T10P.14-D1
+
+ocr of T10P.14-D1 (session 22ab31d0): complete, 1 file, no findings. `evidence/D10P/ocr/T10P.14-D1-147b80cd.json`.
+
+**Suite run `t10p.14`** (covers T10P.14 and T10P.14-D1, at `147b80cd`; browser-auto `2c52be18` chose the task tier: "no changed path since 2c52be18 is on the full-tier list"): unit 292 files / 3571 tests pass; integration 180 / 462 pass; browser `@every-task` 5 pass (14.5 s; no `e2e/d10p` folder); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.

@@ -697,7 +697,7 @@ Applied by plan revision 141 on 2026-12-04, before T10P.1, except the row marked
 | T10P.11 | Done (Light) | `17462933` |
 | T10P.12 | Done | `e593384c` |
 | T10P.13 | Done | `193d7974`; B1 `7046fd0f` |
-| T10P.14 | Not started | |
+| T10P.14 | Done | `71d93ef3`; D1 `147b80cd` |
 | T10P.15 | Not started | |
 | T10P.16 | Not started | |
 | T10P.17 | Not started | |
