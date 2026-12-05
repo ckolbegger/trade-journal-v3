@@ -5,7 +5,7 @@ import {
 test.use({ actionTimeout: 15_000 });
 
 // B9.9 (plan section 7.2, W51, W52): the four Trades of I9.10 open at Fri 11-13 (R-BREN-U, R-CORV-D, R-DALE-D, R-AXIO-U) in one Workspace. The Open list shows the rows in the Review's order,
-// under "In the Review's order", and each row's meter is named as W51 words it; a Settlement Due row has the dashed track.
+// under "In the Review's order", and each row's meter is named as W51 words it; a Settlement Due row holds the expiration session's reading (T10P.22), and R-DALE-U has no Marks for that session, so its track is the dashed one.
 const NAMES: Record<string, string> = {
   BREN: 'P&L +$1,138.00, past the Target by $182.00. Realized +$478.00. Stop +$316.00, Target +$956.00. Up from +$982.00 on Thu Nov 12.',
   CORV: 'P&L +$957.00, past the Target by $90.00. Stop −$318.00, Target +$867.00. Down from +$1,086.00 on Thu Nov 12.',

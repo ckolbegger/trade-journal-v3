@@ -39,7 +39,7 @@ import { payoffOf } from '../settlement.ts';
 import { assembleReplay } from '../replay/index.ts';
 import type { ReplayNotApplicable, ReplaySession, ReplayTradeRequest, ReplayTradeResult, TradeReplayView } from './replay-view.ts';
 import type { ReadViewResult, TradeDetailDebt, TradeDetailNarrativeItem, ViewBinding } from './view-types.ts';
-import { attentionOf, beforeOfClose, byAttention, change, changesOf, holdsBefore, meter, planExitFactsOf, provisionalChangeOf, tradeChangeOf, valueTrade, type Attention, type Before, type Change, type DatedLine, type InstrumentChange, type PlanExitFacts, type MeterReading, type SettlementItem } from '../valuation/index.ts';
+import { attentionOf, beforeOfClose, byAttention, change, changesOf, heldDateOf, heldMeterOf, holdsBefore, meter, replayHeldMeter, sessionsAt, planExitFactsOf, provisionalChangeOf, tradeChangeOf, valueTrade, type Attention, type Before, type Change, type DatedLine, type InstrumentChange, type PlanExitFacts, type MeterReading, type SettlementItem } from '../valuation/index.ts';
 
 export interface TradeViewsDeps {
   readonly persistence: Persistence;
@@ -464,7 +464,10 @@ async function meterOf(session: MarketDataReadSession, analysis: TradeAnalysisRe
   if (whole.expectedLifecycle === 'Closed') return undefined;
   const valuation = await valueTrade(session, analysis);
   if (valuation.kind !== 'Valued') return undefined;
-  return meter(valuation.marks, replayBeforeOf(replay));
+  // Past its expiration the meter holds the expiration session's reading, taken from the Replay, which ends with that session (Q18).
+  const held = heldDateOf(valuation, session);
+  const expirationSession = held === undefined ? undefined : replay.sessions.find(({ date }) => date === held);
+  return (expirationSession && replayHeldMeter(expirationSession)) ?? meter(valuation.marks, replayBeforeOf(replay));
 }
 
 // The session just before the replay's newest, as Valuation's before: its Trade P&L (the realized P&L when nothing was held, the Replay's rule) and standing.
@@ -1008,6 +1011,10 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
         const history = session && earliestPlan ? await deps.journal.queryActions({ reviewDate: session.tradingDate, since: Temporal.Instant.from(earliestPlan).toZonedDateTimeISO('UTC').toPlainDate().toString(), earlierOnly: true }) : undefined;
         const lastActions = new Map((history?.earlier ?? []).map((action) => [action.tradeId, action] as const));
         const earlier = beforeSession ? await Promise.all(records.map(async ({ analysis }, i) => (valuations[i]?.kind === 'Valued' ? valueTrade(beforeSession, analysis, { factsAtClose: true, skipDatedLine: true }) : undefined))) : [];
+        // A Trade past its expiration holds the expiration session's reading (Q18): the session before when that is the expiration session, else one more date of
+        // Marks for each distinct expiration session, however many rows hold it (P194).
+        const heldAt = sessionsAt(deps.marketData, [beforeSession]);
+        const held = session ? await Promise.all(records.map(async ({ analysis }, i) => (valuations[i]?.kind === 'Valued' ? heldMeterOf(valuations[i], analysis, session, heldAt) : undefined))) : [];
         // A Closed page reads no Market Data: Close Reason labels, and the Trades with an Outstanding reflection.
         const closeReasons = request.lifecycle === 'Closed' ? await closeReasonsOf(records.map((r) => r.analysis)) : new Map<string, CloseReasonLabel>();
         const owed = request.lifecycle === 'Closed' ? await tradesWithOutstandingDebt() : new Set<string>();
@@ -1018,7 +1025,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
             const earlierValuation = earlier[i];
             const before = beforeSession && earlierValuation?.kind === 'Valued' ? beforeOfClose(beforeSession.tradingDate, earlierValuation) : undefined;
             // A provisional row's meter reads the price, with the last close (the Expected Mark Date's Mark-based result) as its earlier reading.
-            const rowMeter = meter(valuation.current, valuation.current !== valuation.marks ? { tradingDate: session.tradingDate, evaluation: valuation.marks } : before);
+            const rowMeter = held[i] ?? meter(valuation.current, valuation.current !== valuation.marks ? { tradingDate: session.tradingDate, evaluation: valuation.marks } : before);
             return {
               ...openItem(summary, analysis, valuation.state, labelsOf(summary), expectedMarkOf(session, valuation.frame), valuation.current, valuation.settlement, valuation.datedLine, provisionalLabelOf(valuation.current, valuation.marks)),
               attention: attentionOf(valuation.state, valuation.current, valuation.state.findings, lastActions.get(summary.tradeId)),

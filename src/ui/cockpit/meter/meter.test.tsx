@@ -127,6 +127,16 @@ describe('Meter (W51)', () => {
     expect(meter().container.querySelector('.meter')?.getAttribute('data-state')).toBe('filled');
   });
 
+  it('should name a held reading by the expiration session in place of the earlier reading, and draw no mark for it', () => {
+    meter({ stop: fig(-600), target: fig(1600), now: now(990, { share: { percent: '62%', toward: 'Target' } }), held: { dateLabel: 'Fri Nov 20' } });
+    const name = 'P&L +$990.00, 62% of the way to the Target. Stop −$600.00, Target +$1,600.00. At expiration, Fri Nov 20.';
+    expect(screen.getByRole('img', { name }).getAttribute('title')).toBe(name);
+    expect(part('previous')).toBeNull();
+    cleanup();
+    meter({ stop: fig(-600), target: fig(1600), now: { kind: 'Unavailable', reason: 'No Mark for Fri Nov 20: the P&L cannot be placed.' }, held: { dateLabel: 'Fri Nov 20' } });
+    expect(screen.getByRole('img').getAttribute('aria-label')).toBe('No Mark for Fri Nov 20: the P&L cannot be placed. Stop −$600.00, Target +$1,600.00. At expiration, Fri Nov 20.');
+  });
+
   it('should show no visible words, and carry its name and its hover text', () => {
     const { container } = meter({
       stop: fig(-600),

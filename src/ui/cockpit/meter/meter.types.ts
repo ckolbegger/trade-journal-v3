@@ -46,4 +46,6 @@ export interface MeterProps {
   readonly now: MeterNow | MeterUnavailable;
   // The session before's result; absent when it had none.
   readonly previous?: MeterPrevious;
+  // Present while the meter holds the expiration session's reading: that session's date, "Fri Nov 20". It has no `previous`.
+  readonly held?: { readonly dateLabel: string };
 }

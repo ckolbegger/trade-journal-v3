@@ -11,7 +11,7 @@ const figure = (value: Rational): MeterFigure => ({ value: Number(value.numerato
 // mapping and formatting only; the zone, the share, the amount past a rail and the direction against the session before are the domain's.
 // Nothing is drawn when a rail cannot be read.
 export function meterProps(reading: MeterReading, size: MeterSize, timeZone: string | undefined): MeterProps | undefined {
-  const { stop, target, banked, now, previous } = reading;
+  const { stop, target, banked, now, previous, held } = reading;
   if (stop.kind !== 'Value' || target.kind !== 'Value') return undefined;
   const nowProps: MeterProps['now'] =
     now.kind === 'Value'
@@ -30,6 +30,7 @@ export function meterProps(reading: MeterReading, size: MeterSize, timeZone: str
     target: figure(target.value),
     ...(banked.kind === 'Value' && { banked: figure(banked.value) }),
     now: nowProps,
+    ...(held && { held: { dateLabel: shortDate(held.tradingDate) } }),
     ...(previous && { previous: { ...figure(previous.pnl), dateLabel: shortDate(previous.tradingDate), ...(previous.direction && { direction: previous.direction }) } }),
   };
 }

@@ -16,7 +16,7 @@ import type { TradeReplayView } from '../trade-views/index.ts';
 import { replayStripOf } from './replay-strip.ts';
 import { lastDecisionsOf } from './decisions.ts';
 import { exitCarryOf } from './exit-carry.ts';
-import { attentionOf, byAttention, meter, planExitFactsOf, unavailableFamilies, valueTrade, type TradeValuation } from '../valuation/index.ts';
+import { attentionOf, byAttention, heldMeterOf, meter, planExitFactsOf, sessionsAt, unavailableFamilies, valueTrade, type MeterReading, type SessionAt, type TradeValuation } from '../valuation/index.ts';
 import type {
   ActionForm,
   DailyTradeReview,
@@ -114,6 +114,8 @@ interface EligibleTrade {
   readonly valuation?: ValuedTrade;
   // The same Trade valued at the session before the Review Date, for the meter's earlier result (A260); absent when it cannot be.
   readonly before?: { readonly tradingDate: string; readonly evaluation: TradeEvaluation };
+  // The meter's reading while the Trade is past its expiration: the expiration session's, held (Q25); absent otherwise.
+  readonly heldReading?: MeterReading;
 }
 
 // The Marks the eligible Trades require: each Instrument once, at its earliest relevant date.
@@ -328,7 +330,7 @@ export interface DailyReview {
 }
 
 // The Trade's place in the walk and, when its facts replay, its evaluation at the Review date, as the module valued it.
-function reviewItem({ summary, derivation, integrity, valuation, before }: EligibleTrade, lastAction?: LastAction) {
+function reviewItem({ summary, derivation, integrity, valuation, before, heldReading }: EligibleTrade, lastAction?: LastAction) {
   const identity = { tradeId: summary.tradeId, underlying: summary.underlying, lastActivity: summary.lastActivity ?? summary.planTime, ...(lastAction && { lastAction }) };
   // Facts that cannot be replayed at any time make the Trade incoherent, whichever derivation finds them.
   if (derivation.kind === 'IncoherentFacts') return { item: incoherentItem(identity, derivation), valuation: undefined, before: undefined };
@@ -337,7 +339,7 @@ function reviewItem({ summary, derivation, integrity, valuation, before }: Eligi
   const held = derivation.summary;
   const exitCarry = lastAction?.action === 'Exit' ? exitCarryOf(integrity, lastAction.reviewDate) : undefined;
   const item: ReviewTradeItem = { ...identity, ...(held && { summary: held }), ...(exitCarry && { exitCarry }), ...attentionOf(derivation, valuation.marks, integrity.findings, lastAction) };
-  return { item, valuation, before };
+  return { item, valuation, before, heldReading };
 }
 
 // The Trade's summary on an owed-reflection card, from all its facts: Closed with its realized figures and Close Reason,
@@ -416,7 +418,7 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
   // once (the cutoff derivation is the valuation's state); the integrity derivation stays with the first step (A192).
   // The open takes no dated line (decision 104) and, with `withGaps`, the gaps of each Trade's Instruments; every Trade is
   // valued in one synchronous run, so their frames and gap scans share the Review date's read snapshot.
-  async function valueEligible(entries: readonly EligibleTrade[], read: { readonly session: MarketDataReadSession; readonly beforeSession?: MarketDataReadSession; readonly withGaps: boolean }): Promise<EligibleTrade[]> {
+  async function valueEligible(entries: readonly EligibleTrade[], read: { readonly session: MarketDataReadSession; readonly beforeSession?: MarketDataReadSession; readonly heldAt: SessionAt; readonly withGaps: boolean }): Promise<EligibleTrade[]> {
     const valued = await Promise.all(
       entries.map(async (entry): Promise<EligibleTrade> => {
         const { summary, analysis, integrity } = entry;
@@ -428,7 +430,8 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
         ]);
         if (valuation.kind === 'Unavailable') return { summary, analysis, integrity, derivation: { kind: 'IncoherentFacts', findings: valuation.findings, plannedLegs: valuation.plannedLegs } };
         const before = read.beforeSession && earlier?.kind === 'Valued' ? { tradingDate: read.beforeSession.tradingDate, evaluation: earlier.marks } : undefined;
-        return { summary, analysis, integrity, derivation: valuation.state, valuation, ...(before && { before }) };
+        const heldReading = await heldMeterOf(valuation, analysis, read.session, read.heldAt);
+        return { summary, analysis, integrity, derivation: valuation.state, valuation, ...(before && { before }), ...(heldReading && { heldReading }) };
       }),
     );
     return valued.filter(isOpenAtCutoff);
@@ -581,7 +584,7 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
     const read = await deps.marketData.openReadSession({ kind: 'Review', reviewDate });
     // The session before the Review Date, read as a session of its own so the Review's binding holds only the Review date's Marks.
     const beforeSession = read.previousSessionDate ? await deps.marketData.openReadSession({ kind: 'Review', reviewDate: read.previousSessionDate }, { withoutStale: true }) : undefined;
-    const derivations = await valueEligible(derived, { session: read, ...(beforeSession && { beforeSession }), withGaps });
+    const derivations = await valueEligible(derived, { session: read, ...(beforeSession && { beforeSession }), heldAt: sessionsAt(deps.marketData, [beforeSession]), withGaps });
     const { requirements, earliest } = observationNeeds(derivations);
     // The frames the valuations read, in one answer; with no walked Trade there is no Instrument to scan for gaps, and the
     // answer still gives the previous close the owed group needs.
@@ -696,11 +699,11 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
       return cardProgress({ resolved: rows.length - needed, needed }, reflectionsOf(tradeId), tradeId in actions.actions, settlementTrades.has(tradeId) ? { settledLater: settledLater.has(tradeId) } : undefined);
     };
     const walked = ranked.map(
-      ({ item, valuation, before }): WalkedTrade => ({
+      ({ item, valuation, before, heldReading }): WalkedTrade => ({
         ...item,
         progress: progressOf(item.tradeId),
         ...(valuation?.state.positions.some(({ contractStatus }) => contractStatus === 'DueToday') && { expiresOnReviewDate: true as const }),
-        ...(valuation && { meter: meter(valuation.marks, before), figures: { riskToStop: valuation.marks.ongoingRiskToStop, pnl: valuation.marks.currentMarkedPnl, rewardRiskNow: valuation.marks.rewardRiskNow }, pnl: { dollars: valuation.marks.currentMarkedPnl, planR: valuation.marks.currentMarkedPnlInPlanR, change: dayChangeOf([{ valuation, before }], false, reviewDate, read.previousSessionDate !== undefined) } }),
+        ...(valuation && { meter: heldReading ?? meter(valuation.marks, before), figures: { riskToStop: valuation.marks.ongoingRiskToStop, pnl: valuation.marks.currentMarkedPnl, rewardRiskNow: valuation.marks.rewardRiskNow }, pnl: { dollars: valuation.marks.currentMarkedPnl, planR: valuation.marks.currentMarkedPnlInPlanR, change: dayChangeOf([{ valuation, before }], false, reviewDate, read.previousSessionDate !== undefined) } }),
       }),
     );
     const families: ReviewFamily[] = [

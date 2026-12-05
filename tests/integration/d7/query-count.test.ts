@@ -47,6 +47,7 @@ async function reviewOpen(friday: number, early: number, due = true) {
 
 const on = (requests: readonly CountedRequest[], store: string) => requests.filter((r) => r.store === store);
 const GET_ALL = { on: 'store', store: 'observations', method: 'getAll' };
+const META_GET = { on: 'store', store: 'meta', method: 'get' };
 
 describe('T7.29 query count: the Review open and Trade Detail with Settlement Due', () => {
   // DEVIATION from the plan's wording (reported with T7.29): the plan (A111, T7.29) says the Review open adds exactly one Historical
@@ -97,13 +98,16 @@ describe('T7.29 query count: the Review open and Trade Detail with Settlement Du
     const unordered = (requests: readonly CountedRequest[]) => requests.map((r) => JSON.stringify(r)).sort();
     expect(unordered(twoTrades.requests)).toEqual(unordered(withoutMarkReads(baselineTwo.requests)));
     expect(unordered(fourTrades.requests)).toEqual(unordered(withoutMarkReads(baselineFour.requests)));
-    expect(unordered(twoDates.requests)).toEqual(unordered(withoutMarkReads(baselineTwoDates.requests)));
+    // D10P T10P.22 (P194): the second date, Fri 11-13, is not the session before the Review date, so the meter holds its expiration session's Marks: one more
+    // read session (its meta.get) and its date-wide getAll. The baseline holds no due contract and reads none.
+    const heldDate = [JSON.stringify(META_GET), JSON.stringify(GET_ALL)];
+    expect(unordered(twoDates.requests)).toEqual([...unordered(withoutMarkReads(baselineTwoDates.requests)), ...heldDate].sort());
     // Nothing per Trade: twice the due Trades on the one date issue the same requests.
     expect(fourTrades.requests).toEqual(twoTrades.requests);
-    // Nothing per distinct date: a second due date issues the same requests too, and D6's one getAll on observations is all there is.
-    expect(twoDates.requests).toEqual(twoTrades.requests);
-    // D9 T9.31 (P133): plus the meter's session before, one more date-wide getAll.
-    expect(on(twoDates.requests, 'observations')).toEqual([GET_ALL, GET_ALL]);
+    // Nothing per distinct date but the held reading's one more: a second due date issues the same requests plus that read.
+    expect(unordered(twoDates.requests)).toEqual([...unordered(twoTrades.requests), ...heldDate].sort());
+    // D9 T9.31 (P133): plus the meter's session before, one more date-wide getAll, and T10P.22's, one more for the second date.
+    expect(on(twoDates.requests, 'observations')).toEqual([GET_ALL, GET_ALL, GET_ALL]);
   });
 
   // D11 T11.13-B2 (R1): the baselines above drop every providerConfig read, so this pins it: a live open with several Trades reads the

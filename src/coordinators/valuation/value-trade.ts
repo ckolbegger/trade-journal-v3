@@ -70,7 +70,8 @@ function provisionalOf(session: MarketDataReadSession, analysis: TradeAnalysisRe
   if (!frames.some((f) => f.provisional) || session.exchangeDate === undefined) return undefined;
   const tradingDate = session.exchangeDate;
   const state = derive({ record: analysis, valuationDate: tradingDate });
-  if (state.kind !== 'Derived') return undefined;
+  // A Trade that holds nothing to price at that date, such as a contract past its expiration, has no Provisional Price to show.
+  if (state.kind !== 'Derived' || state.observationRequirements.length === 0) return undefined;
   const observationOf = ({ instrument }: { readonly instrument: Instrument }): Observation => {
     const frame = frames.find((f) => f.instrumentKey === instrumentKey(instrument))!;
     return frame.provisional

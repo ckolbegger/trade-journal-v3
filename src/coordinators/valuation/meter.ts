@@ -27,6 +27,8 @@ export interface MeterReading {
   readonly banked: CalculationResult<Rational>;
   readonly now: CalculationResult<MeterNowReading>;
   readonly previous?: MeterPreviousReading;
+  // Present while the meter holds the expiration session's reading (Q18): that session's date. Such a reading has no `previous`.
+  readonly held?: { readonly tradingDate: string };
 }
 
 // The share is the result over the result at the rail it runs to (A249): toward the Target above break-even, the Stop below.
@@ -43,7 +45,10 @@ export interface Before {
   readonly evaluation: Pick<TradeEvaluation, 'currentMarkedPnl'> & Partial<Pick<TradeEvaluation, 'standing'>>;
 }
 
-export function meter(evaluation: TradeEvaluation, before?: Before): MeterReading {
+// What the meter reads of an evaluation: the Trade's result, the lines it is read against, and the realized part.
+export type MeterEvaluation = Pick<TradeEvaluation, 'currentMarkedPnl' | 'outcomes' | 'standing' | 'realizedToDate'>;
+
+export function meter(evaluation: MeterEvaluation, before?: Before): MeterReading {
   const { outcomes, standing } = evaluation;
   if (!outcomes || !standing) throw new Error('meter: the evaluation carries no outcomes or standing');
   const now: MeterReading['now'] =
@@ -54,4 +59,10 @@ export function meter(evaluation: TradeEvaluation, before?: Before): MeterReadin
   const previous: MeterPreviousReading | undefined =
     before && earlier?.kind === 'Value' ? { tradingDate: before.tradingDate, pnl: earlier.value, ...(before.evaluation.standing?.kind === 'Value' && { zone: before.evaluation.standing.value.zone }), ...(now.kind === 'Value' && { direction: directionOf(now.value.pnl, earlier.value) }) } : undefined;
   return { stop: outcomes.atStop, target: outcomes.atTarget, banked: evaluation.realizedToDate, now, ...(previous && { previous }) };
+}
+
+// From the day after a contract's expiration until its settlement is recorded: the expiration session's reading, labelled with its date, with no earlier
+// reading to tick (Q18, O1 (a)). A session without Marks holds the empty track.
+export function heldMeter(evaluation: MeterEvaluation, tradingDate: string): MeterReading {
+  return { ...meter(evaluation), held: { tradingDate } };
 }

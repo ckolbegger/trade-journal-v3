@@ -28,7 +28,7 @@ const DIRECTION_WORDS = { Up: 'Up from', Down: 'Down from', Level: 'Level with' 
 
 // W51: the meter's name, which is also its hover text. It joins finished figures and words; the share and the amount past a line come in finished.
 function nameOf(props: MeterProps): string {
-  const { now, previous } = props;
+  const { now, previous, held } = props;
   const sentences: string[] = [];
   if (now.kind === 'Unavailable') sentences.push(now.reason);
   else if (now.zone === 'PastStop') sentences.push(`P&L ${now.text}, past the Stop by ${now.pastBy}.`);
@@ -36,7 +36,8 @@ function nameOf(props: MeterProps): string {
   else sentences.push(now.share ? `P&L ${now.text}, ${now.share.percent} of the way to the ${now.share.toward}.` : `P&L ${now.text}.`);
   if (props.banked && props.banked.value !== 0) sentences.push(`Realized ${props.banked.text}.`);
   sentences.push(`Stop ${props.stop.text}, Target ${props.target.text}.`);
-  if (previous) {
+  if (held) sentences.push(`At expiration, ${held.dateLabel}.`);
+  else if (previous) {
     const lead = now.kind === 'Unavailable' || !previous.direction ? 'Session before' : DIRECTION_WORDS[previous.direction];
     sentences.push(`${lead} ${previous.text} on ${previous.dateLabel}.`);
   }
