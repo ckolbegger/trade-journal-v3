@@ -12,7 +12,7 @@ type Terms = NonNullable<TradeReplayView['planColumn']>['terms'];
 
 // R-AXIO-D: 200 shares at $50.00, a Stop at $47.00 and a Target at $56.00 on AXIO. 1R is $600.00, the Plan's reward $1,200.00.
 const AXIO_TERMS: Terms = {
-  legs: [{ instrument: AXIO, side: 'Long', quantity: Rational.of(200n), entryPrice: usd(50) }],
+  plannedLegs: [{ plannedLegId: 'leg-1', role: { side: 'Long', instrument: 'Stock' }, instrument: AXIO, side: 'Long', plannedQuantity: Rational.of(200n), intendedEntry: usd(50) }],
   conditions: [
     { role: 'Stop', priceOf: 'Underlying', price: usd(47), pnlIfHit: usd(-600) },
     { role: 'Target', priceOf: 'Underlying', price: usd(56), pnlIfHit: usd(1200) },
@@ -45,14 +45,14 @@ describe('Plan box (W93, U7)', () => {
   it('should state each Stop and Target in the Plan own terms', () => {
     // A long call with its Stop and Target on the option's price; a short put with its Stop on the Underlying and its Target on the option.
     const bren: Terms = {
-      legs: [{ instrument: BREN, side: 'Long', quantity: Rational.of(4n), entryPrice: frac(161, 100) }],
+      plannedLegs: [{ plannedLegId: 'leg-1', role: { side: 'Long', instrument: 'Call' }, instrument: BREN, side: 'Long', plannedQuantity: Rational.of(4n), intendedEntry: frac(161, 100) }],
       conditions: [
         { role: 'Stop', priceOf: 'Option', price: frac(80, 100), pnlIfHit: usd(-324) },
         { role: 'Target', priceOf: 'Option', price: usd(4), pnlIfHit: usd(956) },
       ],
     };
     const dale: Terms = {
-      legs: [{ instrument: DALE, side: 'Short', quantity: Rational.of(6n), entryPrice: frac(94, 100) }],
+      plannedLegs: [{ plannedLegId: 'leg-1', role: { side: 'Short', instrument: 'Put' }, instrument: DALE, side: 'Short', plannedQuantity: Rational.of(6n), intendedEntry: frac(94, 100) }],
       conditions: [
         { role: 'Stop', priceOf: 'Underlying', price: usd(54), pnlIfHit: usd(-1536) },
         { role: 'Target', priceOf: 'Option', price: frac(20, 100), pnlIfHit: usd(444) },

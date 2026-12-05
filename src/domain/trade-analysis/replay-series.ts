@@ -8,7 +8,7 @@ import type { ConditionBasis, PlanBaseline } from './plan.ts';
 import type { ReplayEstimates } from './estimate.ts';
 import { markChangeSplit, optionShareEquivalent, rateAndDays, stockShareEquivalent, volatilityOf, type EstimateSession } from './replay-estimates.ts';
 import { planCall, type PlanCall } from './plan-call.ts';
-import { derive, type DerivedTradeState, type IncoherentFact, type TradeAnalysisRecord } from './derive.ts';
+import { derive, type DerivedTradeState, type IncoherentFact, type PlannedLeg, type TradeAnalysisRecord } from './derive.ts';
 
 // A211: one completed session's Mark points, one frame per Instrument (Available, Missing or AcknowledgedUnavailable,
 // never carried forward). Structurally what Market Data's series gives; Trade Analysis never imports it.
@@ -103,14 +103,6 @@ export interface ReplayPlan {
 // A269: what a Plan Stop's or Target's price is a price of: the Underlying, or the option contract itself.
 export type ReplayPriceOf = 'Underlying' | 'Option';
 
-// A269: a Planned Leg as confirmed: its Instrument, side, quantity (unsigned) and intended entry price.
-export interface ReplayPlanLeg {
-  readonly instrument: Instrument;
-  readonly side: 'Long' | 'Short';
-  readonly quantity: Rational;
-  readonly entryPrice: Rational;
-}
-
 // A269: one original Stop or Target, with what its price is a price of, the price, and its own planned result (the Trade's
 // result if it is hit, from the Plan Baseline's per-condition basis).
 export interface ReplayPlanCondition {
@@ -122,7 +114,8 @@ export interface ReplayPlanCondition {
 
 // A269: every Planned Leg and every Stop and Target, not only the headline one.
 export interface ReplayPlanTerms {
-  readonly legs: readonly ReplayPlanLeg[];
+  // A269: each Planned Leg as `derive` gives it (its quantity unsigned, its intended entry price).
+  readonly plannedLegs: readonly PlannedLeg[];
   readonly conditions: readonly ReplayPlanCondition[];
 }
 
@@ -184,7 +177,7 @@ export function replay(input: ReplayInput): ReplayResult {
   const whole = derive({ record: input.record });
   if (whole.kind !== 'Derived') return { kind: 'NotApplicable', reason: 'FactsIncoherent', findings: whole.findings };
   if (input.record.positionChanges.length === 0) return { kind: 'NotApplicable', reason: 'NeverExposed' };
-  const terms = termsOf(input.record, whole.baseline);
+  const terms = termsOf(whole.plannedLegs, whole.baseline);
   // The latest session so far with a Trade P&L figure: the next figure's change is measured from it (A211).
   let lastFigure: { readonly date: string; readonly value: Rational } | undefined;
   // Each Instrument's latest Available Mark so far: a gap is skipped, never filled.
@@ -325,18 +318,16 @@ function crossingsOf(conditions: readonly ConditionStatus[], role: 'Stop' | 'Tar
 }
 
 // A269: the confirmed Plan's legs, and every Stop and Target with the planned result it carries in the Plan Baseline.
-function termsOf(record: TradeAnalysisRecord, baseline: PlanBaseline): ReplayPlanTerms {
-  const legs = record.plan.legs.map((leg): ReplayPlanLeg => {
-    const quantity = decimal(leg.quantity);
-    return { instrument: leg.instrument, side: leg.side, quantity: quantity.compare(ZERO) < 0 ? ZERO.sub(quantity) : quantity, entryPrice: decimal(leg.intendedEntry) };
-  });
+// The Plan's own Planned Legs, without what the facts did with them: the Plan column does not change as the Trade fills.
+function termsOf(fulfilled: readonly PlannedLeg[], baseline: PlanBaseline): ReplayPlanTerms {
+  const plannedLegs = fulfilled.map(({ plannedLegId, role, instrument, side, plannedQuantity, intendedEntry }): PlannedLeg => ({ plannedLegId, role, instrument, side, plannedQuantity, intendedEntry }));
   const conditionOf = (role: 'Stop' | 'Target') => (b: ConditionBasis): ReplayPlanCondition => ({
     role,
     priceOf: b.condition.kind === 'StructureValue' ? 'Option' : 'Underlying',
     price: decimal(b.condition.price),
     pnlIfHit: role === 'Stop' ? ZERO.sub(b.distance) : b.distance,
   });
-  return { legs, conditions: [...baseline.stopBasis.map(conditionOf('Stop')), ...baseline.targetBasis.map(conditionOf('Target'))] };
+  return { plannedLegs, conditions: [...baseline.stopBasis.map(conditionOf('Stop')), ...baseline.targetBasis.map(conditionOf('Target'))] };
 }
 
 // A251: one marker per Position Change, in fact order (Economic Time, then Recorded Sequence), made from the fills up to
@@ -356,10 +347,10 @@ function markersOf(record: TradeAnalysisRecord, cutoff: Instant, terms: ReplayPl
       ...executions.map((e): ReplayMarkerFill => {
         const price = decimal(e.price);
         const opens = shortLegs.has(e.intent.plannedLegId) === (e.action === 'Sell');
-        const leg = terms.legs[record.plan.legs.findIndex((l) => l.factId === e.intent.plannedLegId)];
+        const leg = terms.plannedLegs.find((l) => l.plannedLegId === e.intent.plannedLegId);
         let againstPlan: ReplayMarkerFill['againstPlan'];
         if (!leg) againstPlan = undefined;
-        else if (opens) againstPlan = against('Entry', price, leg.entryPrice);
+        else if (opens) againstPlan = against('Entry', price, leg.intendedEntry);
         else againstPlan = againstConditions(e.instrument, price, leg.side, terms);
         return { instrument: e.instrument, action: e.action, quantity: decimal(e.quantity), price, ...(againstPlan && { againstPlan }) };
       }),

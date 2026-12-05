@@ -12,7 +12,7 @@ const capital = (words: string): string => words.charAt(0).toUpperCase() + words
 function clauseOf(call: PlanCall, replay: Replay): string | undefined {
   const { condition } = call;
   const terms = replay?.planColumn?.terms;
-  const leg = terms?.legs[0];
+  const leg = terms?.plannedLegs[0];
   if (!condition || !terms || !leg) return undefined;
   const ofRole = terms.conditions.filter((c) => c.role === condition.role);
   const position = Number(condition.id.split('-')[1]) - 1;
@@ -32,8 +32,8 @@ export function planCallLine(call: PlanCall | undefined, replay: Replay): string
 function heldCount(replay: Replay): string | undefined {
   const last = replay?.sessions.at(-1);
   if (last) return countWords(false, unsigned(last.heldQuantity), last.positions[0]?.instrument);
-  const leg = replay?.planColumn?.terms.legs[0];
-  return leg && countWords(false, leg.quantity, leg.instrument);
+  const leg = replay?.planColumn?.terms.plannedLegs[0];
+  return leg && countWords(false, leg.plannedQuantity, leg.instrument);
 }
 
 // W122: what the chosen Action means for the Plan, in the line under the choices.
@@ -42,7 +42,7 @@ export function actionMeaning(action: ActionChoice, call: PlanCall | undefined, 
   if (action === 'Hold') return role ? `Holding leaves the Plan. Have a new ${role}? Choose Adjust.` : 'Keep it as it is.';
   if (action === 'Exit') {
     if (!role) return 'Exiting now leaves the Plan.';
-    const short = replay?.planColumn?.terms.legs[0]?.side === 'Short';
+    const short = replay?.planColumn?.terms.plannedLegs[0]?.side === 'Short';
     return `The Plan's exit: ${short ? 'buy back' : 'sell'} all ${heldCount(replay) ?? 'of it'} at the ${role}. No reason needed. Record the ${short ? 'buy-back' : 'sale'} once it is done.`;
   }
   if (action === 'Roll') return 'Close this one and open a later one. Record the roll once it is done.';

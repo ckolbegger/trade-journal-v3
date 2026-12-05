@@ -354,7 +354,7 @@ describe('the Plan box in the open card (T95.16, U2)', () => {
       const found = [TB, TC, TF, TA, TE].find((t) => t.tradeId === tradeId)!;
       const base = tradeReview(found);
       const evaluation = { ...base.evaluation, atEntry: { label: 'AtEntry', quantity: rational(100n), averageEntry: rational(50n), riskFromEntry: rational(700n), rewardFromEntry: rational(1500n) } } as unknown as DailyTradeReview['evaluation'];
-      const replay = { planColumn: { atStop: rational(-700n), atTarget: rational(1500n), rewardRisk: rational(15n, 7n), terms: { legs: [{ instrument: { kind: 'Stock', symbol: 'ABC' }, side: 'Long', quantity: rational(100n), entryPrice: rational(50n) }], conditions: [] } }, sessions: [] } as unknown as DailyTradeReview['replay'];
+      const replay = { planColumn: { atStop: rational(-700n), atTarget: rational(1500n), rewardRisk: rational(15n, 7n), terms: { plannedLegs: [{ plannedLegId: 'leg-1', role: { side: 'Long', instrument: 'Stock' }, instrument: { kind: 'Stock', symbol: 'ABC' }, side: 'Long', plannedQuantity: rational(100n), intendedEntry: rational(50n) }], conditions: [] } }, sessions: [] } as unknown as DailyTradeReview['replay'];
       return Promise.resolve({ kind: 'Ready', reviewDate: '2026-10-12', cutoff: CUTOFF, trade: { ...base, evaluation, replay, plan: { thesis: 'Earnings are priced in.', invalidation: 'A close under the 200-day line.' } } });
     });
     renderReview(facade);
@@ -376,12 +376,12 @@ describe('the Stop and Target prices and the Trade P&L once in the open card (T9
     vi.mocked(facade.DailyReview.getTrade).mockImplementation(({ tradeId }) => {
       const found = [TB, TC, TF, TA, TE].find((t) => t.tradeId === tradeId)!;
       const base = tradeReview(found);
-      const leg = { instrument: { kind: 'Stock', symbol: 'ABC' }, side: 'Long', quantity: rational(100n), entryPrice: rational(50n) };
+      const leg = { plannedLegId: 'leg-1', role: { side: 'Long', instrument: 'Stock' }, instrument: { kind: 'Stock', symbol: 'ABC' }, side: 'Long', plannedQuantity: rational(100n), intendedEntry: rational(50n) };
       const conditions = [
         { role: 'Stop', priceOf: 'Underlying', price: rational(47n), pnlIfHit: rational(-300n) },
         { role: 'Target', priceOf: 'Underlying', price: rational(56n), pnlIfHit: rational(600n) },
       ];
-      const replay = { planColumn: { atStop: rational(-300n), atTarget: rational(600n), rewardRisk: rational(2n), terms: { legs: [leg], conditions } }, sessions: [] } as unknown as DailyTradeReview['replay'];
+      const replay = { planColumn: { atStop: rational(-300n), atTarget: rational(600n), rewardRisk: rational(2n), terms: { plannedLegs: [leg], conditions } }, sessions: [] } as unknown as DailyTradeReview['replay'];
       return Promise.resolve({ kind: 'Ready', reviewDate: '2026-10-12', cutoff: CUTOFF, trade: { ...base, replay } });
     });
     renderReview(facade);
@@ -402,7 +402,7 @@ describe('the Plan box and At entry group when fills differ from the Plan (T95.1
       const base = tradeReview(found);
       // The Plan says risk $700.00 and reward $1,500.00; the fills measured from the Stop and Target are $650.00 and $1,420.00.
       const evaluation = { ...base.evaluation, atEntry: { label: 'AtEntry', quantity: rational(100n), averageEntry: rational(49n), riskFromEntry: rational(650n), rewardFromEntry: rational(1420n) } } as unknown as DailyTradeReview['evaluation'];
-      const replay = { planColumn: { atStop: rational(-700n), atTarget: rational(1500n), rewardRisk: rational(15n, 7n), terms: { legs: [{ instrument: { kind: 'Stock', symbol: 'ABC' }, side: 'Long', quantity: rational(100n), entryPrice: rational(50n) }], conditions: [] } }, sessions: [] } as unknown as DailyTradeReview['replay'];
+      const replay = { planColumn: { atStop: rational(-700n), atTarget: rational(1500n), rewardRisk: rational(15n, 7n), terms: { plannedLegs: [{ plannedLegId: 'leg-1', role: { side: 'Long', instrument: 'Stock' }, instrument: { kind: 'Stock', symbol: 'ABC' }, side: 'Long', plannedQuantity: rational(100n), intendedEntry: rational(50n) }], conditions: [] } }, sessions: [] } as unknown as DailyTradeReview['replay'];
       return Promise.resolve({ kind: 'Ready', reviewDate: '2026-10-12', cutoff: CUTOFF, trade: { ...base, evaluation, replay, plan: { thesis: 'Earnings are priced in.', invalidation: 'A close under the 200-day line.' } } });
     });
     renderReview(facade);

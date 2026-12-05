@@ -67,7 +67,7 @@ describe('the Stop and Target a closing sale reached (T95.67-B1)', () => {
       { date: '2026-10-12', crossings: { stop: { conditions: [] }, target: { conditions: [] } }, markers: [] },
       { date: '2026-10-13', crossings: { stop: { conditions: [] }, target: { conditions: [] } }, markers: [{ id: 'sale', kind: 'Execution', effect: 'Closed', fills: [{ action: 'Sell', ...(against && { againstPlan: { ...against, distance: Rational.of(0n) } }) }] }] },
     ],
-    planColumn: { terms: { legs: [{ side: 'Long' }] } },
+    planColumn: { terms: { plannedLegs: [{ side: 'Long' }] } },
   }) as unknown as TradeReplayView;
   const read = {} as MarketDataReadSession;
 

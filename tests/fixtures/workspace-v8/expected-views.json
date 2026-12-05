@@ -23637,15 +23637,20 @@
             }
           },
           "terms": {
-            "legs": [
+            "plannedLegs": [
               {
+                "plannedLegId": "fx-0077",
+                "role": {
+                  "side": "Long",
+                  "instrument": "Stock"
+                },
                 "instrument": {
                   "kind": "Stock",
                   "symbol": "KO"
                 },
                 "side": "Long",
-                "quantity": "100/1",
-                "entryPrice": "50/1"
+                "plannedQuantity": "100/1",
+                "intendedEntry": "50/1"
               }
             ],
             "conditions": [
@@ -34531,8 +34536,13 @@
             }
           },
           "terms": {
-            "legs": [
+            "plannedLegs": [
               {
+                "plannedLegId": "fx-0176",
+                "role": {
+                  "side": "Long",
+                  "instrument": "Call"
+                },
                 "instrument": {
                   "kind": "Option",
                   "symbol": "XYZ",
@@ -34543,8 +34553,8 @@
                   "multiplier": 100
                 },
                 "side": "Long",
-                "quantity": "2/1",
-                "entryPrice": "2/1"
+                "plannedQuantity": "2/1",
+                "intendedEntry": "2/1"
               }
             ],
             "conditions": [
@@ -47249,8 +47259,13 @@
             }
           },
           "terms": {
-            "legs": [
+            "plannedLegs": [
               {
+                "plannedLegId": "fx-0225",
+                "role": {
+                  "side": "Short",
+                  "instrument": "Put"
+                },
                 "instrument": {
                   "kind": "Option",
                   "symbol": "MNO",
@@ -47261,8 +47276,8 @@
                   "multiplier": 100
                 },
                 "side": "Short",
-                "quantity": "2/1",
-                "entryPrice": "6/5"
+                "plannedQuantity": "2/1",
+                "intendedEntry": "6/5"
               }
             ],
             "conditions": [
@@ -55538,15 +55553,20 @@
             }
           },
           "terms": {
-            "legs": [
+            "plannedLegs": [
               {
+                "plannedLegId": "fx-0051",
+                "role": {
+                  "side": "Long",
+                  "instrument": "Stock"
+                },
                 "instrument": {
                   "kind": "Stock",
                   "symbol": "CSCO"
                 },
                 "side": "Long",
-                "quantity": "100/1",
-                "entryPrice": "50/1"
+                "plannedQuantity": "100/1",
+                "intendedEntry": "50/1"
               }
             ],
             "conditions": [
@@ -63662,15 +63682,20 @@
             }
           },
           "terms": {
-            "legs": [
+            "plannedLegs": [
               {
+                "plannedLegId": "fx-0119",
+                "role": {
+                  "side": "Long",
+                  "instrument": "Stock"
+                },
                 "instrument": {
                   "kind": "Stock",
                   "symbol": "XYZ"
                 },
                 "side": "Long",
-                "quantity": "100/1",
-                "entryPrice": "50/1"
+                "plannedQuantity": "100/1",
+                "intendedEntry": "50/1"
               }
             ],
             "conditions": [
@@ -71511,15 +71536,20 @@
             }
           },
           "terms": {
-            "legs": [
+            "plannedLegs": [
               {
+                "plannedLegId": "fx-0134",
+                "role": {
+                  "side": "Long",
+                  "instrument": "Stock"
+                },
                 "instrument": {
                   "kind": "Stock",
                   "symbol": "QRS"
                 },
                 "side": "Long",
-                "quantity": "100/1",
-                "entryPrice": "50/1"
+                "plannedQuantity": "100/1",
+                "intendedEntry": "50/1"
               }
             ],
             "conditions": [
@@ -79687,15 +79717,20 @@
             }
           },
           "terms": {
-            "legs": [
+            "plannedLegs": [
               {
+                "plannedLegId": "fx-0094",
+                "role": {
+                  "side": "Long",
+                  "instrument": "Stock"
+                },
                 "instrument": {
                   "kind": "Stock",
                   "symbol": "PFE"
                 },
                 "side": "Long",
-                "quantity": "100/1",
-                "entryPrice": "50/1"
+                "plannedQuantity": "100/1",
+                "intendedEntry": "50/1"
               }
             ],
             "conditions": [

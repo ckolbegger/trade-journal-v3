@@ -171,3 +171,21 @@ Subagent notes and the main session's rulings (for the final report):
 ocr of T10P.5 (session cd226144): complete, 11 files, no findings. `evidence/D10P/ocr/T10P.5-d2c262b0.json`.
 
 **Suite run `t10p.5`** (at `d2c262b0`; browser-auto `c3c3f0de` chose the full tier: "first matching path since c3c3f0de: src/ui/cockpit/rail/identity.props.ts"): unit 291 files / 3559 tests pass; integration 180 / 462 pass; browser-1 129 pass (5.5 m), browser-2 79 pass (4.3 m), browser-3 55 pass (3.1 m), browser-4 193 pass, 4 skipped (5.4 m), browser-5 68 pass (1.6 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
+
+## T10P.6 — The Replay's Plan column takes the Planned Leg (Full)
+
+`ReplayPlanTerms.legs` is now `plannedLegs`, holding `PlannedLeg` (derive's type; `ReplayPlanLeg` is gone); `entryPrice` reads of those legs are `intendedEntry`, `quantity` is `plannedQuantity` (unsigned, as before). Readers: replay-series.ts (markers find a leg by `plannedLegId`), readout.props.ts, PlanBox.tsx, action-words.ts, replay-strip.ts. **Deviation:** the legs carry no `fulfillment` (the breakdown said the snapshots gain it): with it, the existing case "should leave the Plan column unchanged after a second lot" fails, since the fulfillment changes as the Trade fills. See `tdd-log/T10P.6.md`.
+
+| Command | Result |
+|---|---|
+| `npm run typecheck`; `npx tsc6 --noEmit`; `npm run lint` (2 pre-existing warnings in OwedDebtItem.tsx); `npm run lint:deps` | each exit 0 |
+| `npx vitest run src/domain/trade-analysis src/ui src/coordinators/daily-review src/coordinators/trade-views` | 175 files / 2419 tests pass |
+| `npm run test:unit` | before 291 / 3559, after 291 / 3559 |
+| `npm run test:integration -- d9` | 40 files / 128 tests pass |
+| `npm run test:integration` | before 180 / 462, after 180 / 462 |
+| `npm run verify:fixtures` | OK, all 10 workspace fixtures and 6 backup fixtures views equal |
+| `git diff --stat tests/fixtures` | 6 files, 352 insertions, 132 deletions (expected-views.json only) |
+| `git diff --stat claude-opus-5.5-d11 -- 'tests/fixtures/*/dump.json'`; `git diff claude-opus-5.5-d11 -- src/persistence` | both print nothing |
+| `grep -rn 'ReplayPlanLeg\|terms\.legs\|terms?\.legs\|l\.entryPrice\|leg\.entryPrice' src tools tests` | prints nothing |
+| the three earlier removal greps (contractStatuses etc.; trade-summary names; ContractExpiration etc.) | each prints nothing |
+| Browser: 15 spec files (grep of e2e for plan-box, "The Plan's exit", "Holding leaves the Plan", "Entry: ", "The Plan says", plan-block, "Reward to risk", replay-strip): d7/plan-open, d7sp/review-dated-line, d9/gaps, d9/replay, d9/review, d95/action-form, d95/action, d95/card, d95/replay-strip, d95/replay, d95/sale, d9ar/cards, d9ar/readout, d9ar/responsive-a11y, d9ar/states | 83 passed, 0 failed (one run; per-file counts not kept); ports 5175, 9341, 9342 free before and after |

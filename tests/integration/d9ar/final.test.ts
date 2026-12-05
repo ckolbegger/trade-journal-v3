@@ -59,6 +59,6 @@ describe('I9AR.5 A finished Trade', () => {
     expect(expired.planColumn?.odds?.percent).toBeDefined();
     expect(planOddsOf(expired)).toBe(planOddsOf(due));
     expect(expired.planColumn).toEqual(due.planColumn);
-    expect(expired.planColumn?.terms?.legs).toHaveLength(1);
+    expect(expired.planColumn?.terms?.plannedLegs).toHaveLength(1);
   });
 });

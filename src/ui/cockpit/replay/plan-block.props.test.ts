@@ -10,7 +10,7 @@ type Terms = NonNullable<NonNullable<TradeReplayView['planColumn']>['terms']>;
 
 // R-BREN-U: 4 long calls at $1.61, a Stop at $0.80 and a Target at $4.00 on the option's own price.
 const BREN_TERMS: Terms = {
-  legs: [{ instrument: BREN, side: 'Long', quantity: Rational.of(4n), entryPrice: frac(161, 100) }],
+  plannedLegs: [{ plannedLegId: 'leg-1', role: { side: 'Long', instrument: 'Call' }, instrument: BREN, side: 'Long', plannedQuantity: Rational.of(4n), intendedEntry: frac(161, 100) }],
   conditions: [
     { role: 'Stop', priceOf: 'Option', price: frac(80, 100), pnlIfHit: usd(-324) },
     { role: 'Target', priceOf: 'Option', price: usd(4), pnlIfHit: usd(956) },
@@ -19,7 +19,7 @@ const BREN_TERMS: Terms = {
 
 // R-DALE-D: 6 short puts at $0.94, a Stop on DALE at $54.00 and a Target on the put at $0.20.
 const DALE_TERMS: Terms = {
-  legs: [{ instrument: DALE, side: 'Short', quantity: Rational.of(6n), entryPrice: frac(94, 100) }],
+  plannedLegs: [{ plannedLegId: 'leg-1', role: { side: 'Short', instrument: 'Put' }, instrument: DALE, side: 'Short', plannedQuantity: Rational.of(6n), intendedEntry: frac(94, 100) }],
   conditions: [
     { role: 'Stop', priceOf: 'Underlying', price: usd(54), pnlIfHit: usd(-1536) },
     { role: 'Target', priceOf: 'Option', price: frac(20, 100), pnlIfHit: usd(444) },
@@ -66,7 +66,7 @@ describe('Replay: the Plan block (decisions 2 and 5)', () => {
     // O-S2: a short put on MNO with a Stop on the Underlying and another on the put's own price.
     const mno = { kind: 'Option', symbol: 'MNO', root: 'MNO', expiration: '2026-11-20', strike: '45', right: 'Put', multiplier: 100 } as const;
     const terms: Terms = {
-      legs: [{ instrument: mno, side: 'Short', quantity: Rational.of(2n), entryPrice: usd(2) }],
+      plannedLegs: [{ plannedLegId: 'leg-1', role: { side: 'Short', instrument: 'Put' }, instrument: mno, side: 'Short', plannedQuantity: Rational.of(2n), intendedEntry: usd(2) }],
       conditions: [
         { role: 'Stop', priceOf: 'Underlying', price: usd(41), pnlIfHit: usd(-560) },
         { role: 'Stop', priceOf: 'Option', price: frac(360, 100), pnlIfHit: usd(-480) },
@@ -173,7 +173,7 @@ describe('The Plan beside what happened: carried from the Stage A gate (critic-2
     expect(planOf(fullView([brenMon1102], { ...PLAN, terms: BREN_TERMS }))?.rows).toContain('Strike $100');
     expect(planOf({ ...view([daleWed1111], { ...DALE_PLAN, terms: DALE_TERMS }), instruments: [DALE] })?.rows).toContain('Strike $57.50');
     // A stock has no strike.
-    const stockTerms: Terms = { legs: [{ instrument: AXIO, side: 'Long', quantity: Rational.of(200n), entryPrice: usd(50) }], conditions: [] };
+    const stockTerms: Terms = { plannedLegs: [{ plannedLegId: 'leg-1', role: { side: 'Long', instrument: 'Stock' }, instrument: AXIO, side: 'Long', plannedQuantity: Rational.of(200n), intendedEntry: usd(50) }], conditions: [] };
     expect(planOf({ ...view([session({ date: '2026-11-02', instrument: AXIO, held: 200, pnl: 0 })], { ...PLAN_AXIO, terms: stockTerms }), instruments: [AXIO] })?.rows.some((row) => row.startsWith('Strike'))).toBe(false);
   });
 });

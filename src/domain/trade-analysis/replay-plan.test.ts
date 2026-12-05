@@ -19,7 +19,7 @@ const planOfSeries = (record: Parameters<typeof replay>[0]['record']): ReplayPla
 describe("replay: the Plan's terms (A269)", () => {
   it("should give each Plan's legs, Stops and Targets as confirmed: R-BREN-U long 4 of the $100 Call at $1.61, Stop the call at $0.80, Target the call at $4.00; R-DALE-D short 6 at $0.94, Stop DALE at $54.00, Target the put at $0.20", () => {
     const bren = planOfSeries(R_BREN_U.record).terms;
-    expect(bren?.legs.map((l) => ({ instrument: l.instrument, side: l.side, quantity: frac(l.quantity), entryPrice: frac(l.entryPrice) }))).toEqual([
+    expect(bren?.plannedLegs.map((l) => ({ instrument: l.instrument, side: l.side, quantity: frac(l.plannedQuantity), entryPrice: frac(l.intendedEntry) }))).toEqual([
       { instrument: BREN_CALL, side: 'Long', quantity: q(4n), entryPrice: q(161n, 100n) },
     ]);
     expect(bren?.conditions.map((c) => ({ role: c.role, priceOf: c.priceOf, price: frac(c.price) }))).toEqual([
@@ -27,7 +27,7 @@ describe("replay: the Plan's terms (A269)", () => {
       { role: 'Target', priceOf: 'Option', price: q(4n) },
     ]);
     const dale = planOfSeries(R_DALE_D.record).terms;
-    expect(dale?.legs.map((l) => ({ instrument: l.instrument, side: l.side, quantity: frac(l.quantity), entryPrice: frac(l.entryPrice) }))).toEqual([
+    expect(dale?.plannedLegs.map((l) => ({ instrument: l.instrument, side: l.side, quantity: frac(l.plannedQuantity), entryPrice: frac(l.intendedEntry) }))).toEqual([
       { instrument: DALE_PUT, side: 'Short', quantity: q(6n), entryPrice: q(94n, 100n) },
     ]);
     expect(dale?.conditions.map((c) => ({ role: c.role, priceOf: c.priceOf, price: frac(c.price) }))).toEqual([

@@ -35,7 +35,7 @@ const stockReplay = {
   sessions: [],
   planColumn: {
     terms: {
-      legs: [{ instrument: { kind: 'Stock', symbol: 'AXIO' }, side: 'Long', quantity: Rational.of(200n), entryPrice: Rational.of(50n) }],
+      plannedLegs: [{ plannedLegId: 'leg-1', role: { side: 'Long', instrument: 'Stock' }, instrument: { kind: 'Stock', symbol: 'AXIO' }, side: 'Long', plannedQuantity: Rational.of(200n), intendedEntry: Rational.of(50n) }],
       conditions: [
         { role: 'Stop', priceOf: 'Underlying', price: Rational.of(47n), pnlIfHit: Rational.of(-600n) },
         { role: 'Target', priceOf: 'Underlying', price: Rational.of(56n), pnlIfHit: Rational.of(1200n) },
@@ -48,7 +48,7 @@ const callReplay = {
   sessions: [],
   planColumn: {
     terms: {
-      legs: [{ instrument: { kind: 'Option', symbol: 'AXIO', right: 'Call', strike: '50', expiration: '2026-12-18' }, side: 'Long', quantity: Rational.of(4n), entryPrice: Rational.of(2n) }],
+      plannedLegs: [{ plannedLegId: 'leg-1', role: { side: 'Long', instrument: 'Call' }, instrument: { kind: 'Option', symbol: 'AXIO', right: 'Call', strike: '50', expiration: '2026-12-18' }, side: 'Long', plannedQuantity: Rational.of(4n), intendedEntry: Rational.of(2n) }],
       conditions: [{ role: 'Target', priceOf: 'Option', price: Rational.of(4n), pnlIfHit: Rational.of(800n) }],
     },
   },

@@ -42,7 +42,7 @@ export function planColumnWithTerms(instrument: Instrument, entry: number, stop:
   const atStop = stopX.sub(entryX).mul(quantityX);
   const atTarget = targetDistance.mul(quantityX);
   const terms: Terms = {
-    legs: [{ instrument, side: 'Long', quantity: quantityX, entryPrice: entryX }],
+    plannedLegs: [{ plannedLegId: 'leg-1', role: { side: 'Long', instrument: instrument.kind === 'Stock' ? 'Stock' : instrument.right }, instrument: instrument, side: 'Long', plannedQuantity: quantityX, intendedEntry: entryX }],
     conditions: [
       { role: 'Stop', priceOf: 'Underlying', price: stopX, pnlIfHit: atStop },
       { role: 'Target', priceOf: 'Underlying', price: targetX, pnlIfHit: atTarget },

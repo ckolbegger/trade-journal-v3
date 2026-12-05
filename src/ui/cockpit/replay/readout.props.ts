@@ -149,16 +149,16 @@ const heldWords = (session: ViewSession): string => countWords(session.heldQuant
 type PlanTerms = NonNullable<NonNullable<TradeReplayView['planColumn']>['terms']>;
 
 // "4 contracts", "short 6 contracts", "200 shares": a Planned Leg's quantity as the Plan confirmed it.
-export const legWords = (leg: PlanTerms['legs'][number]): string => countWords(leg.side === 'Short', leg.quantity, leg.instrument);
+export const legWords = (leg: PlanTerms['plannedLegs'][number]): string => countWords(leg.side === 'Short', leg.plannedQuantity, leg.instrument);
 
 // "Stop: call at or below $0.80 · P&L if hit −$324.00": what the price is a price of (the option, or the Underlying), its side, and the
 // Trade's own result there as the view finished it (A269).
-function conditionWords(condition: PlanTerms['conditions'][number], leg: PlanTerms['legs'][number]): string {
+function conditionWords(condition: PlanTerms['conditions'][number], leg: PlanTerms['plannedLegs'][number]): string {
   return `${condition.role}: ${conditionClause(condition, leg)} · P&L if hit ${signedMoney(condition.pnlIfHit)}`;
 }
 
 // "AXIO at or below $47.00", "call at or above $4.00": what the price is a price of, its side and the price. The Plan block and the Review card's Plan box both say it.
-export function conditionClause(condition: PlanTerms['conditions'][number], leg: PlanTerms['legs'][number]): string {
+export function conditionClause(condition: PlanTerms['conditions'][number], leg: PlanTerms['plannedLegs'][number]): string {
   const right = leg.instrument.kind === 'Option' ? leg.instrument.right : 'Call';
   const direction = conditionDirection(condition.role, condition.priceOf === 'Option' ? 'StructureValue' : 'UnderlyingPrice', { right, side: leg.side });
   const of = condition.priceOf === 'Option' ? right.toLowerCase() : leg.instrument.symbol;
@@ -168,13 +168,13 @@ export function conditionClause(condition: PlanTerms['conditions'][number], leg:
 // The Plan block (decision 5, W62): the Plan's entry, the contract's strike, every Stop and Target, and the Plan's reward to risk.
 export function planBlockOf(view: TradeReplayView): PlanBlock | undefined {
   const plan = view.planColumn;
-  const leg = plan?.terms.legs[0];
+  const leg = plan?.terms.plannedLegs[0];
   if (!plan || !leg) return undefined;
   const contract = view.instruments.find((i) => i.kind === 'Option');
   return {
     title: 'The Plan',
     rows: [
-      ...plan.terms.legs.map((l) => `Entry: ${legWords(l)} at ${money(l.entryPrice)}`),
+      ...plan.terms.plannedLegs.map((l) => `Entry: ${legWords(l)} at ${money(l.intendedEntry)}`),
       // W40's words, as the price chart's line names it: the chart's figures are all off the chart too.
       ...(contract?.kind === 'Option' ? [`Strike ${summaryStrike(contract.strike)}`] : []),
       ...plan.terms.conditions.map((c) => conditionWords(c, leg)),

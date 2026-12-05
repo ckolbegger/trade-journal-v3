@@ -24,7 +24,7 @@ describe('I9AR.1 The Plan beside what happened, end to end', () => {
     };
 
     // The Plan's terms as confirmed.
-    const legs = (view: typeof first.bren) => view.planColumn?.terms?.legs.map((l) => ({ instrument: l.instrument, side: l.side, quantity: frac(l.quantity), entry: price(l.entryPrice) }));
+    const legs = (view: typeof first.bren) => view.planColumn?.terms?.plannedLegs.map((l) => ({ instrument: l.instrument, side: l.side, quantity: frac(l.plannedQuantity), entry: price(l.intendedEntry) }));
     const conditions = (view: typeof first.bren) => view.planColumn?.terms?.conditions.map((c) => ({ role: c.role, priceOf: c.priceOf, price: price(c.price), pnlIfHit: frac(c.pnlIfHit) }));
     expect(legs(first.bren)).toEqual([{ instrument: BREN_CALL, side: 'Long', quantity: q(4n), entry: '1.61' }]);
     expect(conditions(first.bren)).toEqual([

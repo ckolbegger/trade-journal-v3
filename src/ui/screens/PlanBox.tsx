@@ -13,7 +13,7 @@ const capital = (words: string): string => words.charAt(0).toUpperCase() + words
 // Thesis and "No longer valid if" beside them. Every value is the view's finished figure; nothing is worked out here (ADR 0001).
 export function PlanBox({ plan, replay }: PlanBoxProps) {
   const column = replay?.planColumn;
-  const leg = column?.terms.legs[0];
+  const leg = column?.terms.plannedLegs[0];
   if (!column && !plan) return null;
   return (
     <section className="plan-box" aria-label="Plan">
@@ -21,11 +21,11 @@ export function PlanBox({ plan, replay }: PlanBoxProps) {
       <div className="plan-box-body">
         {column && (
           <dl className="plan-box-terms">
-            {column.terms.legs.map((l, i) => (
+            {column.terms.plannedLegs.map((l, i) => (
               <div key={`entry-${i}`} className="plan-box-long">
                 <dt>Entry</dt>
                 <dd>
-                  <strong>{`${legWords(l)} at ${money(l.entryPrice)}`}</strong>
+                  <strong>{`${legWords(l)} at ${money(l.intendedEntry)}`}</strong>
                 </dd>
               </div>
             ))}

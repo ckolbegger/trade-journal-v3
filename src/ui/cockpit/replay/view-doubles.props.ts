@@ -94,7 +94,7 @@ export function session(spec: Spec): Session {
 }
 
 // The Plan's terms are the view's own (A269); a double that is not about the Plan block holds none, so the Plan block stays out of its readout.
-export const NO_TERMS = { legs: [], conditions: [] } as const;
+export const NO_TERMS = { plannedLegs: [], conditions: [] } as const;
 
 export const view = (sessions: readonly Session[], planColumn: TradeReplayView['planColumn'] = { atStop: usd(-324), atTarget: usd(956), rewardRisk: frac(956, 324), odds: odds(324, 956, 25), terms: NO_TERMS }): TradeReplayView => ({
   tradeId: 'T-1',

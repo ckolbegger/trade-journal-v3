@@ -12,7 +12,7 @@ export function replayStripOf(replay: TradeReplayView, read: MarketDataReadSessi
   const reaches = last.date === reviewDate;
   // A sale measured at its own price (trade-workflows, "measured against the Plan Exit"): a Stop or Target a closing sale's price reached counts as reached
   // on the sale's session, when no Mark reached it earlier. A long Trade's Target is reached at or above it, a short Trade's at or below.
-  const long = replay.planColumn?.terms.legs[0]?.side !== 'Short';
+  const long = replay.planColumn?.terms.plannedLegs[0]?.side !== 'Short';
   const soldAt = (line: 'Stop' | 'Target'): string | undefined =>
     replay.sessions.find((s) => s.markers?.some((m) => m.fills.some((f) => f.againstPlan?.line === line && (line === 'Stop' || f.againstPlan.side === 'At' || f.againstPlan.side === (long ? 'Above' : 'Below')))))?.date;
   const role = ({ first, since }: Crossings['stop'], sale: string | undefined): ReplayStripRole => {
