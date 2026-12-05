@@ -285,3 +285,11 @@ Changes: `record-position-change.ts` reads the served Planned Legs from `beforeD
 | section 4's two greps (`plan\.legs` in record-position-change.ts; `trade\.plan\.legs` in the three receipts and tools) | print nothing |
 | all earlier removal greps, T10P.8's, and `grep -rn 'optionSide' src tools tests` | each prints nothing (`grep -n 'readonly expiration'` prints the same 4 stay-fields as in T10P.8) |
 | Browser (decision 143): 27 spec files from a grep of e2e/ for "Exit recorded", "Expiration recorded", receipt ids and side words (d6 close-review, exit-action, exit-requirements, exit, kill, offline, responsive-a11y, runtime-failure; d7 kill, offline, responsive-a11y, review-expiration, runtime-failure, settlement-due, short-put; d7p layout; d8p journal-final-session, lot-matches-fit, states; d8r names; d95 card, exit-banner, expiration, sale, settle-later; d9ar responsive-a11y, states), three runs under with-browser-lock.sh | 7 + 21 + 65 = 93 passed, 0 failed; ports 5175, 9341, 9342 clear after |
+
+## T10P.9
+
+ocr of T10P.9 (session 22dc2599): complete, 5 files, no findings. `evidence/D10P/ocr/T10P.9-7472703d.json`.
+
+Main session's note on T10P.9's ocr: ocr's default path rule skipped `tools/fixtures/freeze-seed6.ts` (one line: the Execution's `plannedLegId` now comes from `confirmed.postCommit.derivation.plannedLegs[0]!.plannedLegId` instead of `planned.plan.legs[0]!.factId`). Read by the main session: the same id, from the confirmation's derive answer, which every derive form carries (`IncoherentFacts` too); typecheck and lint cover it. Browser (decision 143): 27 spec files, 93 tests pass; per-file counts not given.
+
+**Suite run `t10p.9`** (at `7472703d`; browser-auto `665b68d2` chose the full tier: "first matching path since 665b68d2: src/ui/screens/ExitReceipt.tsx"): unit 291 files / 3560 tests pass; integration 180 / 462 pass; browser-1 129 pass (6.0 m), browser-2 79 pass (4.7 m), browser-3 55 pass (3.4 m), browser-4 193 pass, 4 skipped (6.1 m), browser-5 68 pass (1.8 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.

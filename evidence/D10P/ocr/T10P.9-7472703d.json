@@ -1,0 +1,154 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 5 selected item(s).",
+  "summary": {
+    "files_reviewed": 5,
+    "comments": 0,
+    "total_tokens": 155154,
+    "input_tokens": 154375,
+    "output_tokens": 779,
+    "cache_read_tokens": 105344,
+    "elapsed": "22s"
+  },
+  "tool_calls": {
+    "total": 12,
+    "by_tool": {
+      "code_search": 4,
+      "file_read": 8
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "Position change recording and receipt screens",
+      "files": [
+        "src/coordinators/trade-workflows/record-position-change.ts",
+        "src/ui/screens/ExitReceipt.tsx",
+        "src/ui/screens/ExpirationReceipt.tsx"
+      ]
+    },
+    {
+      "label": "Page capacity measurement tooling",
+      "files": [
+        "tools/capacity/measure-page.ts"
+      ]
+    },
+    {
+      "label": "Fixture freezing tooling",
+      "files": [
+        "tools/fixtures-freeze.ts"
+      ]
+    }
+  ],
+  "session_id": "22dc2599-9be4-4d11-af68-0539e0094612",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "22dc2599-9be4-4d11-af68-0539e0094612",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "7472703d",
+      "resolved_base": "665b68d28406a32b44819e3cc684fa5d2c89cc01",
+      "resolved_head": "7472703dfd1825dd1ec54208b600af0151307c6f",
+      "exact_range": "665b68d28406a32b44819e3cc684fa5d2c89cc01..7472703dfd1825dd1ec54208b600af0151307c6f",
+      "source_artifact_sha256": "5b4873da881c99fc5ea719215a31e2790a3a6ba60aec5ed833e482a096001887"
+    },
+    "execution": {
+      "ocr_version": "v1.14.9",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "06ea30f6aaa7049bd156e318bc4548dc9bf9b583ea8f7181ccbd2da39b44410b",
+          "path": "src/ui/screens/ExpirationReceipt.tsx",
+          "fingerprint": "17ee457de5f1c89605bf2a288dd58db682317d4d892b4890c8c7cb252b994c3c"
+        },
+        {
+          "item_id": "3532c6b0422439763c01a2526fdcffd9bc1164a5c905da0e13e9e4c85f95ddec",
+          "path": "tools/fixtures-freeze.ts",
+          "fingerprint": "8fa2eb331c5b53827e81570448bc5a40f85ab5379f31f955a6213325ced2eb99"
+        },
+        {
+          "item_id": "7d52d85a5dcc833fee5642e16c8942b905a440aeb3b90a8ad3a47ff2762f257a",
+          "path": "src/ui/screens/ExitReceipt.tsx",
+          "fingerprint": "f73379cca9e2e44eaa0e5c48aa78b754b9c01d1d317899cd8237f7d25a159cf5"
+        },
+        {
+          "item_id": "cf2ac68c6e191740f30b486e0adf92d2971328f9c8ec4ab363dbb3863de2c006",
+          "path": "tools/capacity/measure-page.ts",
+          "fingerprint": "4d25ddaac6fb45966bdb340509385b4a888895d4657b5ec75548d19769700f82"
+        },
+        {
+          "item_id": "f5361c4fd75f977f1898251826a612f6ea83d6729570ae276fdef8fb7944213f",
+          "path": "src/coordinators/trade-workflows/record-position-change.ts",
+          "fingerprint": "df9942e4f411e23c2244fd2c40e0152e06abb281b813e0d23f42f72776d941f1"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "06ea30f6aaa7049bd156e318bc4548dc9bf9b583ea8f7181ccbd2da39b44410b",
+          "path": "src/ui/screens/ExpirationReceipt.tsx",
+          "fingerprint": "17ee457de5f1c89605bf2a288dd58db682317d4d892b4890c8c7cb252b994c3c"
+        },
+        {
+          "item_id": "3532c6b0422439763c01a2526fdcffd9bc1164a5c905da0e13e9e4c85f95ddec",
+          "path": "tools/fixtures-freeze.ts",
+          "fingerprint": "8fa2eb331c5b53827e81570448bc5a40f85ab5379f31f955a6213325ced2eb99"
+        },
+        {
+          "item_id": "7d52d85a5dcc833fee5642e16c8942b905a440aeb3b90a8ad3a47ff2762f257a",
+          "path": "src/ui/screens/ExitReceipt.tsx",
+          "fingerprint": "f73379cca9e2e44eaa0e5c48aa78b754b9c01d1d317899cd8237f7d25a159cf5"
+        },
+        {
+          "item_id": "cf2ac68c6e191740f30b486e0adf92d2971328f9c8ec4ab363dbb3863de2c006",
+          "path": "tools/capacity/measure-page.ts",
+          "fingerprint": "4d25ddaac6fb45966bdb340509385b4a888895d4657b5ec75548d19769700f82"
+        },
+        {
+          "item_id": "f5361c4fd75f977f1898251826a612f6ea83d6729570ae276fdef8fb7944213f",
+          "path": "src/coordinators/trade-workflows/record-position-change.ts",
+          "fingerprint": "df9942e4f411e23c2244fd2c40e0152e06abb281b813e0d23f42f72776d941f1"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "119183ede4c19fa1777a3c9ad63260dcf711548cea0293d144109d724f41c00d",
+          "path": "evidence/D10P/structural.md",
+          "exclude_reason": "user_exclude"
+        },
+        {
+          "item_id": "4e57c7a5bed80bf578aa6a053d339199c5223c51e4549581b10e1895c6154b8a",
+          "path": "tools/fixtures/freeze-seed6.ts",
+          "exclude_reason": "default_path"
+        },
+        {
+          "item_id": "aeac334935ab5d5b03be63346003aa1dc5f81d0ce9d73afdd88275589e349cf1",
+          "path": "evidence/D10P/tdd-log/T10P.9.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 21877
+  }
+}
