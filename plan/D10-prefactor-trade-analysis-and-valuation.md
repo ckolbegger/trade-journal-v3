@@ -282,6 +282,7 @@ No other screen text changes. The since line keeps W3's form while provisional; 
 | A365 | **Detail's meter has two producers and one builder.** A Replay never holds a Provisional Price (ADR 0007), and `getTradeDetail` never reads the session before (Reads). So Valuation's one meter function (not a field of `valueTrade`'s result: its before comes from a second valuation or from the Replay) is called by the coordinators where that before is in hand: `getTradeDetail` while provisional (before = `marks`), `replayTrade` on Marks alone (before = the Replay's session before). The Conditions card shows the Detail view's meter when it has one, else the Replay's: a choice by presence, not a "provisional, else Marks" rule. The Change on Detail follows the same split (T10P.17). |
 | A366 | **The Review card's dated-line meter** (`daily-review.ts:385-387`, a fifth build found by the lookups) uses the same function, with no before. |
 | A367 | **Fixture snapshots are regenerated** through the app's own code (decision 78) by the task that removes or renames a field, never by hand; the evidence holds the `git diff --stat` and the field list. A value that changes in a regeneration is a defect. |
+| A369 | **Cases use only Trades the app can record today** (decision 149, revision 142, the user's answer to the implementing session's Q1, option (a), 2026-12-04). No assignment can be recorded before D20 (decision 10), so the four cases of T10P.2 and T10P.3 that described an assigned O-S are replaced by the same rules on O-S Closed by its Expiration: T10P.2's put Position back at 0 still serves its Planned Leg; T10P.3's holds-answers for a Closed O-S (option yes, stock no) and its watched Instruments (the put held earlier, MNO an Underlying only). The case "both yes for that Trade Closed after the shares are sold" has no substitute. The code states the general rules (a Position lists the Planned Legs its Executions served, none when none; an Instrument can be both held and an Underlying; the lifecycle rule); the branches no Trade can reach yet (a Position serving no Planned Leg, an Instrument both held and an Underlying) are tested when D10 or D20 can build such a Trade (D20's section carries the note). T10P.2 runs its seven other cases and T10P.2-D1 adds its substitute. |
 | A368 | **A conflict inside the design record, resolved toward Q3.** Section 3.1 lists `price-history.props.ts` and `journal.props.ts` among the "is this an option Trade?" flags the prefactor removes (Q3 (a)), and also lists their lines 74 and 143 among the Replay's Instrument picks left to D10. Those lines are the flags (`replay.instruments.some(… 'Option')`, `replay.sessions.some(…)`). The breakdown follows the settled Q3 (a): T10P.10 removes both flags, formatting each price by its own watched Instrument (held: the ordinary format; an Underlying only: the Underlying's), with the words unchanged. `MarksGrid.tsx:161`, not in the flag list, stays for D10. |
 
 ---
@@ -337,7 +338,7 @@ describe("Planned Legs (design 3.2)")
   it should carry the Planned Legs on IncoherentFacts, for a Trade whose facts can't be replayed
 describe("Instrument Positions linked to the Planned Legs (design 3.2)")
   it should give O-S's short put Position the id of the Planned Leg its sale to open served
-  it should give an assigned O-S's stock Position no Planned Leg id, and its put Position (now 0) the Planned Leg's
+  it should give O-S's put Position, back at 0 after its Expiration is recorded, the id of the Planned Leg it served (decision 149: replaces the assigned O-S case; A369)
   it should give an option Position its expiration and its contract status: Live on Thu 11-19, DueToday on Fri 11-20, PastExpiration on Mon 11-23 (T7SP.3's cases, moved to the Position)
 describe("the views carry derive's answer (design 3.6)")
   it should give a Planned, an Open and a Closed Detail, and each list item, the answer derive gives at the session's date
@@ -358,11 +359,10 @@ describe("the nearest expiration, by lifecycle (design 3.4, Q7)")
   it should give a stock Trade no expiration
 describe("holds a stock position, holds an option position (design 3.5, Q9)")
   it should answer option yes and stock no for O-S Planned and Open
-  it should answer stock yes and option no once O-S is assigned (100 shares, no put)
-  it should answer both yes for that Trade Closed after the shares are sold
+  it should answer option yes and stock no for O-S Closed by its Expiration, from what it held over its life (decision 149: replaces the two assigned O-S cases; A369)
 describe("the watched Instruments (design 3.5, Q8)")
   it should give O-C its call, held and serving its Planned Leg, and XYZ as an Underlying only
-  it should give the assigned O-S its put (held earlier) and MNO's stock as both held and an Underlying
+  it should give O-S, Closed by its Expiration, its put (held earlier, serving its Planned Leg) and MNO as an Underlying only (decision 149: replaces the assigned O-S case; A369)
 describe("each Execution's effect, from Lot matching (design 3.6)")
   it should say a buy opens and a sale closes on D2's Long Stock Trade, and a sale opens and a buy closes on O-S
 ```
@@ -670,6 +670,7 @@ Applied by plan revision 141 on 2026-12-04, before T10P.1, except the row marked
 | 2026-12-04 | O1, the held reading's tick | (a), the marker only: the meter holds the expiration session's reading with its label and no tick. Recorded in P194, section 1.5 (Reads) and T10P.22. |
 | 2026-12-04 | O2, Restore's repair line | (a), the lists' description: the repair line names a repaired Trade by its Trade Summary by lifecycle, as the Open and Closed lists do. Recorded in section 1.1, T10P.4 and the gate. |
 | 2026-12-04 | Agreement | The breakdown agreed, with W186 and W187 as written: decision 148, revision 141. The user asked for the implementation to run in a new session. |
+| 2026-12-04 | Q1 of the implementing session (`evidence/D10P/DECISIONS-PENDING.md`), the assigned O-S cases | (a), with the user's rule "You should always implement based only on trades that the app can handle today": decision 149, revision 142, A369. T10P.2's case and T10P.3's cases are replaced; T10P.2-D1 adds T10P.2's. |
 
 ---
 
@@ -678,7 +679,8 @@ Applied by plan revision 141 on 2026-12-04, before T10P.1, except the row marked
 | Task | Status | Commits |
 |---|---|---|
 | T10P.1 | Done | `16f388f0` |
-| T10P.2 | Not started | |
+| T10P.2 | In progress from `d0698658` | |
+| T10P.2-D1 | Not started (after T10P.2; carries out decision 149) | |
 | T10P.3 | Not started | |
 | T10P.4 | Not started | |
 | T10P.5 | Not started | |
