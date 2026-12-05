@@ -16,7 +16,7 @@ import type { TradeReplayView } from '../trade-views/index.ts';
 import { replayStripOf } from './replay-strip.ts';
 import { lastDecisionsOf } from './decisions.ts';
 import { exitCarryOf } from './exit-carry.ts';
-import { attentionOf, byAttention, meterReadingOf, planExitFactsOf, unavailableFamilies, valueTrade, type TradeValuation } from '../valuation/index.ts';
+import { attentionOf, byAttention, meter, planExitFactsOf, unavailableFamilies, valueTrade, type TradeValuation } from '../valuation/index.ts';
 import type {
   ActionForm,
   DailyTradeReview,
@@ -700,7 +700,7 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
         ...item,
         progress: progressOf(item.tradeId),
         ...(valuation?.state.positions.some(({ contractStatus }) => contractStatus === 'DueToday') && { expiresOnReviewDate: true as const }),
-        ...(valuation && { meter: meterReadingOf(valuation.marks, before), figures: { riskToStop: valuation.marks.ongoingRiskToStop, pnl: valuation.marks.currentMarkedPnl, rewardRiskNow: valuation.marks.rewardRiskNow }, pnl: { dollars: valuation.marks.currentMarkedPnl, planR: valuation.marks.currentMarkedPnlInPlanR, change: dayChangeOf([{ valuation, before }], false, reviewDate, read.previousSessionDate !== undefined) } }),
+        ...(valuation && { meter: meter(valuation.marks, before), figures: { riskToStop: valuation.marks.ongoingRiskToStop, pnl: valuation.marks.currentMarkedPnl, rewardRiskNow: valuation.marks.rewardRiskNow }, pnl: { dollars: valuation.marks.currentMarkedPnl, planR: valuation.marks.currentMarkedPnlInPlanR, change: dayChangeOf([{ valuation, before }], false, reviewDate, read.previousSessionDate !== undefined) } }),
       }),
     );
     const families: ReviewFamily[] = [
@@ -953,7 +953,7 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
     const { item, valuation } = reviewItem(entry, lastActionsOf(actions.earlier ?? []).get(analysis.tradeId));
     // Facts that cannot be replayed have no figures. The dated close's meter reading needs the evaluation's outcomes and standing, which every evaluation the module builds carries.
     const datedLine = valuation?.datedLine;
-    const datedMeter = datedLine?.evaluation.outcomes && datedLine.evaluation.standing && meterReadingOf(datedLine.evaluation);
+    const datedMeter = datedLine?.evaluation.outcomes && datedLine.evaluation.standing && meter(datedLine.evaluation);
     const settlement = settlementItems([{ valuation }]);
     // Trade Analysis's next expiration at the Review Date; the sessions left are counted from the calendar while the contract is Live.
     const next = valuation?.state.nextExpiration;

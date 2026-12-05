@@ -9,7 +9,9 @@ import type { ProviderAdapterModule, ProviderDescriptor, ProviderObservation } f
 import { D7_CATALOG_MANIFEST, type StrategyRecord } from '../../modules/reference-catalog/index.ts';
 import { countRequests } from '../../../tests/support/request-counter.ts';
 import { dumpAll } from '../../../tests/support/stack.ts';
-import { reviewStack } from '../../../tests/support/review-fixture.ts';
+import { seriesStack } from '../../../tests/support/replay-series-stack.ts';
+import { reviewStack, MONDAY_1700, TEN_AM } from '../../../tests/support/review-fixture.ts';
+import { R_BREN_U } from '../../domain/trade-analysis/option-trade.ts';
 import { sequentialIds } from '../../../tests/support/workspace.ts';
 import type { ConfirmPlanCommand, PositionChangeMember } from '../trade-workflows/index.ts';
 import { valueTrade } from '../valuation/index.ts';
@@ -453,4 +455,58 @@ describe('current and marks (design 5.1)', () => {
       expect(condition.result).toEqual({ kind: 'Value', value: containing({ evidence: containing({ date: '2026-11-19' }) }) });
     }
   });
+});
+
+// T10P.16: Valuation's one meter function, called by each coordinator with the evaluations it holds (design 5.2).
+describe('the meter, built once (design 5.2)', () => {
+  it('should read current against marks while provisional (Detail and the Open row give one reading for O-C3 at Thu 10:15)', async () => {
+    const book = await world();
+    const tradeId = await book.longCall();
+    await book.stack.saveMark(CALL_KEY, '2.50', MONDAY);
+    await book.stack.saveMark('XYZ', '52.00', MONDAY);
+    await book.press([[CALL_KEY, '3.00', '2026-10-13T15:40:00Z']]);
+
+    const detail = await book.detailOf(tradeId);
+    const row = (await book.openItems()).find((i) => i.tradeId === tradeId)!;
+
+    expect(detail.current.provisional?.meter).toBeDefined();
+    expect(detail.current.provisional?.meter?.previous?.tradingDate).toBe(MONDAY);
+    expect(row.meter).toEqual(detail.current.provisional!.meter);
+  });
+
+  it("should read current against the caller's session-before evaluation on Marks alone (Detail's Replay and the Open list agree)", async () => {
+    const { views, tradeId } = await seriesStack(R_BREN_U, 'strategy.long-call', '2026-11-16T22:00:00Z', { marksThrough: 10 });
+    const detail = await views.getTradeDetail({ tradeId });
+    if (detail.kind !== 'Ready') throw new Error('expected Ready');
+    const replayed = await views.replayTrade({ tradeId, binding: detail.binding });
+    if (replayed.kind !== 'Ready' || !('sessions' in replayed.view)) throw new Error('expected a replay');
+    const list = await views.browseTrades({ lifecycle: 'Open' });
+    if (list.kind !== 'Ready') throw new Error('expected Ready');
+    const row = list.view.items.find((i) => i.tradeId === tradeId)!;
+
+    expect(replayed.view.meter).toEqual((row as OpenTradeItem).meter);
+  }, 60_000);
+
+  it("should give the Review card's meter from marks against the session before, and its dated-line meter with no before", async () => {
+    const { stack, views, tradeId } = await seriesStack(R_BREN_U, 'strategy.long-call', '2026-11-16T22:00:00Z', { marksThrough: 10 });
+    const opened = await stack.dailyReview.open({ date: { kind: 'LatestCompleted' }, asOf: '2026-11-16T22:00:00Z' });
+    if (opened.kind !== 'Ready') throw new Error('expected Ready');
+    const list = await views.browseTrades({ lifecycle: 'Open' });
+    if (list.kind !== 'Ready') throw new Error('expected Ready');
+    const row = list.view.items.find((i) => i.tradeId === tradeId) as OpenTradeItem;
+    // 60 shares bought Wed Oct 7 and 40 Mon Oct 12, with Wed's Mark the latest: the dated close at Wed Oct 8 has its own meter.
+    const dated = await reviewStack(MONDAY_1700);
+    const xyz = await dated.confirm({ symbol: 'XYZ', shares: '100', entry: '50.00', stop: '47.50', target: '56.00', planTime: '2026-10-07T13:00:00Z' });
+    await dated.fill(xyz, '2026-10-07T14:00:00Z', '60', '50.10');
+    await dated.fill(xyz, TEN_AM, '40', '50.30');
+    await dated.saveMark('XYZ', '52.00', '2026-10-08');
+    const overview = await dated.dailyReview.open({ date: { kind: 'LatestCompleted' }, asOf: MONDAY_1700 });
+    if (overview.kind !== 'Ready') throw new Error('expected Ready');
+    const card = await dated.dailyReview.getTrade({ reviewDate: overview.reviewDate, tradeId: xyz.tradeId, binding: overview.binding });
+    if (card.kind !== 'Ready') throw new Error('expected Ready');
+
+    expect(opened.families.find((f) => f.family === 'Trades')!.trades.find((t) => t.tradeId === tradeId)!.meter).toEqual(row.meter);
+    expect(card.trade.datedLastClose?.meter?.now.kind).toBe('Value');
+    expect(card.trade.datedLastClose?.meter).not.toHaveProperty('previous');
+  }, 60_000);
 });

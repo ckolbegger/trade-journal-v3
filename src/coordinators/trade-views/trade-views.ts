@@ -39,7 +39,7 @@ import { payoffOf } from '../settlement.ts';
 import { assembleReplay } from '../replay/index.ts';
 import type { ReplayChange, ReplayNotApplicable, ReplayTradeRequest, ReplayTradeResult, TradeReplayView } from './replay-view.ts';
 import type { ReadViewResult, TradeDetailDebt, TradeDetailNarrativeItem, ViewBinding } from './view-types.ts';
-import { attentionOf, byAttention, holdsBefore, meterReadingOf, planExitFactsOf, valueTrade, type Attention, type DatedLine, type PlanExitFacts, type MeterReading, type SettlementItem } from '../valuation/index.ts';
+import { attentionOf, byAttention, holdsBefore, meter, planExitFactsOf, valueTrade, type Attention, type DatedLine, type PlanExitFacts, type MeterReading, type SettlementItem } from '../valuation/index.ts';
 
 export interface TradeViewsDeps {
   readonly persistence: Persistence;
@@ -462,13 +462,13 @@ const entryStatusOf = (derived: DerivedTradeState) => (derived.entryResolution.k
 const optional = <K extends string, V>(key: K, value: V | undefined) => (value === undefined ? {} : ({ [key]: value } as Record<K, V>));
 
 // P130: the meter's reading of an Open Trade valued at the Expected Mark Date, as the Review's and the Open list's are (A260), with the replay's session
-// before its latest as the earlier result. A Closed Trade and a contract due for settlement have none.
+// before its latest as the earlier result: its Trade P&L and its standing, the Replay's own figures. A Closed Trade and a contract due for settlement have none.
 async function meterOf(session: MarketDataReadSession, analysis: TradeAnalysisRecord, whole: DerivedTradeState, replay: TradeReplayView): Promise<MeterReading | undefined> {
   if (whole.expectedLifecycle === 'Closed') return undefined;
   const valuation = await valueTrade(session, analysis);
-  if (valuation.kind !== 'Valued' || valuation.settlement.length > 0 || !valuation.marks.outcomes || !valuation.marks.standing) return undefined;
+  if (valuation.kind !== 'Valued' || valuation.settlement.length > 0) return undefined;
   const before = replay.sessions.at(-2);
-  return meterReadingOf(valuation.marks, before && { tradingDate: before.date, evaluation: { currentMarkedPnl: before.tradePnl } });
+  return meter(valuation.marks, before && { tradingDate: before.date, evaluation: { currentMarkedPnl: before.tradePnl, standing: before.figures?.standing } });
 }
 
 // An "Expires" line carries the calendar days from the View Moment's exchange-local date (A208), counted here: the next expiration holds the date, and Trade Analysis has no clock. An "Expired" one does not.
@@ -574,10 +574,6 @@ function incoherentAttention(findings: readonly IncoherentFact[]): Attention {
   const unavailable = { reason: 'FactsIncoherent', findings } as const;
   return { band: 'Blocker', reasons: [{ code: 'Unavailable', ...unavailable }], basis: { kind: 'Unavailable', ...unavailable } };
 }
-
-// The Detail's meter from the prices; a valuation with no outcomes or standing (a contract due for settlement) has none.
-const provisionalMeterOf = (current: TradeEvaluation, tradingDate: string, marks: TradeEvaluation): MeterReading | undefined =>
-  current.outcomes && current.standing ? meterReadingOf(current, { tradingDate, evaluation: marks }) : undefined;
 
 // The Mark-based evaluation's entry for the option's Underlying says its Mark was acknowledged unavailable.
 const underlyingAcknowledgedOf = (evaluation: TradeEvaluation): true | undefined =>
@@ -905,7 +901,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
           ...optional('underlyingAcknowledged', underlyingAcknowledgedOf(marks)),
           // The figures are Valuation's `current`: the provisional valuation's when Market Data holds a price for the Trade; the Mark and the rest stay Mark-based.
           evaluation: shown,
-          ...optional('provisional', provisional && { ...provisional, ...optional('meter', provisionalMeterOf(shown, session.tradingDate, marks)) }),
+          ...optional('provisional', provisional && { ...provisional, ...optional('meter', meter(shown, { tradingDate: session.tradingDate, evaluation: marks })) }),
           ...optional('datedLine', datedLine),
           // Provisional Prices value the Trade now, so no first Marks are awaited.
           ...optional('firstMarksDue', provisional ? undefined : firstMarksDueOf(session, marks, datedLine, settlement)),
@@ -945,8 +941,8 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
         const view = await assembleReplay(deps, analysis, whole, session);
         if ('kind' in view) return { binding, view };
         // P130: an Open Trade's meter reading at its latest session; the session before is that session's neighbour in this replay (no extra read).
-        const meter = await meterOf(session, analysis, whole, view);
-        return { binding, view: { ...view, ...optional('meter', meter) } };
+        const replayMeter = await meterOf(session, analysis, whole, view);
+        return { binding, view: { ...view, ...optional('meter', replayMeter) } };
       });
       return result.kind === 'Ready' && 'kind' in result.view ? result.view : (result as ReadViewResult<TradeReplayView>);
     },
@@ -1000,11 +996,11 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
             const earlierValuation = earlier[i];
             const before = beforeSession && earlierValuation?.kind === 'Valued' ? { tradingDate: beforeSession.tradingDate, evaluation: earlierValuation.marks } : undefined;
             // A provisional row's meter reads the price, with the last close (the Expected Mark Date's Mark-based result) as its earlier reading.
-            const meter = valuation.current !== valuation.marks ? meterReadingOf(valuation.current, { tradingDate: session.tradingDate, evaluation: valuation.marks }) : meterReadingOf(valuation.marks, before);
+            const rowMeter = meter(valuation.current, valuation.current !== valuation.marks ? { tradingDate: session.tradingDate, evaluation: valuation.marks } : before);
             return {
               ...openItem(summary, analysis, valuation.state, labelsOf(summary), expectedMarkOf(session, valuation.frame), valuation.current, valuation.settlement, valuation.datedLine, provisionalFiguresOf(valuation.current, valuation.marks)),
               attention: attentionOf(valuation.state, valuation.marks, valuation.state.findings, lastActions.get(summary.tradeId)),
-              meter,
+              meter: rowMeter,
             };
           }
           const derived = derive({ record: analysis });
