@@ -7,7 +7,7 @@ import { calculation, unavailableLabel } from '../../figures.ts';
 import { decimalMoney, decimalUnderlyingPrice, quantity, shortDate } from '../../format.ts';
 import { priceAt } from '../../useLatestPrices.ts';
 import { contractCount, settlementTime } from '../../screens/option-words.ts';
-import { abs, plannedLegOf, underlyingOnly, watchedOf } from '../../screens/trade-detail/words.ts';
+import { abs, heldInstrumentOf, plannedLegOf, underlyingOnly, watchedOf } from '../../screens/trade-detail/words.ts';
 import type { ShellProps } from '../placeholder.ts';
 import { crossingWords } from './conditions.props.ts';
 import type { NeedsYouItem, NeedsYouProps } from './needs-you.types.ts';
@@ -61,7 +61,8 @@ function alertItems(view: OpenTradeDetail, timeZone: string): NeedsYouItem[] {
 function markMissingItems(view: OpenTradeDetail, timeZone: string): NeedsYouItem[] {
   const { evaluation, markResolution, firstMarksDue, expectedMarkDate } = view.current;
   if (markResolution?.kind !== 'Missing' || firstMarksDue !== undefined) return [];
-  const { instrument } = evaluation.observation;
+  const instrument = heldInstrumentOf(view);
+  if (!instrument) return [];
   const sentence = text(unavailableWords({ reason: 'MarkMissing', instrument, date: expectedMarkDate ?? evaluation.valuationDate }, 'sentence', timeZone), timeZone);
   return [{ kind: 'MarkMissing', id: 'mark-missing', text: sentence, reviewTo: `/review?trade=${encodeURIComponent(view.tradeId)}&instrument=${encodeURIComponent(instrument.symbol)}` }];
 }

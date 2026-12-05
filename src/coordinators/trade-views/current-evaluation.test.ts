@@ -256,13 +256,11 @@ describe('getTradeDetail: Open with current evaluation', () => {
     const { view } = await openDetail(stack.views, marked.tradeId);
 
     const oneR = Rational.of(250n);
-    const unit = { kind: 'Stock', symbol: 'XYZ' };
     expect(view.current).toEqual(
       expect.objectContaining({
         expectedMarkDate: REVIEW_DATE,
         markResolution: { kind: 'Available', mark: expect.objectContaining({ price: '47', revisionNumber: 2 }) as unknown },
         mark: { source: 'Manual', revisionId: corrected.revision.revisionId, revisionNumber: 2, price: '47', savedAt: MONDAY_1700, correctionReason: 'First entry was a typo.' },
-        coverage: [{ instrument: unit, coverage: { kind: 'Available', revisionId: corrected.revision.revisionId, revisionNumber: 2 } }],
         evaluation: expect.objectContaining({
           marketValue: value(Rational.of(4700n)),
           remainingOpenPnl: value(Rational.of(-301n)),
@@ -398,7 +396,7 @@ describe('Open views outside session-policy coverage', () => {
     expect(current).not.toHaveProperty('markResolution');
     expect(current).not.toHaveProperty('mark');
     expect(current).not.toHaveProperty('datedLine');
-    expect(current.coverage).toEqual([{ instrument: { kind: 'Stock', symbol: 'XYZ' }, coverage: { kind: 'NotCovered' } }]);
+    expect(current.evaluation.instruments.map((i) => [i.instrument, i.price])).toEqual([[{ kind: 'Stock', symbol: 'XYZ' }, { kind: 'None', reason: 'OutsideCoverage' }]]);
 
     // Planned items are unaffected: they have no current figures.
     const planned = await stack.confirm({ ...PLAN, symbol: 'ABC' });

@@ -219,11 +219,6 @@
           "evaluation": {
             "kind": "Evaluated",
             "valuationDate": "2026-10-19",
-            "coverage": {
-              "kind": "Available",
-              "revisionId": "fx-0098",
-              "revisionNumber": 1
-            },
             "openQuantity": {
               "kind": "Value",
               "value": "130/1"
@@ -367,20 +362,6 @@
               "reason": "NoOptionExpirationAnchor"
             },
             "settlement": [],
-            "observation": {
-              "instrument": {
-                "kind": "Stock",
-                "symbol": "CSCO"
-              },
-              "tradingDate": "2026-10-19",
-              "mark": {
-                "revisionId": "fx-0098",
-                "revisionNumber": 1,
-                "price": "51.6",
-                "source": "Manual",
-                "savedAt": "2026-10-19T21:00:00Z"
-              }
-            },
             "deviations": [],
             "coveredSubtotal": null,
             "atEntry": null,
@@ -1987,27 +1968,9 @@
           "price": "51.6",
           "savedAt": "2026-10-19T21:00:00Z"
         },
-        "coverage": [
-          {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "CSCO"
-            },
-            "coverage": {
-              "kind": "Available",
-              "revisionId": "fx-0098",
-              "revisionNumber": 1
-            }
-          }
-        ],
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-10-19",
-          "coverage": {
-            "kind": "Available",
-            "revisionId": "fx-0098",
-            "revisionNumber": 1
-          },
           "openQuantity": {
             "kind": "Value",
             "value": "140/1"
@@ -2122,14 +2085,6 @@
             "reason": "NoOptionExpirationAnchor"
           },
           "settlement": [],
-          "observation": {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "CSCO"
-            },
-            "tradingDate": "2026-10-19",
-            "mark": null
-          },
           "deviations": [],
           "coveredSubtotal": null,
           "atEntry": {
@@ -2226,11 +2181,6 @@
           "evaluation": {
             "kind": "Evaluated",
             "valuationDate": "2026-10-19",
-            "coverage": {
-              "kind": "Available",
-              "revisionId": "fx-0098",
-              "revisionNumber": 1
-            },
             "openQuantity": {
               "kind": "Value",
               "value": "130/1"
@@ -2374,20 +2324,6 @@
               "reason": "NoOptionExpirationAnchor"
             },
             "settlement": [],
-            "observation": {
-              "instrument": {
-                "kind": "Stock",
-                "symbol": "CSCO"
-              },
-              "tradingDate": "2026-10-19",
-              "mark": {
-                "revisionId": "fx-0098",
-                "revisionNumber": 1,
-                "price": "51.6",
-                "source": "Manual",
-                "savedAt": "2026-10-19T21:00:00Z"
-              }
-            },
             "deviations": [],
             "coveredSubtotal": null,
             "atEntry": null,
@@ -2963,27 +2899,9 @@
           "savedAt": "2026-10-19T21:00:00Z",
           "correctionReason": "Keyed the wrong digit from the broker statement."
         },
-        "coverage": [
-          {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "KO"
-            },
-            "coverage": {
-              "kind": "Available",
-              "revisionId": "fx-0100",
-              "revisionNumber": 2
-            }
-          }
-        ],
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-10-19",
-          "coverage": {
-            "kind": "Available",
-            "revisionId": "fx-0100",
-            "revisionNumber": 2
-          },
           "openQuantity": {
             "kind": "Value",
             "value": "120/1"
@@ -3129,21 +3047,6 @@
             "reason": "NoOptionExpirationAnchor"
           },
           "settlement": [],
-          "observation": {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "KO"
-            },
-            "tradingDate": "2026-10-19",
-            "mark": {
-              "revisionId": "fx-0100",
-              "revisionNumber": 2,
-              "price": "49.5",
-              "source": "Manual",
-              "savedAt": "2026-10-19T21:00:00Z",
-              "correctionReason": "Keyed the wrong digit from the broker statement."
-            }
-          },
           "deviations": [],
           "coveredSubtotal": null,
           "atEntry": null,
@@ -3548,27 +3451,9 @@
           "price": "47.9",
           "savedAt": "2026-10-19T21:00:00Z"
         },
-        "coverage": [
-          {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "PFE"
-            },
-            "coverage": {
-              "kind": "Available",
-              "revisionId": "fx-0101",
-              "revisionNumber": 1
-            }
-          }
-        ],
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-10-19",
-          "coverage": {
-            "kind": "Available",
-            "revisionId": "fx-0101",
-            "revisionNumber": 1
-          },
           "openQuantity": {
             "kind": "Value",
             "value": "100/1"
@@ -3712,20 +3597,6 @@
             "reason": "NoOptionExpirationAnchor"
           },
           "settlement": [],
-          "observation": {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "PFE"
-            },
-            "tradingDate": "2026-10-19",
-            "mark": {
-              "revisionId": "fx-0101",
-              "revisionNumber": 1,
-              "price": "47.9",
-              "source": "Manual",
-              "savedAt": "2026-10-19T21:00:00Z"
-            }
-          },
           "deviations": [],
           "coveredSubtotal": null,
           "atEntry": null,
@@ -4276,11 +4147,6 @@
       "evaluation": {
         "kind": "Evaluated",
         "valuationDate": "2026-10-19",
-        "coverage": {
-          "kind": "Available",
-          "revisionId": "fx-0101",
-          "revisionNumber": 1
-        },
         "openQuantity": {
           "kind": "Value",
           "value": "100/1"
@@ -4424,20 +4290,6 @@
           "reason": "NoOptionExpirationAnchor"
         },
         "settlement": [],
-        "observation": {
-          "instrument": {
-            "kind": "Stock",
-            "symbol": "PFE"
-          },
-          "tradingDate": "2026-10-19",
-          "mark": {
-            "revisionId": "fx-0101",
-            "revisionNumber": 1,
-            "price": "47.9",
-            "source": "Manual",
-            "savedAt": "2026-10-19T21:00:00Z"
-          }
-        },
         "deviations": [],
         "coveredSubtotal": null,
         "atEntry": null,
@@ -4625,11 +4477,6 @@
       "evaluation": {
         "kind": "Evaluated",
         "valuationDate": "2026-10-19",
-        "coverage": {
-          "kind": "Available",
-          "revisionId": "fx-0100",
-          "revisionNumber": 2
-        },
         "openQuantity": {
           "kind": "Value",
           "value": "120/1"
@@ -4775,21 +4622,6 @@
           "reason": "NoOptionExpirationAnchor"
         },
         "settlement": [],
-        "observation": {
-          "instrument": {
-            "kind": "Stock",
-            "symbol": "KO"
-          },
-          "tradingDate": "2026-10-19",
-          "mark": {
-            "revisionId": "fx-0100",
-            "revisionNumber": 2,
-            "price": "49.5",
-            "source": "Manual",
-            "savedAt": "2026-10-19T21:00:00Z",
-            "correctionReason": "Keyed the wrong digit from the broker statement."
-          }
-        },
         "deviations": [],
         "coveredSubtotal": null,
         "atEntry": null,
@@ -5024,11 +4856,6 @@
       "evaluation": {
         "kind": "Evaluated",
         "valuationDate": "2026-10-19",
-        "coverage": {
-          "kind": "Available",
-          "revisionId": "fx-0098",
-          "revisionNumber": 1
-        },
         "openQuantity": {
           "kind": "Value",
           "value": "130/1"
@@ -5172,20 +4999,6 @@
           "reason": "NoOptionExpirationAnchor"
         },
         "settlement": [],
-        "observation": {
-          "instrument": {
-            "kind": "Stock",
-            "symbol": "CSCO"
-          },
-          "tradingDate": "2026-10-19",
-          "mark": {
-            "revisionId": "fx-0098",
-            "revisionNumber": 1,
-            "price": "51.6",
-            "source": "Manual",
-            "savedAt": "2026-10-19T21:00:00Z"
-          }
-        },
         "deviations": [],
         "coveredSubtotal": null,
         "atEntry": null,

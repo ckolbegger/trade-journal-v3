@@ -283,11 +283,6 @@
           "evaluation": {
             "kind": "Evaluated",
             "valuationDate": "2026-10-19",
-            "coverage": {
-              "kind": "Available",
-              "revisionId": "fx-0106",
-              "revisionNumber": 1
-            },
             "openQuantity": {
               "kind": "Value",
               "value": "130/1"
@@ -427,18 +422,6 @@
               "reason": "NoOptionExpirationAnchor"
             },
             "settlement": [],
-            "observation": {
-              "instrument": {
-                "kind": "Stock",
-                "symbol": "CSCO"
-              },
-              "tradingDate": "2026-10-19",
-              "mark": {
-                "revisionId": "fx-0106",
-                "revisionNumber": 1,
-                "price": "51.6"
-              }
-            },
             "deviations": [],
             "coveredSubtotal": null,
             "atEntry": null,
@@ -1251,11 +1234,6 @@
           "evaluation": {
             "kind": "Evaluated",
             "valuationDate": "2026-10-19",
-            "coverage": {
-              "kind": "Available",
-              "revisionId": "fx-0108",
-              "revisionNumber": 2
-            },
             "openQuantity": {
               "kind": "Value",
               "value": "120/1"
@@ -1395,18 +1373,6 @@
               "reason": "NoOptionExpirationAnchor"
             },
             "settlement": [],
-            "observation": {
-              "instrument": {
-                "kind": "Stock",
-                "symbol": "KO"
-              },
-              "tradingDate": "2026-10-19",
-              "mark": {
-                "revisionId": "fx-0108",
-                "revisionNumber": 2,
-                "price": "49.5"
-              }
-            },
             "deviations": [],
             "coveredSubtotal": null,
             "atEntry": null,
@@ -1657,11 +1623,6 @@
           "evaluation": {
             "kind": "Evaluated",
             "valuationDate": "2026-10-19",
-            "coverage": {
-              "kind": "Available",
-              "revisionId": "fx-0109",
-              "revisionNumber": 1
-            },
             "openQuantity": {
               "kind": "Value",
               "value": "100/1"
@@ -1801,18 +1762,6 @@
               "reason": "NoOptionExpirationAnchor"
             },
             "settlement": [],
-            "observation": {
-              "instrument": {
-                "kind": "Stock",
-                "symbol": "PFE"
-              },
-              "tradingDate": "2026-10-19",
-              "mark": {
-                "revisionId": "fx-0109",
-                "revisionNumber": 1,
-                "price": "47.9"
-              }
-            },
             "deviations": [],
             "coveredSubtotal": null,
             "atEntry": null,
@@ -3441,23 +3390,9 @@
             "closeInstant": "2026-10-19T20:00:00Z"
           }
         },
-        "coverage": [
-          {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "CSCO"
-            },
-            "coverage": {
-              "kind": "Missing"
-            }
-          }
-        ],
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-11-20",
-          "coverage": {
-            "kind": "Missing"
-          },
           "openQuantity": {
             "kind": "Value",
             "value": "140/1"
@@ -3624,14 +3559,6 @@
             "reason": "NoOptionExpirationAnchor"
           },
           "settlement": [],
-          "observation": {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "CSCO"
-            },
-            "tradingDate": "2026-11-20",
-            "mark": null
-          },
           "deviations": [],
           "coveredSubtotal": null,
           "atEntry": {
@@ -3721,13 +3648,6 @@
               },
               "flags": []
             }
-          },
-          "staleContext": {
-            "tradingDate": "2026-10-19",
-            "price": "51.6",
-            "revisionId": "fx-0106",
-            "revisionNumber": 1,
-            "closeInstant": "2026-10-19T20:00:00Z"
           }
         },
         "datedLine": {
@@ -3735,11 +3655,6 @@
           "evaluation": {
             "kind": "Evaluated",
             "valuationDate": "2026-10-19",
-            "coverage": {
-              "kind": "Available",
-              "revisionId": "fx-0106",
-              "revisionNumber": 1
-            },
             "openQuantity": {
               "kind": "Value",
               "value": "130/1"
@@ -3879,18 +3794,6 @@
               "reason": "NoOptionExpirationAnchor"
             },
             "settlement": [],
-            "observation": {
-              "instrument": {
-                "kind": "Stock",
-                "symbol": "CSCO"
-              },
-              "tradingDate": "2026-10-19",
-              "mark": {
-                "revisionId": "fx-0106",
-                "revisionNumber": 1,
-                "price": "51.6"
-              }
-            },
             "deviations": [],
             "coveredSubtotal": null,
             "atEntry": null,
@@ -4393,23 +4296,9 @@
         "markResolution": {
           "kind": "Missing"
         },
-        "coverage": [
-          {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "XYZ"
-            },
-            "coverage": {
-              "kind": "Missing"
-            }
-          }
-        ],
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-11-20",
-          "coverage": {
-            "kind": "Missing"
-          },
           "openQuantity": {
             "kind": "Value",
             "value": "70/1"
@@ -4576,14 +4465,6 @@
             "reason": "NoOptionExpirationAnchor"
           },
           "settlement": [],
-          "observation": {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "XYZ"
-            },
-            "tradingDate": "2026-11-20",
-            "mark": null
-          },
           "deviations": [],
           "coveredSubtotal": null,
           "atEntry": {
@@ -5039,23 +4920,9 @@
         "markResolution": {
           "kind": "Missing"
         },
-        "coverage": [
-          {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "QRS"
-            },
-            "coverage": {
-              "kind": "Missing"
-            }
-          }
-        ],
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-11-20",
-          "coverage": {
-            "kind": "Missing"
-          },
           "openQuantity": {
             "kind": "Value",
             "value": "30/1"
@@ -5222,14 +5089,6 @@
             "reason": "NoOptionExpirationAnchor"
           },
           "settlement": [],
-          "observation": {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "QRS"
-            },
-            "tradingDate": "2026-11-20",
-            "mark": null
-          },
           "deviations": [],
           "coveredSubtotal": null,
           "atEntry": {
@@ -5859,28 +5718,9 @@
         "markResolution": {
           "kind": "Missing"
         },
-        "coverage": [
-          {
-            "instrument": {
-              "kind": "Option",
-              "symbol": "XYZ",
-              "root": "XYZ",
-              "expiration": "2026-11-20",
-              "strike": "55",
-              "right": "Call",
-              "multiplier": 100
-            },
-            "coverage": {
-              "kind": "Missing"
-            }
-          }
-        ],
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-11-20",
-          "coverage": {
-            "kind": "Missing"
-          },
           "openQuantity": {
             "kind": "Value",
             "value": "1/1"
@@ -6132,19 +5972,6 @@
               "status": "Due"
             }
           ],
-          "observation": {
-            "instrument": {
-              "kind": "Option",
-              "symbol": "XYZ",
-              "root": "XYZ",
-              "expiration": "2026-11-20",
-              "strike": "55",
-              "right": "Call",
-              "multiplier": 100
-            },
-            "tradingDate": "2026-11-20",
-            "mark": null
-          },
           "deviations": [],
           "coveredSubtotal": null,
           "atEntry": {
@@ -6720,23 +6547,9 @@
             "closeInstant": "2026-10-19T20:00:00Z"
           }
         },
-        "coverage": [
-          {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "KO"
-            },
-            "coverage": {
-              "kind": "Missing"
-            }
-          }
-        ],
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-11-20",
-          "coverage": {
-            "kind": "Missing"
-          },
           "openQuantity": {
             "kind": "Value",
             "value": "120/1"
@@ -6903,14 +6716,6 @@
             "reason": "NoOptionExpirationAnchor"
           },
           "settlement": [],
-          "observation": {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "KO"
-            },
-            "tradingDate": "2026-11-20",
-            "mark": null
-          },
           "deviations": [],
           "coveredSubtotal": null,
           "atEntry": null,
@@ -6992,13 +6797,6 @@
               },
               "flags": []
             }
-          },
-          "staleContext": {
-            "tradingDate": "2026-10-19",
-            "price": "49.5",
-            "revisionId": "fx-0108",
-            "revisionNumber": 2,
-            "closeInstant": "2026-10-19T20:00:00Z"
           }
         },
         "datedLine": {
@@ -7006,11 +6804,6 @@
           "evaluation": {
             "kind": "Evaluated",
             "valuationDate": "2026-10-19",
-            "coverage": {
-              "kind": "Available",
-              "revisionId": "fx-0108",
-              "revisionNumber": 2
-            },
             "openQuantity": {
               "kind": "Value",
               "value": "120/1"
@@ -7150,18 +6943,6 @@
               "reason": "NoOptionExpirationAnchor"
             },
             "settlement": [],
-            "observation": {
-              "instrument": {
-                "kind": "Stock",
-                "symbol": "KO"
-              },
-              "tradingDate": "2026-10-19",
-              "mark": {
-                "revisionId": "fx-0108",
-                "revisionNumber": 2,
-                "price": "49.5"
-              }
-            },
             "deviations": [],
             "coveredSubtotal": null,
             "atEntry": null,
@@ -7560,23 +7341,9 @@
             "closeInstant": "2026-10-19T20:00:00Z"
           }
         },
-        "coverage": [
-          {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "PFE"
-            },
-            "coverage": {
-              "kind": "Missing"
-            }
-          }
-        ],
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-11-20",
-          "coverage": {
-            "kind": "Missing"
-          },
           "openQuantity": {
             "kind": "Value",
             "value": "100/1"
@@ -7743,14 +7510,6 @@
             "reason": "NoOptionExpirationAnchor"
           },
           "settlement": [],
-          "observation": {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "PFE"
-            },
-            "tradingDate": "2026-11-20",
-            "mark": null
-          },
           "deviations": [],
           "coveredSubtotal": null,
           "atEntry": null,
@@ -7832,13 +7591,6 @@
               },
               "flags": []
             }
-          },
-          "staleContext": {
-            "tradingDate": "2026-10-19",
-            "price": "47.9",
-            "revisionId": "fx-0109",
-            "revisionNumber": 1,
-            "closeInstant": "2026-10-19T20:00:00Z"
           }
         },
         "datedLine": {
@@ -7846,11 +7598,6 @@
           "evaluation": {
             "kind": "Evaluated",
             "valuationDate": "2026-10-19",
-            "coverage": {
-              "kind": "Available",
-              "revisionId": "fx-0109",
-              "revisionNumber": 1
-            },
             "openQuantity": {
               "kind": "Value",
               "value": "100/1"
@@ -7990,18 +7737,6 @@
               "reason": "NoOptionExpirationAnchor"
             },
             "settlement": [],
-            "observation": {
-              "instrument": {
-                "kind": "Stock",
-                "symbol": "PFE"
-              },
-              "tradingDate": "2026-10-19",
-              "mark": {
-                "revisionId": "fx-0109",
-                "revisionNumber": 1,
-                "price": "47.9"
-              }
-            },
             "deviations": [],
             "coveredSubtotal": null,
             "atEntry": null,
@@ -8501,28 +8236,9 @@
         "date": "2026-11-20"
       },
       "current": {
-        "coverage": [
-          {
-            "instrument": {
-              "expiration": "2026-11-20",
-              "kind": "Option",
-              "multiplier": 100,
-              "right": "Put",
-              "root": "MNO",
-              "strike": "45",
-              "symbol": "MNO"
-            },
-            "coverage": {
-              "kind": "NotCovered"
-            }
-          }
-        ],
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-11-20",
-          "coverage": {
-            "kind": "NotCovered"
-          },
           "openQuantity": {
             "kind": "NotApplicable",
             "reason": "NoRemainingPosition"
@@ -8622,19 +8338,6 @@
             "reason": "NoRemainingPosition"
           },
           "settlement": [],
-          "observation": {
-            "instrument": {
-              "expiration": "2026-11-20",
-              "kind": "Option",
-              "multiplier": 100,
-              "right": "Put",
-              "root": "MNO",
-              "strike": "45",
-              "symbol": "MNO"
-            },
-            "tradingDate": "2026-11-20",
-            "mark": null
-          },
           "deviations": [],
           "coveredSubtotal": null,
           "atEntry": null,
@@ -9152,28 +8855,9 @@
         "right": "Put"
       },
       "current": {
-        "coverage": [
-          {
-            "instrument": {
-              "expiration": "2026-11-20",
-              "kind": "Option",
-              "multiplier": 100,
-              "right": "Put",
-              "root": "ABC",
-              "strike": "50",
-              "symbol": "ABC"
-            },
-            "coverage": {
-              "kind": "NotCovered"
-            }
-          }
-        ],
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-11-20",
-          "coverage": {
-            "kind": "NotCovered"
-          },
           "openQuantity": {
             "kind": "NotApplicable",
             "reason": "NoRemainingPosition"
@@ -9273,19 +8957,6 @@
             "reason": "NoRemainingPosition"
           },
           "settlement": [],
-          "observation": {
-            "instrument": {
-              "expiration": "2026-11-20",
-              "kind": "Option",
-              "multiplier": 100,
-              "right": "Put",
-              "root": "ABC",
-              "strike": "50",
-              "symbol": "ABC"
-            },
-            "tradingDate": "2026-11-20",
-            "mark": null
-          },
           "deviations": [],
           "coveredSubtotal": null,
           "atEntry": null,
@@ -9720,23 +9391,9 @@
         "price": "249/5"
       },
       "current": {
-        "coverage": [
-          {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "SYY"
-            },
-            "coverage": {
-              "kind": "NotCovered"
-            }
-          }
-        ],
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-10-20",
-          "coverage": {
-            "kind": "NotCovered"
-          },
           "openQuantity": {
             "kind": "NotApplicable",
             "reason": "NoRemainingPosition"
@@ -9836,14 +9493,6 @@
             "reason": "NoOptionExpirationAnchor"
           },
           "settlement": [],
-          "observation": {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "SYY"
-            },
-            "tradingDate": "2026-10-20",
-            "mark": null
-          },
           "deviations": [],
           "coveredSubtotal": null,
           "atEntry": null,
@@ -10288,23 +9937,9 @@
         "price": "251/5"
       },
       "current": {
-        "coverage": [
-          {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "GIS"
-            },
-            "coverage": {
-              "kind": "NotCovered"
-            }
-          }
-        ],
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-10-19",
-          "coverage": {
-            "kind": "NotCovered"
-          },
           "openQuantity": {
             "kind": "NotApplicable",
             "reason": "NoRemainingPosition"
@@ -10404,14 +10039,6 @@
             "reason": "NoOptionExpirationAnchor"
           },
           "settlement": [],
-          "observation": {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "GIS"
-            },
-            "tradingDate": "2026-10-19",
-            "mark": null
-          },
           "deviations": [],
           "coveredSubtotal": null,
           "atEntry": null,
@@ -11956,9 +11583,6 @@
       "evaluation": {
         "kind": "Evaluated",
         "valuationDate": "2026-11-20",
-        "coverage": {
-          "kind": "Missing"
-        },
         "openQuantity": {
           "kind": "Value",
           "value": "120/1"
@@ -12125,14 +11749,6 @@
           "reason": "NoOptionExpirationAnchor"
         },
         "settlement": [],
-        "observation": {
-          "instrument": {
-            "kind": "Stock",
-            "symbol": "KO"
-          },
-          "tradingDate": "2026-11-20",
-          "mark": null
-        },
         "deviations": [],
         "coveredSubtotal": null,
         "atEntry": null,
@@ -12214,13 +11830,6 @@
             },
             "flags": []
           }
-        },
-        "staleContext": {
-          "tradingDate": "2026-10-19",
-          "price": "49.5",
-          "revisionId": "fx-0108",
-          "revisionNumber": 2,
-          "closeInstant": "2026-10-19T20:00:00Z"
         }
       },
       "datedLastClose": {
@@ -12228,11 +11837,6 @@
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-10-19",
-          "coverage": {
-            "kind": "Available",
-            "revisionId": "fx-0108",
-            "revisionNumber": 2
-          },
           "openQuantity": {
             "kind": "Value",
             "value": "120/1"
@@ -12372,18 +11976,6 @@
             "reason": "NoOptionExpirationAnchor"
           },
           "settlement": [],
-          "observation": {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "KO"
-            },
-            "tradingDate": "2026-10-19",
-            "mark": {
-              "revisionId": "fx-0108",
-              "revisionNumber": 2,
-              "price": "49.5"
-            }
-          },
           "deviations": [],
           "coveredSubtotal": null,
           "atEntry": null,
@@ -12582,9 +12174,6 @@
       "evaluation": {
         "kind": "Evaluated",
         "valuationDate": "2026-11-20",
-        "coverage": {
-          "kind": "Missing"
-        },
         "openQuantity": {
           "kind": "Value",
           "value": "1/1"
@@ -12836,19 +12425,6 @@
             "status": "Due"
           }
         ],
-        "observation": {
-          "instrument": {
-            "kind": "Option",
-            "symbol": "XYZ",
-            "root": "XYZ",
-            "expiration": "2026-11-20",
-            "strike": "55",
-            "right": "Call",
-            "multiplier": 100
-          },
-          "tradingDate": "2026-11-20",
-          "mark": null
-        },
         "deviations": [],
         "coveredSubtotal": null,
         "atEntry": {
@@ -13155,9 +12731,6 @@
       "evaluation": {
         "kind": "Evaluated",
         "valuationDate": "2026-11-20",
-        "coverage": {
-          "kind": "Missing"
-        },
         "openQuantity": {
           "kind": "Value",
           "value": "140/1"
@@ -13324,14 +12897,6 @@
           "reason": "NoOptionExpirationAnchor"
         },
         "settlement": [],
-        "observation": {
-          "instrument": {
-            "kind": "Stock",
-            "symbol": "CSCO"
-          },
-          "tradingDate": "2026-11-20",
-          "mark": null
-        },
         "deviations": [],
         "coveredSubtotal": null,
         "atEntry": {
@@ -13421,13 +12986,6 @@
             },
             "flags": []
           }
-        },
-        "staleContext": {
-          "tradingDate": "2026-10-19",
-          "price": "51.6",
-          "revisionId": "fx-0106",
-          "revisionNumber": 1,
-          "closeInstant": "2026-10-19T20:00:00Z"
         }
       },
       "datedLastClose": {
@@ -13435,11 +12993,6 @@
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-10-19",
-          "coverage": {
-            "kind": "Available",
-            "revisionId": "fx-0106",
-            "revisionNumber": 1
-          },
           "openQuantity": {
             "kind": "Value",
             "value": "130/1"
@@ -13579,18 +13132,6 @@
             "reason": "NoOptionExpirationAnchor"
           },
           "settlement": [],
-          "observation": {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "CSCO"
-            },
-            "tradingDate": "2026-10-19",
-            "mark": {
-              "revisionId": "fx-0106",
-              "revisionNumber": 1,
-              "price": "51.6"
-            }
-          },
           "deviations": [],
           "coveredSubtotal": null,
           "atEntry": null,
@@ -14002,9 +13543,6 @@
       "evaluation": {
         "kind": "Evaluated",
         "valuationDate": "2026-11-20",
-        "coverage": {
-          "kind": "Missing"
-        },
         "openQuantity": {
           "kind": "Value",
           "value": "70/1"
@@ -14171,14 +13709,6 @@
           "reason": "NoOptionExpirationAnchor"
         },
         "settlement": [],
-        "observation": {
-          "instrument": {
-            "kind": "Stock",
-            "symbol": "XYZ"
-          },
-          "tradingDate": "2026-11-20",
-          "mark": null
-        },
         "deviations": [],
         "coveredSubtotal": null,
         "atEntry": {
@@ -14370,9 +13900,6 @@
       "evaluation": {
         "kind": "Evaluated",
         "valuationDate": "2026-11-20",
-        "coverage": {
-          "kind": "Missing"
-        },
         "openQuantity": {
           "kind": "Value",
           "value": "30/1"
@@ -14539,14 +14066,6 @@
           "reason": "NoOptionExpirationAnchor"
         },
         "settlement": [],
-        "observation": {
-          "instrument": {
-            "kind": "Stock",
-            "symbol": "QRS"
-          },
-          "tradingDate": "2026-11-20",
-          "mark": null
-        },
         "deviations": [],
         "coveredSubtotal": null,
         "atEntry": {
@@ -14745,9 +14264,6 @@
       "evaluation": {
         "kind": "Evaluated",
         "valuationDate": "2026-11-20",
-        "coverage": {
-          "kind": "Missing"
-        },
         "openQuantity": {
           "kind": "Value",
           "value": "100/1"
@@ -14914,14 +14430,6 @@
           "reason": "NoOptionExpirationAnchor"
         },
         "settlement": [],
-        "observation": {
-          "instrument": {
-            "kind": "Stock",
-            "symbol": "PFE"
-          },
-          "tradingDate": "2026-11-20",
-          "mark": null
-        },
         "deviations": [],
         "coveredSubtotal": null,
         "atEntry": null,
@@ -15003,13 +14511,6 @@
             },
             "flags": []
           }
-        },
-        "staleContext": {
-          "tradingDate": "2026-10-19",
-          "price": "47.9",
-          "revisionId": "fx-0109",
-          "revisionNumber": 1,
-          "closeInstant": "2026-10-19T20:00:00Z"
         }
       },
       "datedLastClose": {
@@ -15017,11 +14518,6 @@
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-10-19",
-          "coverage": {
-            "kind": "Available",
-            "revisionId": "fx-0109",
-            "revisionNumber": 1
-          },
           "openQuantity": {
             "kind": "Value",
             "value": "100/1"
@@ -15161,18 +14657,6 @@
             "reason": "NoOptionExpirationAnchor"
           },
           "settlement": [],
-          "observation": {
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "PFE"
-            },
-            "tradingDate": "2026-10-19",
-            "mark": {
-              "revisionId": "fx-0109",
-              "revisionNumber": 1,
-              "price": "47.9"
-            }
-          },
           "deviations": [],
           "coveredSubtotal": null,
           "atEntry": null,

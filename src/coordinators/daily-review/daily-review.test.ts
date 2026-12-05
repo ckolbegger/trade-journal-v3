@@ -694,7 +694,7 @@ describe('getTrade', () => {
     expect(missing.kind === 'Ready' && missing.trade.evaluation).toEqual(
       expect.objectContaining({
         marketValue: { kind: 'Unavailable', reason: 'MarkMissing', instrument: { kind: 'Stock', symbol: 'DEF' }, date: '2026-10-12' },
-        staleContext: expect.objectContaining({ tradingDate: '2026-10-09' }) as unknown,
+        instruments: [expect.objectContaining({ price: expect.objectContaining({ kind: 'None', olderMark: expect.objectContaining({ tradingDate: '2026-10-09' }) as unknown }) as unknown })],
       }),
     );
     // No Action yet: Hold is preselected in view state only. A saved Action is returned as it is.

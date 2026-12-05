@@ -49,7 +49,7 @@ function reading(condition: ConditionStatus) {
 
 // O-S2 after S1' on a session date, with the put's and MNO's Marks (undefined: Missing).
 function os2On(date: string, put: string | undefined, mno: string | undefined) {
-  return evaluate({ state: derivedState(os2Record([OS2_S1]), date), frame: frameOf(OS2_CONTRACT, date, put), underlyingFrame: frameOf(MNO, date, mno) });
+  return evaluate({ state: derivedState(os2Record([OS2_S1]), date), observations: [frameOf(OS2_CONTRACT, date, put), frameOf(MNO, date, mno)] });
 }
 
 describe('evaluate: option-price conditions (A198)', () => {
@@ -72,7 +72,7 @@ describe('evaluate: option-price conditions (A198)', () => {
 
   it("should read O-C2 after P1' with the call at 0.95 as its option-price Stop Breached with Overrun $10 and its XYZ Stop Active, and with the call at exactly 4.00 as its option-price Target Reached", () => {
     const at = (call: string) =>
-      evaluate({ state: derivedState(oc2Record([OC2_P1]), '2026-10-12'), frame: frameOf(OC2_CONTRACT, '2026-10-12', call), underlyingFrame: frameOf(XYZ, '2026-10-12', '52.00') });
+      evaluate({ state: derivedState(oc2Record([OC2_P1]), '2026-10-12'), observations: [frameOf(OC2_CONTRACT, '2026-10-12', call), frameOf(XYZ, '2026-10-12', '52.00')] });
     const low = at('0.95').conditions.map(reading);
     expect(low[0]).toMatchObject({ id: 'stop-1', kind: 'UnderlyingPrice', status: 'Active' });
     expect(low[1]).toMatchObject({ id: 'stop-2', kind: 'StructureValue', status: 'Breached', risk: q(0n), overrun: { dollars: q(10n), planR: q(1n, 20n) } });
@@ -115,7 +115,7 @@ describe('evaluate: the headline across conditions (P91, A197)', () => {
         targets: [{ factId: 'target-s2', kind: 'StructureValue', price: '0.30' }],
       },
     };
-    const e = evaluate({ state: derivedState(onlyOptionPrices, '2026-10-13'), frame: frameOf(OS2_CONTRACT, '2026-10-13', '1.80'), underlyingFrame: frameOf(MNO, '2026-10-13', '44.00') });
+    const e = evaluate({ state: derivedState(onlyOptionPrices, '2026-10-13'), observations: [frameOf(OS2_CONTRACT, '2026-10-13', '1.80'), frameOf(MNO, '2026-10-13', '44.00')] });
     // Short 2 puts struck 45 at MNO 44.00 are worth the intrinsic 1.00 each, with S1' opened at 1.25 less its fee.
     expect(e.expirationValueAtUnderlyingClose).toMatchObject({ kind: 'Value', value: { underlyingPrice: Rational.of(44n) } });
     expect(e.expirationValueAtUnderlyingClose.kind === 'Value' && frac(e.expirationValueAtUnderlyingClose.value.value)).toBe(q(4870n, 100n));
@@ -125,7 +125,7 @@ describe('evaluate: the headline across conditions (P91, A197)', () => {
 // BUG-3, decision 109: the at-entry line is measured to the nearest condition of each role still ahead of the fill.
 const NVDA = { kind: 'Stock', symbol: 'NVDA' } as const;
 const nvdaAtEntry = (fill: string, ...laterFills: readonly string[]) =>
-  evaluate({ state: derivedState(nvdaRecord(fill, ...laterFills),'2026-10-12'), frame: frameOf(NVDA_CALL, '2026-10-12'), underlyingFrame: frameOf(NVDA, '2026-10-12') }).atEntry;
+  evaluate({ state: derivedState(nvdaRecord(fill, ...laterFills),'2026-10-12'), observations: [frameOf(NVDA_CALL, '2026-10-12'), frameOf(NVDA, '2026-10-12')] }).atEntry;
 
 describe('evaluate: the at-entry line past a crossed condition (BUG-3, decision 109)', () => {
   it('should measure a Long Call filled at 7.35, beyond its 7.50 option Stop, to the NVDA 140 Stop at value 0: risk from entry $735.00, 0.98 R of 1R $750', () => {
@@ -140,7 +140,7 @@ describe('evaluate: the at-entry line past a crossed condition (BUG-3, decision 
 
   it('should measure O-S2 sold 2 at 3.70, beyond its 3.60 option Stop, to the MNO 41 Stop at value 4.00: risk from entry $60.00', () => {
     const sold = positionChange('pc-s1', 1, [optionExecution(OS_LEG_ID, OS2_CONTRACT, 'ex-pc-s1', '2026-10-12T14:00:00Z', 2, 'Sell', '2', '3.70', '0')]);
-    const e = evaluate({ state: derivedState(os2Record([sold]), '2026-10-12'), frame: frameOf(OS2_CONTRACT, '2026-10-12'), underlyingFrame: frameOf(MNO, '2026-10-12', '44.00') });
+    const e = evaluate({ state: derivedState(os2Record([sold]), '2026-10-12'), observations: [frameOf(OS2_CONTRACT, '2026-10-12'), frameOf(MNO, '2026-10-12', '44.00')] });
     expect(e.atEntry?.riskFromEntry).toEqual(Rational.of(60n));
   });
 });
@@ -151,7 +151,7 @@ describe('evaluate: the at-entry line per lot (BUG-3-B1, decision 109)', () => {
     const sale = (id: string, seq: number, time: string, price: string) =>
       positionChange(id, seq, [optionExecution(OS_LEG_ID, OS2_CONTRACT, `ex-${id}`, time, seq + 1, 'Sell', '1', price, '0')]);
     const changes = [sale('pc-s1', 1, '2026-10-12T14:00:00Z', '3.50'), sale('pc-s2', 2, '2026-10-12T14:01:00Z', '4.10')];
-    const e = evaluate({ state: derivedState(os2Record(changes), '2026-10-12'), frame: frameOf(OS2_CONTRACT, '2026-10-12'), underlyingFrame: frameOf(MNO, '2026-10-12', '44.00') });
+    const e = evaluate({ state: derivedState(os2Record(changes), '2026-10-12'), observations: [frameOf(OS2_CONTRACT, '2026-10-12'), frameOf(MNO, '2026-10-12', '44.00')] });
     expect(e.atEntry?.riskFromEntry).toEqual(Rational.of(10n));
     expect(e.atEntry && frac(e.atEntry.riskFromEntryInPlanR)).toBe(q(1n, 48n));
   });

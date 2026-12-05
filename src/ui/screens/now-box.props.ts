@@ -182,7 +182,7 @@ export function sessionOf(trade: DailyTradeReview, walked: MeterReading | undefi
   const dated = datedLastClose !== undefined && evaluation.currentMarkedPnl.kind !== 'Value';
   return dated
     ? { date: datedLastClose.tradingDate, dated, evaluation: datedLastClose.evaluation, reading: datedLastClose.meter }
-    : { date: evaluation.observation.tradingDate, dated, evaluation, reading: walked };
+    : { date: evaluation.valuationDate, dated, evaluation, reading: walked };
 }
 
 // The Marks line (U3): each Instrument's Mark in the session, with its change since the Instrument's previous Mark.

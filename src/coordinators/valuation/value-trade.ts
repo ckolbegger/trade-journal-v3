@@ -1,7 +1,7 @@
 import { Temporal } from 'temporal-polyfill';
 import { instrumentKey, instrumentOf, type Instrument } from '../../domain/instrument/index.ts';
 import type { Instant } from '../../domain/time/index.ts';
-import { derive, evaluate, type DerivedTradeState, type IncoherentFact, type PlannedLeg, type TradeAnalysisRecord, type TradeEvaluation, type TradeEvaluationInput } from '../../domain/trade-analysis/index.ts';
+import { derive, evaluate, type DerivedTradeState, type IncoherentFact, type InstrumentObservation, type PlannedLeg, type TradeAnalysisRecord, type TradeEvaluation } from '../../domain/trade-analysis/index.ts';
 import type { HistoricalGaps, MarkFrame, MarketDataReadSession } from '../../modules/market-data/index.ts';
 import { datedCloseOf, datedLineOf, observationFrame, type DatedLine } from './dated-line.ts';
 import type { SettlementItem } from './settlement.ts';
@@ -50,12 +50,11 @@ export type TradeValuation =
   // The facts cannot be replayed: no figure exists, and nothing was read (P80).
   | { readonly kind: 'Unavailable'; readonly reason: 'FactsIncoherent'; readonly findings: readonly IncoherentFact[]; readonly plannedLegs: readonly PlannedLeg[] };
 
-type Observation = TradeEvaluationInput['frame'];
+type Observation = InstrumentObservation;
 
 // What the evaluation takes, and the Market Data frames behind it when any was read.
 interface Observations {
-  readonly frame: Observation;
-  readonly underlyingFrame?: Observation;
+  readonly observations: readonly Observation[];
   readonly read?: { readonly frame: MarkFrame; readonly underlyingFrame?: MarkFrame };
 }
 
@@ -73,12 +72,12 @@ async function observationsOf(session: MarketDataReadSession, state: DerivedTrad
   if (!session.covered) return unreadObservations(state, analysis);
   if (required.length === 0) {
     const missing = (instrument: Instrument): Observation => ({ instrument, tradingDate: session.tradingDate, closeInstant: session.closeInstant!, resolution: { kind: 'Missing' } });
-    return { frame: missing(primary), ...(underlying && { underlyingFrame: missing(underlying) }) };
+    return { observations: [missing(primary), ...(underlying ? [missing(underlying)] : [])] };
   }
   const frames = await session.frames([...new Set(required.map(instrumentKey))]);
   const frameOf = (instrument: Instrument) => frames.find((f) => f.instrumentKey === instrumentKey(instrument))!;
   const read = { frame: frameOf(primary), ...(underlying && { underlyingFrame: frameOf(underlying) }) };
-  return { frame: observationFrame(read.frame), ...(read.underlyingFrame && { underlyingFrame: observationFrame(read.underlyingFrame) }), read };
+  return { observations: [observationFrame(read.frame), ...(read.underlyingFrame ? [observationFrame(read.underlyingFrame)] : [])], read };
 }
 
 // A Trade's valuation from the Provisional Prices on its frames, dated the as-of exchange date (A346). An Instrument with no price keeps its
@@ -95,7 +94,7 @@ function provisionalOf(session: MarketDataReadSession, analysis: TradeAnalysisRe
     closeInstant: asOf,
     ...(frame.provisional && { resolution: { kind: 'Available' as const, mark: { revisionId: 'provisional', revisionNumber: 0, price: frame.provisional.price } } }),
   });
-  const evaluation = evaluate({ state, frame: asOfToday(read.frame), ...(read.underlyingFrame && { underlyingFrame: asOfToday(read.underlyingFrame) }) });
+  const evaluation = evaluate({ state, observations: frames.map(asOfToday) });
   const prices = frames.flatMap((f) => (f.provisional ? [{ instrumentKey: f.instrumentKey, price: f.provisional.price, observedAt: f.provisional.observedAt }] : []));
   const pricesAt = prices.map((p) => p.observedAt).reduce((oldest, at) => (Temporal.Instant.compare(at, oldest) < 0 ? at : oldest));
   return { evaluation, markValued: frames.filter((f) => !f.provisional).map((f) => f.instrumentKey), prices, pricesAt };
@@ -106,7 +105,8 @@ function provisionalOf(session: MarketDataReadSession, analysis: TradeAnalysisRe
 function unreadObservations(state: DerivedTradeState, analysis: TradeAnalysisRecord): Observations {
   const instrument: Instrument = state.positions[0]?.instrument ?? { kind: 'Stock', symbol: analysis.plan.underlying };
   const date = state.valuationDate!;
-  return { frame: { instrument, date }, ...(instrument.kind === 'Option' && { underlyingFrame: { instrument: { kind: 'Stock', symbol: instrument.symbol }, date } }) };
+  const uncovered = (of: Instrument): Observation => ({ kind: 'NotCovered', instrument: of, date });
+  return { observations: [uncovered(instrument), ...(instrument.kind === 'Option' ? [uncovered({ kind: 'Stock', symbol: instrument.symbol })] : [])] };
 }
 
 export async function valueTrade(session: MarketDataReadSession, analysis: TradeAnalysisRecord, options: ValuationOptions = {}): Promise<TradeValuation> {
@@ -118,16 +118,16 @@ export async function valueTrade(session: MarketDataReadSession, analysis: Trade
     const state = derive({ record: analysis, valuationDate: open.terminalTime!.slice(0, 10) });
     if (state.kind !== 'Derived') return { kind: 'Unavailable', reason: 'FactsIncoherent', findings: state.findings, plannedLegs: state.plannedLegs };
     // A Closed Trade is valued at its terminal date, with no session read (A92, P80).
-    const { frame, underlyingFrame } = unreadObservations(state, analysis);
-    return { kind: 'Valued', state, evaluation: evaluate({ state, frame, ...(underlyingFrame && { underlyingFrame }) }), settlement: [], gaps: [] };
+    const { observations } = unreadObservations(state, analysis);
+    return { kind: 'Valued', state, evaluation: evaluate({ state, observations }), settlement: [], gaps: [] };
   }
   const state = open;
   // Asked together, the frames and the gaps share the date's read snapshot, as `recover`'s do (A193).
-  const [{ frame, underlyingFrame, read }, gaps] = await Promise.all([
+  const [{ observations, read }, gaps] = await Promise.all([
     observationsOf(session, state, analysis),
     options.withGaps ? session.gaps(state.observationRequirements.map((r) => ({ instrumentKey: instrumentKey(r.instrument), earliestExposure: r.earliestRelevance }))) : [],
   ]);
-  const evaluation = evaluate({ state, frame, ...(underlyingFrame && { underlyingFrame }), ...(session.nextSessionDate !== undefined && { nextSessionDate: session.nextSessionDate }) });
+  const evaluation = evaluate({ state, observations, ...(session.nextSessionDate !== undefined && { nextSessionDate: session.nextSessionDate }) });
   const datedLine = read && !options.skipDatedLine && (await datedLineFor(session, analysis, read.frame, evaluation));
   const provisional = read && options.provisional && provisionalOf(session, analysis, read, options.provisional.asOf);
   return { kind: 'Valued', state, evaluation, settlement: await settlementOf(session, analysis.tradeId, evaluation), gaps, ...read, ...(datedLine && { datedLine }), ...(provisional && { provisional }) };

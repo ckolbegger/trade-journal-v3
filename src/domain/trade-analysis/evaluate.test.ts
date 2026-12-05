@@ -8,8 +8,8 @@ const XYZ = { kind: 'Stock', symbol: 'XYZ' } as const;
 // Monday 2026-10-12 closes at 16:00 America/New_York, which is 20:00Z.
 const MONDAY_CLOSE = '2026-10-12T20:00:00Z';
 
-function derivedState(record: TradeAnalysisRecord, cutoff?: string): DerivedTradeState {
-  const result = derive({ record, ...(cutoff && { cutoff }) });
+function derivedState(record: TradeAnalysisRecord, valuationDate = '2026-10-12', cutoff?: string): DerivedTradeState {
+  const result = derive({ record, valuationDate, ...(cutoff && { cutoff }) });
   if (result.kind !== 'Derived') throw new Error(`expected Derived, got ${JSON.stringify(result)}`);
   return result;
 }
@@ -30,11 +30,11 @@ function exact(result: CalculationResult<Rational>) {
 const q = (n: bigint, d = 1n) => `${Rational.of(n, d).numerator}/${Rational.of(n, d).denominator}`;
 
 describe('Mark-to-Market valuation (after PC2, Mark 52.00 for 2026-10-12)', () => {
-  const evaluation = evaluate({ state: derivedState(referenceRecord([PC1, PC2])), frame: availableFrame('52.00') });
+  const evaluation = evaluate({ state: derivedState(referenceRecord([PC1, PC2])), observations: [availableFrame('52.00')] });
 
-  it('should return valuation date 2026-10-12, coverage Available with the Mark revision, open quantity 100, open cost $5,018.00, unconsumed opening fees $2.00, and market value $5,200.00', () => {
+  it('should return valuation date 2026-10-12, the Mark revision as the price used, open quantity 100, open cost $5,018.00, unconsumed opening fees $2.00, and market value $5,200.00', () => {
     expect(evaluation.valuationDate).toBe('2026-10-12');
-    expect(evaluation.coverage).toEqual({ kind: 'Available', revisionId: 'mark-rev-1', revisionNumber: 1 });
+    expect(evaluation.instruments.map((i) => i.price)).toEqual([{ kind: 'Mark', session: '2026-10-12', revisionId: 'mark-rev-1', revisionNumber: 1, price: '52.00' }]);
     expect(exact(evaluation.openQuantity)).toBe(q(100n));
     expect(exact(evaluation.openCost)).toBe(q(5018n));
     expect(exact(evaluation.unconsumedOpeningFees)).toBe(q(2n));
@@ -50,7 +50,7 @@ describe('Mark-to-Market valuation (after PC2, Mark 52.00 for 2026-10-12)', () =
   });
 
   it('should use the remaining Position after PC3 and return $199.00 at the same Mark (AC-CALC-001)', () => {
-    const afterPc3 = evaluate({ state: derivedState(referenceRecord([PC1, PC2, PC3])), frame: availableFrame('52.00') });
+    const afterPc3 = evaluate({ state: derivedState(referenceRecord([PC1, PC2, PC3])), observations: [availableFrame('52.00')] });
     expect(exact(afterPc3.openQuantity)).toBe(q(120n));
     expect(exact(afterPc3.currentMarkedPnl)).toBe(q(199n));
     // Current risk follows the remaining Position: 120 x (52.00 - 47.50).
@@ -63,8 +63,8 @@ const TUESDAY_CLOSE = '2026-10-13T20:00:00Z';
 
 describe('realized-to-date in current figures (A92)', () => {
   const evaluation = evaluate({
-    state: derivedState(referenceRecord([PC1, PC2, X1])),
-    frame: availableFrame('52.50', '2026-10-13', TUESDAY_CLOSE),
+    state: derivedState(referenceRecord([PC1, PC2, X1]), '2026-10-13'),
+    observations: [availableFrame('52.50', '2026-10-13', TUESDAY_CLOSE)],
   });
 
   it('should return realized-to-date 55.90, remaining-open marked P&L 158.50, Current Marked Trade P&L 214.40 at 536/625 R, incurred fees 2.60, and on the remaining 70 shares Ongoing Risk to Stop 350.00, Worst-Case 3675.00, and Incremental Reward to Target 245.00', () => {
@@ -97,17 +97,17 @@ function missingFrame(stale?: { price: string }): ObservationFrame {
 const markMissing = { kind: 'Unavailable', reason: 'MarkMissing', instrument: XYZ, date: '2026-10-13' } as const;
 
 describe('Missing Mark (AC-CALC-002, single Instrument)', () => {
-  const state = derivedState(referenceRecord([PC1, PC2]));
+  const state = derivedState(referenceRecord([PC1, PC2]), '2026-10-13');
 
   it('should return the open component, Current Marked Trade P&L, and its Plan-R conversion as Unavailable(MarkMissing) naming XYZ and the frame date', () => {
-    const evaluation = evaluate({ state, frame: missingFrame() });
+    const evaluation = evaluate({ state, observations: [missingFrame()] });
     expect(evaluation.remainingOpenPnl).toEqual(markMissing);
     expect(evaluation.currentMarkedPnl).toEqual(markMissing);
     expect(evaluation.currentMarkedPnlInPlanR).toEqual(markMissing);
   });
 
   it('should keep realized-to-date, incurred fees, Plan Baseline, 1R, and Entry Quality as Values', () => {
-    const evaluation = evaluate({ state, frame: missingFrame() });
+    const evaluation = evaluate({ state, observations: [missingFrame()] });
     expect(exact(evaluation.realizedToDate)).toBe(q(0n));
     expect(exact(evaluation.incurredFees)).toBe(q(2n));
     expect(evaluation.planBaseline).toEqual({ kind: 'Value', value: state.baseline });
@@ -117,21 +117,21 @@ describe('Missing Mark (AC-CALC-002, single Instrument)', () => {
   });
 
   it('should carry Stale context as disclosure only, so no current figure changes when its price changes', () => {
-    const low = evaluate({ state, frame: missingFrame({ price: '49.00' }) });
-    const high = evaluate({ state, frame: missingFrame({ price: '60.00' }) });
-    expect(low.staleContext?.price).toBe('49.00');
-    expect(high.staleContext?.price).toBe('60.00');
-    const lowFigures = { ...low, staleContext: undefined };
-    const highFigures = { ...high, staleContext: undefined };
+    const low = evaluate({ state, observations: [missingFrame({ price: '49.00' })] });
+    const high = evaluate({ state, observations: [missingFrame({ price: '60.00' })] });
+    expect(low.instruments[0]!.price).toMatchObject({ kind: 'None', olderMark: { price: '49.00' } });
+    expect(high.instruments[0]!.price).toMatchObject({ kind: 'None', olderMark: { price: '60.00' } });
+    const lowFigures = { ...low, instruments: undefined };
+    const highFigures = { ...high, instruments: undefined };
     expect(lowFigures).toEqual(highFigures);
     // Without Stale context there is no exact Mark, so at-entry figures legitimately differ (B2).
-    const withoutStale = evaluate({ state, frame: missingFrame() });
-    expect({ ...lowFigures, atEntry: undefined }).toEqual({ ...withoutStale, staleContext: undefined, atEntry: undefined });
+    const withoutStale = evaluate({ state, observations: [missingFrame()] });
+    expect({ ...lowFigures, atEntry: undefined }).toEqual({ ...withoutStale, instruments: undefined, atEntry: undefined });
   });
 
   it('should return no covered subtotal for a single-Instrument Trade (A43)', () => {
-    expect(evaluate({ state, frame: missingFrame() }).coveredSubtotal).toBeNull();
-    expect(evaluate({ state, frame: availableFrame('52.00') }).coveredSubtotal).toBeNull();
+    expect(evaluate({ state, observations: [missingFrame()] }).coveredSubtotal).toBeNull();
+    expect(evaluate({ state, observations: [availableFrame('52.00', '2026-10-13', TUESDAY_CLOSE)] }).coveredSubtotal).toBeNull();
   });
 
   it('should return Unavailable with reason AcknowledgedUnavailable for an acknowledged key, never a value', () => {
@@ -139,19 +139,19 @@ describe('Missing Mark (AC-CALC-002, single Instrument)', () => {
       ...missingFrame({ price: '49.00' }),
       resolution: { kind: 'AcknowledgedUnavailable', stale: { tradingDate: '2026-10-12', price: '49.00', revisionId: 'mark-rev-0', revisionNumber: 1, closeInstant: MONDAY_CLOSE } },
     };
-    const evaluation = evaluate({ state, frame });
+    const evaluation = evaluate({ state, observations: [frame] });
     const acknowledged = { kind: 'Unavailable', reason: 'AcknowledgedUnavailable', instrument: XYZ, date: '2026-10-13' };
-    expect(evaluation.coverage).toEqual({ kind: 'AcknowledgedUnavailable' });
+    expect(evaluation.instruments[0]!.price).toMatchObject({ kind: 'None', reason: 'AcknowledgedUnavailable' });
     expect(evaluation.marketValue).toEqual(acknowledged);
     expect(evaluation.remainingOpenPnl).toEqual(acknowledged);
     expect(evaluation.currentMarkedPnl).toEqual(acknowledged);
     expect(evaluation.currentMarkedPnlInPlanR).toEqual(acknowledged);
     expect(evaluation.ongoingRiskToStop).toEqual(acknowledged);
-    expect(evaluation.staleContext?.price).toBe('49.00');
+    expect(evaluation.instruments[0]!.price).toMatchObject({ olderMark: { price: '49.00' } });
   });
 
   it('should return every current figure of a Planned Trade as NotApplicable with reason NoRemainingPosition', () => {
-    const planned = evaluate({ state: derivedState(referenceRecord([])), frame: availableFrame('52.00') });
+    const planned = evaluate({ state: derivedState(referenceRecord([])), observations: [availableFrame('52.00')] });
     const none = { kind: 'NotApplicable', reason: 'NoRemainingPosition' };
     for (const figure of [
       planned.openQuantity, planned.openCost, planned.unconsumedOpeningFees, planned.marketValue, planned.remainingOpenPnl,
@@ -169,7 +169,7 @@ describe("Lots opened after the frame's close (P12, A54)", () => {
   const mondayFrame = availableFrame('52.00');
 
   it('should return current figures as Unavailable with reason AwaitingClose after 2026-10-12 when PC2 is dated Tuesday 10:00 and the frame is Monday\'s', () => {
-    const evaluation = evaluate({ state, frame: mondayFrame });
+    const evaluation = evaluate({ state, observations: [mondayFrame] });
     const awaiting = { kind: 'Unavailable', reason: 'AwaitingClose', after: '2026-10-12' };
     expect(evaluation.marketValue).toEqual(awaiting);
     expect(evaluation.remainingOpenPnl).toEqual(awaiting);
@@ -179,18 +179,18 @@ describe("Lots opened after the frame's close (P12, A54)", () => {
   });
 
   it('should return at-entry figures for those 40 shares: average entry 50.30, risk from entry $112.00, reward from entry $228.00, labelled at entry', () => {
-    const { atEntry } = evaluate({ state, frame: mondayFrame });
+    const { atEntry } = evaluate({ state, observations: [mondayFrame] });
     expect(atEntry?.label).toBe('AtEntry');
     expect(exact({ kind: 'Value', value: atEntry!.quantity })).toBe(q(40n));
     expect(exact({ kind: 'Value', value: atEntry!.averageEntry })).toBe(q(5030n, 100n));
     expect(exact({ kind: 'Value', value: atEntry!.riskFromEntry })).toBe(q(112n));
     expect(exact({ kind: 'Value', value: atEntry!.rewardFromEntry })).toBe(q(228n));
     // Nothing opened after the close: no at-entry line.
-    expect(evaluate({ state: derivedState(referenceRecord([PC1, PC2])), frame: mondayFrame }).atEntry).toBeNull();
+    expect(evaluate({ state: derivedState(referenceRecord([PC1, PC2])), observations: [mondayFrame] }).atEntry).toBeNull();
   });
 
   it('should evaluate the state derived at Monday close with Monday Mark as the dated line: 60 shares, P&L $113.00, risk to stop $270.00, worst case $3,120.00, reward $240.00', () => {
-    const dated = evaluate({ state: derivedState(referenceRecord([PC1, TUESDAY_PC2]), MONDAY_CLOSE), frame: mondayFrame });
+    const dated = evaluate({ state: derivedState(referenceRecord([PC1, TUESDAY_PC2]), '2026-10-12', MONDAY_CLOSE), observations: [mondayFrame] });
     expect(exact(dated.openQuantity)).toBe(q(60n));
     expect(exact(dated.currentMarkedPnl)).toBe(q(113n));
     expect(exact(dated.ongoingRiskToStop)).toBe(q(270n));
@@ -202,7 +202,7 @@ describe("Lots opened after the frame's close (P12, A54)", () => {
 
 describe('at-entry figures in Plan R (decision 105)', () => {
   it('should give the at-entry risk from entry in Plan R, the risk from entry divided by the Plan 1R', () => {
-    const { atEntry } = evaluate({ state: derivedState(referenceRecord([PC1, TUESDAY_PC2])), frame: availableFrame('52.00') });
+    const { atEntry } = evaluate({ state: derivedState(referenceRecord([PC1, TUESDAY_PC2])), observations: [availableFrame('52.00')] });
     // $112.00 over a 1R of $250.00.
     expect(exact({ kind: 'Value', value: atEntry!.riskFromEntryInPlanR })).toBe(q(56n, 125n));
     expect(exact({ kind: 'Value', value: atEntry!.riskFromEntry })).toBe(q(112n));
@@ -213,17 +213,17 @@ describe('evaluate: AwaitingClose due (A243)', () => {
   const fridayFrame = availableFrame('51.00', '2026-10-09', '2026-10-09T20:00:00Z');
 
   it('should give AwaitingClose the session after its date as due, Mon Oct 12 for a Trade opened Mon 10:00 after Fridays Marks', () => {
-    const { currentMarkedPnl } = evaluate({ state: derivedState(referenceRecord([PC1, PC2])), frame: fridayFrame, nextSessionDate: '2026-10-12' });
+    const { currentMarkedPnl } = evaluate({ state: derivedState(referenceRecord([PC1, PC2]), '2026-10-09'), nextSessionDate: '2026-10-12', observations: [fridayFrame] });
     expect(currentMarkedPnl).toEqual({ kind: 'Unavailable', reason: 'AwaitingClose', after: '2026-10-09', due: '2026-10-12' });
   });
 
   it('should give lots added after earlier Marks the next session as due, Fri Oct 16', () => {
-    const { marketValue } = evaluate({ state: derivedState(referenceRecord([PC1, TUESDAY_PC2])), frame: availableFrame('52.00'), nextSessionDate: '2026-10-16' });
+    const { marketValue } = evaluate({ state: derivedState(referenceRecord([PC1, TUESDAY_PC2])), nextSessionDate: '2026-10-16', observations: [availableFrame('52.00')] });
     expect(marketValue).toEqual({ kind: 'Unavailable', reason: 'AwaitingClose', after: '2026-10-12', due: '2026-10-16' });
   });
 
   it('should leave due out when the evaluation has no next session date', () => {
-    const { currentMarkedPnl } = evaluate({ state: derivedState(referenceRecord([PC1, PC2])), frame: fridayFrame });
+    const { currentMarkedPnl } = evaluate({ state: derivedState(referenceRecord([PC1, PC2]), '2026-10-09'), observations: [fridayFrame] });
     expect(currentMarkedPnl).toEqual({ kind: 'Unavailable', reason: 'AwaitingClose', after: '2026-10-09' });
     expect(currentMarkedPnl).not.toHaveProperty('due');
   });
@@ -235,11 +235,11 @@ describe('dated last close with a Missing Mark (P13, A54)', () => {
     const fridayFrame = availableFrame('51.00', '2026-10-09', fridayClose);
     const record = referenceRecord([PC1, PC2]);
     // The state derived at Friday's close holds no Position, so there is no dated line.
-    expect(evaluate({ state: derivedState(record, fridayClose), frame: fridayFrame }).openQuantity).toEqual({
+    expect(evaluate({ state: derivedState(record, '2026-10-09', fridayClose), observations: [fridayFrame] }).openQuantity).toEqual({
       kind: 'NotApplicable',
       reason: 'NoRemainingPosition',
     });
-    const { atEntry, currentMarkedPnl } = evaluate({ state: derivedState(record), frame: fridayFrame });
+    const { atEntry, currentMarkedPnl } = evaluate({ state: derivedState(record, '2026-10-09'), observations: [fridayFrame] });
     expect(currentMarkedPnl).toEqual({ kind: 'Unavailable', reason: 'AwaitingClose', after: '2026-10-09' });
     expect(exact({ kind: 'Value', value: atEntry!.quantity })).toBe(q(100n));
     expect(exact({ kind: 'Value', value: atEntry!.riskFromEntry })).toBe(q(268n));
@@ -256,7 +256,7 @@ describe('dated last close with a Missing Mark (P13, A54)', () => {
         stale: { tradingDate: '2026-10-09', price: '51.00', revisionId: 'mark-rev-0', revisionNumber: 1, closeInstant: '2026-10-09T20:00:00Z' },
       },
     };
-    const { atEntry } = evaluate({ state: derivedState(referenceRecord([PC1, PC2])), frame: missingFrame });
+    const { atEntry } = evaluate({ state: derivedState(referenceRecord([PC1, PC2])), observations: [missingFrame] });
     expect(exact({ kind: 'Value', value: atEntry!.quantity })).toBe(q(100n));
     expect(exact({ kind: 'Value', value: atEntry!.riskFromEntry })).toBe(q(268n));
     expect(exact({ kind: 'Value', value: atEntry!.rewardFromEntry })).toBe(q(582n));
@@ -264,50 +264,8 @@ describe('dated last close with a Missing Mark (P13, A54)', () => {
 
   it('should return at-entry figures for every remaining Lot when the frame is Missing without Stale context', () => {
     const missingFrame: ObservationFrame = { instrument: XYZ, tradingDate: '2026-10-12', closeInstant: MONDAY_CLOSE, resolution: { kind: 'Missing' } };
-    const { atEntry } = evaluate({ state: derivedState(referenceRecord([PC1, PC2])), frame: missingFrame });
+    const { atEntry } = evaluate({ state: derivedState(referenceRecord([PC1, PC2])), observations: [missingFrame] });
     expect(exact({ kind: 'Value', value: atEntry!.quantity })).toBe(q(100n));
-    expect(exact({ kind: 'Value', value: atEntry!.riskFromEntry })).toBe(q(268n));
-    expect(exact({ kind: 'Value', value: atEntry!.rewardFromEntry })).toBe(q(582n));
-  });
-});
-
-describe('A frame for a different Instrument', () => {
-  it('should return the Mark-dependent figures as Unavailable MarkMissing naming the Position Instrument when the frame is for a different Instrument', () => {
-    const state = derivedState(referenceRecord([PC1, PC2]));
-    const abcFrame: ObservationFrame = { ...availableFrame('52.00'), instrument: { kind: 'Stock', symbol: 'ABC' } };
-    const evaluation = evaluate({ state, frame: abcFrame });
-    const missing = { kind: 'Unavailable', reason: 'MarkMissing', instrument: XYZ, date: '2026-10-12' };
-    expect(evaluation.marketValue).toEqual(missing);
-    expect(evaluation.remainingOpenPnl).toEqual(missing);
-    expect(evaluation.currentMarkedPnl).toEqual(missing);
-    expect(evaluation.currentMarkedPnlInPlanR).toEqual(missing);
-    expect(evaluation.ongoingRiskToStop).toEqual(missing);
-    expect(evaluation.worstCaseOngoingRisk).toEqual(missing);
-    expect(evaluation.incrementalRewardToTarget).toEqual(missing);
-    expect(exact(evaluation.openQuantity)).toBe(q(100n));
-    expect(exact(evaluation.openCost)).toBe(q(5018n));
-    expect(exact(evaluation.unconsumedOpeningFees)).toBe(q(2n));
-    expect(exact(evaluation.realizedToDate)).toBe(q(0n));
-    expect(exact(evaluation.incurredFees)).toBe(q(2n));
-  });
-
-  it('should report coverage as Missing, with no Stale context, when the frame is for a different Instrument', () => {
-    const state = derivedState(referenceRecord([PC1, PC2]));
-    const abc = { kind: 'Stock', symbol: 'ABC' } as const;
-    const available = evaluate({ state, frame: { ...availableFrame('52.00'), instrument: abc } });
-    expect(available.coverage).toEqual({ kind: 'Missing' });
-    const missingWithStale = evaluate({ state, frame: { ...missingFrame({ price: '49.00' }), instrument: abc } });
-    expect(missingWithStale.coverage).toEqual({ kind: 'Missing' });
-    expect(missingWithStale.staleContext).toBeUndefined();
-  });
-
-  it('should return at-entry figures for every remaining Lot when the frame is for a different Instrument', () => {
-    const state = derivedState(referenceRecord([PC1, PC2]));
-    const abcFrame: ObservationFrame = { ...availableFrame('52.00', '2026-10-13', TUESDAY_CLOSE), instrument: { kind: 'Stock', symbol: 'ABC' } };
-    const { atEntry } = evaluate({ state, frame: abcFrame });
-    expect(atEntry?.label).toBe('AtEntry');
-    expect(exact({ kind: 'Value', value: atEntry!.quantity })).toBe(q(100n));
-    expect(exact({ kind: 'Value', value: atEntry!.averageEntry })).toBe(q(5018n, 100n));
     expect(exact({ kind: 'Value', value: atEntry!.riskFromEntry })).toBe(q(268n));
     expect(exact({ kind: 'Value', value: atEntry!.rewardFromEntry })).toBe(q(582n));
   });
@@ -317,7 +275,7 @@ describe('ongoing risk and reward (Mark 52.00)', () => {
   const state = derivedState(referenceRecord([PC1, PC2]));
 
   it('should return Ongoing Risk to Stop $450.00 (9/5 R), Worst-Case Ongoing Risk $5,200.00 (104/5 R), Incremental Reward to Target $400.00 (8/5 R), and Maximum Incremental Reward Unbounded Above', () => {
-    const evaluation = evaluate({ state, frame: availableFrame('52.00') });
+    const evaluation = evaluate({ state, observations: [availableFrame('52.00')] });
     expect(exact(evaluation.ongoingRiskToStop)).toBe(q(450n));
     expect(exact(evaluation.ongoingRiskToStopInPlanR)).toBe(q(9n, 5n));
     expect(exact(evaluation.worstCaseOngoingRisk)).toBe(q(5200n));
@@ -328,7 +286,7 @@ describe('ongoing risk and reward (Mark 52.00)', () => {
   });
 
   it('should return Maximum Incremental Reward Unbounded Above when the Mark is Missing, and the other three as Unavailable MarkMissing', () => {
-    const evaluation = evaluate({ state, frame: missingFrame() });
+    const evaluation = evaluate({ state: derivedState(referenceRecord([PC1, PC2]), '2026-10-13'), observations: [missingFrame()] });
     expect(evaluation.maximumIncrementalReward).toMatchObject({ kind: 'Unbounded', direction: 'Above' });
     for (const figure of [evaluation.ongoingRiskToStop, evaluation.worstCaseOngoingRisk, evaluation.incrementalRewardToTarget]) {
       expect(figure).toEqual(markMissing);
@@ -344,7 +302,7 @@ describe('Stop crossed (Mark 47.00)', () => {
   const stopOf = (e: ReturnType<typeof evaluate>) => e.conditions.find((c) => c.role === 'Stop')!;
 
   it('should report the Stop Breached, Ongoing Risk to Stop $0.00, Stop Overrun $50.00 (1/5 R), Worst-Case $4,700.00, Incremental Reward $900.00, and Current Marked Trade P&L -$320.00 (-32/25 R)', () => {
-    const evaluation = evaluate({ state, frame: availableFrame('47.00') });
+    const evaluation = evaluate({ state, observations: [availableFrame('47.00')] });
     const stop = stopOf(evaluation);
     if (stop.result.kind !== 'Value') throw new Error('expected a Value');
     expect(stop.result.value.status).toBe('Breached');
@@ -359,17 +317,17 @@ describe('Stop crossed (Mark 47.00)', () => {
   });
 
   it('should report a Mark of exactly 47.50 as Breached with Overrun $0.00 (A42)', () => {
-    const stop = stopOf(evaluate({ state, frame: availableFrame('47.50') }));
+    const stop = stopOf(evaluate({ state, observations: [availableFrame('47.50')] }));
     if (stop.result.kind !== 'Value') throw new Error('expected a Value');
     expect(stop.result.value.status).toBe('Breached');
     expect(stop.result.value.overrun && exact({ kind: 'Value', value: stop.result.value.overrun.dollars })).toBe(q(0n));
     // Just above the Stop it is still Active with no Overrun.
-    const above = stopOf(evaluate({ state, frame: availableFrame('47.51') }));
+    const above = stopOf(evaluate({ state, observations: [availableFrame('47.51')] }));
     expect(above.result.kind === 'Value' && [above.result.value.status, above.result.value.overrun]).toEqual(['Active', null]);
   });
 
   it('should return no Deviation occurrence (A44)', () => {
-    expect(evaluate({ state, frame: availableFrame('47.00') }).deviations).toEqual([]);
+    expect(evaluate({ state, observations: [availableFrame('47.00')] }).deviations).toEqual([]);
   });
 });
 
@@ -378,7 +336,7 @@ describe('Target reached (Mark 57.00)', () => {
   const targetOf = (e: ReturnType<typeof evaluate>) => e.conditions.find((c) => c.role === 'Target')!;
 
   it('should report the Target Reached, Incremental Reward to Target $0.00, Target Overrun $100.00 (2/5 R), and Ongoing Risk to Stop $950.00 (19/5 R)', () => {
-    const evaluation = evaluate({ state, frame: availableFrame('57.00') });
+    const evaluation = evaluate({ state, observations: [availableFrame('57.00')] });
     const target = targetOf(evaluation);
     if (target.result.kind !== 'Value') throw new Error('expected a Value');
     expect(target.result.value.status).toBe('Reached');
@@ -391,7 +349,7 @@ describe('Target reached (Mark 57.00)', () => {
   });
 
   it('should not classify the reached Target as a Deviation (AC-CALC-003)', () => {
-    const evaluation = evaluate({ state, frame: availableFrame('57.00') });
+    const evaluation = evaluate({ state, observations: [availableFrame('57.00')] });
     expect(evaluation.conditions.find((c) => c.role === 'Target')!.result).toMatchObject({ value: { status: 'Reached' } });
     expect(evaluation.deviations).toEqual([]);
   });
@@ -402,7 +360,7 @@ describe('per-condition status', () => {
 
   it('should return each Stop and Target condition with its identity, kind UnderlyingPrice, boundary, status, distance in dollars and Plan R, Overrun when crossed, and its evidence', () => {
     const evidence = { instrument: XYZ, date: '2026-10-12', mark: { revisionId: 'mark-rev-1', revisionNumber: 1, price: '52.00' } };
-    const [stop, target] = evaluate({ state, frame: availableFrame('52.00') }).conditions;
+    const [stop, target] = evaluate({ state, observations: [availableFrame('52.00')] }).conditions;
     expect(stop).toMatchObject({ id: 'stop-1', role: 'Stop', kind: 'UnderlyingPrice', boundary: '47.5' });
     expect(target).toMatchObject({ id: 'target-1', role: 'Target', kind: 'UnderlyingPrice', boundary: '56' });
     const reading = (c: typeof stop) => (c!.result.kind === 'Value' ? c!.result.value : null);
@@ -418,9 +376,10 @@ describe('per-condition status', () => {
   });
 
   it('should return each condition as Unavailable with the Mark reason when the Mark is Missing or acknowledged', () => {
-    const missing = evaluate({ state, frame: missingFrame() });
+    const tuesday = derivedState(referenceRecord([PC1, PC2]), '2026-10-13');
+    const missing = evaluate({ state: tuesday, observations: [missingFrame()] });
     expect(missing.conditions.map((c) => c.result)).toEqual([markMissing, markMissing]);
-    const acknowledged = evaluate({ state, frame: { ...missingFrame(), resolution: { kind: 'AcknowledgedUnavailable' } } });
+    const acknowledged = evaluate({ state: tuesday, observations: [{ ...missingFrame(), resolution: { kind: 'AcknowledgedUnavailable' } }] });
     expect(acknowledged.conditions.map((c) => c.result)).toEqual([
       { ...markMissing, reason: 'AcknowledgedUnavailable' },
       { ...markMissing, reason: 'AcknowledgedUnavailable' },
@@ -428,32 +387,13 @@ describe('per-condition status', () => {
   });
 
   it('should return the observation binding it used and deep-equal results for identical inputs', () => {
-    const input = { state, frame: availableFrame('52.00') };
+    const input = { state, observations: [availableFrame('52.00')] };
     const first = evaluate(input);
-    expect(first.observation).toEqual({ instrument: XYZ, tradingDate: '2026-10-12', mark: { revisionId: 'mark-rev-1', revisionNumber: 1, price: '52.00' } });
+    expect(first.instruments).toEqual([
+      { instrument: XYZ, standing: 'Held', servesPlannedLegs: ['leg-1'], price: { kind: 'Mark', session: '2026-10-12', revisionId: 'mark-rev-1', revisionNumber: 1, price: '52.00' } },
+    ]);
     expect(evaluate(input)).toEqual(first);
-    expect(evaluate({ state, frame: missingFrame() }).observation).toEqual({ instrument: XYZ, tradingDate: '2026-10-13', mark: null });
-  });
-});
-
-describe('observation binding', () => {
-  const consulted = { instrument: XYZ, tradingDate: '2026-10-12' };
-
-  it('should bind no Mark when the frame is for a different Instrument', () => {
-    const state = derivedState(referenceRecord([PC1, PC2]));
-    const abc = { kind: 'Stock', symbol: 'ABC' } as const;
-    const { observation } = evaluate({ state, frame: { ...availableFrame('52.00'), instrument: abc } });
-    expect(observation).toEqual({ instrument: abc, tradingDate: '2026-10-12', mark: null });
-  });
-
-  it('should bind no Mark when a Lot opened after the frame close', () => {
-    const state = derivedState(referenceRecord([PC1, TUESDAY_PC2]));
-    expect(evaluate({ state, frame: availableFrame('52.00') }).observation).toEqual({ ...consulted, mark: null });
-  });
-
-  it('should bind no Mark when no Position remains', () => {
-    const state = derivedState(referenceRecord([]));
-    expect(evaluate({ state, frame: availableFrame('52.00') }).observation).toEqual({ ...consulted, mark: null });
+    expect(evaluate({ state: derivedState(referenceRecord([PC1, PC2]), '2026-10-13'), observations: [missingFrame()] }).instruments[0]!.price).toEqual({ kind: 'None', reason: 'NotSavedYet' });
   });
 });
 
@@ -485,12 +425,12 @@ const mondayFrame = (symbol: string, price: string): ObservationFrame => ({ ...a
 
 describe('Reward : risk now (P40)', () => {
   it('should return Incremental Reward to Target divided by Ongoing Risk to Stop as an exact Value: T-A 8/9 at XYZ 52.00, T-E 9/2 at JKL 21.00', () => {
-    expect(exact(evaluate({ state: T_A(), frame: mondayFrame('XYZ', '52.00') }).rewardRiskNow)).toBe(q(8n, 9n));
-    expect(exact(evaluate({ state: T_E(), frame: mondayFrame('JKL', '21.00') }).rewardRiskNow)).toBe(q(9n, 2n));
+    expect(exact(evaluate({ state: T_A(), observations: [mondayFrame('XYZ', '52.00')] }).rewardRiskNow)).toBe(q(8n, 9n));
+    expect(exact(evaluate({ state: T_E(), observations: [mondayFrame('JKL', '21.00')] }).rewardRiskNow)).toBe(q(9n, 2n));
   });
 
   it('should return NotApplicable when Ongoing Risk to Stop is zero (T-B past its Stop)', () => {
-    const evaluation = evaluate({ state: T_B(), frame: mondayFrame('ABC', '27.50') });
+    const evaluation = evaluate({ state: T_B(), observations: [mondayFrame('ABC', '27.50')] });
     // Past the Stop the risk is exactly zero, not negative, and the reward is still positive.
     expect(exact(evaluation.ongoingRiskToStop)).toBe(q(0n));
     expect(exact(evaluation.incrementalRewardToTarget)).toBe(q(850n));
@@ -499,7 +439,7 @@ describe('Reward : risk now (P40)', () => {
 
   it('should return Unavailable with the missing Mark Instrument and date when either figure is Unavailable (T-C, DEF on 2026-10-12)', () => {
     const missing: ObservationFrame = { ...mondayFrame('DEF', '0'), resolution: { kind: 'Missing' } };
-    const evaluation = evaluate({ state: T_C(), frame: missing });
+    const evaluation = evaluate({ state: T_C(), observations: [missing] });
     expect(evaluation.rewardRiskNow).toEqual({
       kind: 'Unavailable',
       reason: 'MarkMissing',

@@ -65,8 +65,6 @@ function evaluation(over: Record<string, unknown> = {}): Evaluation {
     kind: 'Evaluated',
     conditions: [],
     valuationDate: '2026-10-12',
-    coverage: { kind: 'Available', revisionId: 'r1', revisionNumber: 1 },
-    observation: { instrument: symbol, tradingDate: '2026-10-12', mark: { revisionId: 'r1', revisionNumber: 1, price: '52.00' } },
     currentMarkedPnl: value(582n),
     currentMarkedPnlInPlanR: value(582n, 250n),
     ongoingRiskToStop: value(400n),
@@ -190,8 +188,6 @@ describe('Trade in the walk', () => {
     const missing = tradeReview('t1', 'XYZ', {
       attention: limited,
       evaluation: evaluation({
-        coverage: { kind: 'Missing' },
-        observation: { instrument: symbol, tradingDate: '2026-10-12', mark: null },
         currentMarkedPnl: unavailable,
         currentMarkedPnlInPlanR: unavailable,
         ongoingRiskToStop: unavailable,
@@ -235,7 +231,6 @@ describe('Trade figures in R and worst case', () => {
     const unavailable = { kind: 'Unavailable' as const, reason: 'MarkMissing', instrument: symbol, date: '2026-10-12' };
     const facade = walkFacade(ready([item('t1', 'XYZ')]), tradeReview('t1', 'XYZ', {
       evaluation: evaluation({
-        observation: { instrument: symbol, tradingDate: '2026-10-12', mark: null },
         ongoingRiskToStop: unavailable, worstCaseOngoingRisk: unavailable, worstCaseOngoingRiskInPlanR: unavailable, incrementalRewardToTarget: unavailable,
       }),
     }));
@@ -2111,7 +2106,7 @@ describe('The card before its Marks (T95.20)', () => {
     const review = ready([waiting], [], { families: [{ family: 'Marks', earlierMarks: [], today: [markRow('XYZ')], earlier: [] }, { family: 'Trades', trades: [waiting] }] });
     const trade = tradeReview('t1', 'XYZ', {
       progress,
-      evaluation: evaluation({ currentMarkedPnl: gone, observation: { instrument: symbol, tradingDate: '2026-10-12', mark: null } }),
+      evaluation: evaluation({ currentMarkedPnl: gone }),
       datedLastClose: { tradingDate: '2026-10-09', evaluation: evaluation({ valuationDate: '2026-10-09' }) },
     });
     const facade = walkFacade(review, trade);

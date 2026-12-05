@@ -252,7 +252,8 @@ describe('the provisional valuation of the Open list and Trade Detail (T11.25)',
     const row = (await book.openItems()).find((i) => i.underlying === 'XYZ')!;
 
     // The figures are the row's: 100 shares at 47.00 with a 1.00 fee, the Stop Breached, dated today.
-    expect(detail.current.evaluation.observation).toEqual(containing({ tradingDate: TUESDAY, mark: containing({ price: '47.00' }) }));
+    expect(detail.current.evaluation.valuationDate).toBe(TUESDAY);
+    expect(detail.current.evaluation.instruments[0]!.price).toEqual(containing({ price: '47.00' }));
     expect(detail.current.evaluation.currentMarkedPnl).toEqual(value(Rational.of(-301n)));
     expect(detail.current.evaluation.currentMarkedPnl).toEqual(row.current.currentMarkedPnl);
     expect(detail.current.evaluation.conditions[0]).toEqual(containing({ role: 'Stop', result: { kind: 'Value', value: containing({ status: 'Breached' }) } }));

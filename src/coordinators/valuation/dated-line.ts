@@ -1,4 +1,4 @@
-import { instrumentOf } from '../../domain/instrument/index.ts';
+import { instrumentKey, instrumentOf } from '../../domain/instrument/index.ts';
 import { derive, evaluate, type ObservationFrame, type TradeAnalysisRecord, type TradeEvaluation } from '../../domain/trade-analysis/index.ts';
 import type { MarkFrame } from '../../modules/market-data/index.ts';
 
@@ -21,7 +21,8 @@ export interface DatedLine {
 // The latest close at or before the frame with an exact Mark that values a Position the current
 // figures cannot: the Stale context's, or the frame's own when Lots opened after its close (P12).
 function datedSourceOf(frame: MarkFrame, evaluation: TradeEvaluation) {
-  const stale = evaluation.staleContext;
+  const price = evaluation.instruments.find((i) => instrumentKey(i.instrument) === frame.instrumentKey)?.price;
+  const stale = price?.kind === 'None' ? price.olderMark : undefined;
   if (stale) return { tradingDate: stale.tradingDate, closeInstant: stale.closeInstant, mark: { revisionId: stale.revisionId, revisionNumber: stale.revisionNumber, price: stale.price } };
   if (frame.resolution.kind === 'Available' && evaluation.atEntry) return { tradingDate: frame.tradingDate, closeInstant: frame.closeInstant, mark: frame.resolution.mark };
   return undefined;
@@ -52,5 +53,5 @@ export function datedLineOf(analysis: TradeAnalysisRecord, frame: MarkFrame, eva
     closeInstant: source.closeInstant,
     resolution: { kind: 'Available', mark: source.mark },
   };
-  return { tradingDate: source.tradingDate, evaluation: evaluate({ state: atClose, frame: datedFrame, ...(underlying && { underlyingFrame: underlying }) }) };
+  return { tradingDate: source.tradingDate, evaluation: evaluate({ state: atClose, observations: [datedFrame, ...(underlying ? [underlying] : [])] }) };
 }

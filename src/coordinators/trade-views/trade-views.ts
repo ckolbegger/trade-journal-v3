@@ -295,11 +295,9 @@ export interface OpenCurrentEvaluation {
   readonly underlyingMark?: MarkProvenance;
   // How the Underlying's Mark resolved, as `markResolution` does the contract's: the Today drawer names an acknowledged one (T8R.25-B6).
   readonly underlyingMarkResolution?: MarkResolution;
-  // Per Instrument; a Long Stock Trade has one.
-  readonly coverage: readonly { readonly instrument: TradeEvaluation['observation']['instrument']; readonly coverage: TradeEvaluation['coverage'] }[];
   readonly evaluation: TradeEvaluation;
   readonly datedLine?: DatedLine;
-  // Present when `evaluation` is valued from Provisional Prices (A346); the Mark, its coverage and the rest stay Mark-based.
+  // Present when `evaluation` is valued from Provisional Prices (A346); the Mark and the rest stay Mark-based.
   readonly provisional?: ProvisionalFigures;
   // The trading date whose close brings the Trade's first Marks: present only while no session's Marks have valued it
   // (no dated line, every Lot at entry, nothing settling) and its figures wait on that close, not on a Mark (revision 90).
@@ -367,11 +365,10 @@ export interface OpenTradeDetail extends Omit<PlannedTradeDetail, 'journal'> {
   readonly planExit?: PlanExitFacts;
 }
 
-// The Closed form's valuation: the evaluation and its coverage only. A Closed Trade has no current figures
+// The Closed form's valuation: the evaluation only. A Closed Trade has no current figures
 // (A92), so there is no Expected Mark Date, Mark resolution, Mark, or dated line, and every figure that
-// depends on a Mark is NotApplicable(NoRemainingPosition). The evaluation is dated at the terminal time and
-// its `coverage` is not meaningful.
-export interface ClosedCurrentEvaluation extends Pick<OpenCurrentEvaluation, 'coverage' | 'evaluation'> {
+// depends on a Mark is NotApplicable(NoRemainingPosition). The evaluation is dated at the terminal time.
+export interface ClosedCurrentEvaluation extends Pick<OpenCurrentEvaluation, 'evaluation'> {
   // Declared so a reader of either form of `current` can name them; a Closed Detail never has them.
   readonly expectedMarkDate?: never;
   readonly markResolution?: never;
@@ -529,11 +526,12 @@ function firstMarksDueOf(session: MarketDataReadSession, evaluation: TradeEvalua
   return session.covered && awaitingClose && atEntry !== null && !datedLine && settlement.length === 0 ? session.nextSessionDate : undefined;
 }
 
-// At-entry lots are "bought after earlier Marks" only when some Mark exists: the frame's own, or the latest earlier one the
+// At-entry lots are "bought after earlier Marks" only when some Mark exists: the held Instrument's own, or the latest earlier one the
 // evaluation discloses. With none, every lot is at entry because nothing has valued any lot (W23).
 function noLotsAfterMarksOf(evaluation: TradeEvaluation, datedLine: DatedLine | undefined): true | undefined {
   // Lots opened after the frame's close leave its Mark unused, but the dated line then shows the earlier Marks valued the rest.
-  const marksExist = evaluation.observation.mark !== null || evaluation.staleContext !== undefined || datedLine !== undefined;
+  const heldOlderMark = evaluation.instruments.some((i) => i.standing !== 'UnderlyingOnly' && i.price.kind === 'None' && i.price.olderMark !== undefined);
+  const marksExist = evaluation.marketValue.kind === 'Value' || heldOlderMark || datedLine !== undefined;
   return evaluation.atEntry !== null && !marksExist ? true : undefined;
 }
 
@@ -903,7 +901,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
           const closes = narrative.some((item) => item.kind === 'Debt') ? await sessionCloses(analysis.plan.underlying, asOf) : undefined;
           // A Closed Trade holds nothing, so no contract is awaiting settlement. Its evaluation is at its terminal date, with no read (A92).
           const closedEvaluation = valuation.evaluation;
-          const current: ClosedCurrentEvaluation = { coverage: [{ instrument: closedEvaluation.observation.instrument, coverage: closedEvaluation.coverage }], evaluation: closedEvaluation };
+          const current: ClosedCurrentEvaluation = { evaluation: closedEvaluation };
           // The exit session is the Today column's date of a read taken at the terminal time (the session in progress, or the next one): the calendar alone, no stored read.
           const exitSessionDate = marksColumnsOf(await openSession(terminalTimeOf(analysis, derived)))?.today.date;
           const view = closedDetail({ ...detailWithoutValuation(planned, analysis, derived, withDueStatus(narrative, closes), lastActivity, []), ...optional('marksColumns', marksColumnsOf(session)) }, current, analysis, derived, closeReason, exitSessionDate);
@@ -916,8 +914,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
           ...optional('mark', markProvenance(frame)),
           ...optional('underlyingMark', markProvenance(underlyingFrame)),
           ...optional('underlyingMarkResolution', underlyingFrame && 'resolution' in underlyingFrame ? underlyingFrame.resolution : undefined),
-          coverage: [{ instrument: evaluation.observation.instrument, coverage: evaluation.coverage }],
-          // The figures are the provisional valuation's when Market Data holds a price for the Trade; the Mark, its coverage and the rest stay Mark-based.
+          // The figures are the provisional valuation's when Market Data holds a price for the Trade; the Mark and the rest stay Mark-based.
           evaluation: valuation.provisional?.evaluation ?? evaluation,
           ...optional('provisional', valuation.provisional && { ...provisionalFiguresOf(valuation.provisional), ...optional('meter', provisionalMeterOf(valuation.provisional, session.tradingDate, evaluation)) }),
           ...optional('datedLine', datedLine),

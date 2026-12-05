@@ -260,11 +260,11 @@ describe('the dated last close of an option card (T7.24 known defect)', () => {
 
     const card = await cardOf(stack, FRIDAY_1700, t4);
 
-    expect(card.evaluation?.staleContext).toEqual(expect.objectContaining({ tradingDate: '2026-11-19', price: '1.3' }));
+    expect(card.evaluation?.instruments.find((i) => i.instrument.kind === 'Option')?.price).toEqual(expect.objectContaining({ kind: 'None', olderMark: expect.objectContaining({ tradingDate: '2026-11-19', price: '1.3' }) as unknown }));
     // T7SP.8 (P83) flips the T7.24 expectation, which was `datedLastClose` undefined: the option card now carries the Long Put at
     // Thursday's close, valued with that session's Mark of the contract and ABC's frame at the same close (ABC has no Thursday Mark).
     expect(card.datedLastClose?.tradingDate).toBe('2026-11-19');
-    expect(card.datedLastClose?.evaluation.observation).toEqual(expect.objectContaining({ instrument: ABC_PUT, tradingDate: '2026-11-19', mark: expect.objectContaining({ price: '1.3' }) as unknown }));
+    expect(card.datedLastClose?.evaluation.instruments.find((i) => i.instrument.kind === 'Option')).toEqual(expect.objectContaining({ instrument: ABC_PUT, price: expect.objectContaining({ kind: 'Mark', session: '2026-11-19', price: '1.3' }) as unknown }));
     expect(card.datedLastClose?.evaluation.currentMarkedPnl.kind).toBe('Value');
   }, 60_000);
 });

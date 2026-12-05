@@ -21,8 +21,7 @@ function callAt(record: TradeAnalysisRecord, date: string, held: string | null, 
   const instrument = record.plan.legs[0]!.instrument;
   const evaluation = evaluate({
     state,
-    frame: frameOf(instrument, date, held),
-    ...(instrument.kind === 'Option' && { underlyingFrame: frameOf({ kind: 'Stock', symbol: record.plan.underlying }, date, underlying ?? null) }),
+    observations: [frameOf(instrument, date, held), ...(instrument.kind === 'Option' ? [frameOf({ kind: 'Stock', symbol: record.plan.underlying }, date, underlying ?? null)] : [])],
   });
   return planCall(evaluation);
 }

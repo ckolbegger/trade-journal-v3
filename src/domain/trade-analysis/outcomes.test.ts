@@ -24,11 +24,10 @@ function evaluateAt(series: ReplayTestSeries, date: string): TradeEvaluation {
   const held = state.positions[0]?.instrument ?? series.record.plan.legs[0]!.instrument;
   // A series shorter than the sessions has no Mark on its later sessions.
   const heldPrice = series.held[i] ?? null;
-  if (held.kind === 'Stock') return evaluate({ state, frame: frameOf(held, date, heldPrice) });
+  if (held.kind === 'Stock') return evaluate({ state, observations: [frameOf(held, date, heldPrice)] });
   return evaluate({
     state,
-    frame: frameOf(held, date, heldPrice),
-    underlyingFrame: frameOf({ kind: 'Stock', symbol: series.record.plan.underlying }, date, series.underlying[i] ?? null),
+    observations: [frameOf(held, date, heldPrice), frameOf({ kind: 'Stock', symbol: series.record.plan.underlying }, date, series.underlying[i] ?? null)],
   });
 }
 
@@ -88,8 +87,7 @@ describe("evaluate: the Trade's result at each boundary (A248)", () => {
     const held = state.positions[0]!.instrument;
     const { outcomes } = evaluate({
       state,
-      frame: frameOf(held, date, null),
-      underlyingFrame: frameOf({ kind: 'Stock', symbol: R_BREN_U.record.plan.underlying }, date, null),
+      observations: [frameOf(held, date, null), frameOf({ kind: 'Stock', symbol: R_BREN_U.record.plan.underlying }, date, null)],
     });
     expect(outcomes!.atMaxReward).toMatchObject({ kind: 'Unbounded', direction: 'Above' });
   });

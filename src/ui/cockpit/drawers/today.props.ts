@@ -6,7 +6,7 @@ import { decimalMoney, decimalUnderlyingPrice, money, shortDate, underlyingPrice
 import { toWorkspaceLocal } from '../../../domain/time/index.ts';
 import { signed } from '../../figures.ts';
 import { conditionDirection } from '../../screens/option-words.ts';
-import { plannedLegOf, underlyingOnly, watchedOf, type Watched } from '../../screens/trade-detail/words.ts';
+import { heldEntryOf, heldInstrumentOf, plannedLegOf, underlyingOnly, watchedOf, type Watched } from '../../screens/trade-detail/words.ts';
 import { markAsOf, provisionalAt } from '../../useLatestPrices.ts';
 import type { PriceTrackProps } from '../track.types.ts';
 import type { TodayDrawerProps } from './today.types.ts';
@@ -290,13 +290,15 @@ function noMarksTextOf(view: OpenTradeDetail, timeZone: string): string | undefi
 // Under the table (W29): an acknowledged Mark as the trader's acknowledgment, not a price, and the older Stale context. Each only where it applies.
 function notesOf({ timeZone }: TodayInput, view: OpenTradeDetail): TodayDrawerProps['notes'] {
   const { markResolution, underlyingMarkResolution, evaluation } = view.current;
-  const stale = evaluation.staleContext;
+  const held = heldEntryOf(evaluation);
+  const stale = held?.price.kind === 'None' ? held.price.olderMark : undefined;
+  const heldInstrument = heldInstrumentOf(view);
   // The same words for each Mark, the Underlying's (the table's first row) before the contract's.
   const acknowledgmentOf = (instrument: Instrument): string =>
     `${text(unavailableWords({ reason: 'AcknowledgedUnavailable', instrument, date: evaluation.valuationDate }, 'sentence', timeZone), timeZone)}: your acknowledgment, not a price`;
   const acknowledged = [
     ...(underlyingMarkResolution?.kind === 'AcknowledgedUnavailable' ? [acknowledgmentOf({ kind: 'Stock', symbol: view.plan.underlying })] : []),
-    ...(markResolution?.kind === 'AcknowledgedUnavailable' ? [acknowledgmentOf(evaluation.observation.instrument)] : []),
+    ...(markResolution?.kind === 'AcknowledgedUnavailable' && heldInstrument ? [acknowledgmentOf(heldInstrument)] : []),
   ];
   if (!stale && acknowledged.length === 0) return undefined;
   return {

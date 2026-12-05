@@ -31,6 +31,14 @@ export const watchedOf = (view: Pick<TradeDetailView, 'holdings'>): Watched => (
 // An Instrument watched only as an option's Underlying: its price takes the Underlying's format (convention C3); a held Instrument's takes the ordinary one.
 export const underlyingOnly = (watched: Watched, instrument: Instrument): boolean => watched.some((w) => w.standing === 'UnderlyingOnly' && instrumentKey(w.instrument) === instrumentKey(instrument));
 
+// The Instrument the Trade holds, never an Underlying only, from the view's answer: it names a Mark that is missing or acknowledged even when
+// the evaluation requires no Instrument (a provisional valuation of a contract past its expiration).
+export const heldInstrumentOf = (view: Pick<TradeDetailView, 'holdings'>): Instrument | undefined => watchedOf(view).find((w) => w.standing !== 'UnderlyingOnly')?.instrument;
+
+// The evaluation's entry for the Instrument the Trade holds: where its older Mark is read from.
+export const heldEntryOf = (evaluation: Pick<OpenTradeDetail['current']['evaluation'], 'instruments'>): OpenTradeDetail['current']['evaluation']['instruments'][number] | undefined =>
+  evaluation.instruments.find((i) => i.standing !== 'UnderlyingOnly');
+
 // "Marks" when the Trade is watched in more than one Instrument (an option and its Underlying), "Mark" for one.
 export const marksWord = (watched: Watched): 'Marks' | 'Mark' => (watched.length > 1 ? 'Marks' : 'Mark');
 

@@ -131,6 +131,13 @@ describe('Needs you (W7)', () => {
     expect(link.getAttribute('href')).toBe('/review?trade=trade-1&instrument=MNO');
   });
 
+  it('should name the contract for a Mark missing when a provisional valuation requires no Instrument, as for a contract past its expiration', () => {
+    const view = os2({ ...TUESDAY, contractMark: undefined });
+    const noEntries: OpenTradeDetail = { ...view, current: { ...view.current, evaluation: { ...view.current.evaluation, instruments: [] } } };
+    const link = within(renderCard(noEntries)!).getByRole('link', { name: /^Mark missing for MNO .* on Tue Oct 13$/ });
+    expect(link.getAttribute('href')).toBe('/review?trade=trade-1&instrument=MNO');
+  });
+
   it('should show only the first-Marks note, with no Mark missing link, for a Mark missing at a close where nothing was held', () => {
     // Opened after the last close: the Expected Mark Date's Mark is missing, but nothing was held then, and Trade Views states the first Marks date.
     const view = os2({ ...TUESDAY, contractMark: undefined });

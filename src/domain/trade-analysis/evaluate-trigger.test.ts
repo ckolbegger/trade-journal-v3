@@ -30,11 +30,11 @@ const triggerOf = (condition: ConditionStatus) => {
 };
 
 const callOn = (call: string, xyz: string) =>
-  evaluate({ state: derivedState(oc2Record([OC2_P1])), frame: frameOf(OC2_CONTRACT, call), underlyingFrame: frameOf(XYZ, xyz) });
+  evaluate({ state: derivedState(oc2Record([OC2_P1])), observations: [frameOf(OC2_CONTRACT, call), frameOf(XYZ, xyz)] });
 
 describe('evaluate: trigger distance (A230)', () => {
   it('should give a stock Stop distance in the stock price, 2.82 from a 50.32 Mark to a 47.50 Stop', () => {
-    const e = evaluate({ state: derivedState(referenceRecord([PC1])), frame: frameOf(XYZ, '50.32') });
+    const e = evaluate({ state: derivedState(referenceRecord([PC1])), observations: [frameOf(XYZ, '50.32')] });
     expect(triggerOf(e.conditions[0]!)).toEqual({ distance: '141/50', beyond: null });
   });
 
@@ -49,7 +49,7 @@ describe('evaluate: trigger distance (A230)', () => {
   });
 
   it('should give zero distance and the distance beyond once a condition is crossed', () => {
-    const stock = evaluate({ state: derivedState(referenceRecord([PC1])), frame: frameOf(XYZ, '47.00') });
+    const stock = evaluate({ state: derivedState(referenceRecord([PC1])), observations: [frameOf(XYZ, '47.00')] });
     expect(triggerOf(stock.conditions[0]!)).toEqual({ distance: '0/1', beyond: '1/2' });
     const option = callOn('0.95', '52.00');
     expect(triggerOf(option.conditions[1]!)).toEqual({ distance: '0/1', beyond: '1/20' });

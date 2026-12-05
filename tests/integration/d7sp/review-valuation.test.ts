@@ -32,10 +32,10 @@ describe('Daily Review through Mark-to-Market Valuation (P83, P84)', () => {
 
     const card = await cardOf(app, tradeId);
 
-    expect(card.evaluation?.staleContext).toEqual(expect.objectContaining({ tradingDate: MONDAY_DATE, price: '2.2' }));
+    expect(card.evaluation?.instruments[0]!.price).toEqual(expect.objectContaining({ kind: 'None', olderMark: expect.objectContaining({ tradingDate: MONDAY_DATE, price: '2.2' }) as unknown }));
     expect(card.datedLastClose?.tradingDate).toBe(MONDAY_DATE);
     const line = card.datedLastClose!.evaluation;
-    expect(line.observation).toEqual(expect.objectContaining({ tradingDate: MONDAY_DATE, mark: expect.objectContaining({ price: '2.2' }) as unknown }));
+    expect(line.instruments[0]!.price).toEqual(expect.objectContaining({ session: MONDAY_DATE, price: '2.2' }));
     expect(line.currentMarkedPnl.kind).toBe('Value');
   });
 

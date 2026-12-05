@@ -16,12 +16,16 @@ export function closedDetailOf(positionChanges: readonly PositionChangeFact[], o
   const derived = derive({ record: referenceRecord(positionChanges, 'Closed') });
   if (derived.kind !== 'Derived' || derived.terminalTime === null) throw new Error('incoherent fixture');
   const instrument = { kind: 'Stock', symbol: 'XYZ' } as const;
-  const evaluation = evaluate({ state: derived, frame: { instrument, date: derived.terminalTime.slice(0, 10) } });
+  // A Closed Trade is valued at its terminal date (A92): the state is derived there, and nothing is required.
+  const terminalDate = derived.terminalTime.slice(0, 10);
+  const atTerminal = derive({ record: referenceRecord(positionChanges, 'Closed'), valuationDate: terminalDate });
+  if (atTerminal.kind !== 'Derived') throw new Error('incoherent fixture');
+  const evaluation = evaluate({ state: atTerminal, observations: [{ kind: 'NotCovered', instrument, date: terminalDate }] });
   return {
     ...open,
     ...(derived.summary && { summary: derived.summary }),
-    // The Closed form carries the evaluation and its coverage only: no Expected Mark Date, Mark, or dated line.
-    current: { coverage: [{ instrument, coverage: evaluation.coverage }], evaluation },
+    // The Closed form carries the evaluation only: no Expected Mark Date, Mark, or dated line.
+    current: { evaluation },
     terminalDisposition: derived.terminalDisposition,
     ...(closeReason && { closeReason }),
     terminalTime: derived.terminalTime,

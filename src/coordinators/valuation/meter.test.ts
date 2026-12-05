@@ -25,8 +25,7 @@ function evaluateAt(series: ReplayTestSeries, date: string): TradeEvaluation {
   const held = state.positions[0]?.instrument ?? series.record.plan.legs[0]!.instrument;
   return evaluate({
     state,
-    frame: frameOf(held, date, series.held[i] ?? null),
-    underlyingFrame: frameOf({ kind: 'Stock', symbol: series.record.plan.underlying }, date, series.underlying[i] ?? null),
+    observations: [frameOf(held, date, series.held[i] ?? null), frameOf({ kind: 'Stock', symbol: series.record.plan.underlying }, date, series.underlying[i] ?? null)],
   });
 }
 

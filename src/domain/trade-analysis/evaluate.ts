@@ -3,7 +3,7 @@ import { instrumentKey, multiplierOf, type Instrument, type OptionInstrument } f
 import type { Instant } from '../time/index.ts';
 import { parseDecimal, Rational } from '../values/index.ts';
 import type { CalculationResult } from '../calculation-result/index.ts';
-import { type ContractStatus, type DerivedTradeState, type EntryQuality, type OpenLot } from './derive.ts';
+import { type ContractStatus, type DerivedTradeState, type EntryQuality, type OpenLot, type WatchedInstrument } from './derive.ts';
 import { currentExpirationView, expirationValueAt } from './payoff.ts';
 import { headlineBasisOf, measurementAheadOf, measurementOf, type ConditionBasis, type PlanBaseline } from './plan.ts';
 
@@ -12,7 +12,18 @@ export interface MarkEvidence {
   readonly revisionId: string;
   readonly revisionNumber: number;
   readonly price: string;
+  // Where the Mark came from, as Market Data describes it; absent when the caller does not say.
+  readonly source?: 'Manual' | { readonly provider: string };
 }
+
+// A Provisional Price valuing a figure during a session that has not closed: a price and its time, never a Mark revision.
+export interface ProvisionalEvidence {
+  readonly price: string;
+  readonly observedAt: Instant;
+}
+
+// What a figure was valued with.
+export type PriceEvidence = MarkEvidence | ProvisionalEvidence;
 
 // Structurally mirrors Market Data's MarkFrame: Trade Analysis never imports Market Data, and
 // composition maps frames into this evidence.
@@ -26,12 +37,28 @@ export interface ObservationFrame {
     | { readonly kind: 'AcknowledgedUnavailable'; readonly stale?: StaleContext };
 }
 
+// An Instrument's Provisional Price during a session that has not closed (ADR 0007): its own kind of observation, never a Mark.
+// `asOf` is the instant the figures are valued at, as a Mark's close is: a Lot bought after it is not valued with this price.
+export interface ProvisionalObservation {
+  readonly kind: 'ProvisionalPrice';
+  readonly instrument: Instrument;
+  readonly tradingDate: string;
+  readonly asOf: Instant;
+  readonly price: string;
+  readonly observedAt: Instant;
+}
+
 // The as-of date lies outside session-policy coverage, so there is no Expected Mark Date or frame:
 // Trade Analysis learns only the date and that nothing can be valued.
-export interface UncoveredObservation {
-  readonly instrument: ObservationFrame['instrument'];
+export interface NotCoveredObservation {
+  readonly kind: 'NotCovered';
+  readonly instrument: Instrument;
   readonly date: string;
 }
+
+// One Instrument's observation: a Mark, a Mark that is missing or acknowledged unavailable (an `ObservationFrame`), a Provisional Price,
+// or outside session-policy coverage.
+export type InstrumentObservation = ObservationFrame | ProvisionalObservation | NotCoveredObservation;
 
 // The latest earlier Mark, disclosed as context and never used in a current figure.
 export interface StaleContext {
@@ -55,7 +82,7 @@ export interface ConditionReading {
   readonly distance: Measure;
   // The distance beyond a crossed boundary; null while it is not crossed.
   readonly overrun: Measure | null;
-  readonly evidence: { readonly instrument: ObservationFrame['instrument']; readonly date: string; readonly mark: MarkEvidence };
+  readonly evidence: { readonly instrument: ObservationFrame['instrument']; readonly date: string; readonly mark: PriceEvidence };
   // An option condition's Underlying price distance to its trigger (zero once crossed) and the price distance
   // beyond it (null while not crossed); the Measures above are then the option's risk or reward (A109).
   readonly underlying?: { readonly distance: Rational; readonly beyond: Rational | null };
@@ -80,10 +107,10 @@ export interface ConditionStatus {
 }
 
 export interface TradeEvaluationInput {
+  // Derived with a valuation date: the date of every observation, and of the contract statuses that decide what is required.
   readonly state: DerivedTradeState;
-  // For an option Trade `frame` is the contract's and `underlyingFrame` is the Underlying's (A110).
-  readonly frame: ObservationFrame | UncoveredObservation;
-  readonly underlyingFrame?: ObservationFrame | UncoveredObservation;
+  // One observation for each Instrument in `state.observationRequirements` (A110); one for an Instrument the Trade does not require is ignored.
+  readonly observations: readonly InstrumentObservation[];
   // A243: the session after the read session's trading date, when covered; it sets `AwaitingClose.due`.
   readonly nextSessionDate?: string;
 }
@@ -151,15 +178,29 @@ export interface RewardRiskOdds {
 // A268: `Main` when the Plan holds a short option leg (the Worst case is the main risk), `Remote` for stock and long options.
 export type ExtremesWeight = 'Main' | 'Remote';
 
+// The price an Instrument was valued with and where it came from: a Mark (its session, source and revision).
+export type InstrumentPrice =
+  | {
+      readonly kind: 'Mark';
+      readonly session: string;
+      readonly source?: NonNullable<MarkEvidence['source']>;
+      readonly revisionId: string;
+      readonly revisionNumber: number;
+      readonly price: string;
+    }
+  // A Provisional Price, with its time: never a Mark (ADR 0007).
+  | { readonly kind: 'ProvisionalPrice'; readonly price: string; readonly observedAt: Instant }
+  // No price: its Mark is not saved yet, the trader acknowledged it unavailable, or the date is outside session-policy coverage; the latest older Mark is context only.
+  | { readonly kind: 'None'; readonly reason: 'NotSavedYet' | 'AcknowledgedUnavailable' | 'OutsideCoverage'; readonly olderMark?: StaleContext };
+
+// One required Instrument, held (with the Planned Legs it serves) or an Underlying only, and what it was valued with (design 4.2).
+export interface InstrumentEntry extends WatchedInstrument {
+  readonly price: InstrumentPrice;
+}
+
 export interface TradeEvaluation {
   readonly kind: 'Evaluated';
   readonly valuationDate: string;
-  readonly coverage:
-    | { readonly kind: 'Available'; readonly revisionId: string; readonly revisionNumber: number }
-    | { readonly kind: 'Missing' }
-    | { readonly kind: 'AcknowledgedUnavailable' }
-    // The as-of date is outside session-policy coverage, so no Mark could apply.
-    | { readonly kind: 'NotCovered' };
   readonly openQuantity: CalculationResult<Rational>;
   readonly openCost: CalculationResult<Rational>;
   readonly unconsumedOpeningFees: CalculationResult<Rational>;
@@ -179,12 +220,8 @@ export interface TradeEvaluation {
   // Calculation Result, apart from every Mark-to-Market figure.
   readonly expirationValueAtUnderlyingClose: CalculationResult<ExpirationValueAtClose>;
   readonly settlement: readonly SettlementItem[];
-  // The observation the figures were computed from; mark is null when no exact Mark valued them.
-  readonly observation: {
-    readonly instrument: ObservationFrame['instrument'];
-    readonly tradingDate: string;
-    readonly mark: MarkEvidence | null;
-  };
+  // One entry per required Instrument: held (with the Planned Legs it serves) or an Underlying only, and the price it was valued with and where it came from.
+  readonly instruments: readonly InstrumentEntry[];
   // Mark-dependent Deviation occurrences: none until Stop Discipline lands in D12 (A44), and a
   // reached Target is never one.
   readonly deviations: readonly never[];
@@ -204,8 +241,6 @@ export interface TradeEvaluation {
   readonly coveredSubtotal: null;
   // Lots opened after the frame's close, measured from their execution prices; null when none.
   readonly atEntry: AtEntryFigures | null;
-  // Disclosure only: the latest earlier Mark, present when the frame's Mark is Missing.
-  readonly staleContext?: StaleContext;
   // A248: the Trade's result at the Stop, Target, Worst case and Max reward.
   readonly outcomes?: TradeOutcomes;
   // A249: where the result stands; Unavailable with the evaluation's own reason when there is no Mark.
@@ -268,21 +303,61 @@ const atLeastZero = (r: Rational) => (r.compare(ZERO) > 0 ? r : ZERO);
 
 const noRemainingPosition: CalculationResult<never> = { kind: 'NotApplicable', reason: 'NoRemainingPosition' };
 
-export function evaluate(input: TradeEvaluationInput): TradeEvaluation {
-  const { state, frame } = input;
-  const lots = state.positions.flatMap((p) => p.openLots);
-  // Outside coverage there is no frame, so no Mark can value anything.
-  const covered = 'resolution' in frame ? frame : undefined;
-  const date = 'resolution' in frame ? frame.tradingDate : frame.date;
-  // The frame is for the date the state was derived at (P81).
-  if (state.valuationDate !== undefined && state.valuationDate !== date) {
-    throw new Error(`evaluate: the frame's trading date ${date} differs from the state's valuation date ${state.valuationDate}`);
+// What an observation gives, whichever kind it is.
+interface Seen {
+  readonly instrument: Instrument;
+  readonly date: string;
+  // The instant the figures are valued at for this Instrument; none outside coverage.
+  readonly close?: Instant;
+  // The price it values figures with; none when there is no Mark or Provisional Price.
+  readonly priced?: PriceEvidence;
+  readonly why?: 'Missing' | 'AcknowledgedUnavailable' | 'NotCovered';
+  readonly stale?: StaleContext;
+  // What the entry for this Instrument reports.
+  readonly price: InstrumentPrice;
+}
+
+function seenOf(observation: InstrumentObservation): Seen {
+  if ('resolution' in observation) {
+    const { resolution } = observation;
+    const { instrument, tradingDate: date, closeInstant: close } = observation;
+    if (resolution.kind === 'Available') {
+      const { source, revisionId, revisionNumber, price } = resolution.mark;
+      return { instrument, date, close, priced: resolution.mark, price: { kind: 'Mark', session: date, ...(source !== undefined && { source }), revisionId, revisionNumber, price } };
+    }
+    const reason = resolution.kind === 'Missing' ? 'NotSavedYet' : 'AcknowledgedUnavailable';
+    return { instrument, date, close, why: resolution.kind, ...(resolution.stale && { stale: resolution.stale }), price: { kind: 'None', reason, ...(resolution.stale && { olderMark: resolution.stale }) } };
   }
+  if (observation.kind === 'ProvisionalPrice') {
+    const { price, observedAt } = observation;
+    return { instrument: observation.instrument, date: observation.tradingDate, close: observation.asOf, priced: { price, observedAt }, price: { kind: 'ProvisionalPrice', price, observedAt } };
+  }
+  return { instrument: observation.instrument, date: observation.date, why: 'NotCovered', price: { kind: 'None', reason: 'OutsideCoverage' } };
+}
+
+export function evaluate(input: TradeEvaluationInput): TradeEvaluation {
+  const { state } = input;
+  const date = state.valuationDate;
+  if (date === undefined) throw new Error('evaluate: the state was derived without a valuation date, so no observation can be dated');
+  const lots = state.positions.flatMap((p) => p.openLots);
+  // Each required Instrument is read from its own observation, and an observation for any other Instrument is ignored (design 4.1).
+  const seen = new Map(
+    state.observationRequirements.map((r): [string, Seen] => {
+      const key = instrumentKey(r.instrument);
+      const given = input.observations.find((o) => instrumentKey(o.instrument) === key);
+      if (!given) throw new Error(`evaluate: no observation was given for the required Instrument ${key}`);
+      const reading = seenOf(given);
+      // The observation is for the date the state was derived at (P81).
+      if (reading.date !== date) throw new Error(`evaluate: the observation's trading date ${reading.date} for ${key} differs from the state's valuation date ${date}`);
+      return [key, reading];
+    }),
+  );
+  const seenFor = (instrument: Instrument): Seen | undefined => seen.get(instrumentKey(instrument));
   const contractStatusOf = (instrument: Instrument): ContractStatus | undefined =>
     state.positions.find((p) => instrumentKey(p.instrument) === instrumentKey(instrument))?.contractStatus;
   const quantity = sum(lots.map((l) => l.quantity));
   // Money formulas use quantity x multiplier x price; the Trade's one Instrument sets the multiplier (A99).
-  const multiplier = Rational.of(BigInt(multiplierOf(state.positions[0]?.instrument ?? frame.instrument)));
+  const multiplier = Rational.of(BigInt(state.positions[0] ? multiplierOf(state.positions[0].instrument) : 1));
   const cost = sum(lots.map((l) => l.quantity.mul(multiplier).mul(l.price)));
   const openingFees = sum(lots.map((l) => l.unconsumedOpeningFee));
   // Realized at the cutoff by derive: a Value that does not depend on the Mark (A92).
@@ -294,61 +369,40 @@ export function evaluate(input: TradeEvaluationInput): TradeEvaluation {
       const opening = state.facts.find((f) => f.factId === l.openingExecutionId)!;
       return Temporal.Instant.compare(opening.economicTime, close) > 0;
     });
-  const openedAfterClose = covered !== undefined && openedAfter(covered.closeInstant).length > 0;
-  // Every Mark-dependent figure is computed from the exact Mark, or is Unavailable naming why not.
-  // A Mark for another Instrument values nothing here; the Position's Instrument is named instead.
-  const foreign = state.positions.find(
-    (p) => p.openLots.length > 0 && instrumentKey(p.instrument) !== instrumentKey(frame.instrument),
-  );
-  // At-entry Lots are relative to the latest exact Mark: this frame's, else its Stale context's, else none.
-  // A frame for another Instrument holds no exact Mark for this Position, so every Lot is at entry.
-  const latestExactCloseOf = () => {
-    if (covered === undefined) return undefined;
-    if (covered.resolution.kind === 'Available') return covered.closeInstant;
-    return covered.resolution.stale?.closeInstant;
-  };
-  const latestExactClose = latestExactCloseOf();
-  const atEntryLots = foreign || latestExactClose === undefined ? lots : openedAfter(latestExactClose);
+  // Every Mark-dependent figure is computed from the held Instrument's own observation, or is Unavailable naming why not.
+  const held = state.positions.find((p) => p.openLots.length > 0)?.instrument;
+  const heldSeen = held && seenFor(held);
+  const openedAfterClose = heldSeen?.close !== undefined && openedAfter(heldSeen.close).length > 0;
+  // At-entry Lots are relative to the latest exact Mark: this Instrument's observation's, else its Stale context's, else none.
+  const latestExactClose = heldSeen && (heldSeen.priced ? heldSeen.close : heldSeen.stale?.closeInstant);
+  const atEntryLots = latestExactClose === undefined ? lots : openedAfter(latestExactClose);
   // After the expiration date the contract has no honest Mark, so no Mark is required and every current
   // figure is Unavailable(SettlementDue) (P25, A110).
   const pastExpiration = option !== undefined && lots.length > 0 && contractStatusOf(option) === 'PastExpiration';
-  const unavailableResult = (): CalculationResult<never> => {
-    if (pastExpiration) return { kind: 'Unavailable', reason: 'SettlementDue', instrument: option, expiration: option.expiration };
-    if (!covered) return { kind: 'Unavailable', reason: 'SessionPolicyNotCovered', instrument: frame.instrument, date };
-    if (foreign) {
-      return { kind: 'Unavailable', reason: 'MarkMissing', instrument: foreign.instrument, date };
-    }
-    if (openedAfterClose) {
-      return { kind: 'Unavailable', reason: 'AwaitingClose', after: date, ...(input.nextSessionDate !== undefined && { due: input.nextSessionDate }) };
-    }
-    return {
-      kind: 'Unavailable',
-      reason: covered.resolution.kind === 'Missing' ? 'MarkMissing' : 'AcknowledgedUnavailable',
-      instrument: frame.instrument,
-      date,
-    };
-  };
-  const unavailable = unavailableResult();
-  // The frame's Mark values the Position only when one remains, it is Available, and it applies to every Lot.
-  const usableMark = lots.length > 0 && covered?.resolution.kind === 'Available' && !openedAfterClose && !foreign && !pastExpiration ? covered.resolution.mark : null;
-  const marked = <T>(of: (mark: Rational, source: NonNullable<typeof usableMark>) => T): CalculationResult<T> => {
+  const settlementDue = (): CalculationResult<never> => ({ kind: 'Unavailable', reason: 'SettlementDue', instrument: option!, expiration: option!.expiration });
+  // A figure that reads these Instruments' prices, in order, while a Position remains. Settlement Due answers first, then, for the held
+  // Instrument, AwaitingClose when a Lot was opened after its observation's close; otherwise the first Instrument without a price is named, with its date.
+  const readingOf = <T>(needs: readonly Instrument[], of: (...prices: PriceEvidence[]) => T): CalculationResult<T> => {
     if (lots.length === 0) return noRemainingPosition;
-    if (usableMark) return value(of(decimal(usableMark.price), usableMark));
-    return unavailable;
+    if (pastExpiration) return settlementDue();
+    const prices: PriceEvidence[] = [];
+    for (const instrument of needs) {
+      const reading = seenFor(instrument);
+      if (reading?.why === 'NotCovered') return { kind: 'Unavailable', reason: 'SessionPolicyNotCovered', instrument, date };
+      if (openedAfterClose && held && instrumentKey(instrument) === instrumentKey(held)) {
+        return { kind: 'Unavailable', reason: 'AwaitingClose', after: date, ...(input.nextSessionDate !== undefined && { due: input.nextSessionDate }) };
+      }
+      if (!reading?.priced) return { kind: 'Unavailable', reason: reading?.why === 'AcknowledgedUnavailable' ? 'AcknowledgedUnavailable' : 'MarkMissing', instrument, date };
+      prices.push(reading.priced);
+    }
+    return value(of(...prices));
   };
+  // A figure of the held Instrument's own price.
+  const marked = <T>(of: (mark: Rational, source: PriceEvidence) => T): CalculationResult<T> => readingOf([held!], (price) => of(decimal(price.price), price));
   // Facts about the remaining Position, shown only while one remains.
   const current = (v: Rational) => (lots.length === 0 ? noRemainingPosition : value(v));
   const remainingOpen = (mark: Rational) => quantity.mul(multiplier).mul(mark).sub(cost).sub(openingFees);
   const currentMarked = (mark: Rational) => realized.add(remainingOpen(mark));
-  const coverageOf = (): TradeEvaluation['coverage'] => {
-    if (!covered) return { kind: 'NotCovered' };
-    if (foreign) return { kind: 'Missing' };
-    const { resolution } = covered;
-    if (resolution.kind === 'Available') {
-      return { kind: 'Available', revisionId: resolution.mark.revisionId, revisionNumber: resolution.mark.revisionNumber };
-    }
-    return { kind: resolution.kind };
-  };
   const measure = (dollars: Rational): Measure => ({ dollars, planR: dollars.div(state.baseline.oneR) });
   // A Stop is crossed at or below it, a Target at or above it; the distance beyond is the Overrun (A42).
   const statusOf = (role: 'Stop' | 'Target', crossed: boolean): ConditionReading['status'] => {
@@ -356,35 +410,10 @@ export function evaluate(input: TradeEvaluationInput): TradeEvaluation {
     if (role === 'Stop') return 'Breached';
     return 'Reached';
   };
-  // An option Trade is read against two Marks: the contract's (`marked`) and the Underlying's (A110).
-  const underlyingFrame = input.underlyingFrame;
-  const underlyingStock: Instrument = { kind: 'Stock', symbol: option?.symbol ?? '' };
-  const underlyingInstrument: Instrument = underlyingFrame?.instrument ?? underlyingStock;
-  const underlyingDate = underlyingFrame ? ('resolution' in underlyingFrame ? underlyingFrame.tradingDate : underlyingFrame.date) : date;
-  // Like the contract's, the Underlying's frame values nothing unless it is for the Underlying itself and for
-  // the contract frame's own date and cutoff; otherwise its Mark is Missing for the Underlying.
-  const underlyingForeign =
-    underlyingFrame !== undefined &&
-    (instrumentKey(underlyingFrame.instrument) !== instrumentKey(underlyingStock) ||
-      underlyingDate !== date ||
-      ('resolution' in underlyingFrame && covered !== undefined && underlyingFrame.closeInstant !== covered.closeInstant));
-  const underlyingMark = !underlyingForeign && underlyingFrame && 'resolution' in underlyingFrame && underlyingFrame.resolution.kind === 'Available' ? underlyingFrame.resolution.mark : null;
-  const underlyingUnavailable = (): CalculationResult<never> => {
-    if (underlyingForeign) {
-      return { kind: 'Unavailable', reason: 'MarkMissing', instrument: underlyingStock, date };
-    }
-    if (underlyingFrame && !('resolution' in underlyingFrame)) {
-      return { kind: 'Unavailable', reason: 'SessionPolicyNotCovered', instrument: underlyingInstrument, date: underlyingDate };
-    }
-    const acknowledged = underlyingFrame && 'resolution' in underlyingFrame && underlyingFrame.resolution.kind === 'AcknowledgedUnavailable';
-    return { kind: 'Unavailable', reason: acknowledged ? 'AcknowledgedUnavailable' : 'MarkMissing', instrument: underlyingInstrument, date: underlyingDate };
-  };
-  const markedWithUnderlying = <T>(of: (mark: Rational, underlyingPrice: Rational, source: MarkEvidence) => T): CalculationResult<T> => {
-    if (lots.length === 0) return noRemainingPosition;
-    if (!usableMark) return unavailable;
-    if (!underlyingMark) return underlyingUnavailable();
-    return value(of(decimal(usableMark.price), decimal(underlyingMark.price), underlyingMark));
-  };
+  // An option Trade is read against two Marks: the contract's and the Underlying's (A110).
+  const underlyingInstrument: Instrument = { kind: 'Stock', symbol: option?.symbol ?? '' };
+  const underlyingSeen = option && seenFor(underlyingInstrument);
+  const underlyingMark = underlyingSeen?.priced ?? null;
   // A Stop lies below the Underlying for a Long Call and the Cash-Secured Put, above it for a Long Put.
   const stopBelow = option !== undefined && (option.right === 'Call') === (quantity.compare(ZERO) > 0);
   // One option condition read at the contract's Mark and the Underlying's price: the risk or reward the
@@ -421,7 +450,7 @@ export function evaluate(input: TradeEvaluationInput): TradeEvaluation {
         status: statusOf(role, crossed),
         distance: measure(atLeastZero(toward)),
         overrun: crossed ? measure(ZERO.sub(toward)) : null,
-        evidence: { instrument: frame.instrument, date, mark: source },
+        evidence: { instrument: held!, date, mark: source },
         trigger: { distance: atLeastZero(priceToward), beyond: crossed ? ZERO.sub(priceToward) : null },
       };
     }),
@@ -429,7 +458,7 @@ export function evaluate(input: TradeEvaluationInput): TradeEvaluation {
   const optionConditionOf = (role: 'Stop' | 'Target', index: number, basis: ConditionBasis): ConditionStatus => {
     if (basis.condition.kind === 'StructureValue') return conditionOf(role, index, basis.condition.price, 'StructureValue');
     // Only the contract's own Mark is absent (missing or acknowledged), not the Position or its session: the Underlying's Mark still reads.
-    const contractMarkAbsent = lots.length > 0 && covered !== undefined && !foreign && !openedAfterClose && !pastExpiration && !usableMark;
+    const contractMarkAbsent = lots.length > 0 && heldSeen !== undefined && heldSeen.why !== 'NotCovered' && !openedAfterClose && !pastExpiration && !heldSeen.priced;
     const underlyingOnly = contractMarkAbsent && underlyingMark ? optionTriggerOf(role, decimal(basis.condition.price), decimal(underlyingMark.price)) : undefined;
     return {
       id: `${role.toLowerCase()}-${index + 1}`,
@@ -440,16 +469,16 @@ export function evaluate(input: TradeEvaluationInput): TradeEvaluation {
         underlyingReading: {
           status: statusOf(role, underlyingOnly.crossed),
           trigger: underlyingOnly.underlying,
-          evidence: { instrument: underlyingInstrument, date: underlyingDate, mark: underlyingMark },
+          evidence: { instrument: underlyingInstrument, date, mark: underlyingMark },
         },
       }),
-      result: markedWithUnderlying((mark, price, source): ConditionReading => {
-        const r = optionReadingOf(role, decimal(basis.condition.price), basis.valueAtExpiration!, mark, price);
+      result: readingOf([held!, underlyingInstrument], (contract, underlyingPrice): ConditionReading => {
+        const r = optionReadingOf(role, decimal(basis.condition.price), basis.valueAtExpiration!, decimal(contract.price), decimal(underlyingPrice.price));
         return {
           status: statusOf(role, r.crossed),
           distance: measure(r.amount),
           overrun: r.overrun && measure(r.overrun),
-          evidence: { instrument: underlyingInstrument, date: underlyingDate, mark: source },
+          evidence: { instrument: underlyingInstrument, date, mark: underlyingPrice },
           underlying: r.underlying,
           trigger: r.underlying,
         };
@@ -492,7 +521,7 @@ export function evaluate(input: TradeEvaluationInput): TradeEvaluation {
   });
   const maximumIncrementalReward = ():CalculationResult<Rational> => {
     if (lots.length === 0) return noRemainingPosition;
-    if (pastExpiration) return unavailable;
+    if (pastExpiration) return settlementDue();
     if (!option || !strike || option.right === 'Call') return unboundedReward();
     return marked((mark) => (short ? ZERO.sub(quantity).mul(multiplier).mul(mark) : quantity.mul(multiplier).mul(strike.sub(mark))));
   };
@@ -500,17 +529,15 @@ export function evaluate(input: TradeEvaluationInput): TradeEvaluation {
   // valuation (A122).
   const expirationValueAtUnderlyingClose = (): CalculationResult<ExpirationValueAtClose> => {
     if (option === undefined) return { kind: 'NotApplicable', reason: 'NoOptionExpirationAnchor' };
-    if (lots.length === 0) return noRemainingPosition;
-    if (pastExpiration) return unavailable;
-    if (!underlyingMark) return underlyingUnavailable();
-    const underlyingPrice = decimal(underlyingMark.price);
     const exposureLots = state.positions.flatMap((p) =>
       p.instrument.kind === 'Option'
         ? p.openLots.map((l) => ({ instrument: p.instrument as OptionInstrument, quantity: l.quantity, basis: l.price, unconsumedOpeningFee: l.unconsumedOpeningFee }))
         : [],
     );
-    const view = currentExpirationView({ lots: exposureLots, realizedToDate: realized });
-    return value({ underlyingPrice, value: expirationValueAt(view, underlyingPrice) });
+    return readingOf([underlyingInstrument], (underlying) => {
+      const underlyingPrice = decimal(underlying.price);
+      return { underlyingPrice, value: expirationValueAt(currentExpirationView({ lots: exposureLots, realizedToDate: realized }), underlyingPrice) };
+    });
   };
   const rewardRiskNowOf = (): CalculationResult<Rational> => {
     if (ongoingRiskToStop.kind !== 'Value') return ongoingRiskToStop;
@@ -570,7 +597,6 @@ export function evaluate(input: TradeEvaluationInput): TradeEvaluation {
   return {
     kind: 'Evaluated',
     valuationDate: date,
-    coverage: coverageOf(),
     openQuantity: current(quantity),
     openCost: current(cost),
     unconsumedOpeningFees: current(openingFees),
@@ -601,13 +627,15 @@ export function evaluate(input: TradeEvaluationInput): TradeEvaluation {
         ? [{ instrument: p.instrument, quantity: p.quantity, expiration: p.instrument.expiration, status: contractStatusOf(p.instrument) === 'Live' ? 'NotYetDue' : 'Due' }]
         : [],
     ),
-    observation: { instrument: frame.instrument, tradingDate: date, mark: usableMark },
+    instruments: [...seen.values()].map((s): InstrumentEntry => {
+      const { instrument, standing, servesPlannedLegs } = state.watched.find((w) => instrumentKey(w.instrument) === instrumentKey(s.instrument))!;
+      return { instrument, standing, servesPlannedLegs, price: s.price };
+    }),
     deviations: [],
     coveredSubtotal: null,
     atEntry: atEntryOf(atEntryLots, state.baseline, multiplier,state.baseline.oneR),
     planBaseline: { kind: 'Value', value: state.baseline },
     oneR: value(state.baseline.oneR),
     entryQuality: state.entryQuality,
-    ...(!foreign && covered && covered.resolution.kind !== 'Available' && covered.resolution.stale && { staleContext: covered.resolution.stale }),
   };
 }

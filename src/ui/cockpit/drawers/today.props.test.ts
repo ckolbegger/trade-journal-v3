@@ -274,7 +274,8 @@ describe('Today drawer: the Marks table (W29)', () => {
       expect(screen.getByRole('table').compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     };
     const view = withColumns(openAt('2026-10-15', '2026-10-15T20:00:00Z'), '2026-10-15', '2026-10-14');
-    drawer({ ...view, current: { ...view.current, evaluation: { ...view.current.evaluation, staleContext: stale } } }, replay);
+    const staleHeld = view.current.evaluation.instruments.map((i) => (i.standing === 'UnderlyingOnly' ? i : { ...i, price: { kind: 'None' as const, reason: 'NotSavedYet' as const, olderMark: stale } }));
+    drawer({ ...view, current: { ...view.current, evaluation: { ...view.current.evaluation, instruments: staleHeld } } }, replay);
     underTable('Stale context: $51.80 from Wed Oct 14 close (stale, not used in any current figure)');
     cleanup();
 
@@ -307,6 +308,12 @@ describe('Today drawer: the Marks table (W29)', () => {
     it('should note both acknowledged Marks in the table order, the Underlying first', () => {
       drawer(fridayView({ markResolution: acknowledged, underlyingMarkResolution: acknowledged }));
       expect(noteTexts()).toEqual([UNDERLYING_NOTE, CONTRACT_NOTE]);
+    });
+
+    it('should note the acknowledged contract Mark when a provisional valuation requires no Instrument, as for a contract past its expiration', () => {
+      const view = fridayView({ markResolution: acknowledged });
+      drawer({ ...view, current: { ...view.current, evaluation: { ...view.current.evaluation, instruments: [] } } });
+      expect(noteTexts()).toEqual([CONTRACT_NOTE]);
     });
 
     it("should note a stock Trade's acknowledged Mark", () => {

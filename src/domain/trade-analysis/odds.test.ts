@@ -23,11 +23,10 @@ function evaluateAt(series: ReplayTestSeries, date: string): TradeEvaluation {
   if (state.kind !== 'Derived') throw new Error(`expected Derived, got ${JSON.stringify(state)}`);
   const held = state.positions[0]?.instrument ?? series.record.plan.legs[0]!.instrument;
   const heldPrice = series.held[i] ?? null;
-  if (held.kind === 'Stock') return evaluate({ state, frame: frameOf(held, date, heldPrice) });
+  if (held.kind === 'Stock') return evaluate({ state, observations: [frameOf(held, date, heldPrice)] });
   return evaluate({
     state,
-    frame: frameOf(held, date, heldPrice),
-    underlyingFrame: frameOf({ kind: 'Stock', symbol: series.record.plan.underlying }, date, series.underlying[i] ?? null),
+    observations: [frameOf(held, date, heldPrice), frameOf({ kind: 'Stock', symbol: series.record.plan.underlying }, date, series.underlying[i] ?? null)],
   });
 }
 

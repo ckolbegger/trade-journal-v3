@@ -84,7 +84,9 @@ function riskRewardOf(state: DerivedTradeState, evaluation: TradeEvaluation): Ri
   const reward = evaluation.incrementalRewardToTarget;
   if (risk.kind !== 'Value') return risk as RiskReward;
   if (reward.kind !== 'Value') return reward as RiskReward;
-  if (risk.kind !== 'Value' || reward.kind !== 'Value' || evaluation.observation.mark === null) throw new Error('A pressure input is neither a Value nor Unavailable');
+  // The held Instrument's price: a Value risk and reward mean it was priced.
+  const price = evaluation.instruments.find((i) => i.standing !== 'UnderlyingOnly')?.price;
+  if (risk.kind !== 'Value' || reward.kind !== 'Value' || (price?.kind !== 'Mark' && price?.kind !== 'ProvisionalPrice')) throw new Error('A pressure input is neither a Value nor Unavailable');
   const lots = state.positions.flatMap((p) => p.openLots);
   // Each role's headline condition (A197), the one `evaluate`'s own headline measures.
   const stop = measurementOf(headlineBasisOf(state.baseline.stopBasis));
@@ -99,7 +101,7 @@ function riskRewardOf(state: DerivedTradeState, evaluation: TradeEvaluation): Ri
       rewardNow: reward.value,
       riskAtEntry: sum(lots.map((l) => l.quantity.mul(multiplier).mul(l.price.sub(stop)))),
       rewardAtEntry: sum(lots.map((l) => l.quantity.mul(multiplier).mul(target.sub(l.price)))),
-      move: quantity.mul(decimal(evaluation.observation.mark.price).sub(averageCost)).compare(ZERO),
+      move: quantity.mul(decimal(price.price).sub(averageCost)).compare(ZERO),
     },
   };
 }

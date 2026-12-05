@@ -173,7 +173,7 @@ describe('Mark-to-Market Valuation (P77, P78, P80)', () => {
     expect(requests).toEqual([]);
     // Source: trade-views/current-evaluation.test.ts, 'Open views outside session-policy coverage'.
     const notCovered = { kind: 'Unavailable', reason: 'SessionPolicyNotCovered', instrument: { kind: 'Stock', symbol: 'XYZ' }, date: '2029-01-03' };
-    expect(valuation.evaluation.coverage).toEqual({ kind: 'NotCovered' });
+    expect(valuation.evaluation.instruments.map((i) => i.price)).toEqual([{ kind: 'None', reason: 'OutsideCoverage' }]);
     expect(valuation.evaluation).toEqual(
       expect.objectContaining({
         marketValue: notCovered,

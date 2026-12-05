@@ -450,9 +450,9 @@ function evaluationOf(state: DerivedTradeState, session: ReplaySessionInput, rec
   const held = state.positions.find((p) => p.openLots.length > 0)?.instrument;
   const instrument = held ?? state.positions[0]?.instrument ?? record.plan.legs[0]!.instrument;
   const frame = frameFor(instrument, session);
-  const evaluation =
-    instrument.kind === 'Stock'
-      ? evaluate({ state, frame })
-      : evaluate({ state, frame, underlyingFrame: frameFor({ kind: 'Stock', symbol: record.plan.underlying }, session) });
+  const evaluation = evaluate({
+    state,
+    observations: instrument.kind === 'Stock' ? [frame] : [frame, frameFor({ kind: 'Stock', symbol: record.plan.underlying }, session)],
+  });
   return { held, evaluation };
 }

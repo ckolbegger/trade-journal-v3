@@ -141,16 +141,14 @@ describe("evaluate: Max reward's R (W6, revision 89)", () => {
     // O-S after S1 at a put Mark of 0.80: Max reward $160.00 over 1R $360.00 is 4/9 R; Worst case $8,840.00 has its R beside it.
     const put = evaluate({
       state: derivedOf(osRecord([OS_S1]), DATE.mon),
-      frame: available(OS_CONTRACT, DATE.mon, CLOSE.mon, '0.80'),
-      underlyingFrame: available(MNO, DATE.mon, CLOSE.mon, '47.00'),
+      observations: [available(OS_CONTRACT, DATE.mon, CLOSE.mon, '0.80'), available(MNO, DATE.mon, CLOSE.mon, '47.00')],
     });
     expect(put.maximumIncrementalRewardInPlanR).toEqual({ kind: 'Value', value: Rational.of(4n, 9n) });
     expect(put.worstCaseOngoingRiskInPlanR.kind).toBe('Value');
     // A long Call's reward has no ceiling, so there is no R to give.
     const call = evaluate({
       state: derivedOf(oc3Record([OC3_BUY]), DATE.mon),
-      frame: available(CALL, DATE.mon, CLOSE.mon, '2.10'),
-      underlyingFrame: available(XYZ, DATE.mon, CLOSE.mon, '56.00'),
+      observations: [available(CALL, DATE.mon, CLOSE.mon, '2.10'), available(XYZ, DATE.mon, CLOSE.mon, '56.00')],
     });
     expect(call.maximumIncrementalRewardInPlanR).toMatchObject({ kind: 'Unbounded', direction: 'Above' });
   });

@@ -80,7 +80,7 @@ describe('I7.15 Underlying Mark Missing and dated line', () => {
     // The Detail's heading is `At ${shortDate(tradingDate)} close`, so the read-model date and the label function give
     // "At Mon Oct 12 close"; the dated line's Mark is the call's Monday Mark.
     expect(`At ${shortDate(view.datedLine!.tradingDate)} close`).toBe('At Mon Oct 12 close');
-    expect(view.datedLine!.evaluation.observation.mark).toEqual(expect.objectContaining({ price: '2.2' }));
+    expect(view.datedLine!.evaluation.instruments[0]!.price).toEqual(expect.objectContaining({ price: '2.2' }));
     const line = view.datedLine!.evaluation;
     if (line.kind !== 'Evaluated') throw new Error('the dated line has no evaluation');
     // 2 contracts at 2.20 are worth 440.00; the cost was 400.00 and the fees 1.30.
@@ -88,6 +88,6 @@ describe('I7.15 Underlying Mark Missing and dated line', () => {
     expect(line.remainingOpenPnl).toEqual(value('38.70'));
     const item = (await openItem(app, tradeId)).current.datedLine;
     expect(item?.tradingDate).toBe(MONDAY_DATE);
-    expect(item?.evaluation.observation.mark).toEqual(expect.objectContaining({ price: '2.2' }));
+    expect(item?.evaluation.instruments[0]!.price).toEqual(expect.objectContaining({ price: '2.2' }));
   }, 60_000);
 });

@@ -757,14 +757,11 @@ describe('Save Marks (P37, A155)', () => {
 });
 
 const value = (n: bigint, d = 1n) => ({ kind: 'Value' as const, value: Rational.of(n, d) });
-const XYZ_SYMBOL = { kind: 'Stock' as const, symbol: 'XYZ' };
 // T-A's card as the save result evaluates it, with XYZ 52.00.
 const EVALUATED = {
   kind: 'Evaluated',
   conditions: [],
   valuationDate: MONDAY,
-  coverage: { kind: 'Available', revisionId: 'r1', revisionNumber: 1 },
-  observation: { instrument: XYZ_SYMBOL, tradingDate: MONDAY, mark: { revisionId: 'r1', revisionNumber: 1, price: '52.00' } },
   currentMarkedPnl: value(582n),
   currentMarkedPnlInPlanR: value(582n, 250n),
   ongoingRiskToStop: value(400n),

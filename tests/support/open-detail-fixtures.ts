@@ -55,6 +55,13 @@ export interface OpenDetailOptions {
   readonly journal?: readonly TradeDetailNarrativeItem[];
 }
 
+// The Trade's state at a valuation date, which evaluate dates its observations from.
+function derivedAt(record: TradeAnalysisRecord, valuationDate: string) {
+  const derived = derive({ record, valuationDate });
+  if (derived.kind !== 'Derived') throw new Error('incoherent fixture');
+  return derived;
+}
+
 export function openDetailOf(positionChanges: readonly PositionChangeFact[], options: OpenDetailOptions = {}): OpenTradeDetail {
   const record: TradeAnalysisRecord = {
     ...referenceRecord(positionChanges, options.storedLifecycle ?? 'Open'),
@@ -98,10 +105,9 @@ export function openDetailOf(positionChanges: readonly PositionChangeFact[], opt
     current: {
       expectedMarkDate: '2026-10-12',
       markResolution: { kind: 'Missing' },
-      coverage: [{ instrument: { kind: 'Stock', symbol: record.plan.underlying }, coverage: { kind: 'Missing' } }],
       evaluation: evaluate({
-        state: derived,
-        frame: { instrument: { kind: 'Stock', symbol: record.plan.underlying }, tradingDate: '2026-10-12', closeInstant: '2026-10-12T20:00:00Z', resolution: { kind: 'Missing' } },
+        state: derivedAt(record, '2026-10-12'),
+        observations: [{ instrument: { kind: 'Stock', symbol: record.plan.underlying }, tradingDate: '2026-10-12', closeInstant: '2026-10-12T20:00:00Z', resolution: { kind: 'Missing' } }],
       }),
     },
   };
@@ -112,9 +118,7 @@ export function openDetailOf(positionChanges: readonly PositionChangeFact[], opt
 export function openDetailAt(positionChanges: readonly PositionChangeFact[], frame: MarkFrame, options: OpenDetailOptions = {}): OpenTradeDetail {
   const base = openDetailOf(positionChanges, options);
   const record = referenceRecord(positionChanges, options.storedLifecycle ?? 'Open');
-  const derived = derive({ record });
-  if (derived.kind !== 'Derived') throw new Error('incoherent fixture');
-  const evaluation = evaluate({ state: derived, frame: observationFrame(frame) });
+  const evaluation = evaluate({ state: derivedAt(record, frame.tradingDate), observations: [observationFrame(frame)] });
   const datedLine = datedLineOf(record, frame, evaluation);
   const { resolution } = frame;
   const mark =
@@ -127,7 +131,6 @@ export function openDetailAt(positionChanges: readonly PositionChangeFact[], fra
       expectedMarkDate: frame.tradingDate,
       markResolution: resolution,
       ...(mark && { mark }),
-      coverage: [{ instrument: evaluation.observation.instrument, coverage: evaluation.coverage }],
       evaluation,
       ...(datedLine && { datedLine }),
     },
@@ -136,11 +139,9 @@ export function openDetailAt(positionChanges: readonly PositionChangeFact[], fra
 
 // The Open Detail when the as-of date lies outside session-policy coverage: no Expected Mark Date, no frame (decision 54).
 export function openDetailUncovered(positionChanges: readonly PositionChangeFact[], date: string, options: OpenDetailOptions = {}): OpenTradeDetail {
-  const derived = derive({ record: referenceRecord(positionChanges, options.storedLifecycle ?? 'Open') });
-  if (derived.kind !== 'Derived') throw new Error('incoherent fixture');
   const instrument = { kind: 'Stock', symbol: 'XYZ' } as const;
-  const evaluation = evaluate({ state: derived, frame: { instrument, date } });
-  return { ...openDetailOf(positionChanges, options), current: { coverage: [{ instrument, coverage: evaluation.coverage }], evaluation } };
+  const evaluation = evaluate({ state: derivedAt(referenceRecord(positionChanges, options.storedLifecycle ?? 'Open'), date), observations: [{ kind: 'NotCovered', instrument, date }] });
+  return { ...openDetailOf(positionChanges, options), current: { evaluation } };
 }
 
 // The Detail of a Trade whose recorded facts cannot be replayed: only stored values and the findings.

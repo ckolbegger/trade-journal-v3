@@ -60,8 +60,8 @@ async function readB(app: Application, tradeId: string) {
   // No dated line, and no figure uses 51.20 (100 shares at it would be 5,120).
   expect(view.current.datedLine).toBeUndefined();
   expect(view.current.mark).toBeUndefined();
-  expect(evaluation.observation.mark).toBeNull();
-  const figuresOnly = JSON.stringify({ item: { ...item, markResolution: undefined }, evaluation: { ...evaluation, staleContext: undefined } }, (_k, v: unknown) =>
+  expect(evaluation.instruments.map((i) => i.price.kind)).toEqual(['None']);
+  const figuresOnly = JSON.stringify({ item: { ...item, markResolution: undefined }, evaluation: { ...evaluation, instruments: undefined } }, (_k, v: unknown) =>
     typeof v === 'bigint' ? v.toString() : v,
   );
   expect(figuresOnly).not.toMatch(/5120|51\.2/);

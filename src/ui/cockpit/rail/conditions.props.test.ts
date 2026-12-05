@@ -130,8 +130,7 @@ describe('Conditions card (W5, W6)', () => {
         ...base.current,
         evaluation: {
           ...base.current.evaluation,
-          coverage: { kind: 'NotCovered' as const },
-          conditions: base.current.evaluation.conditions.map((c) => ({ ...c, result: { kind: 'Unavailable' as const, reason: 'SessionPolicyNotCovered' as const, instrument: base.current.evaluation.observation.instrument, date: '2026-10-13' } })),
+          conditions: base.current.evaluation.conditions.map((c) => ({ ...c, result: { kind: 'Unavailable' as const, reason: 'SessionPolicyNotCovered' as const, instrument: base.current.evaluation.instruments[0]!.instrument, date: '2026-10-13' } })),
         },
       },
     };

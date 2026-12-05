@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { derive, type DerivedTradeState } from '../../domain/trade-analysis/index.ts';
-import { evaluate, type ObservationFrame, type UncoveredObservation } from '../../domain/trade-analysis/evaluate.ts';
+import { evaluate, type InstrumentObservation, type ObservationFrame } from '../../domain/trade-analysis/evaluate.ts';
 import { PC1, PC2, referenceRecord } from '../../domain/trade-analysis/reference-trade.ts';
 import { Rational } from '../../domain/values/index.ts';
 import { attentionOf, byAttention, type Attention } from './attention.ts';
@@ -28,7 +28,7 @@ const XYZ = { kind: 'Stock', symbol: 'XYZ' } as const;
 const MONDAY_CLOSE = '2026-10-12T20:00:00Z';
 
 function state(): DerivedTradeState {
-  const result = derive({ record: referenceRecord([PC1, PC2]) });
+  const result = derive({ record: referenceRecord([PC1, PC2]), valuationDate: '2026-10-12' });
   if (result.kind !== 'Derived') throw new Error(`expected Derived, got ${result.kind}`);
   return result;
 }
@@ -36,11 +36,11 @@ function state(): DerivedTradeState {
 const frame = (resolution: ObservationFrame['resolution'], closeInstant = MONDAY_CLOSE): ObservationFrame => ({ instrument: XYZ, tradingDate: '2026-10-12', closeInstant, resolution });
 const missing = frame({ kind: 'Missing' });
 const acknowledged = frame({ kind: 'AcknowledgedUnavailable' });
-const uncovered: UncoveredObservation = { instrument: XYZ, date: '2026-10-12' };
+const uncovered: InstrumentObservation = { kind: 'NotCovered', instrument: XYZ, date: '2026-10-12' };
 // PC2 (15:00Z) is bought after this close, so the Mark does not value it.
 const earlyClose = frame({ kind: 'Available', mark: { revisionId: 'm1', revisionNumber: 1, price: '52.00' } }, '2026-10-12T14:30:00Z');
 
-const attentionFor = (observation: ObservationFrame | UncoveredObservation) => attentionOf(state(), evaluate({ state: state(), frame: observation }), []);
+const attentionFor = (observation: InstrumentObservation) => attentionOf(state(), evaluate({ state: state(), observations: [observation] }), []);
 
 describe('risk and reward as Calculation Results (P66)', () => {
   it('should return the close not yet in as Unavailable AwaitingClose in the pressure', () => {

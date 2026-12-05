@@ -114,7 +114,7 @@ const cardOf = (underlying: string, index = 0) => screen.getAllByRole('button', 
 const meterIn = (card: HTMLElement) => within(card).getByRole('img');
 
 // The figures the "Now" box reads of an open card; every other evaluation field is out of this screen's sight.
-const evaluationOf = { kind: 'Evaluated', conditions: [], valuationDate: MONDAY, observation: { instrument: { kind: 'Stock', symbol: 'DEF' }, tradingDate: MONDAY, mark: { revisionId: 'r1', revisionNumber: 1, price: '52.00' } }, currentMarkedPnl: value(990n), worstCaseOngoingRisk: value(5000n), worstCaseOngoingRiskInPlanR: value(20n), maximumIncrementalReward: { kind: 'Unbounded', direction: 'Above' }, realizedToDate: value(0n), remainingOpenPnl: value(990n), rewardRiskNow: value(3n), planBaseline: { kind: 'Value', value: { rewardRiskRatio: rational(12n, 5n) } }, atEntry: null } as unknown as DailyTradeReview['evaluation'];
+const evaluationOf = { kind: 'Evaluated', conditions: [], valuationDate: MONDAY, currentMarkedPnl: value(990n), worstCaseOngoingRisk: value(5000n), worstCaseOngoingRiskInPlanR: value(20n), maximumIncrementalReward: { kind: 'Unbounded', direction: 'Above' }, realizedToDate: value(0n), remainingOpenPnl: value(990n), rewardRiskNow: value(3n), planBaseline: { kind: 'Value', value: { rewardRiskRatio: rational(12n, 5n) } }, atEntry: null } as unknown as DailyTradeReview['evaluation'];
 
 describe('Review card: the meter (W51)', () => {
   it('should draw the open card meter in its Now box from the walk reading, named as its header meter is', async () => {

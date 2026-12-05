@@ -116,8 +116,7 @@ export function optionOpenDetail(which: OptionTradeName, positionChanges: readon
   const contract = contractOf(which);
   const evaluation = evaluate({
     state: derived,
-    frame: frameOf(contract, frames, frames.contractMark),
-    underlyingFrame: frameOf({ kind: 'Stock', symbol: record.plan.underlying }, frames, frames.underlyingMark),
+    observations: [frameOf(contract, frames, frames.contractMark), frameOf({ kind: 'Stock', symbol: record.plan.underlying }, frames, frames.underlyingMark)],
   });
   return {
     ...planned,
@@ -153,7 +152,6 @@ export function optionOpenDetail(which: OptionTradeName, positionChanges: readon
       ...(frames.underlyingMark !== undefined && {
         underlyingMark: { source: 'Manual' as const, revisionId: `mark-${record.plan.underlying}`, revisionNumber: 1, price: frames.underlyingMark, savedAt: frames.closeInstant },
       }),
-      coverage: [{ instrument: evaluation.observation.instrument, coverage: evaluation.coverage }],
       evaluation,
     },
   };
@@ -167,7 +165,7 @@ export function optionClosedDetail(which: OptionTradeName, positionChanges: read
   const date = undated.derived.terminalTime.slice(0, 10);
   const { derived, planned } = plannedPart(which, record, date);
   const contract = contractOf(which);
-  const evaluation = evaluate({ state: derived, frame: { instrument: contract, date }, underlyingFrame: { instrument: { kind: 'Stock', symbol: record.plan.underlying }, date } });
+  const evaluation = evaluate({ state: derived, observations: [{ kind: 'NotCovered', instrument: contract, date }, { kind: 'NotCovered', instrument: { kind: 'Stock', symbol: record.plan.underlying }, date }] });
   return {
     ...planned,
     summary: derived.summary,
@@ -188,7 +186,7 @@ export function optionClosedDetail(which: OptionTradeName, positionChanges: read
     findings: derived.findings,
     journal: [],
     ...(derived.nextExpiration && { expirationLine: { status: 'Expired' as const, date: derived.nextExpiration.date } }),
-    current: { coverage: [{ instrument: evaluation.observation.instrument, coverage: evaluation.coverage }], evaluation },
+    current: { evaluation },
     terminalDisposition: derived.terminalDisposition,
     optionDispositionTiming: derived.optionDispositionTiming,
     ...(closeReason && { closeReason }),

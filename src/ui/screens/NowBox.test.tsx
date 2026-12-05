@@ -33,7 +33,6 @@ function evaluation(over: Record<string, unknown> = {}): Evaluation {
   return {
     kind: 'Evaluated',
     valuationDate: '2026-11-16',
-    observation: { instrument: symbol, tradingDate: '2026-11-16', mark: { revisionId: 'r1', revisionNumber: 1, price: '45.10' } },
     conditions: [
       condition('Stop', '47.00', { distance: rational(480n, 100n), beyond: null }),
       condition('Target', '54.50', { distance: rational(270n, 100n), beyond: null }),
@@ -97,7 +96,7 @@ describe('the "Now" box (T95.17)', () => {
 
     const gone = { kind: 'Unavailable', reason: 'MarkMissing', instrument: symbol, date: '2026-11-16' };
     const waiting = trade({
-      evaluation: evaluation({ currentMarkedPnl: gone, observation: { instrument: symbol, tradingDate: '2026-11-16', mark: null } }),
+      evaluation: evaluation({ currentMarkedPnl: gone }),
       datedLastClose: { tradingDate: '2026-11-13', evaluation: evaluation({ valuationDate: '2026-11-13' }), meter: meter() },
     });
     const dated = render(<Box trade={waiting} />);
@@ -408,7 +407,7 @@ describe('the "Now" box (T95.17)', () => {
   it('should read every figure from the dated close while the Review Date Marks are not saved', () => {
     const gone = { kind: 'Unavailable', reason: 'MarkMissing', instrument: symbol, date: '2026-11-16' };
     const waiting = trade({
-      evaluation: evaluation({ currentMarkedPnl: gone, worstCaseOngoingRisk: gone, worstCaseOngoingRiskInPlanR: gone, observation: { instrument: symbol, tradingDate: '2026-11-16', mark: null } }),
+      evaluation: evaluation({ currentMarkedPnl: gone, worstCaseOngoingRisk: gone, worstCaseOngoingRiskInPlanR: gone }),
       datedLastClose: { tradingDate: '2026-11-13', evaluation: evaluation({ valuationDate: '2026-11-13', worstCaseOngoingRisk: value(4000n), worstCaseOngoingRiskInPlanR: value(20n, 3n), ongoingRiskToStop: value(1100n) }), meter: meter() },
       replay: replayOf([], { sessions: [{ date: '2026-11-13', marks: [markOf(symbol, '47.00', -90n)] }, { date: '2026-11-16', marks: [{ instrument: symbol, resolution: { kind: 'Missing' }, change: null }] }] }) as never,
     });

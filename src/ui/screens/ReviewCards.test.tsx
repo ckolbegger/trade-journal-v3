@@ -131,8 +131,6 @@ function tradeReview(walked: WalkedTrade, over: Partial<DailyTradeReview> = {}):
       kind: 'Evaluated',
       conditions: [],
       valuationDate: '2026-10-12',
-      coverage: { kind: 'Available', revisionId: 'r1', revisionNumber: 1 },
-      observation: { instrument: symbol, tradingDate: '2026-10-12', mark: { revisionId: 'r1', revisionNumber: 1, price: '52.00' } },
       currentMarkedPnl: value(582n),
       currentMarkedPnlInPlanR: value(582n, 250n),
       ongoingRiskToStop: value(400n),
