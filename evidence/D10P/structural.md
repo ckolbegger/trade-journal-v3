@@ -564,3 +564,27 @@ Main session's rulings (for the final report):
 ocr of T10P.20 (session c3392ac8): complete, 6 files, no findings. `evidence/D10P/ocr/T10P.20-ed0fb366.json`.
 
 **Suite run `t10p.20`** (at `ed0fb366`; browser-auto `e03c8d3b` chose the full tier: "first matching path since e03c8d3b: e2e/d10p/open-order.spec.ts"): unit 293 files / 3584 tests pass; integration 182 / 472 pass; browser-1 129 pass (6.5 m), browser-2 79 pass (5.0 m), browser-3 55 pass (3.7 m), browser-4 193 pass, 4 skipped (6.1 m), browser-5 73 pass (2.0 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
+
+## T10P.21 — Trade Detail shows the meter while settlement is due (Full)
+
+Commit `3dbd1b82` (6 files). Base `a4084fcc`. Three integration cases (`tests/integration/d10p/meter-due.test.ts`) and one UI case (`conditions.props.test.ts`). Valid reds: integration case 1 (`expected undefined to be defined`, the Replay's meter dropped while due) and the UI case (no meter image). **First-run passes, flagged:** case 2 (the empty track from Friday's completion; mutation: the drop put back in `meterOf`; failed 1 of 3) and case 3 (from Provisional Prices during Friday's session; mutation: `current.meter` undefined while provisional; failed 1 of 3); first failure lines not captured; restored. Three invalid reds from the subagent's own setup are marked in the log. The `settlement.length > 0` drop in `meterOf` is gone (its own `valueTrade` stays, Q6); the Conditions card's own drop while due (`openProps`) is gone too, so the meter shows with the "no longer measured" note. Unit 2727 to 2728; integration 472 to 475; no snapshot, view field or type changed. On screen: Trade Detail now shows the meter beside the Settlement Due panel (its sentence, for example "P&L +$248.70, past the Target by $0.00. Stop −$351.30, Target +$248.70."); no words changed; nothing shortened under P137. Browser: `e2e/d10p/meter-due.spec.ts` 4 pass (1280, 375, 320 with axe via `expectAccessible`, and the provisional case); with the five specs-to-run files and three grep hits, 21 pass in all (per-file counts partly given).
+
+Main session's rulings (for the final report):
+- **The Settlement Due panel first shows at Friday's completion (16:30), not "Sat Nov 21"** as section T10P.21 guessed ("the task confirms it"): settlement is read from the Expected Mark Date's Marks, and D7's spec shows the panel on Friday at 17:00. The spec checks the empty track at Fri 16:40 and the provisional meter during Friday's session (not yet due, no panel). Accepted.
+- **A second drop lived in the UI** (`conditions.props.ts`, `openProps`); removing it is part of the planned change (Q17 (b)). Accepted.
+- The browser grep's other hits (`e2e/d4/expected-mark`, `e2e/d11/provisional`, `e2e/d7s/responsive-a11y`, `e2e/d8p/responsive-a11y`) run in the suite run `t10p.21`.
+
+## T10P.21
+
+ocr of T10P.21 (session d63fe587): complete, 5 files, 1 finding. `evidence/D10P/ocr/T10P.21-3dbd1b82.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| low | test | `tests/integration/d10p/meter-due.test.ts:100-101` | The provisional-session case should also assert the row has no settlement, so it fails if Settlement Due appeared before Friday's completion | Doubtful: the planned case asks only for the provisional meter; the 16:40 case pins the boundary (`row.settlement` length 1); this commit doesn't change settlement timing; hardening only | no bug task: a Doubtful finding becomes one only when its defect can happen in the app today |
+
+### Process deviations noted by the main session (for the final report)
+
+- For T10P.14-D1, T10P.16-B1 and T10P.19-D1 the main session ran the follow-on's ocr review and the suite run side by side, against the handoff's rule ("start a task's run only after its ocr reviews ... are clean; don't run ocr and the suite side by side"). Each of those reviews came back clean, so no run had to be repeated. From T10P.21 on, the order is kept.
+- T10P.16's stopped subagent was resumed with the ruling (SendMessage) instead of a fresh `tdd-task`, against "don't resume an old subagent". Its work is recorded above as T10P.16.
+
+**Suite run `t10p.21`** (at `3dbd1b82`; browser-auto `a4084fcc` chose the full tier: "first matching path since a4084fcc: e2e/d10p/meter-due.spec.ts"): unit 293 files / 3585 tests pass; integration 183 / 475 pass; browser-1 129 pass (6.8 m), browser-2 79 pass (4.9 m), browser-3 55 pass (3.9 m), browser-4 193 pass, 4 skipped (6.2 m), browser-5 77 pass (2.3 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.

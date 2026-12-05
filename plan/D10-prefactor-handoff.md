@@ -235,7 +235,9 @@ The main session saves the reports itself (`implementing.md`, "Final report"). A
 ### Notes for later tasks
 
 - For every task: the removal greps in sections 3 and 4 were dry-run on the tree at drafting; a hit the breakdown assigns to a later task is expected until that task.
+- From T10P.16: `grep -nE 'provisionalMeterOf|function meterOf' src/coordinators/trade-views/trade-views.ts` prints the `function meterOf` line while Q6 is open (`replayTrade` keeps its own `valueTrade` for the meter); an answer of (b) or (c) becomes T10P.16-D1.
+- For the gate's critic: T10P.20's browser spec runs on D11's CONNECTED book, not the section's Long 100 @ $50.00 pair; T10P.21 found the Settlement Due panel shows from Friday's completion, not Saturday.
 
 ### Open questions
 
-- None.
+- Q6 (T10P.16), asked 2026-12-05: keep Trade Detail's second valuation of the Trade for the meter (recommended), have the Replay carry today's figures, or build the meter in `getTradeDetail` (`evidence/D10P/DECISIONS-PENDING.md`).
