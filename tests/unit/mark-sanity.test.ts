@@ -121,4 +121,16 @@ describe('MarketData mark-sanity module (W2-05)', () => {
       'AAPL@2026-11-27=204.00',
     ]);
   });
+
+  it('rejects negative or non-numeric Option marks with an explicit Error status', () => {
+    const optRef = fromInteger(2);
+    expect(checkOptionMarkSanity('-1.00', optRef)).toEqual({
+      status: 'Error',
+      message: 'Enter a valid non-negative option price (e.g., 2.50).',
+    });
+    expect(checkOptionMarkSanity('not-a-number', optRef)).toEqual({
+      status: 'Error',
+      message: 'Enter a valid non-negative option price (e.g., 2.50).',
+    });
+  });
 });
