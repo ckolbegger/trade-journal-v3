@@ -512,3 +512,16 @@ Verification (all exit 0 / expected):
 - Removal greps: `grep -rnw 'markValued\|pricesAt\|provisionalFiguresOf' src tools tests` and `grep -rn 'prices\.find' src` print nothing; so do T10P.17's today.props.ts grep, T10P.15's, T10P.13's, `figuresOf`, `current.(mark|underlyingMark)`, T10P.12's two, and the earlier greps; T10P.16's prints only `function meterOf` (Q6 open, left alone).
 - Stored data: `git diff --stat claude-opus-5.5-d11 -- 'tests/fixtures/*/dump.json'` and `git diff claude-opus-5.5-d11 -- src/persistence` print nothing.
 - Browser (decision 143): spec files found by `grep -rlE "Get latest prices|provisional|Prices at|mark as of|as of |Open Trades|Needs you|Today drawer|Marks table|aria-label=.Open Trades" e2e/` (39 spec files): batch 1 e2e/d11 (key-refused, layout, provisional, restore-key) 32 pass; batch 2 (d2 narrow, responsive-a11y, runtime-failure, ui-alignment; d4 expected-mark, hold, no-save, responsive-a11y, runtime-failure, update; d5 detail-debt, due-timing) 71 pass; batch 3 (d5 no-save, update; d5r responsive-a11y, sliders; d6 no-save, responsive-a11y, runtime-failure; d7 no-save, runtime-failure; d7p layout; d7s conditions; d8 restore; d8p first-marks-pending) 30 pass; batch 4 (d8p history, states, today-narrow; d8r responsive-a11y, today; d9 meter-a11y, open-list; d95 keyboard-day, open-list, upgrade) 21 pass. 154 pass, 0 fail, browser tests unchanged. Ports 5175, 9341, 9342 clear before and after.
+
+Main session's rulings on T10P.18 (for the final report):
+- The view hands over `provisionalLabel` (`{ oldestPriceAt, someAtMark }`) on the Open row and Detail, since a Trade's several entries reduce to one time and one flag (ADR 0001), and Detail's provisional meter moves to `OpenCurrentEvaluation.meter`; `conditions.props.ts` reads `view.current.meter ?? replay?.meter` (A365's choice by presence). Accepted.
+- The Open list's page line still takes the newest of the rows' times with `.sort().at(-1)` in `TradeList.tsx`, as at `claude-opus-5.5-d11`: a selection by rule in the UI that this task didn't add. Listed for the gate's review; no task now.
+- `d11/provisional.test.ts`'s 14 reads edited under A352, the row's prices now read from Detail's Instrument entries through a helper; values unchanged.
+- No first-run passes (structural); three mutations on existing cases each failed and were restored.
+- Browser (decision 143): 39 spec files in four batches, 154 pass; per-file counts not broken out.
+
+## T10P.18
+
+ocr of T10P.18 (session 64e5a991): complete, 13 files, no findings. `evidence/D10P/ocr/T10P.18-ed978a50.json`.
+
+**Suite run `t10p.18`** (at `ed978a50`; browser-auto `82f7c91d` chose the full tier: "first matching path since 82f7c91d: src/ui/cockpit/drawers/today.props.ts"): unit 292 files / 3581 tests pass; integration 180 / 462 pass; browser-1 129 pass (5.9 m), browser-2 79 pass (5.0 m), browser-3 55 pass (3.3 m), browser-4 193 pass, 4 skipped (5.8 m), browser-5 68 pass (1.8 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
