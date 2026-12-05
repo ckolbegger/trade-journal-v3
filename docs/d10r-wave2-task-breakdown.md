@@ -43,11 +43,31 @@
 
 ## 4. Ordered Tasks
 
-- [ ] `W2-01` Write Wave 2 task breakdown, 5-bucket test matrix, and pruning audit (`docs/d10r-wave2-task-breakdown.md`)
-- [ ] `W2-02` Extract `src/shared/domain-records.ts` & `src/shared/id.ts`, decouple `persistence/idb.ts`, and deduplicate `genId` / `isValidYmd`
-- [ ] `W2-03` Unify version-table migration engine behind `PersistenceSeam`, add `Journal.stageSeedDefaultsInTx`, fix catch rollback bug, and consolidate `tests/unit/migrations.test.ts`
-- [ ] `W2-04` Deepen `ReferenceCatalog` (`loadSnapshotInTx` + `stageSeedDefaultsInTx`), wire all 4 coordinators, and delete `ReferenceCatalog.resolve()`
-- [ ] `W2-05` Extract `src/market-data/mark-sanity.ts`, fix `recover()` OHLC-to-Mark guard, delegate `SaveManualMark`, and extract credential-sync helper
-- [ ] `W2-06` Require coordinator dependencies and prune dead `getReviewMarksView` (+ migrate unique test assertions)
-- [ ] `W2-07` Wave 2 branch coverage audit, full static/build/Vitest/Playwright E2E verification
-- [ ] `W2-08` Independent Browser Critic gate for Wave 2, update doc checklist, and hand back to plan Wave 3
+- [x] `W2-01` (`a375f5b4`) Write Wave 2 task breakdown, 5-bucket test matrix, and pruning audit (`docs/d10r-wave2-task-breakdown.md`)
+- [x] `W2-02` (`6f233620`) Extract `src/shared/domain-records.ts` & `src/shared/id.ts`, decouple `persistence/idb.ts`, and deduplicate `genId` / `isValidYmd`
+- [x] `W2-03` (`2a46e8c9`) Unify version-table migration engine behind `PersistenceSeam`, add `Journal.stageSeedDefaultsInTx`, fix catch rollback bug, and consolidate `tests/unit/migrations.test.ts`
+- [x] `W2-04` (`cac17f0c`) Deepen `ReferenceCatalog` (`loadSnapshotInTx` + `stageSeedDefaultsInTx`), wire all 4 coordinators, and delete `ReferenceCatalog.resolve()`
+- [x] `W2-05` (`b774a605`) Extract `src/market-data/mark-sanity.ts`, fix `recover()` OHLC-to-Mark guard, delegate `SaveManualMark`, and extract credential-sync helper
+- [x] `W2-06` (`e9a56b5e`) Require coordinator dependencies and prune dead `getReviewMarksView` (+ migrate unique test assertions)
+- [x] `W2-07` (`d4ca50ec`) Wave 2 branch coverage audit, full static/build/Vitest/Playwright E2E verification
+- [x] `W2-08` Independent Browser Critic gate for Wave 2, update doc checklist, and hand back to plan Wave 3
+
+---
+
+## 5. Verification Summary
+
+- **TypeScript (`./node_modules/.bin/tsc --noEmit`):** 0 errors
+- **ESLint (`./node_modules/.bin/eslint . --max-warnings=0`):** 0 errors, 0 warnings
+- **Production Build (`./node_modules/.bin/vite build`):** Passed cleanly (`dist/` built with service worker & asset chunks)
+- **Vitest (`./node_modules/.bin/vitest run`):** `54 / 54` test files passed, `579 / 579` tests passed
+- **Playwright E2E (`./node_modules/.bin/playwright test`):** `12 / 12` specs passed (clean WCAG AA, offline cold restart, Replay, Options, IntegrityBlocked)
+- **Pre-Commit OCR Reviews (`ocr review` via `anthropic/claude-opus-5-5`):** Clean (`0` unresolved findings) across `W2-03`, `W2-04`, `W2-05`, `W2-06` (`ocr2.json`), and `W2-07`
+- **Independent Browser Critic (`http://localhost:5183`, verified via `BROWSER_HOST_FACTS`):**
+  - **Verdict:** **PASS** (`0` console errors, `0` uncaught page errors)
+  - Verified desktop (`1440x900`) & mobile (`390x844`, zero horizontal overflow) across Onboarding & Accounts, New Plan -> Entry -> Trade Detail Cockpit, Daily Review Marks sanity check (`"$405.00 or $40.50?"`) & Save, About readiness/provider config (`Schema v9`, `Manifest v10 · D10`), reload persistence, and warm paper/ink prototype token parity (`#f7f3ea`, `#ffffff`, `#1c1b19`, `#55524b`, `#d9d3c5`, pill controls, `tabular-nums`).
+  - **Pre-Existing UI Polish Items Logged for Wave 3 Presentation & UI Planning:**
+    1. Cockpit `Today` PriceTrack `Avg` and prior-close markers collide beneath the horizontal track vs `prototypes/trade-detail/index.html` (`Avg` above, `prev` below).
+    2. Cockpit `Position` Lots table cells wrap `$200.00` / `$400.00` mid-number at `1440px` (`white-space: nowrap` in prototype).
+    3. Same-day `Today` drawer shows `"Marks needed"` while Daily Review states eligible after close.
+    4. Raw enum/ISO labels in UI (`PlannedLeg`, `FilledAsPlanned`, `PlanConfirmation`, `DailyReview`, raw ISO date in Conditions).
+    5. Minor spacing/copy polish (`Accounts` input placeholder truncation, mobile `"New Plan"` tab wrap, repeated `"Open"`/`"Needs you"` labels, Review step chip color on 0 eligible trades).
