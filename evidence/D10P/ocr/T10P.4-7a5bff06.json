@@ -1,0 +1,346 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 21 selected item(s).",
+  "summary": {
+    "files_reviewed": 21,
+    "comments": 0,
+    "total_tokens": 348204,
+    "input_tokens": 344728,
+    "output_tokens": 3476,
+    "cache_read_tokens": 205184,
+    "elapsed": "56s"
+  },
+  "tool_calls": {
+    "total": 54,
+    "by_tool": {
+      "code_search": 10,
+      "file_read": 39,
+      "file_read_diff": 5
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "Daily review coordination and types",
+      "files": [
+        "src/coordinators/daily-review/daily-review.ts",
+        "src/coordinators/daily-review/types.ts"
+      ]
+    },
+    {
+      "label": "Trade views and holdings integration",
+      "files": [
+        "src/coordinators/trade-views/closed-views.test.ts",
+        "src/coordinators/trade-views/open-views.test.ts",
+        "src/coordinators/trade-views/trade-views.ts",
+        "tests/integration/d10p/holdings.test.ts"
+      ]
+    },
+    {
+      "label": "Workspace backup, restore, and repair integration",
+      "files": [
+        "src/coordinators/workspace/backup-types.ts",
+        "src/coordinators/workspace/restore.test.ts",
+        "src/coordinators/workspace/restore.ts",
+        "tests/integration/d8/repairs.test.ts"
+      ]
+    },
+    {
+      "label": "Trade analysis derivation and summary",
+      "files": [
+        "src/domain/trade-analysis/derive.ts",
+        "src/domain/trade-analysis/index.ts",
+        "src/domain/trade-analysis/trade-summary.test.ts",
+        "src/domain/trade-analysis/trade-summary.ts"
+      ]
+    },
+    {
+      "label": "Trade record sections",
+      "files": [
+        "src/modules/trade-record/section.test.ts",
+        "src/modules/trade-record/section.ts"
+      ]
+    },
+    {
+      "label": "Trade detail screens and supporting fixtures",
+      "files": [
+        "src/ui/screens/PlanForm.test.tsx",
+        "src/ui/screens/confirmed-detail.test.ts",
+        "src/ui/screens/confirmed-detail.ts",
+        "tests/support/closed-detail-fixtures.ts",
+        "tests/support/option-detail-fixtures.ts"
+      ]
+    }
+  ],
+  "session_id": "6db646b9-d6c5-4e1b-aca4-9eaf164a2aff",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "6db646b9-d6c5-4e1b-aca4-9eaf164a2aff",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "7a5bff06",
+      "resolved_base": "d689d49fcdd2413ac8774e8b373285b08225ac80",
+      "resolved_head": "7a5bff06ac0a4ab7582fd1836873701b56b827c7",
+      "exact_range": "d689d49fcdd2413ac8774e8b373285b08225ac80..7a5bff06ac0a4ab7582fd1836873701b56b827c7",
+      "source_artifact_sha256": "d055bd0aa3cde7d7bf1a41ca654fc407ecd0894b5ffebaac5583eb428b551105"
+    },
+    "execution": {
+      "ocr_version": "v1.14.9",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "0026f6ee914f0ce7131bfb817b11ee88a0357524878e6006397d765e1f9e0d9a",
+          "path": "src/coordinators/trade-views/open-views.test.ts",
+          "fingerprint": "741c5eea8213ce01e82967cf45bdd362a19ce0c06fc60479d165d01dd958127c"
+        },
+        {
+          "item_id": "060fac72fe1e5756537505c28813496c4f3d51363573f1fc2338c0c2a56fff8a",
+          "path": "src/domain/trade-analysis/trade-summary.ts",
+          "fingerprint": "abac4ce116db36429d62c14d6ebe1d9af4ba8095cdb0480e1c873f261a51294d"
+        },
+        {
+          "item_id": "0a3a62aa304991db7d1b38da918657722368065c0e3d2aaf370fd2bc16a6ffdf",
+          "path": "src/coordinators/workspace/restore.ts",
+          "fingerprint": "445e4e9e67750e578b6602df48bc2ff571fc0eaf7c7acd899937c612d3f5c9f6"
+        },
+        {
+          "item_id": "0d960367fbe439fef5b1d5ea3efed32b940a9d748cbdecc2bac3e3e10f72e646",
+          "path": "src/coordinators/daily-review/daily-review.ts",
+          "fingerprint": "787b84efdf8f4018d77c0da65cf31b40ec320ad9e96e350bea01dc48d1bd27bd"
+        },
+        {
+          "item_id": "1e90a6d8be2196f7f55b18b125aeabfe572df500a38d2b2a3bd5cb48dc7f8ffe",
+          "path": "src/ui/screens/PlanForm.test.tsx",
+          "fingerprint": "8011a6de316ac82481f1899d8dc4c9de8d5b6113c2d66e3fc91bf25fc0ac1ef9"
+        },
+        {
+          "item_id": "3184381af3a4dc1ed41cfa385235a1bc1bba75e524cdb33d268576fdaa6d2652",
+          "path": "src/coordinators/trade-views/trade-views.ts",
+          "fingerprint": "2a43b40c620508e21a9976105bee2cbbc7c2ee452f37cbc9c095182957de3986"
+        },
+        {
+          "item_id": "375dc34f65a8495182ab0da08b1a2b67ab12108853208901d249217a72caa20c",
+          "path": "tests/integration/d10p/holdings.test.ts",
+          "fingerprint": "c2fa340d532f7e83d95a4d8b69ee33fe4b7645a4c62a1206c36acbb6f0b32951"
+        },
+        {
+          "item_id": "53baddff11b40fdab9a926ee41418c74d163fdee1104a4468e45f0be4391739b",
+          "path": "src/domain/trade-analysis/derive.ts",
+          "fingerprint": "54f4038798c461ebe13b8295832aebbb555bc9ad6eeb382493bcfa85059d2702"
+        },
+        {
+          "item_id": "597b17956760f70e961ccb918d2ad7049b86d6e106ccccc4693b439abe960c52",
+          "path": "tests/support/closed-detail-fixtures.ts",
+          "fingerprint": "2f8a11f86ebaa6672672a36839d16b3c953080fea7c605e86d0776bedd7dd89c"
+        },
+        {
+          "item_id": "622d16212856af5400db6bd3249e85bc17ba55a7a591ee23c0307ecf759026d6",
+          "path": "src/ui/screens/confirmed-detail.test.ts",
+          "fingerprint": "6c204a3800e7be74ddea347feaadbc70b92fc09b7a6cd86c29842e5b551039be"
+        },
+        {
+          "item_id": "67201c3e7eac47a79144c7c6bfcf860fc1e60bd550cc6c28713835a7875a4dad",
+          "path": "src/ui/screens/confirmed-detail.ts",
+          "fingerprint": "f150e9915f89f89d8ed6b95be2d1c8a23fe4a3f7e05934efe0459e8566024806"
+        },
+        {
+          "item_id": "6edd97af97a6a2d4cdf5833905151124e060ab02c7e100649eec85bb77f4d3a3",
+          "path": "src/modules/trade-record/section.ts",
+          "fingerprint": "a311c8fb0ef2b56567804d109fa4b6025ea525e9ec15c682c07d0431120cf576"
+        },
+        {
+          "item_id": "8411810b972f01aae046b61cff46f2696ec8bf23a4e9d6abff256a42fc139477",
+          "path": "src/domain/trade-analysis/index.ts",
+          "fingerprint": "8f2396bd8685cd41a2cc8b880e98e19d4540fa4590cc84f3a00280c04ddd7837"
+        },
+        {
+          "item_id": "844627d1016ec4532c30658900797183d4ec63e3af79e14f3ed455d230a199e0",
+          "path": "src/coordinators/trade-views/closed-views.test.ts",
+          "fingerprint": "90616400d5ad044f29919f8ad934ba55a99124f72a7ba32672d9bf7fe3d82061"
+        },
+        {
+          "item_id": "87035c536ea8f194b2ddcbe3bf73d53b75088d1ba5d06528e6daea59ec4f8665",
+          "path": "src/coordinators/workspace/backup-types.ts",
+          "fingerprint": "fe3321aa4a78e915b60dcf67395fda3abd886533a44b1f49ea1df8a9faab8c1e"
+        },
+        {
+          "item_id": "964f30536910024176638b56f2189c099007b160122e17ea46a4fbad916a1671",
+          "path": "src/coordinators/daily-review/types.ts",
+          "fingerprint": "0c1ad281235ef3bdcd2691d9df0624a661624cd1e8fb94da5fbd1bb1dc32b5f1"
+        },
+        {
+          "item_id": "a83331d09470a3b4ea141b7e933de11257901ab1c580aa372f6ffb58bf3f7c25",
+          "path": "src/domain/trade-analysis/trade-summary.test.ts",
+          "fingerprint": "e0843cd00446f139e2ce575547cce6d6bddfe8389d0cab49e66873fcd1f89964"
+        },
+        {
+          "item_id": "b1da146fb0362afc63198aacb4ed2bca816369ba3243f222de243f945066fb01",
+          "path": "src/coordinators/workspace/restore.test.ts",
+          "fingerprint": "c277f058f411288cb048fef8c84b40a6bf85d68125cd6dbc34c56c2d23ecb11f"
+        },
+        {
+          "item_id": "c3103f0f522140ad087d295d92ebfdebc94ea54124c09b1a4bc3b29fcdc91c76",
+          "path": "src/modules/trade-record/section.test.ts",
+          "fingerprint": "b8933a1b543bac94ba3372abac5ce661e73f8769469085051bbfa6aacbbdb39d"
+        },
+        {
+          "item_id": "eac878315319fb344b1d45b17247dd46bae941b544b02af1e38d6a8cac0f8513",
+          "path": "tests/integration/d8/repairs.test.ts",
+          "fingerprint": "8e1b86b8fdc1875af9bf35505f73f81749a3d5e2cad6268ee4cca9566bb35bcd"
+        },
+        {
+          "item_id": "f66f9e3ee9ca6044a2f7fd9c019d794883606129cc4f7148f8a367a6a4c8e8f1",
+          "path": "tests/support/option-detail-fixtures.ts",
+          "fingerprint": "f57922c5e83e34b60b020082daab658dc92c814a59a4731e7b58a0d5ac8a8b29"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "0026f6ee914f0ce7131bfb817b11ee88a0357524878e6006397d765e1f9e0d9a",
+          "path": "src/coordinators/trade-views/open-views.test.ts",
+          "fingerprint": "741c5eea8213ce01e82967cf45bdd362a19ce0c06fc60479d165d01dd958127c"
+        },
+        {
+          "item_id": "060fac72fe1e5756537505c28813496c4f3d51363573f1fc2338c0c2a56fff8a",
+          "path": "src/domain/trade-analysis/trade-summary.ts",
+          "fingerprint": "abac4ce116db36429d62c14d6ebe1d9af4ba8095cdb0480e1c873f261a51294d"
+        },
+        {
+          "item_id": "0a3a62aa304991db7d1b38da918657722368065c0e3d2aaf370fd2bc16a6ffdf",
+          "path": "src/coordinators/workspace/restore.ts",
+          "fingerprint": "445e4e9e67750e578b6602df48bc2ff571fc0eaf7c7acd899937c612d3f5c9f6"
+        },
+        {
+          "item_id": "0d960367fbe439fef5b1d5ea3efed32b940a9d748cbdecc2bac3e3e10f72e646",
+          "path": "src/coordinators/daily-review/daily-review.ts",
+          "fingerprint": "787b84efdf8f4018d77c0da65cf31b40ec320ad9e96e350bea01dc48d1bd27bd"
+        },
+        {
+          "item_id": "1e90a6d8be2196f7f55b18b125aeabfe572df500a38d2b2a3bd5cb48dc7f8ffe",
+          "path": "src/ui/screens/PlanForm.test.tsx",
+          "fingerprint": "8011a6de316ac82481f1899d8dc4c9de8d5b6113c2d66e3fc91bf25fc0ac1ef9"
+        },
+        {
+          "item_id": "3184381af3a4dc1ed41cfa385235a1bc1bba75e524cdb33d268576fdaa6d2652",
+          "path": "src/coordinators/trade-views/trade-views.ts",
+          "fingerprint": "2a43b40c620508e21a9976105bee2cbbc7c2ee452f37cbc9c095182957de3986"
+        },
+        {
+          "item_id": "375dc34f65a8495182ab0da08b1a2b67ab12108853208901d249217a72caa20c",
+          "path": "tests/integration/d10p/holdings.test.ts",
+          "fingerprint": "c2fa340d532f7e83d95a4d8b69ee33fe4b7645a4c62a1206c36acbb6f0b32951"
+        },
+        {
+          "item_id": "53baddff11b40fdab9a926ee41418c74d163fdee1104a4468e45f0be4391739b",
+          "path": "src/domain/trade-analysis/derive.ts",
+          "fingerprint": "54f4038798c461ebe13b8295832aebbb555bc9ad6eeb382493bcfa85059d2702"
+        },
+        {
+          "item_id": "597b17956760f70e961ccb918d2ad7049b86d6e106ccccc4693b439abe960c52",
+          "path": "tests/support/closed-detail-fixtures.ts",
+          "fingerprint": "2f8a11f86ebaa6672672a36839d16b3c953080fea7c605e86d0776bedd7dd89c"
+        },
+        {
+          "item_id": "622d16212856af5400db6bd3249e85bc17ba55a7a591ee23c0307ecf759026d6",
+          "path": "src/ui/screens/confirmed-detail.test.ts",
+          "fingerprint": "6c204a3800e7be74ddea347feaadbc70b92fc09b7a6cd86c29842e5b551039be"
+        },
+        {
+          "item_id": "67201c3e7eac47a79144c7c6bfcf860fc1e60bd550cc6c28713835a7875a4dad",
+          "path": "src/ui/screens/confirmed-detail.ts",
+          "fingerprint": "f150e9915f89f89d8ed6b95be2d1c8a23fe4a3f7e05934efe0459e8566024806"
+        },
+        {
+          "item_id": "6edd97af97a6a2d4cdf5833905151124e060ab02c7e100649eec85bb77f4d3a3",
+          "path": "src/modules/trade-record/section.ts",
+          "fingerprint": "a311c8fb0ef2b56567804d109fa4b6025ea525e9ec15c682c07d0431120cf576"
+        },
+        {
+          "item_id": "8411810b972f01aae046b61cff46f2696ec8bf23a4e9d6abff256a42fc139477",
+          "path": "src/domain/trade-analysis/index.ts",
+          "fingerprint": "8f2396bd8685cd41a2cc8b880e98e19d4540fa4590cc84f3a00280c04ddd7837"
+        },
+        {
+          "item_id": "844627d1016ec4532c30658900797183d4ec63e3af79e14f3ed455d230a199e0",
+          "path": "src/coordinators/trade-views/closed-views.test.ts",
+          "fingerprint": "90616400d5ad044f29919f8ad934ba55a99124f72a7ba32672d9bf7fe3d82061"
+        },
+        {
+          "item_id": "87035c536ea8f194b2ddcbe3bf73d53b75088d1ba5d06528e6daea59ec4f8665",
+          "path": "src/coordinators/workspace/backup-types.ts",
+          "fingerprint": "fe3321aa4a78e915b60dcf67395fda3abd886533a44b1f49ea1df8a9faab8c1e"
+        },
+        {
+          "item_id": "964f30536910024176638b56f2189c099007b160122e17ea46a4fbad916a1671",
+          "path": "src/coordinators/daily-review/types.ts",
+          "fingerprint": "0c1ad281235ef3bdcd2691d9df0624a661624cd1e8fb94da5fbd1bb1dc32b5f1"
+        },
+        {
+          "item_id": "a83331d09470a3b4ea141b7e933de11257901ab1c580aa372f6ffb58bf3f7c25",
+          "path": "src/domain/trade-analysis/trade-summary.test.ts",
+          "fingerprint": "e0843cd00446f139e2ce575547cce6d6bddfe8389d0cab49e66873fcd1f89964"
+        },
+        {
+          "item_id": "b1da146fb0362afc63198aacb4ed2bca816369ba3243f222de243f945066fb01",
+          "path": "src/coordinators/workspace/restore.test.ts",
+          "fingerprint": "c277f058f411288cb048fef8c84b40a6bf85d68125cd6dbc34c56c2d23ecb11f"
+        },
+        {
+          "item_id": "c3103f0f522140ad087d295d92ebfdebc94ea54124c09b1a4bc3b29fcdc91c76",
+          "path": "src/modules/trade-record/section.test.ts",
+          "fingerprint": "b8933a1b543bac94ba3372abac5ce661e73f8769469085051bbfa6aacbbdb39d"
+        },
+        {
+          "item_id": "eac878315319fb344b1d45b17247dd46bae941b544b02af1e38d6a8cac0f8513",
+          "path": "tests/integration/d8/repairs.test.ts",
+          "fingerprint": "8e1b86b8fdc1875af9bf35505f73f81749a3d5e2cad6268ee4cca9566bb35bcd"
+        },
+        {
+          "item_id": "f66f9e3ee9ca6044a2f7fd9c019d794883606129cc4f7148f8a367a6a4c8e8f1",
+          "path": "tests/support/option-detail-fixtures.ts",
+          "fingerprint": "f57922c5e83e34b60b020082daab658dc92c814a59a4731e7b58a0d5ac8a8b29"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "a9b2e40953534d303fbe22a2d51a3ff0d01a52edc91d18b6c77b1d5d68a976b7",
+          "path": "src/domain/trade-summary.ts",
+          "exclude_reason": "deleted"
+        },
+        {
+          "item_id": "dd6f1099e3f16ff00ee61d203a844d29b4e2415b2eaef1dd527bbac30773660d",
+          "path": "src/coordinators/trade-views/trade-summary.test.ts",
+          "exclude_reason": "deleted"
+        },
+        {
+          "item_id": "ee1c58d0dc9104fe66ab221db69ad4629ef78342b0ab10e1900f3a28a887f47d",
+          "path": "evidence/D10P/tdd-log/T10P.4.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 56276
+  }
+}

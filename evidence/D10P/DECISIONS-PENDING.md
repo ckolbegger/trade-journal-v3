@@ -28,3 +28,17 @@ Asked one at a time (decision 113 as amended by decision 115); the others are qu
 **Status:** direction, 2026-12-04.
 
 **The user's direction:** "The ocr code review should be done by ChatGPT, not by Claude models." Every review already passes `--provider chatgpt --model gpt-6.1-sol` (`.claude/agents/ocr-review.md`); the session-start `ocr llm test` had answered from ocr's default provider (Anthropic), which reviews don't use. The ChatGPT route was checked (`ocr llm models`, an `ocr-usage-wait.sh` probe: "ChatGPT review worked"; `provenance.md`), and each review's reported model is checked to be gpt-6.1-sol. No plan change.
+
+## Q3 (T10P.4): a Trade whose saved status disagrees with its trades now shows a summary on the Open list
+
+**Status:** asked 2026-12-05.
+
+**The question.** Since T10P.4, the Trade Summary ("Long 100 shares @ $50.25") comes from `derive`, which reads the lifecycle from the recorded trades. Before, each screen chose by the Trade's saved status. They differ only when the saved status and the trades disagree, the state the Open list marks "Records disagree" (AC-LIFE-003). The app repairs that state at the next commit for the Trade (decision 23) and at Restore, so it is rare. Example: a Trade saved as Open whose 100 XYZ shares, bought at $50.25, were all sold. Before: its Open row and its Review card showed no Trade summary, since nothing is held. Now: they show "Long 100 shares @ $50.25", what it traded, as the Closed list does.
+
+**Options.**
+- (a) **Keep the new behaviour** (recommended): one rule, `derive`'s, everywhere; the row names what the Trade traded beside its "Records disagree" badge, which tells the trader more than a blank. No work.
+- (b) **Restore today's blank**: the Open row and the Review card show no summary when the trades say the Trade is no longer open. A follow-on T10P.4-D1 makes those two callers drop the summary when the derived lifecycle isn't Open, a "which lifecycle" choice outside `derive`.
+
+**Recommendation:** (a).
+
+**What waits on it:** nothing; T10P.5 goes on. An answer of (b) becomes T10P.4-D1.

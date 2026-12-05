@@ -140,3 +140,19 @@ Subagent notes and the main session's rulings (for the final report):
 ocr of T10P.3 (session 2684ce29): complete, 5 files, no findings. `evidence/D10P/ocr/T10P.3-9b9ea031.json`.
 
 **Suite run `t10p.3`** (at `9b9ea031`; browser-auto `5cc9f1de` chose the task tier: "no changed path since 5cc9f1de is on the full-tier list"): unit 291 files / 3559 tests pass; integration 179 / 457 pass; browser `@every-task` 5 pass (18.1 s; no `e2e/d10p` folder yet); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
+
+## T10P.4 — `derive` builds the Trade Summary (Full)
+
+Commit `7a5bff06` (24 files). Base `d689d49f`. Six cases: four at `derive` (`src/domain/trade-analysis/trade-summary.test.ts`), two in `tests/integration/d8/repairs.test.ts`. **One first-run pass, flagged:** the fx-0145 repair case (built by the fx-0075 case's green); mutation: drop the summary from `agreementOf` in `section.ts`, failed `expected undefined to deeply equal {Stock…}`; restored. Two covering cases added at the views for the five deleted `trade-summary.test.ts` cases (list in `tdd-log/T10P.4.md`), each mutation-checked; unit count net 0. `src/domain/trade-summary.ts` gone; the builder is `src/domain/trade-analysis/trade-summary.ts` (`tradeSummaryOf`, internal; it takes structural inputs because a Trade Analysis file importing `derive.ts` can't be imported by it under `lint:deps`). `TradeSummary` exported from `domain/trade-analysis`; `DerivedTradeState.summary?`, `DerivedHoldings.summary?`; `TradeSectionRepair.summary?` from Restore's own derive (`section.ts`). `verify:fixtures` passed with no regeneration; stored-data diffs empty; removal greps empty.
+
+Subagent notes and the main session's rulings (for the final report):
+- `src/coordinators/workspace/restore.test.ts:567-571` pinned the repair line's old planned summary (section 6.1 said no case did). Its expected values became the lifecycle summaries (KO fx-0075 120 @ 3019/60, GIS fx-0145 100 @ 251/5): the change O2 (a) itself makes. Accepted.
+- `derive` keys the summary on the expected lifecycle; the old callers chose by the stored lifecycle or the list. They differ only for a Trade whose stored lifecycle disagrees with its facts: a stored-Open Trade whose facts are Closed now shows its Closed summary on the Open row and the Review card, where it showed none. Asked as Q3 (a screen change before T10P.19).
+- Each view carries `summary` and `holdings.summary`; only `confirmed-detail.ts` reads `holdings.summary`. Noted for the gate's unused-code audit.
+- Browser (decision 143): 15 spec files chosen from the greps for Restore's repair line and summary texts, 96 tests, all pass (the subagent ran a relevant subset of the grep hits, not every hit).
+
+## T10P.4
+
+ocr of T10P.4 (session 6db646b9): complete, 21 files, no findings. `evidence/D10P/ocr/T10P.4-7a5bff06.json`.
+
+**Suite run `t10p.4`** (at `7a5bff06`; browser-auto `d689d49f` chose the full tier: "first matching path since d689d49f: src/ui/screens/confirmed-detail.ts"): unit 291 files / 3559 tests pass; integration 179 / 459 pass (T10P.4's two repair cases); browser-1 129 pass (6.0 m), browser-2 79 pass (4.6 m), browser-3 55 pass (3.2 m), browser-4 193 pass, 4 skipped (5.8 m), browser-5 68 pass (1.7 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
