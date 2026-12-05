@@ -736,7 +736,7 @@ describe('DailyReview single-leg options (D9)', () => {
       expect(await snapshotAllStores(h.persistence)).toEqual(before);
     });
 
-    it('D9R-20 routes DailyReview.getDebt through Journal.loadDebtByIdInTx and TradeRecord.loadTradeBundleInTx', async () => {
+    it('D9R-20 routes DailyReview.save ResolveReviewDebt through Journal.loadDebtByIdInTx and TradeRecord.loadTradeBundleInTx', async () => {
       const h = await createTestJournalHarness('2026-11-12T22:00:00.000Z');
       const openTrade = await h.openLongStock({
         symbol: 'AAPL',
@@ -756,14 +756,27 @@ describe('DailyReview single-leg options (D9)', () => {
       });
       h.clock.setIso('2026-11-16T22:00:00.000Z');
       const rev16 = await h.dailyReview.open('2026-11-16');
-      const debtId = rev16.dueDebt.find((d) => d.debt.tradeId === openTrade.tradeId)!.debt.id;
+      const debtItem = rev16.dueDebt.find((d) => d.debt.tradeId === openTrade.tradeId);
+      expect(debtItem).toBeDefined();
 
       const debtSpy = vi.spyOn(h.journal, 'loadDebtByIdInTx');
       const bundleSpy = vi.spyOn(h.tradeRecord, 'loadTradeBundleInTx');
-      const fetched = await h.dailyReview.getDebt(debtId);
-      expect(fetched?.debt.id).toBe(debtId);
-      expect(debtSpy).toHaveBeenCalledTimes(1);
-      expect(bundleSpy).toHaveBeenCalledTimes(1);
+      try {
+        const res = await h.dailyReview.save({
+          kind: 'ResolveReviewDebt',
+          debtId: debtItem!.debt.id,
+          reviewDate: '2026-11-16',
+          mode: 'Decline',
+          declineReason: 'Verified via open dueDebt',
+          expectedSnapshot: rev16.expectedSnapshot,
+        });
+        expect(res.status).toBe('Saved');
+        expect(debtSpy).toHaveBeenCalledTimes(1);
+        expect(bundleSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        debtSpy.mockRestore();
+        bundleSpy.mockRestore();
+      }
     });
 
     it('keeps completionState Incomplete when >20 prior trading sessions are missing Marks even if all displayed skippedSessions are resolved', async () => {

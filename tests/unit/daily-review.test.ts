@@ -1,13 +1,22 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { createReferenceCatalog } from '../../src/catalog/reference-catalog';
 import { createDailyReview } from '../../src/daily-review/daily-review';
 import {
+  CLOSE_REVIEW_TYPE_ID,
   createJournal,
   DAILY_TRADE_REVIEW_TYPE_ID,
   PLAN_REFLECTION_TYPE_ID,
   POSITION_CHANGE_REFLECTION_TYPE_ID,
 } from '../../src/journal/journal';
+import {
+  evaluateOpenTradeDecisionPolicy,
+  prepareSaveTradeActionPolicy,
+} from '../../src/daily-review/review-policy';
+import { analyzeTradeAsOfSession } from '../../src/trade-analysis/analyze-session';
+import { nyseSessionCalendar } from '../../src/market-data/session-calendar';
+import { ExactNumber, fromInteger } from '../../src/shared/exact-number';
+import type { ExecutionRecord, MarketMarkRecord, TradeRecordRow } from '../../src/shared/domain-records';
 import { createMarketData } from '../../src/market-data/market-data';
 import { createPersistenceSeam } from '../../src/persistence/idb';
 import { createRuntimeReadinessController } from '../../src/runtime/readiness';
@@ -15,6 +24,7 @@ import { createManualClock } from '../../src/shared/clock';
 import { createTradeRecord } from '../../src/trade-record/trade-record';
 import { createTradeWorkflows } from '../../src/trade-workflows/trade-workflows';
 import { createWorkspace } from '../../src/workspace/workspace';
+import { createTestJournalHarness } from '../helpers/workspace-harness';
 
 async function createD5Harness() {
   const idb = new IDBFactory();
@@ -1210,5 +1220,619 @@ describe('D5 DailyReview coordinator seam', () => {
     const cappedTwenty = await h.dailyReview.open('2026-12-09');
     expect(cappedTwenty.skippedSessions).toHaveLength(20);
     expect(cappedTwenty.skippedSessions[19]?.date).toBe('2026-12-08');
+  });
+
+  it('returns post-commit view from DailyReview.save matching DailyReview.open(date, { autoRecover: false })', async () => {
+    const h = await createTestJournalHarness('2026-11-18T15:00:00.000Z');
+    const { tradeId } = await h.openLongStock({
+      symbol: 'AXIO',
+      entry: '50.00',
+      stop: '47.00',
+      target: '56.00',
+      economicTime: '2026-11-18T15:00:00.000Z',
+    });
+    h.clock.setIso('2026-11-18T22:00:00.000Z');
+    await h.marketData.save({
+      kind: 'SaveManualMark',
+      symbol: 'AXIO',
+      sessionDate: '2026-11-18',
+      price: '51.50',
+      intent: 'Initial',
+    });
+
+    const opened = await h.dailyReview.open('2026-11-18');
+    expect(opened.activeCloseReasons.map((r) => r.id).sort()).toEqual([
+      h.closeReasonIds.stopTriggered,
+      h.closeReasonIds.targetReached,
+      h.closeReasonIds.thesisInvalidated,
+      h.closeReasonIds.timeBasedExit,
+    ].sort());
+    expect(opened.progress).toMatchObject({
+      missingTodayCount: 0,
+      missingPriorCount: 0,
+      missingMarksCount: 0,
+      remainingActionsCount: 1,
+      settlementDueCount: 0,
+      dueDebtCount: 0,
+      hasReviewWork: true,
+    });
+
+    const saved = await h.dailyReview.save({
+      kind: 'SaveTradeAction',
+      tradeId,
+      reviewDate: '2026-11-18',
+      action: 'Hold',
+      expectedSnapshot: opened.expectedSnapshot,
+    });
+    expect(saved.status).toBe('Saved');
+    if (saved.status !== 'Saved') throw new Error(`Expected Saved, got ${saved.status}`);
+
+    const reopened = await h.dailyReview.open('2026-11-18', { autoRecover: false });
+    expect(saved.view).toEqual(reopened);
+    expect(saved.view?.completionState).toBe('Complete');
+    expect(saved.view?.progress.remainingActionsCount).toBe(0);
+  });
+
+  it('bounds Closed trades on reviewDate strictly (omitting settled prior-day Closed trades while keeping same-day settled Close Reviews)', async () => {
+    const h = await createTestJournalHarness('2026-11-18T15:00:00.000Z');
+    const { tradeId, factRevision } = await h.openLongStock({
+      symbol: 'PAST',
+      entry: '50.00',
+      stop: '47.00',
+      target: '56.00',
+      economicTime: '2026-11-18T15:00:00.000Z',
+    });
+    await h.closeLongStock({
+      tradeId,
+      expectedFactRevision: factRevision,
+      economicTime: '2026-11-18T19:00:00.000Z',
+      fillPrice: '56.00',
+      closeReasonId: h.closeReasonIds.targetReached,
+    });
+
+    h.clock.setIso('2026-11-19T22:00:00.000Z');
+    const nov19Open = await h.dailyReview.open('2026-11-19');
+    expect(nov19Open.closedTrades.map((c) => c.symbol)).toEqual(['PAST']);
+    const cr = nov19Open.closedTrades[0]?.closeReview;
+    expect(cr?.kind).toBe('Owed');
+    if (cr?.kind !== 'Owed') throw new Error('expected owed Close Review');
+
+    const settled = await h.dailyReview.save({
+      kind: 'ResolveReviewDebt',
+      debtId: cr.debtId,
+      reviewDate: '2026-11-19',
+      mode: 'CompleteCloseReview',
+      takeAgain: 'Yes, as planned',
+      keyLesson: 'Held to target cleanly.',
+      expectedSnapshot: nov19Open.expectedSnapshot,
+    });
+    expect(settled.status).toBe('Saved');
+    if (settled.status !== 'Saved') throw new Error(`Expected Saved, got ${settled.status}`);
+    // On settlement session date (2026-11-19), settled card still renders immediately
+    expect(settled.view?.closedTrades.map((c) => c.symbol)).toEqual(['PAST']);
+    expect(settled.view?.closedTrades[0]?.closeReview.kind).toBe('Saved');
+    expect(settled.view?.omittedClosedCount).toBe(0);
+
+    // One trading day later (2026-11-20), prior-day settled Closed trade is omitted cleanly
+    h.clock.setIso('2026-11-20T22:00:00.000Z');
+    const nov20Open = await h.dailyReview.open('2026-11-20');
+    expect(nov20Open.closedTrades).toEqual([]);
+    expect(nov20Open.omittedClosedCount).toBe(1);
+    expect(nov20Open.progress.hasReviewWork).toBe(false);
+  });
+
+  it('uses indexed loadOpenTradesAtCutoffInTx and includeSnapshot false during automated recovery in DailyReview.open', async () => {
+    const h = await createTestJournalHarness('2026-11-18T15:00:00.000Z');
+    const tradeRecordSpy = vi.spyOn(h.tradeRecord, 'loadOpenTradesAtCutoffInTx');
+    const recoverSpy = vi.spyOn(h.marketData, 'recover').mockResolvedValue({
+      status: 'Recovered',
+      snapshotId: 0,
+      providerStatus: 'Enabled',
+      recoveredMarksCount: 0,
+      recoveredBarsCount: 0,
+      diagnostics: [],
+      bySymbol: {},
+      barsBySymbol: new Map(),
+    });
+    const configSpy = vi.spyOn(h.marketData, 'getProviderConfiguration').mockResolvedValue({
+      providerId: 'marketdata_app',
+      enabled: true,
+      status: 'Enabled',
+      hasCredential: true,
+      revision: 1,
+      updatedAt: '2026-11-18T15:00:00.000Z',
+    });
+
+    try {
+      await h.openLongStock({
+        symbol: 'AXIO',
+        entry: '50.00',
+        stop: '47.00',
+        target: '56.00',
+        economicTime: '2026-11-18T15:00:00.000Z',
+      });
+      await h.dailyReview.open('2026-11-18');
+      expect(tradeRecordSpy).toHaveBeenCalledWith(expect.anything(), '2026-11-18');
+      expect(recoverSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ reviewDate: '2026-11-18', includeSnapshot: false }),
+      );
+    } finally {
+      tradeRecordSpy.mockRestore();
+      recoverSpy.mockRestore();
+      configSpy.mockRestore();
+    }
+  });
+
+  it('falls back to entry/decline recordedAt when pre-W3-03 settled Close Review debt lacks resolvedAt', async () => {
+    const h = await createTestJournalHarness('2026-11-18T15:00:00.000Z');
+    const { tradeId, factRevision } = await h.openLongStock({
+      symbol: 'LEGY',
+      entry: '40.00',
+      stop: '38.00',
+      target: '44.00',
+      economicTime: '2026-11-18T15:00:00.000Z',
+    });
+    await h.closeLongStock({
+      tradeId,
+      expectedFactRevision: factRevision,
+      economicTime: '2026-11-18T19:00:00.000Z',
+      fillPrice: '44.00',
+      closeReasonId: h.closeReasonIds.targetReached,
+    });
+
+    h.clock.setIso('2026-11-19T22:00:00.000Z');
+    const nov19Open = await h.dailyReview.open('2026-11-19');
+    const cr = nov19Open.closedTrades[0]?.closeReview;
+    expect(cr?.kind).toBe('Owed');
+    if (cr?.kind !== 'Owed') throw new Error('expected owed Close Review');
+
+    const settled = await h.dailyReview.save({
+      kind: 'ResolveReviewDebt',
+      debtId: cr.debtId,
+      reviewDate: '2026-11-19',
+      mode: 'CompleteCloseReview',
+      takeAgain: 'Yes, as planned',
+      keyLesson: 'Pre-resolvedAt fallback test.',
+      expectedSnapshot: nov19Open.expectedSnapshot,
+    });
+    expect(settled.status).toBe('Saved');
+
+    // Strip resolvedAt (which was Nov 19) and move entry.recordedAt to Nov 20 so only the fallback resolves Nov 20
+    let entryId = '';
+    await h.persistence.runWriteTransaction(['journal_debt', 'journal_entries'], async (tx) => {
+      for (const d of await tx.getAllByIndex('journal_debt', 'by_trade', tradeId)) {
+        if (d.entryTypeId === CLOSE_REVIEW_TYPE_ID) {
+          entryId = d.settledEntryId ?? '';
+          const { resolvedAt: _removed, resolvedSessionDate: _removedSession, ...legacyDebt } = d;
+          tx.put('journal_debt', legacyDebt);
+        }
+      }
+      if (entryId) {
+        const entry = await tx.get('journal_entries', entryId);
+        if (entry) {
+          tx.put('journal_entries', { ...entry, recordedAt: '2026-11-20T22:00:00.000Z' });
+        }
+      }
+    });
+
+    const strippedCheck = await h.persistence.runReadTransaction(['journal_debt'], (tx) =>
+      tx.getAllByIndex('journal_debt', 'by_trade', tradeId),
+    );
+    expect(strippedCheck.find((d) => d.entryTypeId === CLOSE_REVIEW_TYPE_ID)?.resolvedAt).toBeUndefined();
+
+    // Nov 19 must now omit because resolvedAt (Nov 19) is absent and fallback points to Nov 20
+    const nov19AfterStrip = await h.dailyReview.open('2026-11-19');
+    expect(nov19AfterStrip.closedTrades).toEqual([]);
+    expect(nov19AfterStrip.omittedClosedCount).toBe(1);
+
+    h.clock.setIso('2026-11-20T22:00:00.000Z');
+    const nov20Fallback = await h.dailyReview.open('2026-11-20');
+    expect(nov20Fallback.closedTrades.map((c) => c.symbol)).toEqual(['LEGY']);
+    expect(nov20Fallback.closedTrades[0]?.closeReview.kind).toBe('Saved');
+    expect(nov20Fallback.omittedClosedCount).toBe(0);
+
+    h.clock.setIso('2026-11-23T22:00:00.000Z');
+    const nov23Omitted = await h.dailyReview.open('2026-11-23');
+    expect(nov23Omitted.closedTrades).toEqual([]);
+    expect(nov23Omitted.omittedClosedCount).toBe(1);
+  });
+
+  it('falls back to journal_declines.recordedAt when pre-W3-03 declined Close Review debt lacks resolvedAt', async () => {
+    const h = await createTestJournalHarness('2026-11-18T15:00:00.000Z');
+    const { tradeId, factRevision } = await h.openLongStock({
+      symbol: 'DECF',
+      entry: '40.00',
+      stop: '38.00',
+      target: '44.00',
+      economicTime: '2026-11-18T15:00:00.000Z',
+    });
+    await h.closeLongStock({
+      tradeId,
+      expectedFactRevision: factRevision,
+      economicTime: '2026-11-18T19:00:00.000Z',
+      fillPrice: '44.00',
+      closeReasonId: h.closeReasonIds.targetReached,
+    });
+
+    h.clock.setIso('2026-11-19T22:00:00.000Z');
+    const nov19Open = await h.dailyReview.open('2026-11-19');
+    const cr = nov19Open.closedTrades[0]?.closeReview;
+    if (cr?.kind !== 'Owed') throw new Error('expected owed Close Review');
+
+    const declined = await h.dailyReview.save({
+      kind: 'ResolveReviewDebt',
+      debtId: cr.debtId,
+      reviewDate: '2026-11-19',
+      mode: 'Decline',
+      declineReason: 'Legacy decline fallback check.',
+      expectedSnapshot: nov19Open.expectedSnapshot,
+    });
+    expect(declined.status).toBe('Saved');
+
+    let declineId = '';
+    await h.persistence.runWriteTransaction(['journal_debt', 'journal_declines'], async (tx) => {
+      for (const d of await tx.getAllByIndex('journal_debt', 'by_trade', tradeId)) {
+        if (d.entryTypeId === CLOSE_REVIEW_TYPE_ID) {
+          declineId = d.declineId ?? '';
+          const { resolvedAt: _removed, resolvedSessionDate: _removedSession, ...legacyDebt } = d;
+          tx.put('journal_debt', legacyDebt);
+        }
+      }
+      if (declineId) {
+        const decline = await tx.get('journal_declines', declineId);
+        if (decline) {
+          tx.put('journal_declines', { ...decline, recordedAt: '2026-11-20T22:00:00.000Z' });
+        }
+      }
+    });
+
+    const nov19AfterStrip = await h.dailyReview.open('2026-11-19');
+    expect(nov19AfterStrip.closedTrades).toEqual([]);
+    expect(nov19AfterStrip.omittedClosedCount).toBe(1);
+
+    h.clock.setIso('2026-11-20T22:00:00.000Z');
+    const nov20Fallback = await h.dailyReview.open('2026-11-20');
+    expect(nov20Fallback.closedTrades.map((c) => c.symbol)).toEqual(['DECF']);
+    expect(nov20Fallback.closedTrades[0]?.closeReview.kind).toBe('Declined');
+    expect(nov20Fallback.omittedClosedCount).toBe(0);
+  });
+
+  it('still resolves Saved when post-commit view refresh throws after transaction commit', async () => {
+    const h = await createTestJournalHarness('2026-11-18T15:00:00.000Z');
+    const { tradeId } = await h.openLongStock({
+      symbol: 'POST',
+      entry: '50.00',
+      stop: '47.00',
+      target: '56.00',
+      economicTime: '2026-11-18T15:00:00.000Z',
+    });
+    h.clock.setIso('2026-11-18T22:00:00.000Z');
+    await h.marketData.save({
+      kind: 'SaveManualMark',
+      symbol: 'POST',
+      sessionDate: '2026-11-18',
+      price: '51.00',
+      intent: 'Initial',
+    });
+
+    const opened = await h.dailyReview.open('2026-11-18');
+    const origRunRead = h.persistence.runReadTransaction.bind(h.persistence);
+    const readSpy = vi
+      .spyOn(h.persistence, 'runReadTransaction')
+      .mockImplementation(async (stores, fn) => {
+        if (stores.includes('trade_facts')) {
+          throw new Error('Simulated post-commit IDB read failure');
+        }
+        return origRunRead(stores, fn);
+      });
+
+    try {
+      const saved = await h.dailyReview.save({
+        kind: 'SaveTradeAction',
+        tradeId,
+        reviewDate: '2026-11-18',
+        action: 'Hold',
+        expectedSnapshot: opened.expectedSnapshot,
+      });
+      expect(saved.status).toBe('Saved');
+      if (saved.status !== 'Saved') throw new Error(`Expected Saved, got ${saved.status}`);
+      expect(saved.view).toBeUndefined();
+      expect(saved.viewRefreshError).toContain('Simulated post-commit IDB read failure');
+    } finally {
+      readSpy.mockRestore();
+    }
+
+    const reopened = await h.dailyReview.open('2026-11-18', { autoRecover: false });
+    expect(reopened.trades[0]?.todayAction?.action).toBe('Hold');
+    expect(reopened.completionState).toBe('Complete');
+  });
+
+  it('keeps Close Review visible in save().view when resolved on weekend/pre-close for prior completed session (resolvedSessionDate)', async () => {
+    const h = await createTestJournalHarness('2026-11-19T15:00:00.000Z');
+    const { tradeId, factRevision } = await h.openLongStock({
+      symbol: 'WKND',
+      entry: '50.00',
+      stop: '47.00',
+      target: '56.00',
+      economicTime: '2026-11-19T15:00:00.000Z',
+    });
+    await h.closeLongStock({
+      tradeId,
+      expectedFactRevision: factRevision,
+      economicTime: '2026-11-19T19:00:00.000Z',
+      fillPrice: '56.00',
+      closeReasonId: h.closeReasonIds.targetReached,
+    });
+
+    // Saturday Nov 21 morning: latest completed trading session is Friday 2026-11-20
+    h.clock.setIso('2026-11-21T14:00:00.000Z');
+    const satOpen = await h.dailyReview.open();
+    expect(satOpen.reviewDate).toBe('2026-11-20');
+    const cr = satOpen.closedTrades[0]?.closeReview;
+    if (cr?.kind !== 'Owed') throw new Error('expected owed Close Review');
+
+    const settled = await h.dailyReview.save({
+      kind: 'ResolveReviewDebt',
+      debtId: cr.debtId,
+      reviewDate: '2026-11-20',
+      mode: 'CompleteCloseReview',
+      takeAgain: 'Yes, as planned',
+      keyLesson: 'Weekend review attribution works cleanly.',
+      expectedSnapshot: satOpen.expectedSnapshot,
+    });
+    expect(settled.status).toBe('Saved');
+    if (settled.status !== 'Saved') throw new Error(`Expected Saved, got ${settled.status}`);
+    expect(settled.view?.closedTrades.map((c) => c.symbol)).toEqual(['WKND']);
+    expect(settled.view?.closedTrades[0]?.closeReview.kind).toBe('Saved');
+    expect(settled.view?.omittedClosedCount).toBe(0);
+
+    h.clock.setIso('2026-11-23T22:00:00.000Z');
+    const monOpen = await h.dailyReview.open('2026-11-23');
+    expect(monOpen.closedTrades).toEqual([]);
+    expect(monOpen.omittedClosedCount).toBe(1);
+  });
+
+  it('keeps prior-day Closed trade visible on reviewDate when an Outstanding Position Change debt remains (rule c)', async () => {
+    const h = await createTestJournalHarness('2026-11-18T15:00:00.000Z');
+    const { tradeId, factRevision } = await h.openLongStock({
+      symbol: 'PCRD',
+      entry: '50.00',
+      stop: '47.00',
+      target: '56.00',
+      economicTime: '2026-11-18T15:00:00.000Z',
+    });
+    const added = await h.workflows.recordPositionChange({
+      tradeId,
+      expectedFactRevision: factRevision,
+      economicTime: '2026-11-18T16:30:00.000Z',
+      executions: [
+        { side: 'Buy', quantity: '50', fillPrice: '51.00', fee: '0.00', plannedLegIntent: 'PlannedLeg' },
+      ],
+      reflection: { kind: 'Defer' },
+    });
+    if (added.status !== 'Recorded' || added.postCommit.journalOutcome.kind !== 'Debt') {
+      throw new Error('expected deferred PCR debt');
+    }
+    const pcrDebtId = added.postCommit.journalOutcome.debt.id;
+
+    await h.closeLongStock({
+      tradeId,
+      expectedFactRevision: added.postCommit.trade.factRevision,
+      qty: '150',
+      economicTime: '2026-11-18T19:00:00.000Z',
+      fillPrice: '56.00',
+      closeReasonId: h.closeReasonIds.targetReached,
+    });
+
+    // Settle Close Review on Nov 19 while keeping PCR debt Outstanding
+    h.clock.setIso('2026-11-19T22:00:00.000Z');
+    const nov19 = await h.dailyReview.open('2026-11-19');
+    const cr = nov19.closedTrades[0]?.closeReview;
+    if (cr?.kind !== 'Owed') throw new Error('expected owed Close Review');
+    const settledCr = await h.dailyReview.save({
+      kind: 'ResolveReviewDebt',
+      debtId: cr.debtId,
+      reviewDate: '2026-11-19',
+      mode: 'CompleteCloseReview',
+      takeAgain: 'Yes, as planned',
+      keyLesson: 'CR settled while PCR remains open.',
+      expectedSnapshot: nov19.expectedSnapshot,
+    });
+    expect(settledCr.status).toBe('Saved');
+
+    // On Nov 20, Close Review settled prior day, but Outstanding PCR debt keeps PCRD visible under rule (c)
+    h.clock.setIso('2026-11-20T22:00:00.000Z');
+    const nov20 = await h.dailyReview.open('2026-11-20');
+    expect(nov20.closedTrades.map((c) => c.symbol)).toEqual(['PCRD']);
+    expect(nov20.closedTrades[0]?.closeReview.kind).toBe('Saved');
+    expect(nov20.omittedClosedCount).toBe(0);
+    expect(nov20.dueDebt.map((d) => d.debt.id)).toContain(pcrDebtId);
+
+    // Once PCR debt is resolved on Nov 20, next session Nov 23 omits PCRD cleanly
+    const resolvedPcr = await h.dailyReview.save({
+      kind: 'ResolveReviewDebt',
+      debtId: pcrDebtId,
+      reviewDate: '2026-11-20',
+      mode: 'Complete',
+      decisionMode: 'As Planned',
+      primaryEmotion: 'Calm',
+      confidence: 4,
+      note: 'Completed deferred PCR.',
+      expectedSnapshot: nov20.expectedSnapshot,
+    });
+    expect(resolvedPcr.status).toBe('Saved');
+
+    h.clock.setIso('2026-11-23T22:00:00.000Z');
+    const nov23 = await h.dailyReview.open('2026-11-23');
+    expect(nov23.closedTrades).toEqual([]);
+    expect(nov23.omittedClosedCount).toBe(1);
+  });
+
+  it('rejects expired option SaveTradeAction via Settlement Due even when evaluation availability is Unavailable (zero 1R)', () => {
+    const j = (n: number) => ExactNumber.toJSON(fromInteger(n));
+    const optionContract = {
+      underlyingSymbol: 'AAPL',
+      expirationDate: '2026-11-20',
+      right: 'Call' as const,
+      strike: j(200),
+      multiplier: 100 as const,
+      occKey: 'AAPL__20261120__C__200',
+    };
+    const trade: TradeRecordRow = {
+      id: 'trd_opt_zero1r',
+      symbol: 'AAPL',
+      instrumentKind: 'Option',
+      optionContract,
+      accountId: 'acc_1',
+      institutionId: 'inst_1',
+      strategyId: 'strat_long_call',
+      lifecycleState: 'Open',
+      factRevision: 1,
+      plannedQuantity: j(1),
+      intendedEntryPrice: j(5),
+      stopPrice: j(190),
+      targetPrice: j(220),
+      baseline: {
+        riskPerShare: j(0),
+        rewardPerShare: j(10),
+        originalPlannedRisk: j(0),
+        originalPlannedRiskDisplay: '$0.00',
+        originalPlannedReward: j(1000),
+        originalPlannedRewardDisplay: '$1,000.00',
+        plannedRewardToRisk: j(0),
+        plannedRewardToRiskDisplay: '—',
+      },
+      createdAt: '2026-11-18T15:00:00.000Z',
+      updatedAt: '2026-11-18T15:00:00.000Z',
+    };
+    const executions: ExecutionRecord[] = [
+      {
+        id: 'ex_opt_1',
+        tradeId: trade.id,
+        positionChangeId: 'pc_1',
+        side: 'Buy',
+        quantity: j(1),
+        fillPrice: j(5),
+        fee: j(0),
+        optionContract,
+        plannedLegIntent: 'PlannedLeg',
+        economicTime: '2026-11-18T15:00:00.000Z',
+        recordedSequence: 1,
+        recordedAt: '2026-11-18T15:00:00.000Z',
+      },
+    ];
+    const marksBySymbol = new Map<string, readonly MarketMarkRecord[]>([
+      [
+        'AAPL',
+        [
+          {
+            id: 'mk_u',
+            symbol: 'AAPL',
+            sessionDate: '2026-11-20',
+            price: j(205),
+            source: 'Manual',
+            intent: 'Initial',
+            revision: 1,
+            effective: true,
+            recordedAt: '2026-11-20T22:00:00.000Z',
+          },
+        ],
+      ],
+    ]);
+
+    const prepared = prepareSaveTradeActionPolicy({
+      trade,
+      strategy: undefined,
+      executions,
+      reviewDate: '2026-11-20',
+      marksBySymbol,
+      ackSet: new Set(),
+      tradeEntries: [],
+    });
+    expect(prepared.ok).toBe(false);
+    if (prepared.ok) throw new Error('expected Settlement Due rejection');
+    expect(prepared.message).toContain('Settlement Due:');
+  });
+
+  it('treats Option trade with null activeOptionContract as resolved when only underlying mark exists', () => {
+    const j = (n: number) => ExactNumber.toJSON(fromInteger(n));
+    const trade: TradeRecordRow = {
+      id: 'trd_opt_nullcontract',
+      symbol: 'AAPL',
+      instrumentKind: 'Option',
+      accountId: 'acc_1',
+      institutionId: 'inst_1',
+      strategyId: 'strat_long_call',
+      lifecycleState: 'Open',
+      factRevision: 1,
+      plannedQuantity: j(1),
+      intendedEntryPrice: j(5),
+      stopPrice: j(190),
+      targetPrice: j(220),
+      baseline: {
+        riskPerShare: j(5),
+        rewardPerShare: j(10),
+        originalPlannedRisk: j(500),
+        originalPlannedRiskDisplay: '$500.00',
+        originalPlannedReward: j(1000),
+        originalPlannedRewardDisplay: '$1,000.00',
+        plannedRewardToRisk: j(2),
+        plannedRewardToRiskDisplay: '2.00R',
+      },
+      createdAt: '2026-11-18T15:00:00.000Z',
+      updatedAt: '2026-11-18T15:00:00.000Z',
+    };
+    const executions: ExecutionRecord[] = [
+      {
+        id: 'ex_opt_null_1',
+        tradeId: trade.id,
+        positionChangeId: 'pc_1',
+        side: 'Buy',
+        quantity: j(1),
+        fillPrice: j(5),
+        fee: j(0),
+        plannedLegIntent: 'PlannedLeg',
+        economicTime: '2026-11-18T15:00:00.000Z',
+        recordedSequence: 1,
+        recordedAt: '2026-11-18T15:00:00.000Z',
+      },
+    ];
+    const symMarks: MarketMarkRecord[] = [
+      {
+        id: 'mk_u2',
+        symbol: 'AAPL',
+        sessionDate: '2026-11-18',
+        price: j(205),
+        source: 'Manual',
+        intent: 'Initial',
+        revision: 1,
+        effective: true,
+        recordedAt: '2026-11-18T22:00:00.000Z',
+      },
+    ];
+    const analysis = analyzeTradeAsOfSession({
+      trade,
+      strategy: undefined,
+      sortedExecutions: executions,
+      asOfSessionDate: '2026-11-18',
+      marksBySymbol: new Map([['AAPL', symMarks]]),
+      ackSet: new Set(),
+      calendar: nyseSessionCalendar,
+      evaluateOpen: true,
+    });
+    expect(analysis.shape.instrumentKind).toBe('Option');
+    expect(analysis.shape.activeOptionContract).toBeNull();
+
+    const policy = evaluateOpenTradeDecisionPolicy({
+      trade,
+      execsAsOf: executions,
+      analysis,
+      reviewDate: '2026-11-18',
+      symMarks,
+      optMarks: [],
+      ackSet: new Set(),
+      tradeEntries: [],
+    });
+    expect(policy.isResolvedForToday).toBe(true);
   });
 });

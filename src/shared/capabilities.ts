@@ -39,8 +39,6 @@ export const INSTALLED_CAPABILITY_MANIFEST: InstalledCapabilityManifest = Object
     'MarketData.configureProvider',
     'MarketData.recover',
     'DailyReview.open',
-    'DailyReview.getTrade',
-    'DailyReview.getDebt',
     'DailyReview.save',
     'TradeViewsAndReporting.browseTrades',
     'TradeViewsAndReporting.getTradeDetail',

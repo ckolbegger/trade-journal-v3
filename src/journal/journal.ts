@@ -1,5 +1,6 @@
 import {
   getExchangeDateForInstant,
+  getLatestCompletedSessionDate,
   getNextTradingDate,
 } from '../market-data/session-calendar';
 import type {
@@ -16,6 +17,13 @@ import type {
   JournalMetaRecord,
 } from '../shared/domain-records';
 import type { RuntimeNotWritableResult } from '../shared/result';
+
+function toCompletedSessionDateSafe(iso: string | undefined): string | null {
+  if (!iso) return null;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  return getLatestCompletedSessionDate(new Date(ms));
+}
 
 export const JOURNAL_SEED_MANIFEST_VERSION = 5 as const;
 export const PLAN_REFLECTION_TYPE_ID = 'entry_type_plan_reflection' as const;
@@ -147,12 +155,18 @@ export interface Journal {
     readonly debt: readonly JournalDebtRecord[];
     readonly declines: readonly JournalDeclineRecord[];
   }>;
-  loadReviewJournalStateInTx(
+  loadReviewDebtSnapshotInTx(
+    tx: ReadTxHandle,
+    reviewDate: string,
+  ): Promise<{
+    readonly allDebt: readonly JournalDebtRecord[];
+    readonly includeTradeIds: ReadonlySet<string>;
+  }>;
+  loadTradeEntriesAndDeclinesInTx(
     tx: ReadTxHandle,
     tradeIds: readonly string[],
   ): Promise<{
     readonly entriesByTrade: ReadonlyMap<string, readonly JournalEntryRecord[]>;
-    readonly allDebt: readonly JournalDebtRecord[];
     readonly declinesByTrade: ReadonlyMap<string, readonly JournalDeclineRecord[]>;
   }>;
   stagePlanReflectionInTx(
@@ -212,6 +226,7 @@ export interface Journal {
       readonly debt: JournalDebtRecord;
       readonly outcome: DebtResolutionOutcomeInput;
       readonly nowIso: string;
+      readonly resolvedSessionDate?: string;
       readonly generateId: (prefix: string) => string;
     },
   ):
@@ -668,9 +683,53 @@ export function createJournal(options: {
       };
     },
 
-    async loadReviewJournalStateInTx(tx, tradeIds) {
+    async loadReviewDebtSnapshotInTx(tx, reviewDate) {
       const allDebt = await tx.getAll('journal_debt');
-      const uniqueIds = [...new Set([...tradeIds, ...allDebt.map((d) => d.tradeId)])];
+      const includeTradeIds = new Set<string>();
+      const fallbackChecks: Array<Promise<void>> = [];
+
+      for (const debt of allDebt) {
+        if (debt.status === 'Outstanding') {
+          includeTradeIds.add(debt.tradeId);
+          continue;
+        }
+        if (debt.entryTypeId !== CLOSE_REVIEW_TYPE_ID) continue;
+        if (debt.resolvedSessionDate) {
+          if (debt.resolvedSessionDate === reviewDate) {
+            includeTradeIds.add(debt.tradeId);
+          }
+          continue;
+        }
+        if (debt.resolvedAt) {
+          if (toCompletedSessionDateSafe(debt.resolvedAt) === reviewDate) {
+            includeTradeIds.add(debt.tradeId);
+          }
+          continue;
+        }
+        const resolvedEntryId = debt.status === 'Settled' ? debt.settledEntryId : undefined;
+        const resolvedDeclineId = debt.status === 'Declined' ? debt.declineId : undefined;
+        if (!resolvedEntryId && !resolvedDeclineId) continue;
+        fallbackChecks.push(
+          (async () => {
+            const resolved = resolvedEntryId
+              ? await tx.get('journal_entries', resolvedEntryId)
+              : await tx.get('journal_declines', resolvedDeclineId!);
+            if (resolved && toCompletedSessionDateSafe(resolved.recordedAt) === reviewDate) {
+              includeTradeIds.add(debt.tradeId);
+            }
+          })(),
+        );
+      }
+
+      if (fallbackChecks.length > 0) {
+        await Promise.all(fallbackChecks);
+      }
+
+      return { allDebt, includeTradeIds };
+    },
+
+    async loadTradeEntriesAndDeclinesInTx(tx, tradeIds) {
+      const uniqueIds = [...new Set(tradeIds)];
       const entriesByTrade = new Map<string, readonly JournalEntryRecord[]>();
       const declinesByTrade = new Map<string, readonly JournalDeclineRecord[]>();
 
@@ -685,7 +744,7 @@ export function createJournal(options: {
         }),
       );
 
-      return { entriesByTrade, allDebt, declinesByTrade };
+      return { entriesByTrade, declinesByTrade };
     },
 
     stagePlanReflectionInTx(tx, params) {
@@ -822,6 +881,8 @@ export function createJournal(options: {
       if (params.outcome.kind === 'CompletePositionChange' && isCloseDebt) {
         throw new Error('CompletePositionChange outcome cannot settle a Close Review debt.');
       }
+      const resolvedSessionDate =
+        params.resolvedSessionDate ?? toCompletedSessionDateSafe(params.nowIso) ?? undefined;
       if (params.outcome.kind === 'Decline') {
         const declineId = params.generateId('dec');
         const decline: JournalDeclineRecord = {
@@ -836,7 +897,13 @@ export function createJournal(options: {
           recordedAt: params.nowIso,
         };
         tx.put('journal_declines', decline);
-        tx.put('journal_debt', { ...params.debt, status: 'Declined', declineId });
+        tx.put('journal_debt', {
+          ...params.debt,
+          status: 'Declined',
+          declineId,
+          resolvedAt: params.nowIso,
+          resolvedSessionDate,
+        });
         return { kind: 'Declined', decline };
       }
 
@@ -884,7 +951,13 @@ export function createJournal(options: {
           };
 
       tx.put('journal_entries', entry);
-      tx.put('journal_debt', { ...params.debt, status: 'Settled', settledEntryId: entryId });
+      tx.put('journal_debt', {
+        ...params.debt,
+        status: 'Settled',
+        settledEntryId: entryId,
+        resolvedAt: params.nowIso,
+        resolvedSessionDate,
+      });
       return { kind: 'Settled', entry };
     },
   };

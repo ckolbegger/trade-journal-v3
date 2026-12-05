@@ -237,7 +237,7 @@ describe('DailyReview & TradeViews MarketData.app Provider Wiring (D10-09)', () 
     expect(optRow?.todayUnavailableAcknowledged).toBe(false);
   });
 
-  it('keeps DailyReview.getTrade read-only with zero HTTP calls even when Enabled', async () => {
+  it('keeps DailyReview.open read-only with zero HTTP calls when autoRecover is false even when Enabled', async () => {
     const h = await createTestJournalHarness('2026-11-12T22:00:00.000Z', {
       pricingBaseUrl: srv.baseUrl,
     });
@@ -253,11 +253,12 @@ describe('DailyReview & TradeViews MarketData.app Provider Wiring (D10-09)', () 
     });
 
     srv.requests.length = 0;
-    const beforeGetTrade = await snapshotAllStores(h.persistence);
-    const item = await h.dailyReview.getTrade(opened.tradeId, '2026-11-12');
+    const beforeOpen = await snapshotAllStores(h.persistence);
+    const view = await h.dailyReview.open('2026-11-12', { autoRecover: false });
+    const item = view.trades.find((t) => t.tradeId === opened.tradeId) ?? null;
     expect(item?.tradeId).toBe(opened.tradeId);
     expect(srv.requests).toHaveLength(0);
-    expect(await snapshotAllStores(h.persistence)).toEqual(beforeGetTrade);
+    expect(await snapshotAllStores(h.persistence)).toEqual(beforeOpen);
   });
 
   it('threads persisted market_bars into TradeViews.replayTrade and closed-trade DailyReview replays (AC-MARK-004)', async () => {

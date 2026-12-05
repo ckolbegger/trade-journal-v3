@@ -467,6 +467,7 @@ describe('D8 Guided Close Review UI components', () => {
       }
     });
 
+    h.clock.setIso('2026-11-18T22:00:00.000Z');
     cleanup();
     render(
       <DailyReviewView

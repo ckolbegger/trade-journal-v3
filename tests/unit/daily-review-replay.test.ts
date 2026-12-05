@@ -115,9 +115,25 @@ describe('DailyReview D7 Replay Previews & Closed Trade Cards seam', () => {
     ]);
   });
 
-  it('sorts closedTrades newest-closed-first across multiple closed trades', async () => {
-    const { h } = await setupClosedClsdScenario();
-    const second = await h.openLongStock({
+  it('sorts closedTrades newest-closed-first across multiple days when prior Closed trade retains Outstanding debt', async () => {
+    const h = await createTestJournalHarness('2026-11-02T15:00:00.000Z');
+    const clsd = await h.openLongStock({
+      symbol: 'CLSD',
+      entry: '50.00',
+      stop: '47.00',
+      target: '56.00',
+      economicTime: '2026-11-02T15:00:00.000Z',
+    });
+    h.clock.setIso('2026-11-03T22:00:00.000Z');
+    await h.closeLongStock({
+      tradeId: clsd.tradeId,
+      expectedFactRevision: clsd.factRevision,
+      economicTime: '2026-11-03T19:00:00.000Z',
+      fillPrice: '56.00',
+      closeReasonId: h.closeReasonIds.targetReached,
+    });
+
+    const zeta = await h.openLongStock({
       symbol: 'ZETA',
       entry: '40.00',
       stop: '38.00',
@@ -126,8 +142,8 @@ describe('DailyReview D7 Replay Previews & Closed Trade Cards seam', () => {
     });
     h.clock.setIso('2026-11-04T22:00:00.000Z');
     await h.closeLongStock({
-      tradeId: second.tradeId,
-      expectedFactRevision: second.factRevision,
+      tradeId: zeta.tradeId,
+      expectedFactRevision: zeta.factRevision,
       economicTime: '2026-11-04T19:00:00.000Z',
       fillPrice: '44.00',
       closeReasonId: h.closeReasonIds.targetReached,
@@ -135,6 +151,8 @@ describe('DailyReview D7 Replay Previews & Closed Trade Cards seam', () => {
 
     const nov4 = await h.dailyReview.open('2026-11-04');
     expect(nov4.closedTrades.map((c) => c.symbol)).toEqual(['ZETA', 'CLSD']);
+    expect(nov4.closedTrades[1]?.closeReview.kind).toBe('Owed');
+    expect(nov4.omittedClosedCount).toBe(0);
   });
 
   it('hides trades closed after reviewDate from closedTrades while showing them as Open at that cutoff', async () => {

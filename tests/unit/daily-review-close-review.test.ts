@@ -83,13 +83,11 @@ describe('DailyReview D8 Guided Close Review lifecycle seam', () => {
     expect(nov19Before.completionState).toBe('Incomplete');
     expect(nov19Before.dueDebt).toHaveLength(1);
     expect(nov19Before.dueDebt[0]?.debt.entryTypeId).toBe(CLOSE_REVIEW_TYPE_ID);
+    expect(nov19Before.dueDebt[0]?.symbol).toBe('NVDA');
     const closedBefore = nov19Before.closedTrades[0]!;
     expect(closedBefore.closeReview.kind).toBe('Owed');
     if (closedBefore.closeReview.kind !== 'Owed') return;
     expect(closedBefore.closeReview.isDue).toBe(true);
-
-    const fetchedDebt = await h.dailyReview.getDebt(closedBefore.closeReview.debtId);
-    expect(fetchedDebt?.symbol).toBe('NVDA');
 
     const saved = await h.dailyReview.save({
       kind: 'ResolveReviewDebt',
@@ -123,12 +121,10 @@ describe('DailyReview D8 Guided Close Review lifecycle seam', () => {
     const { h } = await setupClosedTrade();
     h.clock.setIso('2026-11-18T22:00:00.000Z');
     const nov18 = await h.dailyReview.open('2026-11-18');
-    const cr = nov18.closedTrades[0]!.closeReview;
-    expect(cr.kind).toBe('Owed');
-    if (cr.kind !== 'Owed') return;
-
-    const earlyDebt = await h.dailyReview.getDebt(cr.debtId);
-    expect(earlyDebt?.debt.id).toBe(cr.debtId);
+    expect(nov18.dueDebt).toHaveLength(0);
+    const cr = nov18.closedTrades[0]?.closeReview;
+    if (cr?.kind !== 'Owed') throw new Error('expected owed Close Review');
+    expect(nov18.expectedSnapshot.optionalCloseReviewDebtIds).toContain(cr.debtId);
 
     const declined = await h.dailyReview.save({
       kind: 'ResolveReviewDebt',
@@ -139,27 +135,34 @@ describe('DailyReview D8 Guided Close Review lifecycle seam', () => {
       expectedSnapshot: nov18.expectedSnapshot,
     });
     expect(declined.status).toBe('Saved');
+    if (declined.status === 'Saved') {
+      expect(declined.view?.closedTrades[0]?.closeReview).toMatchObject({
+        kind: 'Declined',
+        reason: 'Textbook routine exit; no additional insight.',
+      });
+      expect(declined.view).toEqual(
+        await h.dailyReview.open('2026-11-18', { autoRecover: false }),
+      );
+    }
 
     h.clock.setIso('2026-11-19T22:00:00.000Z');
     const nov19 = await h.dailyReview.open('2026-11-19');
     expect(nov19.completionState).toBe('Complete');
-    expect(nov19.closedTrades[0]?.closeReview).toMatchObject({
-      kind: 'Declined',
-      reason: 'Textbook routine exit; no additional insight.',
-    });
+    expect(nov19.closedTrades).toEqual([]);
+    expect(nov19.omittedClosedCount).toBe(1);
 
     const declines = await h.persistence.runReadTransaction(['journal_declines'], (tx) =>
       tx.getAllByIndex(
         'journal_declines',
         'by_obligation_key',
-        closeReviewObligationKey(nov19.closedTrades[0]!.tradeId),
+        closeReviewObligationKey(nov18.closedTrades[0]!.tradeId),
       ),
     );
     expect(declines).toHaveLength(1);
     expect(declines[0]?.source).toBe('TradeClose');
   });
 
-  it('surfaces pre-D8 Closed Trades without Close Review debt honestly as HistoricalNotTracked without blocking Review', async () => {
+  it('surfaces pre-D8 Closed Trades without Close Review debt on close session as HistoricalNotTracked and omits on later sessions without blocking Review', async () => {
     const { h, tradeId } = await setupClosedTrade();
     await h.persistence.runWriteTransaction(['journal_debt'], async (tx) => {
       const debt = await tx.getAllByIndex('journal_debt', 'by_trade', tradeId);
@@ -170,13 +173,18 @@ describe('DailyReview D8 Guided Close Review lifecycle seam', () => {
       }
     });
 
+    const nov18 = await h.dailyReview.open('2026-11-18');
+    expect(nov18.completionState).toBe('Complete');
+    expect(nov18.closedTrades[0]?.closeReview.kind).toBe('HistoricalNotTracked');
+
     h.clock.setIso('2026-11-19T22:00:00.000Z');
     const nov19 = await h.dailyReview.open('2026-11-19');
     expect(nov19.completionState).toBe('Complete');
-    expect(nov19.closedTrades[0]?.closeReview.kind).toBe('HistoricalNotTracked');
+    expect(nov19.closedTrades).toEqual([]);
+    expect(nov19.omittedClosedCount).toBe(1);
   });
 
-  it('does not return a non-due Position Change Reflection debt from getDebt', async () => {
+  it('does not include a non-due Position Change Reflection debt in DailyReview.open dueDebt on an earlier date', async () => {
     const h = await createTestJournalHarness('2026-11-18T15:00:00.000Z');
     const tradeId = await h.createPlannedLongStock({
       symbol: 'AAPL',
@@ -197,10 +205,12 @@ describe('DailyReview D8 Guided Close Review lifecycle seam', () => {
     if (entry.status !== 'Recorded' || entry.postCommit.journalOutcome.kind !== 'Debt') {
       throw new Error('expected PCR debt');
     }
-    // Advance clock back to Nov 17 so the Nov 18 PCR debt is not yet due
-    h.clock.setIso('2026-11-17T22:00:00.000Z');
-    const debt = await h.dailyReview.getDebt(entry.postCommit.journalOutcome.debt.id);
-    expect(debt).toBeNull();
+    const pcrDebtId = entry.postCommit.journalOutcome.debt.id;
+    // Opening Nov 17 Review does NOT include the Nov 18 PCR debt, while Nov 18 includes it
+    const nov17 = await h.dailyReview.open('2026-11-17');
+    expect(nov17.dueDebt.find((d) => d.debt.id === pcrDebtId)).toBeUndefined();
+    const nov18 = await h.dailyReview.open('2026-11-18');
+    expect(nov18.dueDebt.map((d) => d.debt.id)).toContain(pcrDebtId);
   });
 
   it('rejects blank required keyLesson with Write the lesson. and zero DB mutations', async () => {

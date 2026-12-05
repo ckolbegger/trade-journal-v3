@@ -266,6 +266,8 @@ interface JournalDebtBase {
   readonly settledEntryId?: string;
   readonly declineId?: string;
   readonly createdAt: string;
+  readonly resolvedAt?: string;
+  readonly resolvedSessionDate?: string;
 }
 
 export type JournalDebtRecord =

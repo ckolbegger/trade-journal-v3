@@ -33,13 +33,11 @@ import {
 import type { PersistenceSeam } from '../persistence/idb';
 import type { Clock } from '../shared/clock';
 import type {
+  CloseReasonRecord,
   DeviationRecord,
-  ExecutionRecord,
   JournalDebtRecord,
   JournalDeclineRecord,
   JournalEntryRecord,
-  MarketMarkRecord,
-  TradeRecordRow,
 } from '../shared/domain-records';
 import {
   add,
@@ -61,17 +59,12 @@ import {
   type TradeInstrumentKind,
 } from '../shared/instrument';
 import type { RuntimeNotWritableResult } from '../shared/result';
-import {
-  isPlanConditionTriggered,
-  resolveEffectivePlanConditions,
-} from '../trade-analysis/conditions';
 import type { TradeRecord } from '../trade-record/trade-record';
 import {
   analyzeTradeAsOfSession,
   buildTradeReplayForSession,
   resolveRequiredMarkTargets,
   resolveTradeShapeAndContract,
-  type TradeSessionAnalysis,
 } from '../trade-analysis/analyze-session';
 import { type DerivedTradeState } from '../trade-analysis/derive';
 import { type TradeEvaluation, type TradeStanding } from '../trade-analysis/evaluate';
@@ -84,6 +77,37 @@ import {
   extractReplayReviewActions,
   type TradeReplayModel,
 } from '../trade-analysis/replay';
+
+import {
+  computeDailyReviewProgress,
+  evaluateOpenTradeDecisionPolicy,
+  extractDailyReviewDate,
+  isDebtDueOnDate,
+  obligationKeyFor,
+  prepareSaveTradeActionPolicy,
+  rankKey,
+  resolveCloseReviewDueDate,
+  selectOpenTradesAtCutoff,
+  sortExecs,
+  toDailyReviewDebtItem,
+  type DailyReviewAfterCutoffTrade,
+  type DailyReviewDebtItem,
+  type DailyReviewPastDecision,
+  type DailyReviewPlanCheck,
+  type DailyReviewProgressSummary,
+  type DailyReviewSettlementDueInfo,
+  type StaleExitDecision,
+} from './review-policy';
+
+export type {
+  DailyReviewAfterCutoffTrade,
+  DailyReviewDebtItem,
+  DailyReviewPastDecision,
+  DailyReviewPlanCheck,
+  DailyReviewProgressSummary,
+  DailyReviewSettlementDueInfo,
+  StaleExitDecision,
+};
 
 export type DailyReviewCompletionState =
   | 'Incomplete'
@@ -121,35 +145,6 @@ export interface DailyReviewMarkRow {
   readonly skippedMarksByDate: Readonly<Record<string, string>>;
   readonly skippedMarkSourcesByDate: Readonly<Record<string, 'Manual' | 'Provider' | null>>;
   readonly skippedUnavailableByDate: Readonly<Record<string, boolean>>;
-}
-
-export interface DailyReviewPastDecision {
-  readonly reviewDate: string;
-  readonly reviewDateShort: string;
-  readonly action: string;
-  readonly reason: string | null;
-  readonly conviction: number | null;
-}
-
-export interface DailyReviewPlanCheck {
-  readonly exitFollowsPlan: boolean;
-  readonly reasonIfLeaving: string | null;
-}
-
-export interface StaleExitDecision {
-  readonly priorReviewDate: string;
-  readonly priorReviewDateShort: string;
-  readonly priorAction: DailyReviewAction;
-  readonly priorReason: string | null;
-  readonly soldSinceDisplay: string | null;
-}
-
-export interface DailyReviewSettlementDueInfo {
-  readonly contractLabel: string;
-  readonly quantityDisplay: string;
-  readonly expirationDate: string;
-  readonly expirationDateShort: string;
-  readonly expiredPast: boolean;
 }
 
 export interface DailyReviewExpirationCountdown {
@@ -258,13 +253,6 @@ export interface DailyReviewClosedTradeItem {
   readonly closeReview: DailyReviewCloseReviewState;
 }
 
-export interface DailyReviewDebtItem {
-  readonly debt: JournalDebtRecord;
-  readonly symbol: string;
-  readonly strategyLabel: string;
-  readonly summary: string;
-}
-
 export interface DailyReviewDaySummary {
   readonly dayPnlChangeDisplay: string | null;
   readonly dayPnlChangePositive: boolean | null;
@@ -276,13 +264,6 @@ export interface DailyReviewDaySummary {
   readonly chosenExitSymbols: readonly string[];
   readonly tomorrowItems: readonly string[];
   readonly nextSessionDateShort: string;
-}
-
-export interface DailyReviewAfterCutoffTrade {
-  readonly tradeId: string;
-  readonly symbol: string;
-  readonly entrySessionDate: string;
-  readonly entrySessionDateShort: string;
 }
 
 export interface DailyReviewOpenOptions {
@@ -302,7 +283,10 @@ export interface DailyReviewViewModel {
   readonly dueDebt: readonly DailyReviewDebtItem[];
   readonly trades: readonly DailyReviewTradeItem[];
   readonly closedTrades: readonly DailyReviewClosedTradeItem[];
+  readonly omittedClosedCount: number;
   readonly openedAfterCutoffTrades: readonly DailyReviewAfterCutoffTrade[];
+  readonly activeCloseReasons: readonly CloseReasonRecord[];
+  readonly progress: DailyReviewProgressSummary;
   readonly daySummary: DailyReviewDaySummary;
 }
 
@@ -356,6 +340,8 @@ export type DailyReviewSaveResult =
         readonly entryId?: string;
         readonly declineId?: string;
       };
+      readonly view?: DailyReviewViewModel;
+      readonly viewRefreshError?: string;
     }
   | { readonly status: 'ReviewChanged'; readonly reason: string }
   | { readonly status: 'Conflict'; readonly reason: string }
@@ -364,222 +350,7 @@ export type DailyReviewSaveResult =
 
 export interface DailyReview {
   open(reviewDate?: string, options?: DailyReviewOpenOptions): Promise<DailyReviewViewModel>;
-  getTrade(tradeId: string, reviewDate?: string): Promise<DailyReviewTradeItem | null>;
-  getDebt(debtId: string): Promise<DailyReviewDebtItem | null>;
   save(command: DailyReviewSaveCommand): Promise<DailyReviewSaveResult>;
-}
-
-function computeActionReasonRequirements(params: {
-  readonly hasStaleExit: boolean;
-  readonly standing: TradeStanding;
-  readonly planCheck: DailyReviewPlanCheck;
-}): { readonly Hold: string | null; readonly Exit: string | null } {
-  if (params.hasStaleExit) {
-    return {
-      Hold: 'Say what happened and why.',
-      Exit: 'Say what happened and why.',
-    };
-  }
-  return {
-    Hold:
-      params.standing.kind === 'PastStop' || params.standing.kind === 'AtTarget'
-        ? 'Say why you are holding past your Plan line.'
-        : null,
-    Exit: !params.planCheck.exitFollowsPlan
-      ? (params.planCheck.reasonIfLeaving ?? 'Say why you are leaving the Plan.')
-      : null,
-  };
-}
-
-function rankKey(item: {
-  readonly standing: TradeStanding;
-  readonly staleExit: StaleExitDecision | null;
-  readonly settlementDue?: DailyReviewSettlementDueInfo | null;
-  readonly hasTodayAction?: boolean;
-}): readonly [number, number] {
-  if (item.staleExit && !item.hasTodayAction) {
-    return [-1, 0];
-  }
-  if (item.settlementDue) {
-    return [0, item.settlementDue.expiredPast ? 0 : 1];
-  }
-  switch (item.standing.kind) {
-    case 'PastStop':
-      return [1, -item.standing.overrunR];
-    case 'AtTarget':
-      return [2, -item.standing.overrunR];
-    case 'Inside':
-      return item.standing.towards === 'Stop'
-        ? [3, -item.standing.pct]
-        : [4, item.standing.pct];
-    case 'Unmarked':
-      return [5, 0];
-  }
-}
-
-function computeExitPlanCheck(params: {
-  readonly standing: TradeStanding;
-  readonly holdPastStopStreak: number;
-  readonly holdPastTargetStreak: number;
-}): DailyReviewPlanCheck {
-  const { standing, holdPastStopStreak, holdPastTargetStreak } = params;
-  if (standing.kind === 'PastStop') {
-    if (holdPastStopStreak > 0) {
-      return {
-        exitFollowsPlan: false,
-        reasonIfLeaving: `You held past the Stop for ${holdPastStopStreak} prior ${holdPastStopStreak === 1 ? 'session' : 'sessions'}; exiting now leaves the Plan.`,
-      };
-    }
-    return { exitFollowsPlan: true, reasonIfLeaving: null };
-  }
-  if (standing.kind === 'AtTarget') {
-    if (holdPastTargetStreak > 0) {
-      return {
-        exitFollowsPlan: false,
-        reasonIfLeaving: `You held past the Target for ${holdPastTargetStreak} prior ${holdPastTargetStreak === 1 ? 'session' : 'sessions'}; exiting now leaves the Plan.`,
-      };
-    }
-    return { exitFollowsPlan: true, reasonIfLeaving: null };
-  }
-  return {
-    exitFollowsPlan: false,
-    reasonIfLeaving: 'Neither the Stop nor the Target is reached; exiting now leaves the Plan.',
-  };
-}
-
-function computeHoldStreaks(params: {
-  readonly priorDtrs: readonly JournalEntryRecord[];
-  readonly symMarks: readonly MarketMarkRecord[];
-  readonly optMarks?: readonly MarketMarkRecord[];
-  readonly stopPrice: Rational;
-  readonly targetPrice: Rational;
-  readonly instrumentKind?: TradeInstrumentKind;
-  readonly positionSide?: PositionSide;
-  readonly planConditions?: readonly PlanConditionRecord[];
-}): { holdPastStopStreak: number; holdPastTargetStreak: number } {
-  const {
-    priorDtrs,
-    symMarks,
-    optMarks = [],
-    stopPrice,
-    targetPrice,
-    instrumentKind = 'Stock',
-    positionSide = 'Long',
-    planConditions,
-  } = params;
-  const conds = resolveEffectivePlanConditions({
-    instrumentKind,
-    positionSide,
-    stopPrice: ExactNumber.toJSON(stopPrice),
-    targetPrice: ExactNumber.toJSON(targetPrice),
-    planConditions,
-  });
-  const stopConds = conds.filter((c) => c.role === 'Stop');
-  const targetConds = conds.filter((c) => c.role === 'Target');
-  const checkRoleOnDate = (d: string, roleConds: readonly PlanConditionRecord[]): boolean | null => {
-    const uM = symMarks.find((mk) => mk.sessionDate === d);
-    const oM = optMarks.find((mk) => mk.sessionDate === d);
-    const uP = uM ? ExactNumber.fromJSON(uM.price) : null;
-    const oP = oM ? ExactNumber.fromJSON(oM.price) : null;
-    let missingAny = false;
-    for (const c of roleConds) {
-      const p = c.target === 'Option' ? oP : uP;
-      if (!p) {
-        missingAny = true;
-        continue;
-      }
-      if (isPlanConditionTriggered(p, c)) return true;
-    }
-    return missingAny ? null : false;
-  };
-
-  let holdPastStopStreak = 0;
-  let holdPastTargetStreak = 0;
-  for (const e of priorDtrs) {
-    const d = extractDailyReviewDate(e);
-    if (!d || e.responses.action !== 'Hold') break;
-    if (checkRoleOnDate(d, stopConds) === true) {
-      holdPastStopStreak += 1;
-    } else {
-      break;
-    }
-  }
-  for (const e of priorDtrs) {
-    const d = extractDailyReviewDate(e);
-    if (!d || e.responses.action !== 'Hold') break;
-    if (checkRoleOnDate(d, targetConds) === true) {
-      holdPastTargetStreak += 1;
-    } else {
-      break;
-    }
-  }
-  return { holdPastStopStreak, holdPastTargetStreak };
-}
-
-function obligationKeyFor(tradeId: string, reviewDate: string): string {
-  return `daily_review:${tradeId}:${reviewDate}`;
-}
-
-function extractDailyReviewDate(entry: JournalEntryRecord): string | null {
-  if (entry.origin.kind === 'DailyReview') {
-    return entry.origin.reviewDate;
-  }
-  return null;
-}
-
-function resolveDebtOriginIso(
-  debt: JournalDebtRecord,
-  pcEconomicTimeById: ReadonlyMap<string, string>,
-): string {
-  const pcId =
-    debt.origin.kind === 'PositionChange' ? debt.origin.factId : debt.origin.positionChangeId;
-  return pcEconomicTimeById.get(pcId) ?? debt.createdAt;
-}
-
-function resolveCloseReviewDueDate(
-  debt: JournalDebtRecord,
-  closedDateFallback?: string | null,
-): string {
-  if (debt.dueSessionDate) return debt.dueSessionDate;
-  const closedDate = closedDateFallback ?? getExchangeDateForInstant(new Date(debt.createdAt));
-  return getNextTradingDate(closedDate);
-}
-
-function isDebtDueOnDate(
-  debt: JournalDebtRecord,
-  reviewDate: string,
-  pcEconomicTimeById: ReadonlyMap<string, string>,
-): boolean {
-  if (debt.entryTypeId === CLOSE_REVIEW_TYPE_ID || debt.dueSessionDate) {
-    return resolveCloseReviewDueDate(debt) <= reviewDate;
-  }
-  const originIso = resolveDebtOriginIso(debt, pcEconomicTimeById);
-  return getExchangeDateForInstant(new Date(originIso)) <= reviewDate;
-}
-
-function toDailyReviewDebtItem(
-  debt: JournalDebtRecord,
-  trade: TradeRecordRow | undefined,
-  stratMap: ReadonlyMap<string, string>,
-  pcEconomicTimeById: ReadonlyMap<string, string>,
-): DailyReviewDebtItem {
-  const strategyLabel = trade ? (stratMap.get(trade.strategyId) ?? 'Unknown Strategy') : 'Trade';
-  if (debt.entryTypeId === CLOSE_REVIEW_TYPE_ID) {
-    const dueDate = resolveCloseReviewDueDate(debt);
-    return {
-      debt,
-      symbol: trade?.symbol ?? 'Trade',
-      strategyLabel,
-      summary: `Close Review (due ${formatSessionDateShort(dueDate)})`,
-    };
-  }
-  const originIso = resolveDebtOriginIso(debt, pcEconomicTimeById);
-  return {
-    debt,
-    symbol: trade?.symbol ?? 'Trade',
-    strategyLabel,
-    summary: `Deferred Position Change Reflection (${formatSessionDateShort(getExchangeDateForInstant(new Date(originIso)))})`,
-  };
 }
 
 export function createDailyReview(options: {
@@ -592,111 +363,20 @@ export function createDailyReview(options: {
 }): DailyReview {
   const { persistence, clock, catalog, tradeRecord, journal, marketData } = options;
 
-  const sortExecs = (list: readonly ExecutionRecord[]): ExecutionRecord[] =>
-    [...list].sort((a, b) => {
-      const byTime = a.economicTime.localeCompare(b.economicTime);
-      return byTime !== 0 ? byTime : a.recordedSequence - b.recordedSequence;
-    });
-
-  function selectOpenTradesAtCutoff(params: {
-    readonly trades: readonly TradeRecordRow[];
-    readonly execsByTrade: ReadonlyMap<string, readonly ExecutionRecord[]>;
-    readonly stratObjMap: ReadonlyMap<
-      string,
-      NonNullable<Parameters<typeof analyzeTradeAsOfSession>[0]['strategy']>
-    >;
-    readonly reviewDate: string;
-    readonly marksBySymbol: ReadonlyMap<string, readonly MarketMarkRecord[]>;
-    readonly ackSet: ReadonlySet<string>;
-    readonly evaluateOpen: boolean;
-  }) {
-
-    const openAtCutoff: {
-      trade: TradeRecordRow;
-      strategy: Parameters<typeof analyzeTradeAsOfSession>[0]['strategy'];
-      execsAsOf: ExecutionRecord[];
-      analysis: TradeSessionAnalysis;
-      entrySessionDate: string;
-    }[] = [];
-    const openedAfterCutoffTrades: DailyReviewAfterCutoffTrade[] = [];
-
-    for (const t of params.trades) {
-      if (t.lifecycleState !== 'Open' && t.lifecycleState !== 'Closed') continue;
-      const sorted = sortExecs(params.execsByTrade.get(t.id) ?? []);
-      if (t.lifecycleState === 'Closed') {
-        const closedAtIso =
-          t.closedAt ?? (sorted.length > 0 ? sorted[sorted.length - 1]!.economicTime : null);
-        if (!closedAtIso || getExchangeDateForInstant(new Date(closedAtIso)) <= params.reviewDate) {
-          continue;
-        }
-      }
-      const execsAsOf = sorted.filter(
-        (ex) => getExchangeDateForInstant(new Date(ex.economicTime)) <= params.reviewDate,
-      );
-      if (execsAsOf.length === 0) {
-        if (
-          params.evaluateOpen &&
-          sorted.length > 0 &&
-          (t.lifecycleState === 'Open' || t.lifecycleState === 'Closed')
-        ) {
-          const firstDate = getExchangeDateForInstant(new Date(sorted[0]!.economicTime));
-          openedAfterCutoffTrades.push({
-            tradeId: t.id,
-            symbol: t.symbol,
-            entrySessionDate: firstDate,
-            entrySessionDateShort: formatSessionDateShort(firstDate),
-          });
-        }
-        continue;
-      }
-
-      const strat = params.stratObjMap.get(t.strategyId);
-      const analysis = analyzeTradeAsOfSession({
-        trade: t,
-        strategy: strat,
-        sortedExecutions: execsAsOf,
-        asOfSessionDate: params.reviewDate,
-        marksBySymbol: params.marksBySymbol,
-        ackSet: params.ackSet,
-        calendar: nyseSessionCalendar,
-        storedLifecycleStateOverride: t.lifecycleState === 'Closed' ? 'Open' : t.lifecycleState,
-        evaluateOpen: params.evaluateOpen,
-      });
-      if (!isPositive(analysis.derived.openShares)) continue;
-
-      openAtCutoff.push({
-        trade: t,
-        strategy: strat,
-        execsAsOf,
-        analysis,
-        entrySessionDate: analysis.entrySessionDate!,
-      });
-    }
-
-    return { openAtCutoff, openedAfterCutoffTrades };
-  }
-
   async function collectRecoveryTargets(reviewDate: string): Promise<readonly RecoverInstrumentTarget[]> {
     return persistence.runReadTransaction(
       ['trades', 'executions', 'catalog_strategies'],
       async (tx) => {
-        const [allTrades, allExecs, catalogSnapshot] = await Promise.all([
-          tx.getAll('trades'),
-          tx.getAll('executions'),
+        const [{ trades: candidateTrades, executionsByTrade }, catalogSnapshot] = await Promise.all([
+          tradeRecord.loadOpenTradesAtCutoffInTx(tx, reviewDate),
           catalog.loadSnapshotInTx(tx, { families: ['Strategy'] }),
         ]);
-        const execsByTrade = new Map<string, ExecutionRecord[]>();
-        for (const ex of allExecs) {
-          const list = execsByTrade.get(ex.tradeId) ?? [];
-          list.push(ex);
-          execsByTrade.set(ex.tradeId, list);
-        }
         const stratObjMap = catalogSnapshot.strategiesById;
-        const emptyMarks = new Map<string, MarketMarkRecord[]>();
+        const emptyMarks = new Map<string, never[]>();
         const emptyAcks = new Set<string>();
         const { openAtCutoff } = selectOpenTradesAtCutoff({
-          trades: allTrades,
-          execsByTrade,
+          trades: candidateTrades,
+          execsByTrade: executionsByTrade,
           stratObjMap,
           reviewDate,
           marksBySymbol: emptyMarks,
@@ -722,6 +402,29 @@ export function createDailyReview(options: {
         }));
       },
     );
+  }
+
+  function toUpstreamProviderDiagnostic(err: unknown): ProviderDiagnostic {
+    return {
+      symbol: 'MarketData.app',
+      code: 'UpstreamError',
+      message: err instanceof Error ? err.message : 'Automated mark recovery failed unexpectedly.',
+    };
+  }
+
+  async function readProviderContextSafe(): Promise<{
+    readonly providerStatus: ProviderConfigurationStatus;
+    readonly providerDiagnostics: readonly ProviderDiagnostic[];
+  }> {
+    try {
+      const config = await marketData.getProviderConfiguration();
+      return { providerStatus: config.status, providerDiagnostics: [] };
+    } catch (err) {
+      return {
+        providerStatus: 'Disabled',
+        providerDiagnostics: [toUpstreamProviderDiagnostic(err)],
+      };
+    }
   }
 
   async function buildOpenView(
@@ -753,12 +456,16 @@ export function createDailyReview(options: {
         'journal_declines',
       ],
       async (tx) => {
-        const [tradeBatch, catalogSnapshot] = await Promise.all([
-          tradeRecord.loadDailyReviewTradesInTx(tx),
+        const [debtSnapshot, catalogSnapshot] = await Promise.all([
+          journal.loadReviewDebtSnapshotInTx(tx, reviewDate),
           catalog.loadSnapshotInTx(tx, {
             families: ['Institution', 'Account', 'Strategy', 'CloseReason'],
           }),
         ]);
+        const tradeBatch = await tradeRecord.loadDailyReviewTradesInTx(tx, {
+          reviewDate,
+          includeTradeIds: debtSnapshot.includeTradeIds,
+        });
 
         const {
           trades,
@@ -782,7 +489,7 @@ export function createDailyReview(options: {
         }
 
         const [journalState, marketSeries] = await Promise.all([
-          journal.loadReviewJournalStateInTx(
+          journal.loadTradeEntriesAndDeclinesInTx(
             tx,
             trades.map((t) => t.id),
           ),
@@ -802,7 +509,7 @@ export function createDailyReview(options: {
           activeAckDatesBySymbol: ackDatesBySymbol,
         } = marketSeries;
 
-        const allDebt = journalState.allDebt;
+        const allDebt = debtSnapshot.allDebt;
         const dtrEntriesByTrade = new Map<string, JournalEntryRecord[]>();
         const closeReviewEntriesRaw: JournalEntryRecord[] = [];
         for (const [tId, list] of journalState.entriesByTrade) {
@@ -926,25 +633,31 @@ export function createDailyReview(options: {
             const optMarks = activeOptionContract
               ? (marksBySymbol.get(activeOptionContract.occKey) ?? [])
               : [];
-            const todayMark = symMarks.find((m) => m.sessionDate === reviewDate) ?? null;
-            const todayOptionMark = activeOptionContract
-              ? (optMarks.find((m) => m.sessionDate === reviewDate) ?? null)
-              : null;
-            const todayUnderlyingAck = ackSet.has(`${trade.symbol}::${reviewDate}`);
-            const todayOptAck = activeOptionContract
-              ? ackSet.has(`${activeOptionContract.occKey}::${reviewDate}`)
-              : false;
 
-            const settlementDue: DailyReviewSettlementDueInfo | null =
-              evaluation.availability === 'SettlementDue' && activeOptionContract
-                ? {
-                    contractLabel: formatOptionContractLabel(activeOptionContract),
-                    quantityDisplay: `${positionSide} ${derived.openSharesDisplay} ${derived.openSharesDisplay === '1' ? 'contract' : 'contracts'}`,
-                    expirationDate: activeOptionContract.expirationDate,
-                    expirationDateShort: formatSessionDateShort(activeOptionContract.expirationDate),
-                    expiredPast: reviewDate > activeOptionContract.expirationDate,
-                  }
-                : null;
+            const policy = evaluateOpenTradeDecisionPolicy({
+              trade,
+              execsAsOf,
+              analysis,
+              reviewDate,
+              symMarks,
+              optMarks,
+              ackSet,
+              tradeEntries: dtrEntriesByTrade.get(trade.id) ?? [],
+            });
+            const {
+              isResolvedForToday,
+              settlementDue,
+              tradeDtrs,
+              todayEntry,
+              pastDecisions,
+              holdPastStopStreak,
+              holdPastTargetStreak,
+              planCheck,
+              staleExit,
+              strict,
+              reasonRequirementByAction,
+            } = policy;
+            actionEntryIds[trade.id] = todayEntry?.id ?? null;
 
             const expirationCountdown: DailyReviewExpirationCountdown | null =
               instrumentKind === 'Option' && activeOptionContract
@@ -959,100 +672,8 @@ export function createDailyReview(options: {
                   }
                 : null;
 
-            const isResolvedForToday =
-              settlementDue === null &&
-              (instrumentKind === 'Option'
-                ? (todayMark !== null || todayUnderlyingAck) &&
-                  (todayOptionMark !== null || todayOptAck)
-                : todayMark !== null || todayUnderlyingAck);
-
-            const tradeDtrs = dtrEntriesByTrade.get(trade.id) ?? [];
-            const todayEntry =
-              tradeDtrs.find((e) => extractDailyReviewDate(e) === reviewDate) ?? null;
-            actionEntryIds[trade.id] = todayEntry?.id ?? null;
-
-            const priorDtrs = tradeDtrs
-              .filter((e) => {
-                const d = extractDailyReviewDate(e);
-                return d !== null && d < reviewDate;
-              })
-              .sort((a, b) =>
-                (extractDailyReviewDate(b) ?? '').localeCompare(extractDailyReviewDate(a) ?? ''),
-              );
-
-            const pastDecisions: DailyReviewPastDecision[] = priorDtrs.slice(0, 4).map((e) => {
-              const d = extractDailyReviewDate(e) ?? '';
-              return {
-                reviewDate: d,
-                reviewDateShort: formatSessionDateShort(d),
-                action: String(e.responses.action ?? 'Hold'),
-                reason:
-                  typeof e.responses.reason === 'string' && e.responses.reason.trim()
-                    ? e.responses.reason
-                    : null,
-                conviction:
-                  typeof e.responses.conviction === 'number' ? e.responses.conviction : null,
-              };
-            });
-
             const stopP = ExactNumber.fromJSON(trade.stopPrice);
             const targetP = ExactNumber.fromJSON(trade.targetPrice);
-            const { holdPastStopStreak, holdPastTargetStreak } = computeHoldStreaks({
-              priorDtrs,
-              symMarks,
-              optMarks,
-              stopPrice: stopP,
-              targetPrice: targetP,
-              instrumentKind,
-              positionSide,
-              planConditions: trade.planConditions,
-            });
-            const planCheck = computeExitPlanCheck({
-              standing,
-              holdPastStopStreak,
-              holdPastTargetStreak,
-            });
-
-            // OV-05: Prior review Exit accountability (always populated for UI/save validation parity while Open)
-            let staleExit: StaleExitDecision | null = null;
-            const latestPrior = priorDtrs[0];
-            if (latestPrior && latestPrior.responses.action === 'Exit') {
-              const priorDate = extractDailyReviewDate(latestPrior)!;
-              const closingSide = positionSide === 'Short' ? 'Buy' : 'Sell';
-              const closedSinceVerb = positionSide === 'Short' ? 'Bought back' : 'Sold';
-              const soldAfter = execsAsOf.filter(
-                (ex) =>
-                  ex.side === closingSide &&
-                  getExchangeDateForInstant(new Date(ex.economicTime)) > priorDate,
-              );
-              const soldAfterSum = soldAfter.reduce(
-                (acc, ex) => add(acc, ExactNumber.fromJSON(ex.quantity)),
-                fromInteger(0),
-              );
-              staleExit = {
-                priorReviewDate: priorDate,
-                priorReviewDateShort: formatSessionDateShort(priorDate),
-                priorAction: 'Exit',
-                priorReason:
-                  typeof latestPrior.responses.reason === 'string' &&
-                  latestPrior.responses.reason.trim()
-                    ? latestPrior.responses.reason
-                    : null,
-                soldSinceDisplay: isPositive(soldAfterSum)
-                  ? `${closedSinceVerb} ${formatQuantityString(soldAfterSum)} since.`
-                  : null,
-              };
-            }
-
-            const strict =
-              staleExit !== null ||
-              standing.kind === 'PastStop' ||
-              standing.kind === 'AtTarget';
-            const reasonRequirementByAction = computeActionReasonRequirements({
-              hasStaleExit: staleExit !== null,
-              standing,
-              planCheck,
-            });
 
             const planFact = planFactByTrade.get(trade.id);
             const sortedStopDevs = [...(devsByTrade.get(trade.id) ?? [])]
@@ -1311,6 +932,7 @@ export function createDailyReview(options: {
         };
 
         const closedTrades: DailyReviewClosedTradeItem[] = [];
+        let extraOmittedClosedCount = 0;
         for (const t of trades) {
           if (t.lifecycleState !== 'Closed') continue;
           const sorted = sortExecs(execsByTrade.get(t.id) ?? []);
@@ -1352,6 +974,15 @@ export function createDailyReview(options: {
             cutoffExecs = execsAsOf;
             effectiveClosedIso = execsAsOf[execsAsOf.length - 1]!.economicTime;
             effectiveClosedDate = getExchangeDateForInstant(new Date(effectiveClosedIso));
+          }
+
+          if (
+            effectiveClosedDate !== null &&
+            effectiveClosedDate < reviewDate &&
+            !debtSnapshot.includeTradeIds.has(t.id)
+          ) {
+            extraOmittedClosedCount += 1;
+            continue;
           }
 
           const closedShape = resolveTradeShapeAndContract(t, closedStrat, cutoffExecs);
@@ -1535,6 +1166,14 @@ export function createDailyReview(options: {
           optionalCloseReviewDebtIds,
         };
 
+        const progress = computeDailyReviewProgress({
+          marks,
+          skippedSessions,
+          trades: tradeItems,
+          dueDebt,
+          closedTrades,
+        });
+
         return {
           reviewDate,
           reviewDateShort: formatSessionDateShort(reviewDate),
@@ -1547,7 +1186,10 @@ export function createDailyReview(options: {
           dueDebt,
           trades: tradeItems,
           closedTrades,
+          omittedClosedCount: tradeBatch.omittedClosedCount + extraOmittedClosedCount,
           openedAfterCutoffTrades,
+          activeCloseReasons: catalogSnapshot.activeCloseReasons,
+          progress,
           daySummary: {
             dayPnlChangeDisplay: hasAnyDayChg ? toMoneyString(dayChgTotal, true) : null,
             dayPnlChangePositive: hasAnyDayChg ? dayChgTotal.num >= 0n : null,
@@ -1568,76 +1210,41 @@ export function createDailyReview(options: {
   return {
     async open(reviewDateOverride?: string, openOptions?: DailyReviewOpenOptions) {
       const reviewDate = reviewDateOverride ?? getLatestCompletedSessionDate(clock.now());
-      let providerStatus: ProviderConfigurationStatus = 'Disabled';
-      let providerDiagnostics: readonly ProviderDiagnostic[] = [];
+      let { providerStatus, providerDiagnostics } = await readProviderContextSafe();
 
-      try {
-        const config = await marketData.getProviderConfiguration();
-        providerStatus = config.status;
-        if (config.status === 'Enabled' && openOptions?.autoRecover !== false) {
+      if (providerStatus === 'Enabled' && openOptions?.autoRecover !== false) {
+        try {
           const instruments = await collectRecoveryTargets(reviewDate);
           if (instruments.length > 0) {
             const rec = await marketData.recover({
               reviewDate,
               instruments,
               forceRefresh: openOptions?.forceRefresh,
+              includeSnapshot: false,
             });
             providerStatus = rec.providerStatus;
             providerDiagnostics = rec.diagnostics;
           }
+        } catch (err) {
+          providerDiagnostics = [toUpstreamProviderDiagnostic(err)];
         }
-      } catch (err) {
-        providerDiagnostics = [
-          {
-            symbol: 'MarketData.app',
-            code: 'UpstreamError',
-            message:
-              err instanceof Error ? err.message : 'Automated mark recovery failed unexpectedly.',
-          },
-        ];
       }
 
       return buildOpenView(reviewDate, { providerStatus, providerDiagnostics });
     },
 
-    async getTrade(tradeId: string, reviewDate?: string) {
-      const view = await buildOpenView(reviewDate, {
-        providerStatus: 'Disabled',
-        providerDiagnostics: [],
-      });
-      return view.trades.find((t) => t.tradeId === tradeId) ?? null;
-    },
-
-    async getDebt(debtId: string) {
-      const reviewDate = getLatestCompletedSessionDate(clock.now());
-      return persistence.runReadTransaction(
-        ['journal_debt', 'trades', 'position_changes', 'catalog_strategies'],
-        async (tx) => {
-          const debt = await journal.loadDebtByIdInTx(tx, debtId);
-          if (!debt || debt.status !== 'Outstanding') return null;
-          const [bundle, catalogSnapshot] = await Promise.all([
-            tradeRecord.loadTradeBundleInTx(tx, debt.tradeId, {
-              includeExecutions: false,
-              includePositionChanges: true,
-            }),
-            catalog.loadSnapshotInTx(tx, { families: ['Strategy'] }),
-          ]);
-          const trade = bundle?.trade;
-          const pcs = bundle?.positionChanges ?? [];
-          const pcMap = new Map(pcs.map((p) => [p.id, p.economicTime]));
-          const due = isDebtDueOnDate(debt, reviewDate, pcMap);
-          const isEligibleEarlyCloseReview =
-            debt.entryTypeId === CLOSE_REVIEW_TYPE_ID &&
-            getExchangeDateForInstant(new Date(resolveDebtOriginIso(debt, pcMap))) <= reviewDate;
-          if (!due && !isEligibleEarlyCloseReview) {
-            return null;
-          }
-          return toDailyReviewDebtItem(debt, trade, catalogSnapshot.strategyLabelsById, pcMap);
-        },
-      );
-    },
-
     async save(command: DailyReviewSaveCommand): Promise<DailyReviewSaveResult> {
+      type PendingSaveTxResult =
+        | {
+            readonly status: 'Saved';
+            readonly recordId: string;
+            readonly postCommit?: {
+              readonly entryId?: string;
+              readonly declineId?: string;
+            };
+          }
+        | Exclude<DailyReviewSaveResult, { readonly status: 'Saved' } | RuntimeNotWritableResult>;
+
       const txResult = await persistence.runWriteTransaction(
         [
           'trades',
@@ -1653,7 +1260,7 @@ export function createDailyReview(options: {
           'journal_debt',
           'journal_declines',
         ],
-        async (tx): Promise<Exclude<DailyReviewSaveResult, RuntimeNotWritableResult>> => {
+        async (tx): Promise<PendingSaveTxResult> => {
           const now = clock.nowIso();
 
           if (command.kind === 'SaveTradeAction') {
@@ -1746,114 +1353,39 @@ export function createDailyReview(options: {
               };
             }
 
-            // Marks-before-Action gate & SettlementDue check (OV-03 / AC-SET-003)
+            // Marks-before-Action gate, SettlementDue & policy check (shared with buildOpenView)
             const catalogSnapshot = await catalog.loadSnapshotInTx(tx, { families: ['Strategy'] });
             const strat = catalogSnapshot.strategiesById.get(trade.strategyId);
-            const execsAsOf = executions.filter(
-              (ex) => getExchangeDateForInstant(new Date(ex.economicTime)) <= command.reviewDate,
-            );
-            if (execsAsOf.length === 0) {
-              return { status: 'Rejected', message: 'Trade was not open on this Review date.' };
+            const saveMarksBySymbol = marketSeries.marksBySymbol;
+            const saveAckSet = marketSeries.activeAckSet;
+
+            const prepared = prepareSaveTradeActionPolicy({
+              trade,
+              strategy: strat,
+              executions,
+              reviewDate: command.reviewDate,
+              marksBySymbol: saveMarksBySymbol,
+              ackSet: saveAckSet,
+              tradeEntries,
+            });
+            if (!prepared.ok) {
+              return { status: 'Rejected', message: prepared.message };
             }
 
-            const shape = resolveTradeShapeAndContract(trade, strat, execsAsOf);
+            const { policy } = prepared;
+            const { shape } = policy.analysis;
             const isOption = shape.instrumentKind === 'Option';
             const positionSide = shape.positionSide;
             const multiplier = shape.multiplier;
             const activeContract = shape.activeOptionContract;
-
-            if (isOption && activeContract && command.reviewDate >= activeContract.expirationDate) {
-              return {
-                status: 'Rejected',
-                message: `Settlement Due: ${formatOptionContractLabel(activeContract)} reached expiration and requires explicit settlement rather than a Daily Action.`,
-              };
-            }
-
-            const saveMarksBySymbol = marketSeries.marksBySymbol;
             const marksForSym = saveMarksBySymbol.get(trade.symbol) ?? [];
             const marksForOpt =
               isOption && activeContract
                 ? (saveMarksBySymbol.get(activeContract.occKey) ?? [])
                 : [];
-            const saveAckSet = marketSeries.activeAckSet;
-            const todayMark =
-              marksForSym.find((m) => m.sessionDate === command.reviewDate) ?? null;
-            const todayUnavailableAck = saveAckSet.has(`${trade.symbol}::${command.reviewDate}`);
-
-            if (!todayMark && !todayUnavailableAck) {
-              return {
-                status: 'Rejected',
-                message: `Enter today's Mark (or mark unavailable) for ${trade.symbol} before saving an Action.`,
-              };
-            }
-
-            const todayOptMark =
-              isOption && activeContract
-                ? (marksForOpt.find((m) => m.sessionDate === command.reviewDate) ?? null)
-                : null;
-            const todayOptAck =
-              isOption && activeContract
-                ? saveAckSet.has(`${activeContract.occKey}::${command.reviewDate}`)
-                : false;
-
-            if (isOption && activeContract && !todayOptMark && !todayOptAck) {
-              return {
-                status: 'Rejected',
-                message: `Enter today's Option Mark (or mark unavailable) for ${formatOptionContractLabel(activeContract)} before saving an Action.`,
-              };
-            }
-
-            // Recompute standing at cutoff to enforce OV-02 strict rule
-            const saveAnalysis = analyzeTradeAsOfSession({
-              trade,
-              strategy: strat,
-              sortedExecutions: execsAsOf,
-              asOfSessionDate: command.reviewDate,
-              marksBySymbol: saveMarksBySymbol,
-              ackSet: saveAckSet,
-              calendar: nyseSessionCalendar,
-              evaluateOpen: true,
-            });
-            const { derived, standing } = saveAnalysis;
-            if (!isPositive(derived.openShares)) {
-              return {
-                status: 'Rejected',
-                message: `Trade has no open ${isOption ? 'contracts' : 'shares'} on this Review date.`,
-              };
-            }
-
-            const priorDtrs = tradeEntries
-              .filter((e) => {
-                if (e.entryTypeId !== DAILY_TRADE_REVIEW_TYPE_ID) return false;
-                const d = extractDailyReviewDate(e);
-                return d !== null && d < command.reviewDate;
-              })
-              .sort((a, b) =>
-                (extractDailyReviewDate(b) ?? '').localeCompare(extractDailyReviewDate(a) ?? ''),
-              );
-            const { holdPastStopStreak, holdPastTargetStreak } = computeHoldStreaks({
-              priorDtrs,
-              symMarks: marksForSym,
-              optMarks: marksForOpt,
-              stopPrice: ExactNumber.fromJSON(trade.stopPrice),
-              targetPrice: ExactNumber.fromJSON(trade.targetPrice),
-              instrumentKind: isOption ? 'Option' : 'Stock',
-              positionSide,
-              planConditions: trade.planConditions,
-            });
-            const planCheck = computeExitPlanCheck({
-              standing,
-              holdPastStopStreak,
-              holdPastTargetStreak,
-            });
-            const staleExit = priorDtrs[0]?.responses.action === 'Exit';
 
             const trimmedReason = command.reason?.trim() ?? '';
-            const requiredReasonMessage = computeActionReasonRequirements({
-              hasStaleExit: staleExit,
-              standing,
-              planCheck,
-            })[command.action];
+            const requiredReasonMessage = policy.reasonRequirementByAction[command.action];
             if (requiredReasonMessage !== null && trimmedReason.length === 0) {
               return {
                 status: 'Rejected',
@@ -1999,6 +1531,7 @@ export function createDailyReview(options: {
               debt,
               outcome: { kind: 'Decline', declineReason: command.declineReason },
               nowIso: now,
+              resolvedSessionDate: command.reviewDate,
               generateId,
             });
             if (staged.kind !== 'Declined') {
@@ -2041,6 +1574,7 @@ export function createDailyReview(options: {
                 keyLesson: check.keyLesson,
               },
               nowIso: now,
+              resolvedSessionDate: command.reviewDate,
               generateId,
             });
             if (staged.kind !== 'Settled') {
@@ -2086,6 +1620,7 @@ export function createDailyReview(options: {
               note: check.note,
             },
             nowIso: now,
+            resolvedSessionDate: command.reviewDate,
             generateId,
           });
           if (staged.kind !== 'Settled') {
@@ -2104,7 +1639,23 @@ export function createDailyReview(options: {
       if (txResult.status === 'RuntimeNotWritable') {
         return txResult;
       }
-      return txResult.value;
+      if (txResult.value.status !== 'Saved') {
+        return txResult.value;
+      }
+      try {
+        const providerContext = await readProviderContextSafe();
+        const view = await buildOpenView(command.reviewDate, providerContext);
+        return {
+          ...txResult.value,
+          view,
+        };
+      } catch (err) {
+        return {
+          ...txResult.value,
+          viewRefreshError:
+            err instanceof Error ? err.message : 'Unable to refresh Daily Review after save.',
+        };
+      }
     },
   };
 }
