@@ -289,6 +289,16 @@ describe('Conditions card: the meter (P130)', () => {
     expect(card.textContent).toContain('Distances to each condition arrive with the first Marks.');
   });
 
+  it('should show the meter above the conditions while the contract is due for settlement, with the note that its conditions are no longer measured', () => {
+    const due = optionOpenDetail('O-S2', [OS2_S1], { tradingDate: '2026-12-18', closeInstant: '2026-12-18T21:00:00Z', contractMark: '0.10', underlyingMark: '43.20' });
+    expect(due.settlement.length).toBeGreaterThan(0);
+    const card = renderWith(due, reading()).querySelector('.conditions-card')!;
+    const meter = within(card as HTMLElement).getByRole('img');
+    expect(meter.getAttribute('aria-label')).toMatch(/^P&L \+\$990.00, 62% of the way to the Target/);
+    expect(meter.compareDocumentPosition(within(card as HTMLElement).getByRole('list', { name: 'Conditions' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(card.textContent).toContain('The contract expired, so its conditions are no longer measured.');
+  });
+
   it('should show no meter on a Planned or a Closed Detail', () => {
     // Even when a reading is passed beside the view, as a Closed Trade's replay never carries one.
     const closed = renderWith(optionClosedDetail('O-C', [OC_PC1, OC_PC2, OC_X1, OC_E1]), reading());

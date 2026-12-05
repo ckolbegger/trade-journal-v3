@@ -459,11 +459,11 @@ const entryStatusOf = (derived: DerivedTradeState) => (derived.entryResolution.k
 const optional = <K extends string, V>(key: K, value: V | undefined) => (value === undefined ? {} : ({ [key]: value } as Record<K, V>));
 
 // P130: the meter's reading of an Open Trade valued at the Expected Mark Date, as the Review's and the Open list's are (A260), with the replay's session
-// before its latest as the earlier result: its Trade P&L and its standing, the Replay's own figures. A Closed Trade and a contract due for settlement have none.
+// before its latest as the earlier result: its Trade P&L and its standing, the Replay's own figures. A Closed Trade has none.
 async function meterOf(session: MarketDataReadSession, analysis: TradeAnalysisRecord, whole: DerivedTradeState, replay: TradeReplayView): Promise<MeterReading | undefined> {
   if (whole.expectedLifecycle === 'Closed') return undefined;
   const valuation = await valueTrade(session, analysis);
-  if (valuation.kind !== 'Valued' || valuation.settlement.length > 0) return undefined;
+  if (valuation.kind !== 'Valued') return undefined;
   return meter(valuation.marks, replayBeforeOf(replay));
 }
 

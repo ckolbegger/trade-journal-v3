@@ -96,14 +96,14 @@ export interface MeterReplay {
 
 function openProps(view: OpenTradeDetail, replay: MeterReplay | undefined, timeZone: string | undefined): ConditionsCardProps {
   const { evaluation } = view.current;
-  // Once the contract expired its conditions are no longer measured (W6).
-  if (view.settlement.length > 0) return { conditions: unmeasured(view), summary: [{ text: EXPIRED }] };
-  // Trade Views states when no Mark has valued the Trade yet (revision 90); the card infers nothing from the waiting figures.
-  const waiting = view.current.firstMarksDue !== undefined;
-  const conditions = evaluation.conditions.map((condition) => measuredItem(view, condition, waiting, view.current.datedLine));
   // Valued from prices, the page's meter reads them too, as the figures beside it do; otherwise the replay's Mark-based reading.
   const reading = view.current.meter ?? replay?.meter;
   const meter = reading && meterProps(reading, 'detail', timeZone);
+  // Once the contract expired its conditions are no longer measured (W6), and the meter still reads the Trade's result (Q17).
+  if (view.settlement.length > 0) return { ...(meter && { meter }), conditions: unmeasured(view), summary: [{ text: EXPIRED }] };
+  // Trade Views states when no Mark has valued the Trade yet (revision 90); the card infers nothing from the waiting figures.
+  const waiting = view.current.firstMarksDue !== undefined;
+  const conditions = evaluation.conditions.map((condition) => measuredItem(view, condition, waiting, view.current.datedLine));
   // Awaiting its first Marks the card still carries the meter, its track dashed, above the rows and the note.
   if (waiting) return { ...(meter && { meter }), conditions, summary: [{ text: BEFORE_MARKS }] };
   // Nothing beneath the conditions: the worst case and the maximum reward live in Plan and Risk (W31).
