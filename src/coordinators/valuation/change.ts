@@ -45,11 +45,9 @@ export function changesOf(now: readonly InstrumentPriceText[], before: readonly 
 }
 
 // The session just before as the calendar's earlier close gives it, the Trade valued at it with the facts to its close (the Open list's `before`): the Marks-based result.
-// A session where nothing was held counts at its realized P&L, as the Replay's does (so the Open list and Detail agree); a Trade not yet exposed then has none.
-export function beforeOfClose(tradingDate: string, { state, marks }: { readonly state: Pick<DerivedTradeState, 'positions' | 'exposureStart' | 'realizedToDate'>; readonly marks: TradeEvaluation }): Before | undefined {
-  if (state.exposureStart === null) return undefined;
-  const held = state.positions.some((p) => p.openLots.length > 0);
-  return { tradingDate, evaluation: held ? marks : { ...marks, currentMarkedPnl: { kind: 'Value', value: state.realizedToDate } } };
+// A Trade not yet exposed then has none. The before at a close with nothing held after exposure began (the realized P&L, as the Replay counts it) waits for D10 or D20, which can build such a Trade.
+export function beforeOfClose(tradingDate: string, { state, marks }: { readonly state: Pick<DerivedTradeState, 'exposureStart'>; readonly marks: TradeEvaluation }): Before | undefined {
+  return state.exposureStart === null ? undefined : { tradingDate, evaluation: marks };
 }
 
 // The Trade's Change: its result now less the result `before` holds. None when either is not a figure: a session with no figure leaves no since line.
