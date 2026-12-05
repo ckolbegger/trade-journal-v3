@@ -392,3 +392,25 @@ describe('replay: estimates change no figure (P121)', () => {
     }
   });
 });
+
+describe("the Replay's sessions and Estimates (design 4.1)", () => {
+  it('should give O-C Estimates for the contract its session holds', () => {
+    const record = oc3Record([OC3_BUY, OC3_SELL]);
+    const planned = record.plan.legs[0]!;
+    // The Plan names another contract; the sessions hold the one the Executions bought.
+    const otherContract = { ...CALL, strike: '60' };
+    const planNamingAnother: TradeAnalysisRecord = { ...record, plan: { ...record.plan, legs: [{ ...planned, instrument: otherContract }, ...record.plan.legs.slice(1)] } };
+    const held = replayed(replay({ record: planNamingAnother, sessions: OC3_SESSIONS }));
+    const reference = replayed(replay({ record, sessions: OC3_SESSIONS }));
+    expect(reference[0]!.estimates?.impliedVolatility.kind).toBe('Estimate');
+    expect(held.map((s) => s.estimates)).toEqual(reference.map((s) => s.estimates));
+  });
+
+  it('should value a session with no point for a required Instrument as a missing Mark for that Instrument', () => {
+    // Monday's frames name only the Underlying: the call, which the Trade holds, has no point.
+    const sessions: readonly ReplaySessionInput[] = [{ ...OC3_SESSIONS[0]!, frames: [OC3_SESSIONS[0]!.frames[0]!] }, OC3_SESSIONS[1]!];
+    const [monday] = replayed(replay({ record: oc3Record([OC3_BUY, OC3_SELL]), sessions }));
+    expect(monday!.tradePnl).toEqual({ kind: 'Unavailable', reason: 'MarkMissing', instrument: CALL, date: DATE.mon });
+    expect(monday!.estimates!.impliedVolatility).toEqual({ kind: 'Unavailable', reason: 'MarkMissing' });
+  });
+});

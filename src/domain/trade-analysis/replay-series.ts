@@ -185,13 +185,13 @@ export function replay(input: ReplayInput): ReplayResult {
   // Each role's crossings so far (A271); the first session has no session before it, so no gap.
   const stopCrossings: RoleCrossingState = { previousRead: true, conditions: new Map() };
   const targetCrossings: RoleCrossingState = { previousRead: true, conditions: new Map() };
-  const estimable = estimableOf(input.record, input.sessions);
+  const estimateSessions = new Map<string, readonly EstimateSession[]>();
   const sessions = input.sessions.map((session, index): ReplayedSession => {
     // The Position at the session's close, valued with that session's own Marks (A211).
     const state = derive({ record: input.record, cutoff: session.closeInstant, valuationDate: session.tradingDate });
     if (state.kind !== 'Derived') throw new Error('facts cannot be replayed');
     const positions = state.positions.filter((p) => p.openLots.length > 0).map((p) => ({ instrument: p.instrument, quantity: p.quantity }));
-    const { held, evaluation } = evaluationOf(state, session, input.record);
+    const { held, evaluation } = evaluationOf(state, session);
     // Nothing held: the Trade P&L is what was realized, and no Mark is needed.
     const tradePnl: CalculationResult<Rational> = held ? evaluation.currentMarkedPnl : { kind: 'Value', value: state.realizedToDate };
     const change = tradePnl.kind === 'Value' && lastFigure ? { since: lastFigure.date, dollars: tradePnl.value.sub(lastFigure.value) } : null;
@@ -214,7 +214,7 @@ export function replay(input: ReplayInput): ReplayResult {
       positionChangeIds,
       figures: figuresOf(evaluation, openPnlOf(tradePnl, state.realizedToDate)),
       planCall: planCall(evaluation),
-      ...estimatesFor(estimable, index, positions),
+      ...estimatesFor(input.sessions, estimateSessions, index, positions),
       crossings: {
         stop: crossingsOf(evaluation.conditions, 'Stop', session.tradingDate, stopCrossings),
         target: crossingsOf(evaluation.conditions, 'Target', session.tradingDate, targetCrossings),
@@ -225,43 +225,40 @@ export function replay(input: ReplayInput): ReplayResult {
   return { kind: 'Replayed', sessions, plan: { atStop: ZERO.sub(oneR), atTarget: originalPlannedReward, rewardRisk: rewardRiskRatio, odds: oddsOf(oneR, originalPlannedReward), terms } };
 }
 
-// A258: the Trade's headline Instrument (its first Planned Leg) and, for an option, each session's exact inputs. Estimates are worked
-// out from the Marks the replay already reads and enter nothing else (P121).
-type Estimable = { readonly instrument: Instrument; readonly option?: { readonly contract: OptionInstrument; readonly sessions: readonly EstimateSession[] } };
-
-function estimableOf(record: TradeAnalysisRecord, inputs: readonly ReplaySessionInput[]): Estimable | undefined {
-  const instrument = record.plan.legs[0]?.instrument;
-  if (!instrument) return undefined;
-  if (instrument.kind !== 'Option') return { instrument };
+// A258: each option session's exact inputs for one contract. Estimates are worked out from the Marks the replay already reads and enter
+// nothing else (P121).
+function estimateSessionsOf(contract: OptionInstrument, inputs: readonly ReplaySessionInput[]): readonly EstimateSession[] {
   const priceOn = (session: ReplaySessionInput, wanted: Instrument): Rational | null => {
     const frame = session.frames.find((f) => instrumentKey(f.instrument) === instrumentKey(wanted));
     if (frame?.resolution.kind !== 'Available') return null;
     const price = parseDecimal(frame.resolution.mark.price);
     return price.ok ? price.value : null;
   };
-  const underlying: Instrument = { kind: 'Stock', symbol: instrument.symbol };
-  return {
-    instrument,
-    option: {
-      contract: instrument,
-      sessions: inputs.map((s) => ({ date: s.tradingDate, days: daysToExpiration(instrument, s.closeInstant), underlying: priceOn(s, underlying), mark: priceOn(s, instrument) })),
-    },
-  };
+  const underlying: Instrument = { kind: 'Stock', symbol: contract.symbol };
+  return inputs.map((s) => ({ date: s.tradingDate, days: daysToExpiration(contract, s.closeInstant), underlying: priceOn(s, underlying), mark: priceOn(s, contract) }));
 }
 
-// A258: a session's estimates for the headline Instrument as held at its close; none when it holds none (Not Applicable is for stock's
+// A258: a session's estimates for the Instrument it holds at its close (design 4.1); none when it holds none (Not Applicable is for stock's
 // volatility and split, not for a session with nothing held, including the final session of a Closed Trade).
-function estimatesFor(estimable: Estimable | undefined, index: number, positions: readonly { readonly instrument: Instrument; readonly quantity: Rational }[]): { readonly estimates?: ReplayEstimates } {
-  const held = estimable && positions.find((p) => instrumentKey(p.instrument) === instrumentKey(estimable.instrument));
-  if (!estimable || !held) return {};
-  const { option } = estimable;
-  if (!option) return { estimates: { impliedVolatility: { kind: 'NotApplicable' }, shareEquivalent: stockShareEquivalent(held.quantity), split: { kind: 'NotApplicable' }, rate: null, days: null } };
-  const session = option.sessions[index]!;
+function estimatesFor(
+  inputs: readonly ReplaySessionInput[],
+  cache: Map<string, readonly EstimateSession[]>,
+  index: number,
+  positions: readonly { readonly instrument: Instrument; readonly quantity: Rational }[],
+): { readonly estimates?: ReplayEstimates } {
+  const [held] = positions;
+  if (!held) return {};
+  const contract = held.instrument;
+  if (contract.kind !== 'Option') return { estimates: { impliedVolatility: { kind: 'NotApplicable' }, shareEquivalent: stockShareEquivalent(held.quantity), split: { kind: 'NotApplicable' }, rate: null, days: null } };
+  const key = instrumentKey(contract);
+  const sessions = cache.get(key) ?? estimateSessionsOf(contract, inputs);
+  cache.set(key, sessions);
+  const session = sessions[index]!;
   return {
     estimates: {
-      impliedVolatility: volatilityOf(option.contract, session),
-      shareEquivalent: optionShareEquivalent(option.contract, session, held.quantity),
-      split: markChangeSplit(option.contract, option.sessions.slice(0, index), session),
+      impliedVolatility: volatilityOf(contract, session),
+      shareEquivalent: optionShareEquivalent(contract, session, held.quantity),
+      split: markChangeSplit(contract, sessions.slice(0, index), session),
       ...rateAndDays(session),
     },
   };
@@ -444,15 +441,10 @@ function frameFor(instrument: Instrument, session: ReplaySessionInput): Observat
   );
 }
 
-// A250: the Position held at the session's close evaluated with that session's frames: the held Instrument's, and for an
-// option Trade the Underlying's too, which its Underlying condition reads.
-function evaluationOf(state: DerivedTradeState, session: ReplaySessionInput, record: TradeAnalysisRecord): { held: Instrument | undefined; evaluation: TradeEvaluation } {
+// A250: the Position held at the session's close evaluated with that session's points: one observation for each Instrument `derive` requires
+// (design 4.1), a session without a point for one valued as a missing Mark for it.
+function evaluationOf(state: DerivedTradeState, session: ReplaySessionInput): { held: Instrument | undefined; evaluation: TradeEvaluation } {
   const held = state.positions.find((p) => p.openLots.length > 0)?.instrument;
-  const instrument = held ?? state.positions[0]?.instrument ?? record.plan.legs[0]!.instrument;
-  const frame = frameFor(instrument, session);
-  const evaluation = evaluate({
-    state,
-    observations: instrument.kind === 'Stock' ? [frame] : [frame, frameFor({ kind: 'Stock', symbol: record.plan.underlying }, session)],
-  });
+  const evaluation = evaluate({ state, observations: state.observationRequirements.map((r) => frameFor(r.instrument, session)) });
   return { held, evaluation };
 }
