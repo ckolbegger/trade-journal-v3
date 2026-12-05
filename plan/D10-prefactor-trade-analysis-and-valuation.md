@@ -677,7 +677,7 @@ Applied by plan revision 141 on 2026-12-04, before T10P.1, except the row marked
 
 | Task | Status | Commits |
 |---|---|---|
-| T10P.1 | Not started | |
+| T10P.1 | In progress from `9ef4904c` | |
 | T10P.2 | Not started | |
 | T10P.3 | Not started | |
 | T10P.4 | Not started | |
