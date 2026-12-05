@@ -1,4 +1,8 @@
 import {
+  createReferenceCatalog,
+  type ReferenceCatalog,
+} from '../catalog/reference-catalog';
+import {
   buildDailyTradeReviewDefinition,
   CLOSE_REVIEW_TYPE_ID,
   closeReviewObligationKey,
@@ -586,11 +590,13 @@ function toDailyReviewDebtItem(
 export function createDailyReview(options: {
   readonly persistence: PersistenceSeam;
   readonly clock: Clock;
+  readonly catalog?: ReferenceCatalog;
   readonly tradeRecord?: TradeRecord;
   readonly journal?: Journal;
   readonly marketData?: MarketData;
 }): DailyReview {
   const { persistence, clock } = options;
+  const catalog = options.catalog ?? createReferenceCatalog({ persistence, clock });
   const tradeRecord = options.tradeRecord ?? createTradeRecord({ persistence });
   const journal = options.journal ?? createJournal({ persistence, clock });
   const marketData = options.marketData ?? createMarketData({ persistence, clock });
@@ -683,10 +689,10 @@ export function createDailyReview(options: {
     return persistence.runReadTransaction(
       ['trades', 'executions', 'catalog_strategies'],
       async (tx) => {
-        const [allTrades, allExecs, strategies] = await Promise.all([
+        const [allTrades, allExecs, catalogSnapshot] = await Promise.all([
           tx.getAll('trades'),
           tx.getAll('executions'),
-          tx.getAll('catalog_strategies'),
+          catalog.loadSnapshotInTx(tx, { families: ['Strategy'] }),
         ]);
         const execsByTrade = new Map<string, ExecutionRecord[]>();
         for (const ex of allExecs) {
@@ -694,7 +700,7 @@ export function createDailyReview(options: {
           list.push(ex);
           execsByTrade.set(ex.tradeId, list);
         }
-        const stratObjMap = new Map(strategies.map((s) => [s.id, s]));
+        const stratObjMap = catalogSnapshot.strategiesById;
         const emptyMarks = new Map<string, MarketMarkRecord[]>();
         const emptyAcks = new Set<string>();
         const { openAtCutoff } = selectOpenTradesAtCutoff({
@@ -756,12 +762,11 @@ export function createDailyReview(options: {
         'journal_declines',
       ],
       async (tx) => {
-        const [tradeBatch, institutions, accounts, strategies, closeReasons] = await Promise.all([
+        const [tradeBatch, catalogSnapshot] = await Promise.all([
           tradeRecord.loadDailyReviewTradesInTx(tx),
-          tx.getAll('catalog_institutions'),
-          tx.getAll('catalog_accounts'),
-          tx.getAll('catalog_strategies'),
-          tx.getAll('catalog_close_reasons'),
+          catalog.loadSnapshotInTx(tx, {
+            families: ['Institution', 'Account', 'Strategy', 'CloseReason'],
+          }),
         ]);
 
         const {
@@ -793,11 +798,11 @@ export function createDailyReview(options: {
           marketData.loadEffectiveSeriesForSymbolsInTx(tx, [...reviewSymbols]),
         ]);
 
-        const instMap = new Map(institutions.map((i) => [i.id, i.currentLabel]));
-        const acctMap = new Map(accounts.map((a) => [a.id, a.currentLabel]));
-        const stratObjMap = new Map(strategies.map((s) => [s.id, s]));
-        const stratMap = new Map(strategies.map((s) => [s.id, s.currentLabel]));
-        const closeReasonMap = new Map(closeReasons.map((c) => [c.id, c.currentLabel]));
+        const instMap = catalogSnapshot.institutionLabelsById;
+        const acctMap = catalogSnapshot.accountLabelsById;
+        const stratObjMap = catalogSnapshot.strategiesById;
+        const stratMap = catalogSnapshot.strategyLabelsById;
+        const closeReasonMap = catalogSnapshot.closeReasonLabelsById;
 
         const {
           marksBySymbol,
@@ -1619,12 +1624,12 @@ export function createDailyReview(options: {
         async (tx) => {
           const debt = await journal.loadDebtByIdInTx(tx, debtId);
           if (!debt || debt.status !== 'Outstanding') return null;
-          const [bundle, strategies] = await Promise.all([
+          const [bundle, catalogSnapshot] = await Promise.all([
             tradeRecord.loadTradeBundleInTx(tx, debt.tradeId, {
               includeExecutions: false,
               includePositionChanges: true,
             }),
-            tx.getAll('catalog_strategies'),
+            catalog.loadSnapshotInTx(tx, { families: ['Strategy'] }),
           ]);
           const trade = bundle?.trade;
           const pcs = bundle?.positionChanges ?? [];
@@ -1636,8 +1641,7 @@ export function createDailyReview(options: {
           if (!due && !isEligibleEarlyCloseReview) {
             return null;
           }
-          const stratMap = new Map(strategies.map((s) => [s.id, s.currentLabel]));
-          return toDailyReviewDebtItem(debt, trade, stratMap, pcMap);
+          return toDailyReviewDebtItem(debt, trade, catalogSnapshot.strategyLabelsById, pcMap);
         },
       );
     },
@@ -1752,7 +1756,8 @@ export function createDailyReview(options: {
             }
 
             // Marks-before-Action gate & SettlementDue check (OV-03 / AC-SET-003)
-            const strat = await tx.get('catalog_strategies', trade.strategyId);
+            const catalogSnapshot = await catalog.loadSnapshotInTx(tx, { families: ['Strategy'] });
+            const strat = catalogSnapshot.strategiesById.get(trade.strategyId);
             const execsAsOf = executions.filter(
               (ex) => getExchangeDateForInstant(new Date(ex.economicTime)) <= command.reviewDate,
             );

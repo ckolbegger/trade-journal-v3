@@ -1,4 +1,4 @@
-import type { PersistenceSeam, ReadTxHandle } from '../persistence/idb';
+import type { PersistenceSeam, ReadTxHandle, WriteTxHandle } from '../persistence/idb';
 import type { Clock } from '../shared/clock';
 import type {
   AccountRecord,
@@ -171,49 +171,43 @@ export type CatalogQueryResult =
       readonly catalogRevision: number;
     };
 
-export type CatalogResolveMode = 'NewSelection' | 'RetainedReference' | 'DisplayOnly';
+export type CatalogFamily = 'Institution' | 'Account' | 'Strategy' | 'CloseReason';
 
-export interface CatalogResolveRequirement {
-  readonly family: 'Institution' | 'Account';
-  readonly id: string;
-  readonly mode: CatalogResolveMode;
+/**
+ * In-transaction snapshot of catalog records and precomputed active lookup maps.
+ * Accessing metadata fields without `includeMeta: true`, or accessing family collections/maps,
+ * `selectableAccountCount`, or `findActive*` helpers for unrequested `families`, throws loudly.
+ */
+export interface CatalogSnapshotInTx {
+  readonly catalogRevision: number;
+  readonly seedManifestVersion: number;
+  readonly seededAt: string;
+  readonly institutions: readonly InstitutionRecord[];
+  readonly accounts: readonly AccountRecord[];
+  readonly strategies: readonly StrategyRecord[];
+  readonly closeReasons: readonly CloseReasonRecord[];
+  readonly institutionLabelsById: ReadonlyMap<string, string>;
+  readonly accountLabelsById: ReadonlyMap<string, string>;
+  readonly strategyLabelsById: ReadonlyMap<string, string>;
+  readonly strategiesById: ReadonlyMap<string, StrategyRecord>;
+  readonly closeReasonLabelsById: ReadonlyMap<string, string>;
+  readonly activeCloseReasons: readonly CloseReasonRecord[];
+  readonly selectableAccountCount: number;
+  findActiveAccountWithInstitution(accountId: string): {
+    readonly account: AccountRecord;
+    readonly institution: InstitutionRecord;
+  } | null;
+  findActiveStrategy(strategyId: string): StrategyRecord | null;
+  findActiveCloseReason(closeReasonId: string | undefined): CloseReasonRecord | null;
 }
 
-export type CatalogResolveItemResult =
-  | {
-      readonly status: 'Valid';
-      readonly family: 'Institution';
-      readonly record: InstitutionRecord;
-    }
-  | {
-      readonly status: 'Valid';
-      readonly family: 'Account';
-      readonly record: AccountRecord;
-      readonly institution: InstitutionRecord;
-    }
-  | {
-      readonly status: 'InactiveForRequestedUse';
-      readonly family: 'Institution' | 'Account';
-      readonly id: string;
-      readonly currentLabel: string;
-    }
-  | {
-      readonly status: 'NotFound';
-      readonly family: 'Institution' | 'Account';
-      readonly id: string;
-    };
-
-export type CatalogResolutionSet =
-  | {
-      readonly status: 'Resolved';
-      readonly catalogRevision: number;
-      readonly results: readonly CatalogResolveItemResult[];
-    }
-  | {
-      readonly status: 'SnapshotConflict';
-      readonly expectedCatalogRevision: number;
-      readonly currentCatalogRevision: number;
-    };
+export interface CatalogSeedStageResult {
+  readonly catalogRevision: number;
+  readonly seedManifestVersion: number;
+  readonly additions: readonly string[];
+  /** Present only when `includeSelectableAccountsCount: true` is passed. */
+  readonly hasSelectableAccounts?: boolean;
+}
 
 export type SeedCatalogResult =
   | {
@@ -229,10 +223,18 @@ export interface ReferenceCatalog {
   seedDefaults(): Promise<SeedCatalogResult>;
   save(command: CatalogSaveCommand): Promise<CatalogSaveResult>;
   query(request: CatalogQueryRequest): Promise<CatalogQueryResult>;
-  resolve(request: {
-    readonly requirements: readonly CatalogResolveRequirement[];
-    readonly expectedCatalogRevision?: number;
-  }): Promise<CatalogResolutionSet>;
+  loadSnapshotInTx(
+    tx: ReadTxHandle,
+    options?: {
+      readonly families?: readonly CatalogFamily[];
+      readonly includeMeta?: boolean;
+    },
+  ): Promise<CatalogSnapshotInTx>;
+  stageSeedDefaultsInTx(
+    tx: WriteTxHandle,
+    nowIso: string,
+    options?: { readonly includeSelectableAccountsCount?: boolean },
+  ): Promise<CatalogSeedStageResult>;
 }
 
 function cleanLabel(raw: string): string {
@@ -250,35 +252,222 @@ function sortByLabelThenId<T extends { currentLabel: string; id: string }>(items
   });
 }
 
+function computeSelectableAccountCount(
+  institutions: readonly InstitutionRecord[],
+  accounts: readonly AccountRecord[],
+): number {
+  const activeInstitutionIds = new Set(
+    institutions.filter((inst) => inst.status === 'Active').map((inst) => inst.id),
+  );
+  let count = 0;
+  for (const acct of accounts) {
+    if (acct.status === 'Active' && activeInstitutionIds.has(acct.institutionId)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
 function computeHasSelectableAccounts(
   institutions: readonly InstitutionRecord[],
   accounts: readonly AccountRecord[],
 ): boolean {
-  const activeInstitutionIds = new Set(
-    institutions.filter((inst) => inst.status === 'Active').map((inst) => inst.id),
+  return computeSelectableAccountCount(institutions, accounts) > 0;
+}
+
+async function loadCatalogSnapshotFromTx(
+  tx: ReadTxHandle,
+  options?: {
+    readonly families?: readonly CatalogFamily[];
+    readonly includeMeta?: boolean;
+  },
+): Promise<CatalogSnapshotInTx> {
+  const familySet = new Set<CatalogFamily>(
+    options?.families ?? ['Institution', 'Account', 'Strategy', 'CloseReason'],
   );
-  return accounts.some(
-    (acct) => acct.status === 'Active' && activeInstitutionIds.has(acct.institutionId),
+  const includeMeta = options?.includeMeta === true;
+
+  const [meta, institutions, accounts, strategies, closeReasons] = await Promise.all([
+    includeMeta ? tx.get('catalog_meta', 'singleton') : Promise.resolve(undefined),
+    familySet.has('Institution') ? tx.getAll('catalog_institutions') : Promise.resolve([]),
+    familySet.has('Account') ? tx.getAll('catalog_accounts') : Promise.resolve([]),
+    familySet.has('Strategy') ? tx.getAll('catalog_strategies') : Promise.resolve([]),
+    familySet.has('CloseReason') ? tx.getAll('catalog_close_reasons') : Promise.resolve([]),
+  ]);
+
+  const institutionsById = new Map(institutions.map((i) => [i.id, i]));
+  const accountsById = new Map(accounts.map((a) => [a.id, a]));
+  const strategiesById = new Map(strategies.map((s) => [s.id, s]));
+  const closeReasonsById = new Map(closeReasons.map((c) => [c.id, c]));
+
+  const institutionLabelsById = new Map(institutions.map((i) => [i.id, i.currentLabel]));
+  const accountLabelsById = new Map(accounts.map((a) => [a.id, a.currentLabel]));
+  const strategyLabelsById = new Map(strategies.map((s) => [s.id, s.currentLabel]));
+  const closeReasonLabelsById = new Map(closeReasons.map((c) => [c.id, c.currentLabel]));
+  const activeCloseReasons = sortByLabelThenId(closeReasons.filter((c) => c.status === 'Active'));
+  const selectableAccountCount = computeSelectableAccountCount(institutions, accounts);
+
+  const requireMeta = <T>(field: string, value: T): T => {
+    if (!includeMeta) {
+      throw new Error(`loadSnapshotInTx requires includeMeta: true before accessing ${field}.`);
+    }
+    return value;
+  };
+  const requireFamily = <T>(family: CatalogFamily, field: string, value: T): T => {
+    if (!familySet.has(family)) {
+      throw new Error(`loadSnapshotInTx requires the ${family} family before accessing ${field}.`);
+    }
+    return value;
+  };
+  const requireSelectableScope = <T>(accessor: string, value: T): T => {
+    if (!familySet.has('Institution') || !familySet.has('Account')) {
+      throw new Error(
+        `loadSnapshotInTx requires both Institution and Account families before calling ${accessor}.`,
+      );
+    }
+    return value;
+  };
+
+  return {
+    get catalogRevision() {
+      return requireMeta('catalogRevision', meta?.catalogRevision ?? 0);
+    },
+    get seedManifestVersion() {
+      return requireMeta('seedManifestVersion', meta?.seedManifestVersion ?? 0);
+    },
+    get seededAt() {
+      return requireMeta('seededAt', meta?.seededAt ?? '');
+    },
+    get institutions() {
+      return requireFamily('Institution', 'institutions', institutions);
+    },
+    get accounts() {
+      return requireFamily('Account', 'accounts', accounts);
+    },
+    get strategies() {
+      return requireFamily('Strategy', 'strategies', strategies);
+    },
+    get closeReasons() {
+      return requireFamily('CloseReason', 'closeReasons', closeReasons);
+    },
+    get institutionLabelsById() {
+      return requireFamily('Institution', 'institutionLabelsById', institutionLabelsById);
+    },
+    get accountLabelsById() {
+      return requireFamily('Account', 'accountLabelsById', accountLabelsById);
+    },
+    get strategyLabelsById() {
+      return requireFamily('Strategy', 'strategyLabelsById', strategyLabelsById);
+    },
+    get strategiesById() {
+      return requireFamily('Strategy', 'strategiesById', strategiesById);
+    },
+    get closeReasonLabelsById() {
+      return requireFamily('CloseReason', 'closeReasonLabelsById', closeReasonLabelsById);
+    },
+    get activeCloseReasons() {
+      return requireFamily('CloseReason', 'activeCloseReasons', activeCloseReasons);
+    },
+    get selectableAccountCount() {
+      return requireSelectableScope('selectableAccountCount', selectableAccountCount);
+    },
+    findActiveAccountWithInstitution(accountId: string) {
+      requireSelectableScope('findActiveAccountWithInstitution()', true);
+      const account = accountsById.get(accountId);
+      if (!account || account.status !== 'Active') {
+        return null;
+      }
+      const institution = institutionsById.get(account.institutionId);
+      if (!institution || institution.status !== 'Active') {
+        return null;
+      }
+      return { account, institution };
+    },
+    findActiveStrategy(strategyId: string) {
+      requireFamily('Strategy', 'findActiveStrategy()', true);
+      const strategy = strategiesById.get(strategyId);
+      return strategy && strategy.status === 'Active' ? strategy : null;
+    },
+    findActiveCloseReason(closeReasonId: string | undefined) {
+      requireFamily('CloseReason', 'findActiveCloseReason()', true);
+      if (!closeReasonId) {
+        return null;
+      }
+      const closeReason = closeReasonsById.get(closeReasonId);
+      return closeReason && closeReason.status === 'Active' ? closeReason : null;
+    },
+  };
+}
+
+async function stageCatalogSeedDefaultsInTx(
+  tx: WriteTxHandle,
+  nowIso: string,
+  options?: { readonly includeSelectableAccountsCount?: boolean },
+): Promise<CatalogSeedStageResult> {
+  const includeAccountsCount = options?.includeSelectableAccountsCount === true;
+  const families: CatalogFamily[] = includeAccountsCount
+    ? ['Institution', 'Account', 'Strategy', 'CloseReason']
+    : ['Strategy', 'CloseReason'];
+  const snapshot = await loadCatalogSnapshotFromTx(tx, {
+    families,
+    includeMeta: true,
+  });
+  const hasSelectableAccounts = includeAccountsCount
+    ? snapshot.selectableAccountCount > 0
+    : undefined;
+
+  const additions = seedCatalogRecords(
+    (record) => tx.put('catalog_strategies', record),
+    (record) => tx.put('catalog_close_reasons', record),
+    snapshot.strategies,
+    snapshot.closeReasons,
+    nowIso,
   );
+
+  if (
+    snapshot.seedManifestVersion >= CATALOG_SEED_MANIFEST_VERSION &&
+    additions.length === 0
+  ) {
+    return {
+      catalogRevision: snapshot.catalogRevision,
+      seedManifestVersion: snapshot.seedManifestVersion,
+      additions: [],
+      hasSelectableAccounts,
+    };
+  }
+
+  const nextRevision = snapshot.catalogRevision + 1;
+  const nextMeta: CatalogMetaRecord = {
+    key: 'singleton',
+    catalogRevision: nextRevision,
+    seedManifestVersion: CATALOG_SEED_MANIFEST_VERSION,
+    seededAt: snapshot.seededAt || nowIso,
+  };
+  tx.put('catalog_meta', nextMeta);
+
+  return {
+    catalogRevision: nextRevision,
+    seedManifestVersion: CATALOG_SEED_MANIFEST_VERSION,
+    additions,
+    hasSelectableAccounts,
+  };
 }
 
 async function readSnapshotFromTx(tx: ReadTxHandle) {
-  const [meta, institutions, accounts, strategies] = await Promise.all([
-    tx.get('catalog_meta', 'singleton'),
-    tx.getAll('catalog_institutions'),
-    tx.getAll('catalog_accounts'),
-    tx.getAll('catalog_strategies'),
-  ]);
+  const snapshot = await loadCatalogSnapshotFromTx(tx, {
+    families: ['Institution', 'Account', 'Strategy'],
+    includeMeta: true,
+  });
   return {
-    meta: meta ?? {
+    meta: {
       key: 'singleton' as const,
-      catalogRevision: 0,
-      seedManifestVersion: 0,
-      seededAt: '',
+      catalogRevision: snapshot.catalogRevision,
+      seedManifestVersion: snapshot.seedManifestVersion,
+      seededAt: snapshot.seededAt,
     },
-    institutions,
-    accounts,
-    strategies,
+    institutions: [...snapshot.institutions],
+    accounts: [...snapshot.accounts],
+    strategies: [...snapshot.strategies],
   };
 }
 
@@ -393,52 +582,18 @@ export function createReferenceCatalog(options: {
           'catalog_close_reasons',
         ],
         async (tx): Promise<Exclude<SeedCatalogResult, RuntimeNotWritableResult>> => {
-          const [snapshot, closeReasons] = await Promise.all([
-            readSnapshotFromTx(tx),
-            tx.getAll('catalog_close_reasons'),
-          ]);
-          const hasSelectableAccounts = computeHasSelectableAccounts(
-            snapshot.institutions,
-            snapshot.accounts,
-          );
-
-          const now = clock.nowIso();
-          const additions = seedCatalogRecords(
-            (record) => tx.put('catalog_strategies', record),
-            (record) => tx.put('catalog_close_reasons', record),
-            snapshot.strategies,
-            closeReasons,
-            now,
-          );
-
-          if (
-            snapshot.meta.seedManifestVersion >= CATALOG_SEED_MANIFEST_VERSION &&
-            additions.length === 0
-          ) {
-            return {
-              status: 'Seeded',
-              catalogRevision: snapshot.meta.catalogRevision,
-              seedManifestVersion: snapshot.meta.seedManifestVersion,
-              additions: [],
-              hasSelectableAccounts,
-            };
+          const staged = await stageCatalogSeedDefaultsInTx(tx, clock.nowIso(), {
+            includeSelectableAccountsCount: true,
+          });
+          if (staged.hasSelectableAccounts === undefined) {
+            throw new Error('Expected hasSelectableAccounts when includeSelectableAccountsCount is true.');
           }
-
-          const nextRevision = snapshot.meta.catalogRevision + 1;
-          const nextMeta: CatalogMetaRecord = {
-            key: 'singleton',
-            catalogRevision: nextRevision,
-            seedManifestVersion: CATALOG_SEED_MANIFEST_VERSION,
-            seededAt: snapshot.meta.seededAt || now,
-          };
-          tx.put('catalog_meta', nextMeta);
-
           return {
             status: 'Seeded',
-            catalogRevision: nextRevision,
-            seedManifestVersion: CATALOG_SEED_MANIFEST_VERSION,
-            additions,
-            hasSelectableAccounts,
+            catalogRevision: staged.catalogRevision,
+            seedManifestVersion: staged.seedManifestVersion,
+            additions: staged.additions,
+            hasSelectableAccounts: staged.hasSelectableAccounts,
           };
         },
       );
@@ -448,6 +603,9 @@ export function createReferenceCatalog(options: {
       }
       return txResult.value;
     },
+
+    loadSnapshotInTx: loadCatalogSnapshotFromTx,
+    stageSeedDefaultsInTx: stageCatalogSeedDefaultsInTx,
 
     async save(command: CatalogSaveCommand): Promise<CatalogSaveResult> {
       const txResult = await persistence.runWriteTransaction(
@@ -1037,68 +1195,6 @@ export function createReferenceCatalog(options: {
         family: 'Account',
         items: sortByLabelThenId(filtered),
         catalogRevision: snapshot.meta.catalogRevision,
-      };
-    },
-
-    async resolve(request): Promise<CatalogResolutionSet> {
-      const snapshot = await persistence.runReadTransaction(
-        ['catalog_meta', 'catalog_institutions', 'catalog_accounts', 'catalog_strategies'],
-        readSnapshotFromTx,
-      );
-      if (
-        request.expectedCatalogRevision !== undefined &&
-        request.expectedCatalogRevision !== snapshot.meta.catalogRevision
-      ) {
-        return {
-          status: 'SnapshotConflict',
-          expectedCatalogRevision: request.expectedCatalogRevision,
-          currentCatalogRevision: snapshot.meta.catalogRevision,
-        };
-      }
-
-      const instById = new Map(snapshot.institutions.map((i) => [i.id, i]));
-      const acctById = new Map(snapshot.accounts.map((a) => [a.id, a]));
-
-      const results: CatalogResolveItemResult[] = request.requirements.map((req) => {
-        if (req.family === 'Institution') {
-          const inst = instById.get(req.id);
-          if (!inst) {
-            return { status: 'NotFound', family: 'Institution', id: req.id };
-          }
-          if (req.mode === 'NewSelection' && inst.status !== 'Active') {
-            return {
-              status: 'InactiveForRequestedUse',
-              family: 'Institution',
-              id: inst.id,
-              currentLabel: inst.currentLabel,
-            };
-          }
-          return { status: 'Valid', family: 'Institution', record: inst };
-        }
-
-        const acct = acctById.get(req.id);
-        if (!acct) {
-          return { status: 'NotFound', family: 'Account', id: req.id };
-        }
-        const parent = instById.get(acct.institutionId);
-        if (!parent) {
-          return { status: 'NotFound', family: 'Account', id: req.id };
-        }
-        if (req.mode === 'NewSelection' && (acct.status !== 'Active' || parent.status !== 'Active')) {
-          return {
-            status: 'InactiveForRequestedUse',
-            family: 'Account',
-            id: acct.id,
-            currentLabel: acct.currentLabel,
-          };
-        }
-        return { status: 'Valid', family: 'Account', record: acct, institution: parent };
-      });
-
-      return {
-        status: 'Resolved',
-        catalogRevision: snapshot.meta.catalogRevision,
-        results,
       };
     },
   };

@@ -149,9 +149,30 @@ export async function createTestJournalHarness(
       }),
     },
   });
-  const workflows = createTradeWorkflows({ persistence, clock, tradeRecord, journal, marketData });
-  const dailyReview = createDailyReview({ persistence, clock, tradeRecord, journal, marketData });
-  const views = createTradeViews({ persistence, clock, tradeRecord, journal, marketData });
+  const workflows = createTradeWorkflows({
+    persistence,
+    clock,
+    catalog,
+    tradeRecord,
+    journal,
+    marketData,
+  });
+  const dailyReview = createDailyReview({
+    persistence,
+    clock,
+    catalog,
+    tradeRecord,
+    journal,
+    marketData,
+  });
+  const views = createTradeViews({
+    persistence,
+    clock,
+    catalog,
+    tradeRecord,
+    journal,
+    marketData,
+  });
 
   const initRes = await workspace.initialize({ proposedTimeZone: 'America/New_York' });
   if (initRes.status !== 'Opened') {

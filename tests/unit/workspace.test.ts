@@ -584,6 +584,32 @@ describe('Workspace seam', () => {
       expect(opened.workspaceStatus.binding.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     }
   });
+
+  it('preserves existing catalogRevision and seededAt when fresh initialize runs over pre-seeded catalog stores', async () => {
+    const { clock, persistence, readiness, catalog, workspace } = createWorkspaceHarness();
+    await readiness.evaluate();
+
+    const preSeed = await persistence.runWriteTransaction(
+      ['catalog_meta', 'catalog_strategies', 'catalog_close_reasons'],
+      (tx) => catalog.stageSeedDefaultsInTx(tx, '2026-10-01T12:00:00.000Z'),
+    );
+    expect(preSeed.status).toBe('Committed');
+    clock.advanceMs(86_400_000);
+
+    const opened = await workspace.initialize({ proposedTimeZone: 'America/New_York' });
+    expect(opened.status).toBe('Opened');
+    if (opened.status === 'Opened') {
+      expect(opened.fresh).toBe(true);
+      expect(opened.workspaceStatus.binding.catalogRevision).toBe(1);
+    }
+
+    const metaSnap = await persistence.runReadTransaction(
+      ['catalog_meta'],
+      (tx) => catalog.loadSnapshotInTx(tx, { families: [], includeMeta: true }),
+    );
+    expect(metaSnap.catalogRevision).toBe(1);
+    expect(metaSnap.seededAt).toBe('2026-10-01T12:00:00.000Z');
+  });
 });
 
 async function seedBootstrapPointerHelper(idb: IDBFactory, gen: number, schemaVersion: number) {

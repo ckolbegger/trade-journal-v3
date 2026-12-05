@@ -1,6 +1,5 @@
 import {
   CATALOG_SEED_MANIFEST_VERSION,
-  seedCatalogRecords,
   type ReferenceCatalog,
 } from '../catalog/reference-catalog';
 import {
@@ -15,11 +14,6 @@ import {
   type PersistenceSeam,
 } from '../persistence/idb';
 import type {
-  AccountRecord,
-  CatalogMetaRecord,
-  CloseReasonRecord,
-  InstitutionRecord,
-  StrategyRecord,
   WorkspaceMetaRecord,
 } from '../shared/domain-records';
 import type {
@@ -156,17 +150,12 @@ export function isValidIanaTimeZone(timeZone: string): boolean {
 function assembleStatusSnapshot(params: {
   meta: WorkspaceMetaRecord;
   catalogRevision: number;
-  institutions: readonly InstitutionRecord[];
-  accounts: readonly AccountRecord[];
+  institutionCount: number;
+  selectableAccountCount: number;
   readinessSnapshot: RuntimeReadinessSnapshot;
 }): WorkspaceStatusSnapshot {
-  const { meta, catalogRevision, institutions, accounts, readinessSnapshot } = params;
-  const activeInstIds = new Set(
-    institutions.filter((inst) => inst.status === 'Active').map((inst) => inst.id),
-  );
-  const selectableAccountCount = accounts.filter(
-    (acct) => acct.status === 'Active' && activeInstIds.has(acct.institutionId),
-  ).length;
+  const { meta, catalogRevision, institutionCount, selectableAccountCount, readinessSnapshot } =
+    params;
 
   return {
     binding: {
@@ -186,7 +175,7 @@ function assembleStatusSnapshot(params: {
     capabilities: INSTALLED_CAPABILITY_MANIFEST,
     readiness: readinessSnapshot,
     schemaVersion: meta.schemaVersion,
-    institutionCount: institutions.length,
+    institutionCount,
     selectableAccountCount,
     initializedAt: meta.initializedAt,
     updatedAt: meta.updatedAt,
@@ -207,20 +196,19 @@ export function createWorkspace(options: {
     meta: WorkspaceMetaRecord,
     readinessSnapshot: RuntimeReadinessSnapshot,
   ): Promise<WorkspaceStatusSnapshot> {
-    const [catalogMeta, institutions, accounts] = await persistence.runReadTransaction(
+    const catalogSnapshot = await persistence.runReadTransaction(
       ['catalog_meta', 'catalog_institutions', 'catalog_accounts'],
-      async (tx) =>
-        Promise.all([
-          tx.get('catalog_meta', 'singleton'),
-          tx.getAll('catalog_institutions'),
-          tx.getAll('catalog_accounts'),
-        ]),
+      (tx) =>
+        catalog.loadSnapshotInTx(tx, {
+          families: ['Institution', 'Account'],
+          includeMeta: true,
+        }),
     );
     return assembleStatusSnapshot({
       meta,
-      catalogRevision: catalogMeta?.catalogRevision ?? 0,
-      institutions,
-      accounts,
+      catalogRevision: catalogSnapshot.catalogRevision,
+      institutionCount: catalogSnapshot.institutions.length,
+      selectableAccountCount: catalogSnapshot.selectableAccountCount,
       readinessSnapshot,
     });
   }
@@ -274,40 +262,12 @@ export function createWorkspace(options: {
                   onActivated: () => preActivationAdditions.push(...added),
                 };
               } else if (toSchemaVersion === SCHEMA_VERSION_V8) {
-                const added = await runCandidateWriteTx(
+                const stagedCatalog = await runCandidateWriteTx(
                   ['catalog_meta', 'catalog_strategies', 'catalog_close_reasons'],
-                  async (tx) => {
-                    const [meta, strategies, closeReasons] = await Promise.all([
-                      tx.get('catalog_meta', 'singleton'),
-                      tx.getAll('catalog_strategies'),
-                      tx.getAll('catalog_close_reasons'),
-                    ]);
-                    const catalogAdded = seedCatalogRecords(
-                      (s: StrategyRecord) => tx.put('catalog_strategies', s),
-                      (c: CloseReasonRecord) => tx.put('catalog_close_reasons', c),
-                      strategies,
-                      closeReasons,
-                      now,
-                    );
-                    const currentRevision = meta?.catalogRevision ?? 0;
-                    const currentManifest = meta?.seedManifestVersion ?? 0;
-                    if (
-                      currentManifest < CATALOG_SEED_MANIFEST_VERSION ||
-                      catalogAdded.length > 0
-                    ) {
-                      const nextCatalogMeta: CatalogMetaRecord = {
-                        key: 'singleton',
-                        catalogRevision: currentRevision + 1,
-                        seedManifestVersion: CATALOG_SEED_MANIFEST_VERSION,
-                        seededAt: meta?.seededAt || now,
-                      };
-                      tx.put('catalog_meta', nextCatalogMeta);
-                    }
-                    return catalogAdded;
-                  },
+                  (tx) => catalog.stageSeedDefaultsInTx(tx, now),
                 );
                 return {
-                  onActivated: () => preActivationAdditions.push(...added),
+                  onActivated: () => preActivationAdditions.push(...stagedCatalog.additions),
                 };
               }
             },
@@ -401,16 +361,15 @@ export function createWorkspace(options: {
           'journal_definitions',
         ],
         async (tx) => {
-          const [existingMeta, existingCatalogMeta, strategies, closeReasons] =
-            await Promise.all([
-              tx.get('workspace_meta', 'singleton'),
-              tx.get('catalog_meta', 'singleton'),
-              tx.getAll('catalog_strategies'),
-              tx.getAll('catalog_close_reasons'),
-            ]);
+          const existingMeta = await tx.get('workspace_meta', 'singleton');
 
           if (existingMeta) {
-            return { fresh: false, meta: existingMeta, additions: [] as string[] };
+            return {
+              fresh: false,
+              meta: existingMeta,
+              seedManifestVersion: CATALOG_SEED_MANIFEST_VERSION,
+              additions: [] as string[],
+            };
           }
 
           const workspaceMeta: WorkspaceMetaRecord = {
@@ -424,19 +383,8 @@ export function createWorkspace(options: {
           };
           tx.put('workspace_meta', workspaceMeta);
 
-          const additions = seedCatalogRecords(
-            (seed) => tx.put('catalog_strategies', seed),
-            (seed) => tx.put('catalog_close_reasons', seed),
-            strategies,
-            closeReasons,
-            now,
-          );
-          tx.put('catalog_meta', {
-            key: 'singleton',
-            catalogRevision: (existingCatalogMeta?.catalogRevision ?? 0) + 1,
-            seedManifestVersion: CATALOG_SEED_MANIFEST_VERSION,
-            seededAt: now,
-          });
+          const stagedCatalog = await catalog.stageSeedDefaultsInTx(tx, now);
+          const additions = [...stagedCatalog.additions];
 
           if (journal) {
             additions.push(...(await journal.stageSeedDefaultsInTx(tx, now)));
@@ -456,7 +404,12 @@ export function createWorkspace(options: {
             });
           }
 
-          return { fresh: true, meta: workspaceMeta, additions };
+          return {
+            fresh: true,
+            meta: workspaceMeta,
+            seedManifestVersion: stagedCatalog.seedManifestVersion,
+            additions,
+          };
         },
       );
 
@@ -478,7 +431,7 @@ export function createWorkspace(options: {
           evaluatedAt: readinessSnapshot.evaluatedAt,
           fresh: txResult.value.fresh,
           schemaVersion: CURRENT_SCHEMA_VERSION,
-          seedManifestVersion: CATALOG_SEED_MANIFEST_VERSION,
+          seedManifestVersion: txResult.value.seedManifestVersion,
           seedAdditions: txResult.value.additions,
         },
       };
@@ -539,11 +492,12 @@ export function createWorkspace(options: {
       const txResult = await persistence.runWriteTransaction(
         ['workspace_meta', 'catalog_meta', 'catalog_institutions', 'catalog_accounts'],
         async (tx): Promise<Exclude<SaveWorkspaceSettingsResult, RuntimeNotWritableResult>> => {
-          const [currentMeta, catalogMeta, institutions, accounts] = await Promise.all([
+          const [currentMeta, catalogSnapshot] = await Promise.all([
             tx.get('workspace_meta', 'singleton'),
-            tx.get('catalog_meta', 'singleton'),
-            tx.getAll('catalog_institutions'),
-            tx.getAll('catalog_accounts'),
+            catalog.loadSnapshotInTx(tx, {
+              families: ['Institution', 'Account'],
+              includeMeta: true,
+            }),
           ]);
 
           if (!currentMeta) {
@@ -562,7 +516,7 @@ export function createWorkspace(options: {
             };
           }
 
-          const catalogRevision = catalogMeta?.catalogRevision ?? 0;
+          const { catalogRevision, institutions, selectableAccountCount } = catalogSnapshot;
 
           if (currentMeta.timeZone === command.timeZone) {
             return {
@@ -570,8 +524,8 @@ export function createWorkspace(options: {
               workspaceStatus: assembleStatusSnapshot({
                 meta: currentMeta,
                 catalogRevision,
-                institutions,
-                accounts,
+                institutionCount: institutions.length,
+                selectableAccountCount,
                 readinessSnapshot,
               }),
             };
@@ -591,8 +545,8 @@ export function createWorkspace(options: {
             workspaceStatus: assembleStatusSnapshot({
               meta: nextMeta,
               catalogRevision,
-              institutions,
-              accounts,
+              institutionCount: institutions.length,
+              selectableAccountCount,
               readinessSnapshot,
             }),
           };

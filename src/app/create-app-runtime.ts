@@ -111,6 +111,7 @@ export function createBrowserAppRuntime(): AppRuntime {
   const dailyReview = createDailyReview({
     persistence,
     clock: systemClock,
+    catalog,
     tradeRecord,
     journal,
     marketData,
@@ -118,6 +119,7 @@ export function createBrowserAppRuntime(): AppRuntime {
   const workflows = createTradeWorkflows({
     persistence,
     clock: systemClock,
+    catalog,
     tradeRecord,
     journal,
     marketData,
@@ -125,6 +127,7 @@ export function createBrowserAppRuntime(): AppRuntime {
   const views = createTradeViews({
     persistence,
     clock: systemClock,
+    catalog,
     tradeRecord,
     journal,
     marketData,

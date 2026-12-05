@@ -1,3 +1,7 @@
+import {
+  createReferenceCatalog,
+  type ReferenceCatalog,
+} from '../catalog/reference-catalog';
 import { createJournal, DAILY_TRADE_REVIEW_TYPE_ID, type Journal } from '../journal/journal';
 import { createMarketData, type MarketData } from '../market-data/market-data';
 import {
@@ -225,6 +229,7 @@ function collectTradeMarkSymbols(
 export function createTradeViews(options: {
   readonly persistence: PersistenceSeam;
   readonly clock?: Clock;
+  readonly catalog?: ReferenceCatalog;
   readonly tradeRecord?: TradeRecord;
   readonly journal?: Journal;
   readonly marketData?: MarketData;
@@ -232,6 +237,7 @@ export function createTradeViews(options: {
   const { persistence } = options;
   const effectiveClock = options.clock ?? systemClock;
   const getNow = () => effectiveClock.now();
+  const catalog = options.catalog ?? createReferenceCatalog({ persistence, clock: effectiveClock });
   const tradeRecord = options.tradeRecord ?? createTradeRecord({ persistence });
   const journal = options.journal ?? createJournal({ persistence, clock: effectiveClock });
   const marketData = options.marketData ?? createMarketData({ persistence, clock: effectiveClock });
@@ -253,15 +259,14 @@ export function createTradeViews(options: {
           'market_acknowledgments',
         ],
         async (tx) => {
-          const [batch, institutions, accounts, strategies, closeReasons] = await Promise.all([
+          const [batch, catalogSnapshot] = await Promise.all([
             tradeRecord.loadTradesWithExecutionsInTx(tx, {
               lifecycleState: filter.lifecycleState,
               includeProjections: true,
             }),
-            tx.getAll('catalog_institutions'),
-            tx.getAll('catalog_accounts'),
-            tx.getAll('catalog_strategies'),
-            tx.getAll('catalog_close_reasons'),
+            catalog.loadSnapshotInTx(tx, {
+              families: ['Institution', 'Account', 'Strategy', 'CloseReason'],
+            }),
           ]);
 
           const marketSeries = await marketData.loadEffectiveSeriesForSymbolsInTx(
@@ -270,10 +275,10 @@ export function createTradeViews(options: {
             { includeBars: false },
           );
 
-          const instMap = new Map(institutions.map((i) => [i.id, i.currentLabel]));
-          const acctMap = new Map(accounts.map((a) => [a.id, a.currentLabel]));
-          const stratObjMap = new Map(strategies.map((s) => [s.id, s]));
-          const closeReasonMap = new Map(closeReasons.map((c) => [c.id, c.currentLabel]));
+          const instMap = catalogSnapshot.institutionLabelsById;
+          const acctMap = catalogSnapshot.accountLabelsById;
+          const stratObjMap = catalogSnapshot.strategiesById;
+          const closeReasonMap = catalogSnapshot.closeReasonLabelsById;
           const { marksBySymbol, activeAckSet: ackSet } = marketSeries;
 
           const items: TradeBrowseItem[] = [...batch.trades]
@@ -372,13 +377,18 @@ export function createTradeViews(options: {
             return null;
           }
 
-          const [journalHistory, institution, account, strategy, closeReason] = await Promise.all([
+          const [journalHistory, catalogSnapshot] = await Promise.all([
             journal.loadTradeJournalHistoryInTx(tx, tradeId),
-            tx.get('catalog_institutions', trade.institutionId),
-            tx.get('catalog_accounts', trade.accountId),
-            tx.get('catalog_strategies', trade.strategyId),
-            trade.closeReasonId ? tx.get('catalog_close_reasons', trade.closeReasonId) : undefined,
+            catalog.loadSnapshotInTx(tx, {
+              families: ['Institution', 'Account', 'Strategy', 'CloseReason'],
+            }),
           ]);
+          const institutionLabel = catalogSnapshot.institutionLabelsById.get(trade.institutionId);
+          const accountLabel = catalogSnapshot.accountLabelsById.get(trade.accountId);
+          const strategy = catalogSnapshot.strategiesById.get(trade.strategyId);
+          const closeReasonLabel = trade.closeReasonId
+            ? catalogSnapshot.closeReasonLabelsById.get(trade.closeReasonId)
+            : undefined;
           const { entries, debt, declines } = journalHistory;
 
           const { instrumentKind, positionSide, multiplier, activeOptionContract } =
@@ -597,9 +607,9 @@ export function createTradeViews(options: {
             activeOptionContract,
             expirationCountdown,
             strategyLabel: strategy?.currentLabel ?? 'Unknown Strategy',
-            accountLabel: account?.currentLabel ?? 'Unknown Account',
-            institutionLabel: institution?.currentLabel ?? 'Unknown Institution',
-            closeReasonLabel: closeReason?.currentLabel ?? null,
+            accountLabel: accountLabel ?? 'Unknown Account',
+            institutionLabel: institutionLabel ?? 'Unknown Institution',
+            closeReasonLabel: closeReasonLabel ?? null,
             closedAtShort: trade.closedAt
               ? formatSessionDateShort(getExchangeDateForInstant(new Date(trade.closedAt)))
               : null,
@@ -642,14 +652,14 @@ export function createTradeViews(options: {
           'market_acknowledgments',
         ],
         async (tx) => {
-          const [batch, institutions, accounts, strategies] = await Promise.all([
+          const [batch, catalogSnapshot] = await Promise.all([
             tradeRecord.loadTradesWithExecutionsInTx(tx, {
               lifecycleState: 'Open',
               includeProjections: true,
             }),
-            tx.getAll('catalog_institutions'),
-            tx.getAll('catalog_accounts'),
-            tx.getAll('catalog_strategies'),
+            catalog.loadSnapshotInTx(tx, {
+              families: ['Institution', 'Account', 'Strategy'],
+            }),
           ]);
 
           const marketSeries = await marketData.loadEffectiveSeriesForSymbolsInTx(
@@ -658,9 +668,9 @@ export function createTradeViews(options: {
             { includeBars: false },
           );
 
-          const instMap = new Map(institutions.map((i) => [i.id, i.currentLabel]));
-          const acctMap = new Map(accounts.map((a) => [a.id, a.currentLabel]));
-          const stratObjMap = new Map(strategies.map((s) => [s.id, s]));
+          const instMap = catalogSnapshot.institutionLabelsById;
+          const acctMap = catalogSnapshot.accountLabelsById;
+          const stratObjMap = catalogSnapshot.strategiesById;
           const { marksBySymbol, activeAckSet: ackSet } = marketSeries;
 
           const openRecords = [...batch.trades]
@@ -794,15 +804,18 @@ export function createTradeViews(options: {
           }
 
           const { trade, facts, executions: sortedExecs } = bundle;
-          const [journalHistory, institution, account, strategy, closeReason] = await Promise.all([
+          const [journalHistory, catalogSnapshot] = await Promise.all([
             journal.loadTradeJournalHistoryInTx(tx, tradeId),
-            tx.get('catalog_institutions', trade.institutionId),
-            tx.get('catalog_accounts', trade.accountId),
-            tx.get('catalog_strategies', trade.strategyId),
-            trade.closeReasonId
-              ? tx.get('catalog_close_reasons', trade.closeReasonId)
-              : undefined,
+            catalog.loadSnapshotInTx(tx, {
+              families: ['Institution', 'Account', 'Strategy', 'CloseReason'],
+            }),
           ]);
+          const institutionLabel = catalogSnapshot.institutionLabelsById.get(trade.institutionId);
+          const accountLabel = catalogSnapshot.accountLabelsById.get(trade.accountId);
+          const strategy = catalogSnapshot.strategiesById.get(trade.strategyId);
+          const closeReasonLabel = trade.closeReasonId
+            ? catalogSnapshot.closeReasonLabelsById.get(trade.closeReasonId)
+            : undefined;
           const { entries } = journalHistory;
 
           const hasPlanVersion = facts.some((f) => f.kind === 'PlanVersion');
@@ -918,9 +931,9 @@ export function createTradeViews(options: {
             view: {
               trade,
               strategyLabel: strategy?.currentLabel ?? 'Unknown Strategy',
-              accountLabel: account?.currentLabel ?? 'Account',
-              institutionLabel: institution?.currentLabel ?? 'Institution',
-              closeReasonLabel: isClosedAsOf ? (closeReason?.currentLabel ?? null) : null,
+              accountLabel: accountLabel ?? 'Account',
+              institutionLabel: institutionLabel ?? 'Institution',
+              closeReasonLabel: isClosedAsOf ? (closeReasonLabel ?? null) : null,
               closedAtShort: closedSessionDate
                 ? formatSessionDateShort(closedSessionDate)
                 : null,

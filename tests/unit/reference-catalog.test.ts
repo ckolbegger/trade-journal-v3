@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { createPersistenceSeam, SCHEMA_VERSION_V1 } from '../../src/persistence/idb';
-import { createReferenceCatalog } from '../../src/catalog/reference-catalog';
+import {
+  buildAllStrategySeeds,
+  CATALOG_SEED_MANIFEST_VERSION,
+  CLOSE_REASON_SEEDS,
+  createReferenceCatalog,
+} from '../../src/catalog/reference-catalog';
 import { createManualClock } from '../../src/shared/clock';
 
 async function createHarness(writable = true) {
@@ -34,6 +39,7 @@ async function createHarness(writable = true) {
   isWritable = writable;
   const catalog = createReferenceCatalog({ persistence, clock });
   return {
+    persistence,
     catalog,
     clock,
     setWritable: (next: boolean) => {
@@ -258,42 +264,181 @@ describe('ReferenceCatalog seam', () => {
     }
   });
 
-  it('resolves NewSelection vs RetainedReference accurately and rejects writes when RuntimeNotWritable', async () => {
+  it('rejects writes with RuntimeNotWritable when RuntimeWriteGate blocks writes', async () => {
     const { catalog, setWritable } = await createHarness();
-
-    const inst = await catalog.save({ kind: 'CreateInstitution', label: 'Tastytrade' });
-    if (inst.status !== 'Saved' || inst.family !== 'Institution') throw new Error('expected saved');
-    const acct = await catalog.save({
-      kind: 'CreateAccount',
-      institutionId: inst.record.id,
-      label: 'Options Margin',
-    });
-    if (acct.status !== 'Saved' || acct.family !== 'Account') throw new Error('expected saved');
-
-    await catalog.save({
-      kind: 'ArchiveAccount',
-      id: acct.record.id,
-      expectedRevision: 1,
-    });
-
-    const newSel = await catalog.resolve({
-      requirements: [{ family: 'Account', id: acct.record.id, mode: 'NewSelection' }],
-    });
-    expect(newSel.status).toBe('Resolved');
-    if (newSel.status === 'Resolved') {
-      expect(newSel.results[0]?.status).toBe('InactiveForRequestedUse');
-    }
-
-    const retained = await catalog.resolve({
-      requirements: [{ family: 'Account', id: acct.record.id, mode: 'RetainedReference' }],
-    });
-    expect(retained.status).toBe('Resolved');
-    if (retained.status === 'Resolved') {
-      expect(retained.results[0]?.status).toBe('Valid');
-    }
 
     setWritable(false);
     const blocked = await catalog.save({ kind: 'CreateInstitution', label: 'Blocked Broker' });
     expect(blocked.status).toBe('RuntimeNotWritable');
+    if (blocked.status === 'RuntimeNotWritable') {
+      expect(blocked.reason).toBe('RecoveryOnly');
+      expect(blocked.failedChecks).toEqual(['service_worker_control']);
+    }
+  });
+
+  it('loads scoped in-tx snapshots via loadSnapshotInTx without touching unrequested stores', async () => {
+    const { persistence, catalog } = await createHarness();
+    await catalog.seedDefaults();
+
+    const inst = await catalog.save({ kind: 'CreateInstitution', label: 'Fidelity' });
+    if (inst.status !== 'Saved' || inst.family !== 'Institution') throw new Error('expected saved');
+    const acct = await catalog.save({
+      kind: 'CreateAccount',
+      institutionId: inst.record.id,
+      label: 'Margin',
+    });
+    if (acct.status !== 'Saved' || acct.family !== 'Account') throw new Error('expected saved');
+    const archivedAcct = await catalog.save({
+      kind: 'CreateAccount',
+      institutionId: inst.record.id,
+      label: 'Old IRA',
+    });
+    if (archivedAcct.status !== 'Saved' || archivedAcct.family !== 'Account') {
+      throw new Error('expected saved');
+    }
+    const archRes = await catalog.save({
+      kind: 'ArchiveAccount',
+      id: archivedAcct.record.id,
+      expectedRevision: 1,
+    });
+    expect(archRes.status).toBe('Saved');
+
+    // Narrow tx opening ONLY catalog_strategies must succeed without NotFoundError on meta or sibling stores,
+    // and accessing unloaded meta/families must throw loudly.
+    const stratOnly = await persistence.runReadTransaction(['catalog_strategies'], (tx) =>
+      catalog.loadSnapshotInTx(tx, { families: ['Strategy'] }),
+    );
+    expect(stratOnly.strategies.length).toBeGreaterThan(0);
+    expect(() => stratOnly.catalogRevision).toThrow('requires includeMeta: true');
+    expect(() => stratOnly.institutions).toThrow('requires the Institution family');
+    expect(() => stratOnly.accounts).toThrow('requires the Account family');
+    expect(() => stratOnly.closeReasons).toThrow('requires the CloseReason family');
+    expect(() => stratOnly.selectableAccountCount).toThrow(
+      'requires both Institution and Account families',
+    );
+    expect(stratOnly.findActiveStrategy('strat_long_stock')?.currentLabel).toBe('Long Stock');
+    expect(stratOnly.findActiveStrategy('missing_strat')).toBeNull();
+    expect(() => stratOnly.findActiveCloseReason('cr_target_reached')).toThrow(
+      'requires the CloseReason family',
+    );
+    expect(() => stratOnly.findActiveAccountWithInstitution(acct.record.id)).toThrow(
+      'requires both Institution and Account families',
+    );
+
+    // Full snapshot with includeMeta exposes label maps, selectableAccountCount, and active finders
+    const full = await persistence.runReadTransaction(
+      [
+        'catalog_meta',
+        'catalog_institutions',
+        'catalog_accounts',
+        'catalog_strategies',
+        'catalog_close_reasons',
+      ],
+      (tx) => catalog.loadSnapshotInTx(tx, { includeMeta: true }),
+    );
+    expect(full.catalogRevision).toBe(5);
+    expect(full.seedManifestVersion).toBe(CATALOG_SEED_MANIFEST_VERSION);
+    expect(full.institutionLabelsById.get(inst.record.id)).toBe('Fidelity');
+    expect(full.accountLabelsById.get(acct.record.id)).toBe('Margin');
+    expect(full.strategyLabelsById.get('strat_long_stock')).toBe('Long Stock');
+    expect(full.closeReasonLabelsById.get('cr_target_reached')).toBe('Target Reached');
+    expect(full.activeCloseReasons.map((c) => c.currentLabel)).toEqual([
+      'Stop Triggered',
+      'Target Reached',
+      'Thesis Invalidated',
+      'Time-Based Exit',
+    ]);
+    expect(full.selectableAccountCount).toBe(1);
+    expect(full.findActiveAccountWithInstitution(acct.record.id)?.account.currentLabel).toBe('Margin');
+    expect(full.findActiveAccountWithInstitution(archivedAcct.record.id)).toBeNull();
+    expect(full.findActiveCloseReason('cr_target_reached')?.id).toBe('cr_target_reached');
+    expect(full.findActiveCloseReason(undefined)).toBeNull();
+
+    // Active child account under an Archived parent institution is non-selectable
+    await persistence.runWriteTransaction(['catalog_institutions'], (tx) => {
+      tx.put('catalog_institutions', { ...inst.record, status: 'Archived' });
+    });
+    const afterParentArch = await persistence.runReadTransaction(
+      ['catalog_institutions', 'catalog_accounts'],
+      (tx) => catalog.loadSnapshotInTx(tx, { families: ['Institution', 'Account'] }),
+    );
+    expect(afterParentArch.selectableAccountCount).toBe(0);
+    expect(afterParentArch.findActiveAccountWithInstitution(acct.record.id)).toBeNull();
+
+    // Restoring parent institution makes the Active child account selectable again before archiving
+    await persistence.runWriteTransaction(['catalog_institutions'], (tx) => {
+      tx.put('catalog_institutions', inst.record);
+    });
+    const afterParentRestore = await persistence.runReadTransaction(
+      ['catalog_institutions', 'catalog_accounts'],
+      (tx) => catalog.loadSnapshotInTx(tx, { families: ['Institution', 'Account'] }),
+    );
+    expect(afterParentRestore.selectableAccountCount).toBe(1);
+    expect(afterParentRestore.findActiveAccountWithInstitution(acct.record.id)?.account.id).toBe(
+      acct.record.id,
+    );
+    const archAcct2 = await catalog.save({
+      kind: 'ArchiveAccount',
+      id: acct.record.id,
+      expectedRevision: 1,
+    });
+    expect(archAcct2.status).toBe('Saved');
+    const archInst = await catalog.save({
+      kind: 'ArchiveInstitution',
+      id: inst.record.id,
+      expectedRevision: 1,
+    });
+    expect(archInst.status).toBe('Saved');
+    const afterFullArch = await persistence.runReadTransaction(
+      ['catalog_institutions', 'catalog_accounts'],
+      (tx) => catalog.loadSnapshotInTx(tx, { families: ['Institution', 'Account'] }),
+    );
+    expect(afterFullArch.selectableAccountCount).toBe(0);
+    expect(afterFullArch.findActiveAccountWithInstitution(acct.record.id)).toBeNull();
+  });
+
+  it('stages default seeds cleanly in restricted migration tx scope via stageSeedDefaultsInTx', async () => {
+    const { persistence, catalog } = await createHarness();
+    const expectedSeedCount =
+      buildAllStrategySeeds('2026-11-23T14:00:00.000Z').length + CLOSE_REASON_SEEDS.length;
+
+    const first = await persistence.runWriteTransaction(
+      ['catalog_meta', 'catalog_strategies', 'catalog_close_reasons'],
+      (tx) => catalog.stageSeedDefaultsInTx(tx, '2026-11-23T14:00:00.000Z'),
+    );
+    expect(first.status).toBe('Committed');
+    if (first.status !== 'Committed') return;
+    expect(first.value.catalogRevision).toBe(1);
+    expect(first.value.seedManifestVersion).toBe(CATALOG_SEED_MANIFEST_VERSION);
+    expect(first.value.additions).toHaveLength(expectedSeedCount);
+    expect(first.value.hasSelectableAccounts).toBeUndefined();
+
+    const second = await persistence.runWriteTransaction(
+      ['catalog_meta', 'catalog_strategies', 'catalog_close_reasons'],
+      (tx) => catalog.stageSeedDefaultsInTx(tx, '2026-11-24T14:00:00.000Z'),
+    );
+    expect(second.status).toBe('Committed');
+    if (second.status !== 'Committed') return;
+    expect(second.value.catalogRevision).toBe(1);
+    expect(second.value.additions).toEqual([]);
+    expect(second.value.hasSelectableAccounts).toBeUndefined();
+
+    const withCount = await persistence.runWriteTransaction(
+      [
+        'catalog_meta',
+        'catalog_institutions',
+        'catalog_accounts',
+        'catalog_strategies',
+        'catalog_close_reasons',
+      ],
+      (tx) =>
+        catalog.stageSeedDefaultsInTx(tx, '2026-11-24T14:00:00.000Z', {
+          includeSelectableAccountsCount: true,
+        }),
+    );
+    expect(withCount.status).toBe('Committed');
+    if (withCount.status === 'Committed') {
+      expect(withCount.value.hasSelectableAccounts).toBe(false);
+    }
   });
 });

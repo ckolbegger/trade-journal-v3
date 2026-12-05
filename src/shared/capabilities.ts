@@ -19,7 +19,6 @@ export const INSTALLED_CAPABILITY_MANIFEST: InstalledCapabilityManifest = Object
     'Workspace.requestDurability',
     'ReferenceCatalog.save',
     'ReferenceCatalog.query',
-    'ReferenceCatalog.resolve',
     'ReferenceCatalog.seedDefaults',
     'TradeAnalysis.assessPlan',
     'TradeAnalysis.derive',

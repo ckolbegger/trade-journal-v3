@@ -1,4 +1,8 @@
 import {
+  createReferenceCatalog,
+  type ReferenceCatalog,
+} from '../catalog/reference-catalog';
+import {
   CLOSE_REVIEW_TYPE_ID,
   createJournal,
   DAILY_TRADE_REVIEW_TYPE_ID,
@@ -151,11 +155,13 @@ export interface TradeWorkflows {
 export function createTradeWorkflows(options: {
   readonly persistence: PersistenceSeam;
   readonly clock: Clock;
+  readonly catalog?: ReferenceCatalog;
   readonly tradeRecord?: TradeRecord;
   readonly journal?: Journal;
   readonly marketData?: MarketData;
 }): TradeWorkflows {
   const { persistence, clock } = options;
+  const catalog = options.catalog ?? createReferenceCatalog({ persistence, clock });
   const tradeRecord = options.tradeRecord ?? createTradeRecord({ persistence });
   const journal = options.journal ?? createJournal({ persistence, clock });
   const marketData = options.marketData ?? createMarketData({ persistence, clock });
@@ -176,26 +182,25 @@ export function createTradeWorkflows(options: {
         async (tx): Promise<Exclude<ConfirmPlanResult, RuntimeNotWritableResult>> => {
           const errors: ConfirmPlanFieldError[] = [];
 
-          const [institutions, accounts, strategies, definitions] = await Promise.all([
-            tx.getAll('catalog_institutions'),
-            tx.getAll('catalog_accounts'),
-            tx.getAll('catalog_strategies'),
+          const [catalogSnapshot, definitions] = await Promise.all([
+            catalog.loadSnapshotInTx(tx, {
+              families: ['Institution', 'Account', 'Strategy'],
+            }),
             journal.loadDefinitionsInTx(tx),
           ]);
 
-          const account = accounts.find((a) => a.id === command.accountId);
-          const institution = account
-            ? institutions.find((i) => i.id === account.institutionId)
-            : undefined;
-          if (!account || account.status !== 'Active' || !institution || institution.status !== 'Active') {
+          const activeAcct = catalogSnapshot.findActiveAccountWithInstitution(command.accountId);
+          const account = activeAcct?.account;
+          const institution = activeAcct?.institution;
+          if (!activeAcct) {
             errors.push({
               field: 'accountId',
               message: 'Select an active brokerage Account under an active Institution.',
             });
           }
 
-          const strategy = strategies.find((s) => s.id === command.strategyId);
-          if (!strategy || strategy.status !== 'Active') {
+          const strategy = catalogSnapshot.findActiveStrategy(command.strategyId);
+          if (!strategy) {
             errors.push({
               field: 'strategyId',
               message: 'Select an active Strategy.',
@@ -438,12 +443,14 @@ export function createTradeWorkflows(options: {
             });
           }
 
-          const [strategy, closeReasons, definitions, journalHistory] = await Promise.all([
-            tx.get('catalog_strategies', trade.strategyId),
-            tx.getAll('catalog_close_reasons'),
+          const [catalogSnapshot, definitions, journalHistory] = await Promise.all([
+            catalog.loadSnapshotInTx(tx, {
+              families: ['Strategy', 'CloseReason'],
+            }),
             journal.loadDefinitionsInTx(tx),
             journal.loadTradeJournalHistoryInTx(tx, trade.id),
           ]);
+          const strategy = catalogSnapshot.strategiesById.get(trade.strategyId);
           const tradeJournalEntries = journalHistory.entries;
 
           const stratMeta = getStrategyShapeMeta(strategy);
@@ -740,9 +747,7 @@ export function createTradeWorkflows(options: {
           let activeCloseReasonId: string | undefined;
           let closeReviewDef: (typeof definitions)[number] | undefined;
           if (derived.derivedLifecycleState === 'Closed') {
-            const matchedReason = closeReasons.find(
-              (c) => c.id === requestedCloseReasonId && c.status === 'Active',
-            );
+            const matchedReason = catalogSnapshot.findActiveCloseReason(requestedCloseReasonId);
             if (!matchedReason) {
               return {
                 status: 'Rejected',
