@@ -114,7 +114,7 @@ describe('entered quantity', () => {
     for (const record of [referenceRecord([PC1, PC2, X1]), referenceRecord([PC1, PC2, X1, X2])]) {
       const derived = derivedState(record);
       expect(derived.deviations).toEqual([]);
-      expect(derived.legFulfillment).toEqual([{ plannedLegId: 'leg-1', fulfillment: 'FilledAsPlanned' }]);
+      expect(derived.plannedLegs.map(({ plannedLegId, fulfillment }) => ({ plannedLegId, fulfillment }))).toEqual([{ plannedLegId: 'leg-1', fulfillment: 'FilledAsPlanned' }]);
       expect(derived.entryResolution).toEqual({ kind: 'Resolved', positionChangeId: 'pc-2' });
       expect(derived.entryQuality.kind === 'Value' && exact(derived.entryQuality.value.windowQuantity)).toBe('100/1');
     }

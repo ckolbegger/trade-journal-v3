@@ -126,6 +126,7 @@ describe('browseTrades: Open', () => {
       openQuantity: expect.any(Rational) as unknown,
       plannedQuantity: expect.any(Rational) as unknown,
       averageOpenCost: { kind: 'Value', value: expect.any(Rational) as unknown },
+      holdings: { kind: 'Derived', plannedLegs: expect.any(Array) as unknown, positions: expect.any(Array) as unknown },
       summary: { kind: 'Stock', direction: 'Long', quantity: expect.any(Rational) as unknown, price: expect.any(Rational) as unknown },
       netCost: { kind: 'Value', value: expect.any(Rational) as unknown },
       incurredFees: expect.any(Rational) as unknown,
@@ -246,7 +247,7 @@ describe('getTradeDetail: Open', () => {
     if (view.entryQuality.kind !== 'Value') throw new Error('expected Entry Quality');
     const { averageEntry } = view.entryQuality.value;
     expect(averageEntry.kind === 'Value' && averageEntry.value.equals(Rational.of(2509n, 50n))).toBe(true);
-    expect(view.legFulfillment).toEqual([{ plannedLegId: trade.plan.legs[0]!.factId, fulfillment: 'FilledWithDeviation' }]);
+    expect(view.holdings.plannedLegs.map(({ plannedLegId, fulfillment }) => ({ plannedLegId, fulfillment }))).toEqual([{ plannedLegId: trade.plan.legs[0]!.factId, fulfillment: 'FilledWithDeviation' }]);
     // The recorded Entry Size occurrence: 20 above plan, caused by PC3.
     expect(view.deviations).toEqual([
       expect.objectContaining({
@@ -299,7 +300,7 @@ describe('getTradeDetail: Open', () => {
     const result = await stack.views.getTradeDetail({ tradeId: trade.tradeId });
     if (result.kind !== 'Ready') throw new Error(`expected Ready, got ${result.kind}`);
     // D1's Detail plus the Trade Summary (T2.58) and the payoff views (T7.23): no Open fields, and narrative Entries without the item kind.
-    expect(Object.keys(result.view).sort()).toEqual(['baseline', 'factRevision', 'journal', 'labels', 'lifecycle', 'payoff', 'plan', 'summary', 'tradeId']);
+    expect(Object.keys(result.view).sort()).toEqual(['baseline', 'factRevision', 'holdings', 'journal', 'labels', 'lifecycle', 'payoff', 'plan', 'summary', 'tradeId']);
     expect(result.view.lifecycle).toEqual({ stored: 'Planned', agreement: { kind: 'Agrees' } });
     expect(result.view.journal).toHaveLength(1);
     expect(Object.keys(result.view.journal[0]!).sort()).toEqual(['anchor', 'authoredTime', 'entryType', 'entryTypeKey', 'id', 'momentTime', 'responses', 'source']);

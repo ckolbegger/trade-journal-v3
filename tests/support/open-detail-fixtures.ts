@@ -10,7 +10,7 @@ import type {
   RecordedDeviation,
 } from '../../src/app/types.ts';
 import { Rational } from '../../src/domain/values/index.ts';
-import { derive, evaluate, type TradeAnalysisRecord } from '../../src/domain/trade-analysis/index.ts';
+import { derive, evaluate, holdingsOf, type TradeAnalysisRecord } from '../../src/domain/trade-analysis/index.ts';
 import { LEG_ID, referenceRecord } from '../../src/domain/trade-analysis/reference-trade.ts';
 import { plannedDetail } from './views-fixtures.ts';
 import { payoffOf } from '../../src/coordinators/settlement.ts';
@@ -91,7 +91,7 @@ export function openDetailOf(positionChanges: readonly PositionChangeFact[], opt
     entryStatus: derived.entryResolution.kind === 'Resolved' ? 'Resolved' : 'Entering',
     entryResolution: derived.entryResolution,
     entryQuality: derived.entryQuality,
-    legFulfillment: derived.legFulfillment,
+    holdings: holdingsOf(derived),
     deviations: record.recordedDeviations ?? [],
     findings: derived.findings,
     journal: options.journal ?? [],
@@ -155,6 +155,7 @@ export function incoherentDetailOf(
     tradeId: open.tradeId,
     factRevision: open.factRevision,
     plan: open.plan,
+    holdings: holdingsOf({ plannedLegs: open.holdings.plannedLegs.map(({ plannedLegId, role, instrument, side, plannedQuantity, intendedEntry }) => ({ plannedLegId, role, instrument, side, plannedQuantity, intendedEntry })) }),
     lifecycle: { stored: 'Open' },
     labels: open.labels,
     recordedPositionChanges: positionChanges,

@@ -298,7 +298,7 @@ describe("replayTrade: each session's Action (P171, A317)", () => {
 
 describe('settlementExpirationOf (A212, revision 98)', () => {
   const lot = [{}] as unknown as InstrumentPosition['openLots'];
-  const held = (instrument: Instrument): InstrumentPosition => ({ instrument, quantity: Rational.of(1n), openLots: lot });
+  const held = (instrument: Instrument): InstrumentPosition => ({ instrument, quantity: Rational.of(1n), openLots: lot, servesPlannedLegs: [] });
   const call = (expiration: string): Instrument => ({ ...CALL, expiration });
 
   it('should give no expiration while the Trade also holds stock or a live contract, and the latest expiration when every held leg is a due contract', () => {

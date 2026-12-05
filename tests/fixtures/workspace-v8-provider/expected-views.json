@@ -3394,12 +3394,6 @@
           "flags": []
         }
       },
-      "legFulfillment": [
-        {
-          "plannedLegId": "fx-0051",
-          "fulfillment": "FilledWithDeviation"
-        }
-      ],
       "deviations": [
         {
           "occurrenceId": "fx-0063",
@@ -4350,12 +4344,6 @@
           "flags": []
         }
       },
-      "legFulfillment": [
-        {
-          "plannedLegId": "fx-0119",
-          "fulfillment": "FilledAsPlanned"
-        }
-      ],
       "deviations": [],
       "findings": [],
       "journal": [
@@ -5146,12 +5134,6 @@
           "flags": []
         }
       },
-      "legFulfillment": [
-        {
-          "plannedLegId": "fx-0134",
-          "fulfillment": "FilledWithDeviation"
-        }
-      ],
       "deviations": [
         {
           "occurrenceId": "fx-0143",
@@ -6066,12 +6048,6 @@
           "flags": []
         }
       },
-      "legFulfillment": [
-        {
-          "plannedLegId": "fx-0176",
-          "fulfillment": "FilledAsPlanned"
-        }
-      ],
       "deviations": [],
       "findings": [],
       "journal": [
@@ -6996,12 +6972,6 @@
           "flags": []
         }
       },
-      "legFulfillment": [
-        {
-          "plannedLegId": "fx-0077",
-          "fulfillment": "FilledWithDeviation"
-        }
-      ],
       "deviations": [
         {
           "occurrenceId": "fx-0089",
@@ -7846,12 +7816,6 @@
           "flags": []
         }
       },
-      "legFulfillment": [
-        {
-          "plannedLegId": "fx-0094",
-          "fulfillment": "FilledAsPlanned"
-        }
-      ],
       "deviations": [],
       "findings": [],
       "journal": [
@@ -8960,12 +8924,6 @@
           "flags": []
         }
       },
-      "legFulfillment": [
-        {
-          "plannedLegId": "fx-0225",
-          "fulfillment": "FilledAsPlanned"
-        }
-      ],
       "deviations": [],
       "findings": [],
       "journal": [
@@ -9895,12 +9853,6 @@
           "flags": []
         }
       },
-      "legFulfillment": [
-        {
-          "plannedLegId": "fx-0191",
-          "fulfillment": "FilledAsPlanned"
-        }
-      ],
       "deviations": [],
       "findings": [],
       "journal": [
@@ -10627,12 +10579,6 @@
           "flags": []
         }
       },
-      "legFulfillment": [
-        {
-          "plannedLegId": "fx-0205",
-          "fulfillment": "FilledAsPlanned"
-        }
-      ],
       "deviations": [],
       "findings": [],
       "journal": [
@@ -11281,12 +11227,6 @@
           "flags": []
         }
       },
-      "legFulfillment": [
-        {
-          "plannedLegId": "fx-0161",
-          "fulfillment": "FilledAsPlanned"
-        }
-      ],
       "deviations": [],
       "findings": [],
       "journal": [
@@ -11893,12 +11833,6 @@
           "flags": []
         }
       },
-      "legFulfillment": [
-        {
-          "plannedLegId": "fx-0147",
-          "fulfillment": "FilledAsPlanned"
-        }
-      ],
       "deviations": [],
       "findings": [],
       "journal": [

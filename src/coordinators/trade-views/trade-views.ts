@@ -1,17 +1,19 @@
 import {
   derive,
+  holdingsOf,
   type ExpirationPayoffs,
   type AtEntryFigures,
   type CalculationResult,
   type ConditionStatus,
+  type DerivedHoldings,
   type DerivedTradeState,
   type EntryQuality,
   type EntryResolution,
   type IncoherentFact,
+  type IncoherentHoldings,
   type InstrumentPosition,
   type IntegrityFinding,
   type NotApplicableReason,
-  type LegFulfillment,
   type LifecycleAgreement,
   type LotMatch,
   type LotMatchResult,
@@ -69,6 +71,8 @@ export interface PlannedTradeItem {
   readonly oneR: Rational;
   readonly originalPlannedReward: Rational;
   readonly rewardRiskRatio: Rational;
+  // What derive answers about the Trade (design record 3.6).
+  readonly holdings: DerivedHoldings;
   // The planned quantity at the intended entry.
   readonly summary: TradeSummary;
   // Recording an entry arrives in D2 (D1 A16).
@@ -121,6 +125,8 @@ export interface OpenTradeItem {
   readonly strategy: string;
   readonly account: string;
   readonly institution: string;
+  // What derive answers about the Trade (design record 3.6).
+  readonly holdings: DerivedHoldings;
   // Shown as "60 of 100".
   readonly openQuantity: Rational;
   readonly plannedQuantity: Rational;
@@ -150,8 +156,9 @@ export interface OpenTradeItem {
 // are unavailable rather than shown as numbers, and its records disagree.
 export interface IncoherentOpenTradeItem extends Omit<
   OpenTradeItem,
-  'openQuantity' | 'averageOpenCost' | 'summary' | 'netCost' | 'incurredFees' | 'entryStatus' | 'integrity' | 'current' | 'settlement' | 'meter'
+  'holdings' | 'openQuantity' | 'averageOpenCost' | 'summary' | 'netCost' | 'incurredFees' | 'entryStatus' | 'integrity' | 'current' | 'settlement' | 'meter'
 > {
+  readonly holdings: IncoherentHoldings;
   readonly integrity: 'Disagrees';
 }
 
@@ -160,8 +167,9 @@ export interface IncoherentOpenTradeItem extends Omit<
 // records disagree.
 export interface IncoherentPlannedTradeItem extends Omit<
   PlannedTradeItem,
-  'oneR' | 'originalPlannedReward' | 'rewardRiskRatio' | 'summary' | 'entryReadiness' | 'integrity'
+  'holdings' | 'oneR' | 'originalPlannedReward' | 'rewardRiskRatio' | 'summary' | 'entryReadiness' | 'integrity'
 > {
+  readonly holdings: IncoherentHoldings;
   readonly integrity: 'Disagrees';
 }
 
@@ -178,6 +186,8 @@ export interface ClosedTradeItem {
   readonly strategy: string;
   readonly account: string;
   readonly institution: string;
+  // What derive answers about the Trade (design record 3.6).
+  readonly holdings: DerivedHoldings;
   // What was traded: the entered quantity at its average entry price (decision 48); absent without a replay.
   readonly summary?: TradeSummary;
   // Net of every fee (A80), a BigInt rational.
@@ -201,7 +211,8 @@ export interface ClosedTradeItem {
 
 // A Closed Trade whose recorded facts cannot be replayed (AC-LIFE-003): its realized figures are unavailable
 // rather than shown as numbers, and its records disagree.
-export interface IncoherentClosedTradeItem extends Omit<ClosedTradeItem, 'summary' | 'netRealizedPnl' | 'realizedR' | 'terminalDisposition' | 'integrity'> {
+export interface IncoherentClosedTradeItem extends Omit<ClosedTradeItem, 'holdings' | 'summary' | 'netRealizedPnl' | 'realizedR' | 'terminalDisposition' | 'integrity'> {
+  readonly holdings: IncoherentHoldings;
   readonly integrity: 'Disagrees';
 }
 
@@ -246,6 +257,8 @@ export interface PlannedTradeDetail {
     readonly stops: TradeAnalysisRecord['plan']['stops'];
     readonly targets: TradeAnalysisRecord['plan']['targets'];
   };
+  // What derive answers about the Trade (design record 3.6): its Planned Legs with their fulfillment, and its Instrument Positions linked to them.
+  readonly holdings: DerivedHoldings;
   // Stored Lifecycle State and its independently derived agreement, shown as separate concepts.
   readonly lifecycle: { readonly stored: LifecycleState; readonly agreement: LifecycleAgreement };
   readonly baseline: PlanBaseline;
@@ -338,7 +351,6 @@ export interface OpenTradeDetail extends Omit<PlannedTradeDetail, 'journal'> {
   readonly entryStatus: 'Entering' | 'Resolved';
   readonly entryResolution: EntryResolution;
   readonly entryQuality: EntryQuality;
-  readonly legFulfillment: readonly LegFulfillment[];
   // The recorded occurrences, authoritative in Trade Record, with every version.
   readonly deviations: readonly RecordedDeviation[];
   // Where stored records disagree with what the facts imply: surfaced, never repaired (AC-LIFE-003).
@@ -391,7 +403,8 @@ export interface ClosedTradeDetail extends OpenTradeDetail {
 // The Detail of a Trade whose recorded facts cannot be replayed (AC-LIFE-003): its Plan, stored
 // lifecycle, labels, recorded Position Changes, recorded Deviations, and narrative, with the findings.
 // Nothing is derived, so it has no Baseline, lifecycle agreement, Position, entry, or fulfillment.
-export interface IncoherentTradeDetail extends Omit<PlannedTradeDetail, 'journal' | 'lifecycle' | 'baseline' | 'payoff'> {
+export interface IncoherentTradeDetail extends Omit<PlannedTradeDetail, 'journal' | 'lifecycle' | 'baseline' | 'payoff' | 'holdings'> {
+  readonly holdings: IncoherentHoldings;
   readonly lifecycle: { readonly stored: LifecycleState };
   // As stored: without a replay there is no Fact Order.
   readonly recordedPositionChanges: readonly PositionChangeFact[];
@@ -432,14 +445,15 @@ function plannedItem(summary: RecordSummary, analysis: TradeAnalysisRecord, deri
     oneR: baseline.oneR,
     originalPlannedReward: baseline.originalPlannedReward,
     rewardRiskRatio: baseline.rewardRiskRatio,
+    holdings: holdingsOf(derived),
     summary: plannedSummaryOf(analysis),
     entryReadiness: 'Awaiting entry',
     ...(derived.findings.length > 0 && { integrity: 'Disagrees' as const }),
   };
 }
 
-function incoherentPlannedItem(summary: RecordSummary, labels: Labels): IncoherentPlannedTradeItem {
-  return { tradeId: summary.tradeId, underlying: summary.underlying, ...labels, planTime: summary.planTime, integrity: 'Disagrees' };
+function incoherentPlannedItem(summary: RecordSummary, labels: Labels, holdings: IncoherentHoldings): IncoherentPlannedTradeItem {
+  return { tradeId: summary.tradeId, underlying: summary.underlying, ...labels, planTime: summary.planTime, holdings, integrity: 'Disagrees' };
 }
 
 function decimal(text: string): Rational {
@@ -563,6 +577,7 @@ function openItem(summary: RecordSummary, analysis: TradeAnalysisRecord, derived
     openQuantity,
     plannedQuantity: sum(analysis.plan.legs.map((l) => decimal(l.quantity))),
     averageOpenCost: average ? { kind: 'Value', value: average } : { kind: 'NotApplicable', reason: 'NoRemainingPosition' },
+    holdings: holdingsOf(derived),
     ...optional('summary', openSummaryOf(analysis, derived)),
     netCost: derived.netCost,
     incurredFees: derived.fees.incurredOpening,
@@ -607,9 +622,10 @@ const provisionalFiguresOf = ({ markValued, prices, pricesAt }: ProvisionalValua
 const byAttentionOrder = <T extends OpenTradeItem | IncoherentOpenTradeItem>(items: readonly T[]): T[] =>
   [...items].sort((a, b) => byAttention({ ...a.attention, lastActivity: a.lastActivity, tradeId: a.tradeId }, { ...b.attention, lastActivity: b.lastActivity, tradeId: b.tradeId }));
 
-function incoherentItem(summary: RecordSummary, analysis: TradeAnalysisRecord, labels: Labels, findings: readonly IncoherentFact[]): IncoherentOpenTradeItem {
+function incoherentItem(summary: RecordSummary, analysis: TradeAnalysisRecord, labels: Labels, findings: readonly IncoherentFact[], holdings: IncoherentHoldings): IncoherentOpenTradeItem {
   return {
     attention: incoherentAttention(findings),
+    holdings,
     tradeId: summary.tradeId,
     underlying: summary.underlying,
     ...labels,
@@ -632,6 +648,7 @@ function closedItem(summary: RecordSummary, analysis: TradeAnalysisRecord, deriv
     tradeId: summary.tradeId,
     underlying: summary.underlying,
     ...labels,
+    holdings: holdingsOf(derived),
     ...optional('summary', closedSummaryOf(analysis, derived)),
     netRealizedPnl: derived.realizedToDate,
     realizedR: derived.realizedR,
@@ -645,11 +662,12 @@ function closedItem(summary: RecordSummary, analysis: TradeAnalysisRecord, deriv
   };
 }
 
-function incoherentClosedItem(summary: RecordSummary, analysis: TradeAnalysisRecord, labels: Labels, closeReason: CloseReasonLabel | undefined, reflectionOwed: boolean): IncoherentClosedTradeItem {
+function incoherentClosedItem(summary: RecordSummary, analysis: TradeAnalysisRecord, labels: Labels, closeReason: CloseReasonLabel | undefined, reflectionOwed: boolean, holdings: IncoherentHoldings): IncoherentClosedTradeItem {
   return {
     tradeId: summary.tradeId,
     underlying: summary.underlying,
     ...labels,
+    holdings,
     ...optional('closeReason', closeReason),
     terminalTime: terminalTimeOf(analysis, undefined),
     deviationCount: activeDeviations(analysis),
@@ -750,7 +768,6 @@ function detailWithoutValuation(
     entryStatus: entryStatusOf(derived),
     entryResolution: derived.entryResolution,
     entryQuality: derived.entryQuality,
-    legFulfillment: derived.legFulfillment,
     deviations: analysis.recordedDeviations ?? [],
     findings: derived.findings,
     journal: narrative,
@@ -853,7 +870,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
         const valuation = await valueTrade(session, analysis, { provisional: { asOf } });
         const resolved = labels.kind === 'Resolved' ? labels.resolved : {};
         const { plan } = analysis;
-        const stored: Omit<IncoherentTradeDetail, 'lifecycle' | 'recordedPositionChanges' | 'deviations' | 'findings' | 'journal'> = {
+        const stored: Omit<IncoherentTradeDetail, 'holdings' | 'lifecycle' | 'recordedPositionChanges' | 'deviations' | 'findings' | 'journal'> = {
           tradeId: analysis.tradeId,
           factRevision: analysis.factRevision,
           plan: {
@@ -876,6 +893,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
         if (valuation.kind === 'Unavailable') {
           const view: IncoherentTradeDetail = {
             ...stored,
+            holdings: holdingsOf(valuation),
             lifecycle: { stored: analysis.storedLifecycle },
             recordedPositionChanges: analysis.positionChanges,
             deviations: analysis.recordedDeviations ?? [],
@@ -887,6 +905,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
         const derived = valuation.state;
         const planned: Omit<PlannedTradeDetail, 'journal'> = {
           ...stored,
+          holdings: holdingsOf(derived),
           lifecycle: { stored: analysis.storedLifecycle, agreement: derived.agreement },
           baseline: derived.baseline,
           payoff: payoffOf(analysis, derived),
@@ -1013,7 +1032,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
         const items = records.map(({ summary, analysis }, i) => {
           const valuation = valuations[i];
           if (session && valuation) {
-            if (valuation.kind !== 'Valued') return incoherentItem(summary, analysis, labelsOf(summary), valuation.findings);
+            if (valuation.kind !== 'Valued') return incoherentItem(summary, analysis, labelsOf(summary), valuation.findings, holdingsOf(valuation));
             const earlierValuation = earlier[i];
             const before = beforeSession && earlierValuation?.kind === 'Valued' ? { tradingDate: beforeSession.tradingDate, evaluation: earlierValuation.evaluation } : undefined;
             // A provisional row's meter reads the price, with the last close (the Expected Mark Date's Mark-based result) as its earlier reading.
@@ -1029,10 +1048,10 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
             const closeReason = analysis.closeReason && closeReasons.get(analysis.closeReason.closeReasonId);
             return derived.kind === 'Derived'
               ? closedItem(summary, analysis, derived, labelsOf(summary), closeReason, owed.has(summary.tradeId))
-              : incoherentClosedItem(summary, analysis, labelsOf(summary), closeReason, owed.has(summary.tradeId));
+              : incoherentClosedItem(summary, analysis, labelsOf(summary), closeReason, owed.has(summary.tradeId), holdingsOf(derived));
           }
           // A Planned item's Baseline needs a replay; facts that cannot be replayed are surfaced, never repaired.
-          return derived.kind === 'Derived' ? plannedItem(summary, analysis, derived, labelsOf(summary)) : incoherentPlannedItem(summary, labelsOf(summary));
+          return derived.kind === 'Derived' ? plannedItem(summary, analysis, derived, labelsOf(summary)) : incoherentPlannedItem(summary, labelsOf(summary), holdingsOf(derived));
         }) as TradeBrowseItem<L>[];
         // The Open page's default order, one step after the page is selected and valued (A262); Planned and Closed keep Trade Record's orders.
         const ordered = request.lifecycle === 'Open' ? byAttentionOrder(items as readonly (OpenTradeItem | IncoherentOpenTradeItem)[]) as TradeBrowseItem<L>[] : items;

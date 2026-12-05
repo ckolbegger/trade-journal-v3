@@ -118,18 +118,21 @@ describe('incoherent facts', () => {
     expect(derive({ record: referenceRecord([positionChange('pc-9', 1, [unknownLeg])]) })).toEqual({
       kind: 'IncoherentFacts',
       findings: [{ factId: 'ex-9', ...buyDetails('10'), reason: 'UnknownPlannedLeg' }],
+      plannedLegs: expect.any(Array) as unknown,
     });
     for (const quantity of ['0', '-5']) {
       const pc = positionChange('pc-9', 1, [execution('ex-9', '2026-10-12T14:00:00Z', 2, quantity, '50', '0')]);
       expect(derive({ record: referenceRecord([pc]) }), quantity).toEqual({
         kind: 'IncoherentFacts',
         findings: [{ factId: 'ex-9', ...buyDetails(quantity), reason: 'NonpositiveQuantity' }],
+        plannedLegs: expect.any(Array) as unknown,
       });
     }
     const twice = positionChange('pc-9', 1, [execution('ex-1', '2026-10-12T16:00:00Z', 2, '10', '50', '0')]);
     expect(derive({ record: referenceRecord([PC1, twice]) })).toEqual({
       kind: 'IncoherentFacts',
       findings: [{ factId: 'ex-1', ...buyDetails('10', '2026-10-12T16:00:00Z'), reason: 'DuplicateFactId' }],
+      plannedLegs: expect.any(Array) as unknown,
     });
   });
 

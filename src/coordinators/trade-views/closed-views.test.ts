@@ -78,7 +78,7 @@ describe('browseTrades: Closed (A95)', () => {
 
   it('should list a Closed Trade whose facts cannot be replayed with its stored values and integrity Disagrees', async () => {
     const { stack, trades } = await closedTradeReviewFixture({ only: ['K'] });
-    vi.mocked(derive).mockReturnValueOnce({ kind: 'IncoherentFacts', findings: [{ factId: 'x', kind: 'PositionChange', economicTime: '2026-10-12T14:00:00Z', reason: 'DuplicateFactId' }] });
+    vi.mocked(derive).mockReturnValueOnce({ kind: 'IncoherentFacts', findings: [{ factId: 'x', kind: 'PositionChange', economicTime: '2026-10-12T14:00:00Z', reason: 'DuplicateFactId' }], plannedLegs: [] });
 
     const result = await createTradeViews({ ...stack, marketData: noMarketData }).browseTrades({ lifecycle: 'Closed' });
     if (result.kind !== 'Ready') throw new Error(`expected Ready, got ${result.kind}`);
@@ -208,7 +208,7 @@ describe('getTradeDetail: Closed', () => {
     const derived = derive({ record });
     if (derived.kind !== 'Derived') throw new Error('expected a Derived Trade');
     expect(detail.entryQuality).toEqual(derived.entryQuality);
-    expect(detail.legFulfillment).toEqual([{ plannedLegId: record.plan.legs[0]!.factId, fulfillment: 'FilledAsPlanned' }]);
+    expect(detail.holdings.plannedLegs.map(({ plannedLegId, fulfillment }) => ({ plannedLegId, fulfillment }))).toEqual([{ plannedLegId: record.plan.legs[0]!.factId, fulfillment: 'FilledAsPlanned' }]);
     expect(detail.deviations).toEqual([]);
     expect(detail.findings).toEqual([]);
     // The Close Review is in the narrative, found by its Entry Type key.

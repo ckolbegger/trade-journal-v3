@@ -54,7 +54,7 @@ describe('I6.7 shortfall and the moving cutoff', () => {
     expect(detail.entryResolution).toEqual({ kind: 'Resolved', positionChangeId: pc1 });
     expect(detail.entryQuality).toEqual(PC1_ONLY_QUALITY);
     const leg = detail.plan.legs[0]!;
-    expect(detail.legFulfillment).toEqual([{ plannedLegId: leg.factId, fulfillment: 'FilledWithDeviation' }]);
+    expect(detail.holdings.plannedLegs.map(({ plannedLegId, fulfillment }) => ({ plannedLegId, fulfillment }))).toEqual([{ plannedLegId: leg.factId, fulfillment: 'FilledWithDeviation' }]);
     const shortfall = (await storedDeviations(d, tradeId)).flatMap(({ occurrenceId, versions }) => versions.map((version) => ({ occurrenceId, ...version })));
     expect(shortfall).toEqual([
       expect.objectContaining({
@@ -116,7 +116,7 @@ describe('I6.7 shortfall and the moving cutoff', () => {
     const detail = await detailOf(again, tradeId);
     expect(detail.entryResolution).toEqual({ kind: 'Resolved', positionChangeId: pc1 });
     expect(detail.entryQuality).toEqual(PC1_ONLY_QUALITY);
-    expect(detail.legFulfillment).toEqual([{ plannedLegId: detail.plan.legs[0]!.factId, fulfillment: 'FilledWithDeviation' }]);
+    expect(detail.holdings.plannedLegs.map(({ plannedLegId, fulfillment }) => ({ plannedLegId, fulfillment }))).toEqual([{ plannedLegId: detail.plan.legs[0]!.factId, fulfillment: 'FilledWithDeviation' }]);
     expect(detail.deviations).toEqual(await storedDeviations(d, tradeId));
     expect((await storedDeviations(d, tradeId)).map(({ versions }) => versions.map((v) => v['causingPositionChangeId']))).toEqual([[sellChange]]);
   }, 60_000);

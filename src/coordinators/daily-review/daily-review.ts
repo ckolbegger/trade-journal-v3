@@ -448,7 +448,7 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
           valueTrade(read.session, analysis, { factsAtClose: true, skipDatedLine: true, withGaps: read.withGaps }),
           read.beforeSession && valueTrade(read.beforeSession, analysis, { factsAtClose: true, skipDatedLine: true }),
         ]);
-        if (valuation.kind === 'Unavailable') return { summary, analysis, integrity, derivation: { kind: 'IncoherentFacts', findings: valuation.findings } };
+        if (valuation.kind === 'Unavailable') return { summary, analysis, integrity, derivation: { kind: 'IncoherentFacts', findings: valuation.findings, plannedLegs: valuation.plannedLegs } };
         const before = read.beforeSession && earlier?.kind === 'Valued' ? { tradingDate: read.beforeSession.tradingDate, evaluation: earlier.evaluation } : undefined;
         return { summary, analysis, integrity, derivation: valuation.state, valuation, ...(before && { before }) };
       }),
@@ -721,7 +721,7 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
       ({ item, valuation, before }): WalkedTrade => ({
         ...item,
         progress: progressOf(item.tradeId),
-        ...(valuation?.state.contractStatuses.some(({ status }) => status === 'DueToday') && { expiresOnReviewDate: true as const }),
+        ...(valuation?.state.positions.some(({ contractStatus }) => contractStatus === 'DueToday') && { expiresOnReviewDate: true as const }),
         ...(valuation && { meter: meterReadingOf(valuation.evaluation, before), figures: { riskToStop: valuation.evaluation.ongoingRiskToStop, pnl: valuation.evaluation.currentMarkedPnl, rewardRiskNow: valuation.evaluation.rewardRiskNow }, pnl: { dollars: valuation.evaluation.currentMarkedPnl, planR: valuation.evaluation.currentMarkedPnlInPlanR, change: dayChangeOf([{ valuation, before }], false, reviewDate, read.previousSessionDate !== undefined) } }),
       }),
     );
@@ -1124,7 +1124,7 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
     const unresolved = new Map<string, Instrument>();
     for (const { instrument } of entry ? observationNeeds([entry]).requirements : []) if (missing.has(instrumentKey(instrument))) unresolved.set(instrumentKey(instrument), instrument);
     // An open option contract at or past its expiration date: the same rule as the evaluation's Due items.
-    const settlementDue = entry?.derivation.kind === 'Derived' && entry.derivation.contractStatuses.some(({ status }) => status !== 'Live');
+    const settlementDue = entry?.derivation.kind === 'Derived' && entry.derivation.positions.some(({ contractStatus }) => contractStatus !== undefined && contractStatus !== 'Live');
     const valued = needsCall && !stale && unresolved.size === 0 && entry && entry.derivation.kind === 'Derived' && entry.integrity.kind === 'Derived' ? await valueTrade(read, entry.analysis, { factsAtClose: true, skipDatedLine: true }) : undefined;
     let call: PlanCall | undefined;
     if (valued?.kind === 'Valued') call = planCall(valued.evaluation);

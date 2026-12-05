@@ -8,7 +8,7 @@ export function confirmedDetail(
   definition: EntryDefinitionRecord,
   labels: PlannedTradeDetail['labels'],
 ): PlannedTradeDetail {
-  const { trade, derivation, entry, payoff, contractExpiration } = success.postCommit;
+  const { trade, derivation, entry, payoff, holdings, contractExpiration } = success.postCommit;
   const prompts = new Map(definition.prompts.map((p) => [p.id, p]));
   return {
     tradeId: trade.tradeId,
@@ -23,6 +23,7 @@ export function confirmedDetail(
       stops: trade.plan.stops,
       targets: trade.plan.targets,
     },
+    holdings,
     lifecycle: { stored: trade.storedLifecycle, agreement: derivation.agreement },
     baseline: derivation.baseline,
     // As Trade Views gives a Planned Detail: the Plan's total quantity at its first leg's intended entry.

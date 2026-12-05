@@ -95,7 +95,7 @@ describe('Entry window cut by an option exit', () => {
     const detail = await openDetail(await restart(app, d), tradeId);
     expect(detail.entryResolution).toEqual({ kind: 'Resolved', positionChangeId: pc1 });
     expect(detail.entryQuality).toEqual(PC1_ONLY_QUALITY);
-    expect(detail.legFulfillment).toEqual([{ plannedLegId: detail.plan.legs[0]!.factId, fulfillment: 'FilledWithDeviation' }]);
+    expect(detail.holdings.plannedLegs.map(({ plannedLegId, fulfillment }) => ({ plannedLegId, fulfillment }))).toEqual([{ plannedLegId: detail.plan.legs[0]!.factId, fulfillment: 'FilledWithDeviation' }]);
     expect(detail.deviations).toEqual(await storedDeviations(d, tradeId));
     expect((await storedDeviations(d, tradeId)).map(({ versions }) => versions.map((v) => v['causingPositionChangeId']))).toEqual([[exit]]);
   }, 60_000);

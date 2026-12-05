@@ -121,7 +121,7 @@ describe('browseTrades Planned with an incoherent Trade', () => {
     const item = planned.kind === 'Ready' ? planned.view.items.find((i) => i.tradeId === tradeId) : undefined;
     // The same Account, Strategy, and Plan time as the agreeing Plan, read from storage.
     const { strategy, account, institution, planTime } = agreeingItem as { strategy: string; account: string; institution: string; planTime: string };
-    expect(item).toStrictEqual({ tradeId, underlying: 'XYZ', strategy, account, institution, planTime, integrity: 'Disagrees' });
+    expect(item).toStrictEqual({ tradeId, underlying: 'XYZ', strategy, account, institution, planTime, holdings: { kind: 'IncoherentFacts', plannedLegs: expect.any(Array) as unknown }, integrity: 'Disagrees' });
   });
 
   it('should leave the content revision and every store unchanged', async () => {

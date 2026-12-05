@@ -144,15 +144,15 @@ describe('Trade Summary', () => {
     await enter(open, '60', '50.10');
     const without = (view: Record<string, unknown>, ...keys: string[]) => Object.keys(view).filter((k) => !keys.includes(k)).sort();
     expect(without(await listed(views, 'Planned'), 'summary')).toEqual([
-      'account', 'entryReadiness', 'institution', 'oneR', 'originalPlannedReward', 'planTime', 'rewardRiskRatio', 'strategy', 'tradeId', 'underlying',
+      'account', 'entryReadiness', 'holdings', 'institution', 'oneR', 'originalPlannedReward', 'planTime', 'rewardRiskRatio', 'strategy', 'tradeId', 'underlying',
     ]);
     expect(without(await listed(views, 'Open'), 'summary', 'netCost')).toEqual([
       // D9 T9.32: 'attention' and 'meter' are the Open item's new fields.
-      'account', 'attention', 'averageOpenCost', 'current', 'deviationCount', 'entryStatus', 'incurredFees', 'institution', 'integrity', 'lastActivity', 'meter', 'openQuantity', 'plannedQuantity', 'settlement', 'strategy', 'tradeId', 'underlying',
+      'account', 'attention', 'averageOpenCost', 'current', 'deviationCount', 'entryStatus', 'holdings', 'incurredFees', 'institution', 'integrity', 'lastActivity', 'meter', 'openQuantity', 'plannedQuantity', 'settlement', 'strategy', 'tradeId', 'underlying',
     ]);
-    expect(without(await detailed(views, planned.tradeId), 'summary')).toEqual(['baseline', 'factRevision', 'journal', 'labels', 'lifecycle', 'payoff', 'plan', 'tradeId']);
+    expect(without(await detailed(views, planned.tradeId), 'summary')).toEqual(['baseline', 'factRevision', 'holdings', 'journal', 'labels', 'lifecycle', 'payoff', 'plan', 'tradeId']);
     expect(without(await detailed(views, open.tradeId), 'summary', 'netCost')).toEqual([
-      'baseline', 'current', 'deviations', 'entryQuality', 'entryResolution', 'entryStatus', 'factRevision', 'feeReconciliation', 'fees', 'findings', 'heldQuantity', 'journal', 'labels', 'lastActivity', 'legFulfillment', 'lifecycle', 'lotMatches', 'marksColumns', 'openAverage', 'payoff', 'plan', 'planExit', 'positionChanges', 'positions', 'realizedToDate', 'settlement', 'tradeId',
+      'baseline', 'current', 'deviations', 'entryQuality', 'entryResolution', 'entryStatus', 'factRevision', 'feeReconciliation', 'fees', 'findings', 'heldQuantity', 'holdings', 'journal', 'labels', 'lastActivity', 'lifecycle', 'lotMatches', 'marksColumns', 'openAverage', 'payoff', 'plan', 'planExit', 'positionChanges', 'positions', 'realizedToDate', 'settlement', 'tradeId',
     ]);
   });
 });

@@ -1,7 +1,7 @@
 import type { StorageFailure } from '../mutation-guard.ts';
 import type { RuntimeNotWritable } from '../../delivery/runtime-not-writable.ts';
 import type { Instant } from '../../domain/time/index.ts';
-import { assessPlan, derive, expirationPayoff, type ExpirationPayoffs, type PlanInput, type TradeAnalysisRecord } from '../../domain/trade-analysis/index.ts';
+import { assessPlan, derive, expirationPayoff, holdingsOf, type DerivedHoldings, type ExpirationPayoffs, type PlanInput, type TradeAnalysisRecord } from '../../domain/trade-analysis/index.ts';
 import { expirationLineOf, type ContractExpiration } from '../trade-views/index.ts';
 import type { AnswerInput, EntryProjection } from '../../modules/journal/index.ts';
 import { recordPositionChange, type PositionChangeCommand, type PositionChangeResult } from './record-position-change.ts';
@@ -25,7 +25,7 @@ export interface ConfirmPlanCommand {
 
 export type ConfirmPlanResult =
   // The accepted Plan's expiration payoff views (the Planned view is the one a Plan form renders).
-  | ({ readonly kind: 'Confirmed' } & TradeMutationSuccess<{ readonly entryId: string }, { readonly entry: EntryProjection; readonly payoff: ExpirationPayoffs; readonly contractExpiration?: ContractExpiration }>)
+  | ({ readonly kind: 'Confirmed' } & TradeMutationSuccess<{ readonly entryId: string }, { readonly entry: EntryProjection; readonly payoff: ExpirationPayoffs; readonly holdings: DerivedHoldings; readonly contractExpiration?: ContractExpiration }>)
   // Every issue from every participant together; nothing was written.
   | {
       readonly kind: 'Rejected';
@@ -153,7 +153,7 @@ export function createTradeWorkflows(deps: TradeWorkflowsDeps): TradeWorkflows {
           entryId: entry.id,
         },
         // The expiration line of a Planned Detail read now, so the handed-over Detail needs no read (A209, tech debt item 23).
-        postCommit: { trade, derivation, entry, payoff: expirationPayoff({ plan: trade.plan }), ...expirationLine(trade, deps.clock.now()) },
+        postCommit: { trade, derivation, entry, payoff: expirationPayoff({ plan: trade.plan }), holdings: holdingsOf(derivation), ...expirationLine(trade, deps.clock.now()) },
         affected: [{ scope: 'TradeList', lifecycle: trade.storedLifecycle }],
       };
     }

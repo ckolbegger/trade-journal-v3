@@ -1660,12 +1660,6 @@
           "flags": []
         }
       },
-      "legFulfillment": [
-        {
-          "plannedLegId": "fx-0043",
-          "fulfillment": "FilledWithDeviation"
-        }
-      ],
       "deviations": [
         {
           "occurrenceId": "fx-0055",
@@ -2657,12 +2651,6 @@
           "flags": []
         }
       },
-      "legFulfillment": [
-        {
-          "plannedLegId": "fx-0069",
-          "fulfillment": "FilledWithDeviation"
-        }
-      ],
       "deviations": [
         {
           "occurrenceId": "fx-0081",
@@ -3358,12 +3346,6 @@
           "flags": []
         }
       },
-      "legFulfillment": [
-        {
-          "plannedLegId": "fx-0086",
-          "fulfillment": "FilledAsPlanned"
-        }
-      ],
       "deviations": [],
       "findings": [],
       "journal": [

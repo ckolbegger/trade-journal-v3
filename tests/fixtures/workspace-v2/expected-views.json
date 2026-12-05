@@ -927,12 +927,6 @@
           "flags": []
         }
       },
-      "legFulfillment": [
-        {
-          "plannedLegId": "fx-0042",
-          "fulfillment": "FilledWithDeviation"
-        }
-      ],
       "deviations": [
         {
           "occurrenceId": "fx-0054",
@@ -1291,12 +1285,6 @@
           "flags": []
         }
       },
-      "legFulfillment": [
-        {
-          "plannedLegId": "fx-0058",
-          "fulfillment": "FilledAsPlanned"
-        }
-      ],
       "deviations": [],
       "findings": [],
       "journal": [
@@ -1521,12 +1509,6 @@
         "kind": "NotApplicable",
         "reason": "EntryNotResolved"
       },
-      "legFulfillment": [
-        {
-          "plannedLegId": "fx-0070",
-          "fulfillment": "PartiallyFilled"
-        }
-      ],
       "deviations": [],
       "findings": [],
       "journal": [

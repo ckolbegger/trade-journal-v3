@@ -1,7 +1,7 @@
 import { Temporal } from 'temporal-polyfill';
 import { instrumentKey, instrumentOf, type Instrument } from '../../domain/instrument/index.ts';
 import type { Instant } from '../../domain/time/index.ts';
-import { derive, evaluate, type DerivedTradeState, type IncoherentFact, type TradeAnalysisRecord, type TradeEvaluation, type TradeEvaluationInput } from '../../domain/trade-analysis/index.ts';
+import { derive, evaluate, type DerivedTradeState, type IncoherentFact, type PlannedLeg, type TradeAnalysisRecord, type TradeEvaluation, type TradeEvaluationInput } from '../../domain/trade-analysis/index.ts';
 import type { HistoricalGaps, MarkFrame, MarketDataReadSession } from '../../modules/market-data/index.ts';
 import { datedCloseOf, datedLineOf, observationFrame, type DatedLine } from './dated-line.ts';
 import type { SettlementItem } from './settlement.ts';
@@ -48,7 +48,7 @@ export type TradeValuation =
       readonly provisional?: ProvisionalValuation;
     }
   // The facts cannot be replayed: no figure exists, and nothing was read (P80).
-  | { readonly kind: 'Unavailable'; readonly reason: 'FactsIncoherent'; readonly findings: readonly IncoherentFact[] };
+  | { readonly kind: 'Unavailable'; readonly reason: 'FactsIncoherent'; readonly findings: readonly IncoherentFact[]; readonly plannedLegs: readonly PlannedLeg[] };
 
 type Observation = TradeEvaluationInput['frame'];
 
@@ -65,7 +65,7 @@ async function observationsOf(session: MarketDataReadSession, state: DerivedTrad
   const contract = required.find((i) => i.kind === 'Option');
   // After its expiration date a contract requires no Mark, so none is read: the evaluation answers Settlement Due from a
   // frame at the session's own date and close that holds no Mark (A110).
-  const expired = state.contractStatuses.find((s) => s.status === 'PastExpiration')?.instrument;
+  const expired = state.positions.find((p) => p.contractStatus === 'PastExpiration')?.instrument;
   const primary = contract ?? required[0] ?? expired;
   // No Position to value: nothing is read.
   if (!primary) return unreadObservations(state, analysis);
@@ -113,10 +113,10 @@ export async function valueTrade(session: MarketDataReadSession, analysis: Trade
   // A Review's facts end at the session's close; without one, deriving over every fact would count facts after the Review date.
   if (options.factsAtClose && !session.closeInstant) throw new Error('valueTrade: factsAtClose needs a session with a close');
   const open = derive({ record: analysis, ...(options.factsAtClose && { cutoff: session.closeInstant }), valuationDate: session.tradingDate });
-  if (open.kind !== 'Derived') return { kind: 'Unavailable', reason: 'FactsIncoherent', findings: open.findings };
+  if (open.kind !== 'Derived') return { kind: 'Unavailable', reason: 'FactsIncoherent', findings: open.findings, plannedLegs: open.plannedLegs };
   if (analysis.storedLifecycle === 'Closed' && open.expectedLifecycle === 'Closed') {
     const state = derive({ record: analysis, valuationDate: open.terminalTime!.slice(0, 10) });
-    if (state.kind !== 'Derived') return { kind: 'Unavailable', reason: 'FactsIncoherent', findings: state.findings };
+    if (state.kind !== 'Derived') return { kind: 'Unavailable', reason: 'FactsIncoherent', findings: state.findings, plannedLegs: state.plannedLegs };
     // A Closed Trade is valued at its terminal date, with no session read (A92, P80).
     const { frame, underlyingFrame } = unreadObservations(state, analysis);
     return { kind: 'Valued', state, evaluation: evaluate({ state, frame, ...(underlyingFrame && { underlyingFrame }) }), settlement: [], gaps: [] };

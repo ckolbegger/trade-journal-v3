@@ -161,7 +161,6 @@ export type {
   ExpirationFact,
   InstrumentPosition,
   IntegrityFinding,
-  LegFulfillment,
   LifecycleAgreement,
   LifecycleState,
   OpenLot,

@@ -279,7 +279,7 @@ export function evaluate(input: TradeEvaluationInput): TradeEvaluation {
     throw new Error(`evaluate: the frame's trading date ${date} differs from the state's valuation date ${state.valuationDate}`);
   }
   const contractStatusOf = (instrument: Instrument): ContractStatus | undefined =>
-    state.contractStatuses.find((s) => instrumentKey(s.instrument) === instrumentKey(instrument))?.status;
+    state.positions.find((p) => instrumentKey(p.instrument) === instrumentKey(instrument))?.contractStatus;
   const quantity = sum(lots.map((l) => l.quantity));
   // Money formulas use quantity x multiplier x price; the Trade's one Instrument sets the multiplier (A99).
   const multiplier = Rational.of(BigInt(multiplierOf(state.positions[0]?.instrument ?? frame.instrument)));

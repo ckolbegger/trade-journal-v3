@@ -181,7 +181,7 @@ describe('accepted opening Position Change', () => {
     expect(derivation.positions[0]!.openLots.map((l) => l.openingExecutionId)).toEqual([facts[5]!.factId]);
     expect(derivation.entryResolution).toEqual({ kind: 'Unresolved' });
     expect(derivation.entryQuality).toEqual({ kind: 'NotApplicable', reason: 'EntryNotResolved' });
-    expect(derivation.legFulfillment).toEqual([{ plannedLegId: ref.trade.plan.legs[0]!.factId, fulfillment: 'PartiallyFilled' }]);
+    expect(derivation.plannedLegs.map(({ plannedLegId, fulfillment }) => ({ plannedLegId, fulfillment }))).toEqual([{ plannedLegId: ref.trade.plan.legs[0]!.factId, fulfillment: 'PartiallyFilled' }]);
     expect(derivation.deviations).toEqual([]);
     expect(postCommit.reflection).toEqual({
       kind: 'Entry',
@@ -249,7 +249,7 @@ describe('accepted opening Position Change', () => {
         },
       },
     ]);
-    expect(result.postCommit.derivation.legFulfillment[0]!.fulfillment).toBe('FilledWithDeviation');
+    expect(result.postCommit.derivation.plannedLegs[0]!.fulfillment).toBe('FilledWithDeviation');
   });
 });
 

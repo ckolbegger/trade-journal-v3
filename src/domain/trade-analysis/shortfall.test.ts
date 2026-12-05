@@ -66,7 +66,7 @@ describe('Entry Size shortfall A83 AC-POS-005', () => {
         economicTime: '2026-10-13T14:00:00Z',
       },
     ]);
-    expect(derived.legFulfillment).toEqual([{ plannedLegId: 'leg-1', fulfillment: 'FilledWithDeviation' }]);
+    expect(derived.plannedLegs.map(({ plannedLegId, fulfillment }) => ({ plannedLegId, fulfillment }))).toEqual([{ plannedLegId: 'leg-1', fulfillment: 'FilledWithDeviation' }]);
     // The reconciliation creates it like an Excess occurrence (A26).
     const candidate = derive({ record: T_S, candidate: { digest: 'a'.repeat(64), before: referenceRecord([PC1]) } });
     if (candidate.kind !== 'Derived') throw new Error('expected Derived');

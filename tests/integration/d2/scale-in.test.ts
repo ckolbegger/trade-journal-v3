@@ -36,7 +36,7 @@ describe('I2.6 scale-in, Entry Quality, Entry Size', () => {
     const view = detail.view;
     expect(view.entryResolution).toEqual({ kind: 'Resolved', positionChangeId: pc2 });
     expect(view.entryQuality).toEqual(REFERENCE_ENTRY_QUALITY);
-    expect(view.legFulfillment).toEqual([{ plannedLegId: view.plan.legs[0]!.factId, fulfillment: 'FilledWithDeviation' }]);
+    expect(view.holdings.plannedLegs.map(({ plannedLegId, fulfillment }) => ({ plannedLegId, fulfillment }))).toEqual([{ plannedLegId: view.plan.legs[0]!.factId, fulfillment: 'FilledWithDeviation' }]);
     expect(view.deviations).toEqual([
       {
         occurrenceId: expect.any(String) as string,

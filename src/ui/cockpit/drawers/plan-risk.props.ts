@@ -204,10 +204,7 @@ function fulfillmentGroups(view: TradeDetailView, timeZone: string): PlanRiskGro
     {
       id: 'fulfillment',
       heading: 'Planned-Leg Fulfillment',
-      rows: view.legFulfillment.map((f) => {
-        const leg = view.plan.legs.find((l) => l.factId === f.plannedLegId);
-        return { label: leg ? legText(leg, timeZone) : f.plannedLegId, value: FULFILLMENT[f.fulfillment]!, plain: true };
-      }),
+      rows: view.holdings.plannedLegs.map((leg) => ({ label: legText({ side: leg.side, instrument: leg.instrument, quantity: quantity(leg.plannedQuantity) }, timeZone), value: FULFILLMENT[leg.fulfillment]!, plain: true })),
     },
     ...(items.length > 0 ? [{ id: 'deviations', heading: 'Deviations', rows: [], items }] : []),
   ];

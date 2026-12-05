@@ -27,6 +27,21 @@ export const plannedDetail = {
     stops: [{ factId: 'f-3', kind: 'UnderlyingPrice', price: '47.5' }],
     targets: [{ factId: 'f-4', kind: 'UnderlyingPrice', price: '56' }],
   },
+  holdings: {
+    kind: 'Derived',
+    plannedLegs: [
+      {
+        plannedLegId: 'f-2',
+        role: { side: 'Long', instrument: 'Stock' },
+        instrument: { kind: 'Stock', symbol: 'XYZ' },
+        side: 'Long',
+        plannedQuantity: Rational.of(100n),
+        intendedEntry: Rational.of(50n),
+        fulfillment: 'Unfilled',
+      },
+    ],
+    positions: [],
+  },
   lifecycle: { stored: 'Planned', agreement: { kind: 'Agrees' } },
   // Long Stock has no option expiration: both payoff views are NotApplicable (AC-CALC-004).
   payoff: { planned: { kind: 'NotApplicable', reason: 'NoOptionExpirationAnchor' }, current: { kind: 'NotApplicable', reason: 'NoOptionExpirationAnchor' } },

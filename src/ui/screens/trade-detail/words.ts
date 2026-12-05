@@ -20,7 +20,7 @@ export function answerText(answer: NarrativeAnswer): string {
 export type PlannedLeg = PlannedTradeDetail['plan']['legs'][number];
 
 // A Planned Leg in words: an option leg by contracts and contract (C2), a stock leg by shares.
-export const legText = (leg: PlannedLeg, timeZone: string): string =>
+export const legText = (leg: Pick<PlannedLeg, 'side' | 'instrument' | 'quantity'>, timeZone: string): string =>
   leg.instrument.kind === 'Option' ? holdingText(leg.side, leg.quantity, leg.instrument, timeZone) : `${leg.side} ${leg.quantity} shares of ${leg.instrument.symbol}`;
 
 export const abs = (value: Rational): Rational => (value.compare(Rational.of(0n)) < 0 ? Rational.of(0n).sub(value) : value);

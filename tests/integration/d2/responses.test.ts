@@ -26,7 +26,7 @@ describe('I2.5 open a position, AC-RESP-001 responses', () => {
     expect(view.baseline).toEqual(postCommit.derivation.baseline);
     expect(view.entryResolution).toEqual(postCommit.derivation.entryResolution);
     expect(view.entryQuality).toEqual(postCommit.derivation.entryQuality);
-    expect(view.legFulfillment).toEqual(postCommit.derivation.legFulfillment);
+    expect(view.holdings.plannedLegs).toEqual(postCommit.derivation.plannedLegs);
     expect(view.findings).toEqual(postCommit.derivation.findings);
     expect(view.deviations).toEqual(postCommit.trade.recordedDeviations ?? []);
     const narrativeEntry = view.journal.flatMap((item) => (item.kind !== 'Debt' && item.id === entry.id ? [item] : []))[0];

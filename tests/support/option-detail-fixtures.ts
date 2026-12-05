@@ -4,7 +4,7 @@
 import type { ClosedTradeDetail, OpenTradeDetail, PlannedTradeDetail, PositionChangeFact, RecordedDeviation } from '../../src/app/types.ts';
 import { payoffOf } from '../../src/coordinators/settlement.ts';
 import { feeReconciliationOf, lotMatchViews } from '../../src/coordinators/trade-views/index.ts';
-import { derive, evaluate, type TradeAnalysisRecord } from '../../src/domain/trade-analysis/index.ts';
+import { derive, evaluate, holdingsOf, type TradeAnalysisRecord } from '../../src/domain/trade-analysis/index.ts';
 import { ocRecord, os2Record, osRecord, OC_CONTRACT, OS_CONTRACT, OS2_CONTRACT } from '../../src/domain/trade-analysis/option-trade.ts';
 import { optionSummary } from '../../src/domain/trade-summary.ts';
 import { Rational } from '../../src/domain/values/index.ts';
@@ -86,6 +86,7 @@ function plannedPart(which: OptionTradeName, record: TradeAnalysisRecord, valuat
       stops: plan.stops,
       targets: plan.targets,
     },
+    holdings: holdingsOf(derived),
     lifecycle: { stored: record.storedLifecycle, agreement: derived.agreement },
     baseline: derived.baseline,
     labels: LABELS[which],
@@ -147,7 +148,6 @@ export function optionOpenDetail(which: OptionTradeName, positionChanges: readon
     entryStatus: derived.entryResolution.kind === 'Resolved' ? 'Resolved' : 'Entering',
     entryResolution: derived.entryResolution,
     entryQuality: derived.entryQuality,
-    legFulfillment: derived.legFulfillment,
     deviations: record.recordedDeviations ?? [],
     findings: derived.findings,
     journal: [],
@@ -197,7 +197,6 @@ export function optionClosedDetail(which: OptionTradeName, positionChanges: read
     entryStatus: derived.entryResolution.kind === 'Resolved' ? 'Resolved' : 'Entering',
     entryResolution: derived.entryResolution,
     entryQuality: derived.entryQuality,
-    legFulfillment: derived.legFulfillment,
     deviations: record.recordedDeviations ?? [],
     findings: derived.findings,
     journal: [],

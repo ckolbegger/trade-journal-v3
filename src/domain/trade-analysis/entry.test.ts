@@ -103,7 +103,7 @@ describe('entries beyond a boundary', () => {
 });
 
 describe('Planned-Leg Fulfillment', () => {
-  const fulfillment = (record: TradeAnalysisRecord) => derivedState(record).legFulfillment;
+  const fulfillment = (record: TradeAnalysisRecord) => derivedState(record).plannedLegs.map(({ plannedLegId, fulfillment }) => ({ plannedLegId, fulfillment }));
 
   it('should report Unfilled before PC1, PartiallyFilled after PC1, and FilledAsPlanned after PC2', () => {
     expect(fulfillment(referenceRecord([]))).toEqual([{ plannedLegId: 'leg-1', fulfillment: 'Unfilled' }]);
