@@ -55,6 +55,18 @@ export interface MarkBatchSanityEntry {
   readonly intent: 'Initial' | 'Override' | 'Correction';
 }
 
+export function markCellKey(symbol: string, sessionDate: string): string {
+  return `${symbol}::${sessionDate}`;
+}
+
+function resolveMarkIntent(
+  saved: string,
+  savedSource: 'Manual' | 'Provider' | null | undefined,
+): 'Initial' | 'Override' | 'Correction' {
+  if (!saved) return 'Initial';
+  return savedSource === 'Provider' ? 'Override' : 'Correction';
+}
+
 export interface OptionIntrinsicSuggestion {
   readonly value: Rational;
   readonly raw: string;
@@ -262,90 +274,70 @@ export function checkMarkBatchSanity(params: {
   readonly reviewDate: string;
   readonly rows: readonly MarkBatchRowContext[];
   readonly skippedSessionDates: readonly string[];
-  readonly skippedDrafts: Readonly<Record<string, string>>;
-  readonly todayDrafts: Readonly<Record<string, string>>;
+  readonly draftsByCell: Readonly<Record<string, string>>;
   readonly confirmedKeys?: ReadonlySet<string>;
 }): MarkBatchSanityResult {
   const orderedSkipped = [...params.skippedSessionDates]
     .filter((d) => d < params.reviewDate)
     .sort();
+  const orderedDates = [...orderedSkipped, params.reviewDate];
 
   const entries: MarkBatchSanityEntry[] = [];
   const checksByKey: Record<string, MarkSanityCheck> = {};
   const errors: MarkBatchCellFailure[] = [];
   const pendingConfirmations: Record<string, MarkSanityPendingConfirmation> = {};
 
-  const checkCell = (
-    row: MarkBatchRowContext,
-    sessionDate: string,
-    key: string,
-    raw: string,
-    saved: string,
-    savedSource: 'Manual' | 'Provider' | null | undefined,
-    rollingRef: Rational | null,
-  ): Rational | null => {
-    const check =
-      row.instrumentKind === 'Option'
-        ? checkOptionMarkSanity(raw, rollingRef, {
-            sessionDate,
-            expirationDate: row.expirationDate ?? undefined,
-          })
-        : checkStockMarkSanity(raw, rollingRef);
-    checksByKey[key] = check;
-
-    if (check.status === 'Error') {
-      errors.push({
-        key,
-        symbol: row.symbol,
-        sessionDate,
-        message: check.message,
-      });
-      return rollingRef;
-    }
-
-    const intent: 'Initial' | 'Override' | 'Correction' = !saved
-      ? 'Initial'
-      : savedSource === 'Provider'
-        ? 'Override'
-        : 'Correction';
-    if (check.status === 'Ok') {
-      entries.push({ key, symbol: row.symbol, sessionDate, price: raw, intent });
-      return check.price;
-    }
-
-    if (params.confirmedKeys?.has(key)) {
-      entries.push({ key, symbol: row.symbol, sessionDate, price: raw, intent });
-      return tryFromDecimalString(raw) ?? rollingRef;
-    }
-
-    pendingConfirmations[key] = check;
-    return rollingRef;
-  };
-
   for (const row of params.rows) {
     let rollingRef: Rational | null = row.referencePrice;
 
-    for (const skDate of orderedSkipped) {
-      if (skDate < row.earliestEntryDate) continue;
-      const key = `${row.symbol}::${skDate}`;
-      const saved = (row.skippedMarksByDate[skDate] ?? '').trim();
-      const savedSource = row.skippedMarkSourcesByDate?.[skDate] ?? null;
-      const raw = (params.skippedDrafts[key] ?? '').trim();
+    for (const sessionDate of orderedDates) {
+      const isToday = sessionDate === params.reviewDate;
+      if (!isToday && sessionDate < row.earliestEntryDate) continue;
+
+      const key = markCellKey(row.symbol, sessionDate);
+      const saved = (isToday ? row.todayMarkRaw : (row.skippedMarksByDate[sessionDate] ?? '')).trim();
+      const savedSource = isToday
+        ? row.todayMarkSource
+        : (row.skippedMarkSourcesByDate?.[sessionDate] ?? null);
+      const raw = (params.draftsByCell[key] ?? '').trim();
+
       if (!raw || raw === saved) {
-        if (saved) {
+        if (!isToday && saved) {
           const parsedSaved = tryFromDecimalString(saved);
           if (parsedSaved) rollingRef = parsedSaved;
         }
         continue;
       }
-      rollingRef = checkCell(row, skDate, key, raw, saved, savedSource, rollingRef);
-    }
 
-    const todayKey = `${row.symbol}::${params.reviewDate}`;
-    const todaySaved = row.todayMarkRaw.trim();
-    const todayRaw = (params.todayDrafts[row.symbol] ?? '').trim();
-    if (todayRaw && todayRaw !== todaySaved) {
-      checkCell(row, params.reviewDate, todayKey, todayRaw, todaySaved, row.todayMarkSource, rollingRef);
+      const check =
+        row.instrumentKind === 'Option'
+          ? checkOptionMarkSanity(raw, rollingRef, {
+              sessionDate,
+              expirationDate: row.expirationDate ?? undefined,
+            })
+          : checkStockMarkSanity(raw, rollingRef);
+      checksByKey[key] = check;
+
+      if (check.status === 'Error') {
+        errors.push({
+          key,
+          symbol: row.symbol,
+          sessionDate,
+          message: check.message,
+        });
+        continue;
+      }
+
+      const intent = resolveMarkIntent(saved, savedSource);
+      if (check.status === 'Ok') {
+        entries.push({ key, symbol: row.symbol, sessionDate, price: raw, intent });
+        rollingRef = check.price;
+      } else if (params.confirmedKeys?.has(key)) {
+        entries.push({ key, symbol: row.symbol, sessionDate, price: raw, intent });
+        rollingRef = tryFromDecimalString(raw) ?? rollingRef;
+      } else {
+        pendingConfirmations[key] = check;
+      }
     }
   }
 

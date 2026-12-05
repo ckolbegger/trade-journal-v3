@@ -4,6 +4,7 @@ import {
   checkOptionMarkSanity,
   checkStockMarkSanity,
   computeOptionIntrinsicFromUnderlying,
+  markCellKey,
 } from '../../src/market-data/mark-sanity';
 import { fromDecimalString, fromInteger } from '../../src/shared/exact-number';
 
@@ -98,6 +99,8 @@ describe('MarketData mark-sanity module (W2-05)', () => {
       }).status,
     ).toBe('Ok');
 
+    expect(markCellKey('AAPL', '2026-11-25')).toBe('AAPL::2026-11-25');
+
     const batch = checkMarkBatchSanity({
       reviewDate: '2026-11-27',
       rows: [
@@ -112,14 +115,56 @@ describe('MarketData mark-sanity module (W2-05)', () => {
         },
       ],
       skippedSessionDates: ['2026-11-25'],
-      skippedDrafts: { 'AAPL::2026-11-25': '202.00' },
-      todayDrafts: { AAPL: '204.00' },
+      draftsByCell: {
+        [markCellKey('AAPL', '2026-11-25')]: '202.00',
+        [markCellKey('AAPL', '2026-11-27')]: '204.00',
+      },
     });
     expect(batch.readyToSave).toBe(true);
     expect(batch.entries.map((e) => `${e.symbol}@${e.sessionDate}=${e.price}`)).toEqual([
       'AAPL@2026-11-25=202.00',
       'AAPL@2026-11-27=204.00',
     ]);
+  });
+
+  it('tracks errors, outlier confirmations, and confirmedKeys uniformly via markCellKey', () => {
+    const kPrior = markCellKey('MSFT', '2026-11-25');
+    const kToday = markCellKey('MSFT', '2026-11-27');
+    const msftRow = {
+      symbol: 'MSFT',
+      instrumentKind: 'Stock' as const,
+      expirationDate: null,
+      earliestEntryDate: '2026-11-25',
+      referencePrice: fromInteger(100),
+      todayMarkRaw: '',
+      skippedMarksByDate: {},
+    };
+    const pending = checkMarkBatchSanity({
+      reviewDate: '2026-11-27',
+      rows: [msftRow],
+      skippedSessionDates: ['2026-11-25'],
+      draftsByCell: {
+        [kPrior]: '0.00',
+        [kToday]: '120.00',
+      },
+    });
+    expect(pending.readyToSave).toBe(false);
+    expect(pending.checksByKey[kPrior]?.status).toBe('Error');
+    expect(pending.checksByKey[kToday]?.status).toBe('ConfirmOutlier');
+    expect(pending.errors.map((e) => e.key)).toEqual([kPrior]);
+    expect(pending.pendingConfirmations[kToday]?.status).toBe('ConfirmOutlier');
+
+    const confirmed = checkMarkBatchSanity({
+      reviewDate: '2026-11-27',
+      rows: [msftRow],
+      skippedSessionDates: ['2026-11-25'],
+      draftsByCell: {
+        [kToday]: '120.00',
+      },
+      confirmedKeys: new Set([kToday]),
+    });
+    expect(confirmed.readyToSave).toBe(true);
+    expect(confirmed.entries.map((e) => e.key)).toEqual([kToday]);
   });
 
   it('rejects negative or non-numeric Option marks with an explicit Error status', () => {

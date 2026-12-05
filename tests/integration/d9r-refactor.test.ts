@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CASH_SECURED_PUT_STRATEGY_ID } from '../../src/catalog/reference-catalog';
 import { CLOSE_REVIEW_TYPE_ID } from '../../src/journal/journal';
-import { checkMarkBatchSanity } from '../../src/market-data/mark-sanity';
+import { checkMarkBatchSanity, markCellKey } from '../../src/market-data/mark-sanity';
 import { ExactNumber, fromDecimalString } from '../../src/shared/exact-number';
 import { assessExitPlanConformance } from '../../src/trade-analysis/conditions';
 import { snapshotAllStores } from '../helpers/store-snapshot';
@@ -73,10 +73,9 @@ describe('D9R cumulative real-stack integration', () => {
       reviewDate: '2026-11-11',
       rows: rev11Before.marks,
       skippedSessionDates: [],
-      skippedDrafts: {},
-      todayDrafts: {
-        AAPL: '175.00',
-        [occKey]: '4.60',
+      draftsByCell: {
+        [markCellKey('AAPL', '2026-11-11')]: '175.00',
+        [markCellKey(occKey, '2026-11-11')]: '4.60',
       },
     });
     expect(sanity11.readyToSave).toBe(true);
@@ -122,10 +121,9 @@ describe('D9R cumulative real-stack integration', () => {
       reviewDate: '2026-11-12',
       rows: rev12Before.marks,
       skippedSessionDates: [],
-      skippedDrafts: {},
-      todayDrafts: {
-        AAPL: '183.00',
-        [occKey]: '2.35',
+      draftsByCell: {
+        [markCellKey('AAPL', '2026-11-12')]: '183.00',
+        [markCellKey(occKey, '2026-11-12')]: '2.35',
       },
     });
     expect(sanity12.readyToSave).toBe(true);
@@ -278,11 +276,10 @@ describe('D9R cumulative real-stack integration', () => {
       reviewDate: '2026-11-13',
       rows: revBefore.marks,
       skippedSessionDates: [],
-      skippedDrafts: {},
-      todayDrafts: {
-        NVDA: '142.00',
-        AAPL: '223.00',
-        MSFT: '700.00',
+      draftsByCell: {
+        [markCellKey('NVDA', '2026-11-13')]: '142.00',
+        [markCellKey('AAPL', '2026-11-13')]: '223.00',
+        [markCellKey('MSFT', '2026-11-13')]: '700.00',
       },
     });
     expect(unconfirmed.readyToSave).toBe(false);
@@ -357,11 +354,10 @@ describe('D9R cumulative real-stack integration', () => {
       reviewDate: '2026-11-13',
       rows: revBefore.marks,
       skippedSessionDates: [],
-      skippedDrafts: {},
-      todayDrafts: {
-        NVDA: '142.00',
-        AAPL: '223.00',
-        MSFT: '700.00',
+      draftsByCell: {
+        [markCellKey('NVDA', '2026-11-13')]: '142.00',
+        [markCellKey('AAPL', '2026-11-13')]: '223.00',
+        [markCellKey('MSFT', '2026-11-13')]: '700.00',
       },
       confirmedKeys: new Set(['MSFT::2026-11-13']),
     });

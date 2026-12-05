@@ -3,12 +3,14 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CLOSE_REVIEW_TYPE_ID } from '../../src/journal/journal';
+import { markCellKey } from '../../src/market-data/mark-sanity';
 import { nyseSessionCalendar } from '../../src/market-data/session-calendar';
 import type { TradeRecordRow } from '../../src/shared/domain-records';
 import { replayTrade } from '../../src/trade-analysis/replay';
 import type { TradeReplayView } from '../../src/trade-views/trade-views';
 import { getKeyMomentId, ReplayOverlay } from '../../src/ui/replay/ReplayOverlay';
 import { DailyReviewView } from '../../src/ui/review/DailyReviewView';
+import { hasDirtyMarkCells, mergeMarkCellDrafts } from '../../src/ui/review/review-helpers';
 import { TradeDetailCockpit } from '../../src/ui/trades/TradeDetailCockpit';
 import { makeExecution, makeLongStockPlan, ser } from '../helpers/builders';
 import { createTestJournalHarness } from '../helpers/workspace-harness';
@@ -777,5 +779,183 @@ describe('D8 Guided Close Review UI components', () => {
       expectedSnapshot: closedSnap,
     });
     expect(cleared?.closeReview).toBeUndefined();
+  });
+
+  it('DailyReviewView skips catalog.query and applies save().view directly without an extra open() reload', async () => {
+    const { h } = await setupHarnessWithClosedNvda({ advanceToDueDay: true });
+    const catalogSpy = vi.spyOn(h.catalog, 'query');
+    const openSpy = vi.spyOn(h.dailyReview, 'open');
+
+    render(
+      <DailyReviewView
+        dailyReview={h.dailyReview}
+        marketData={h.marketData}
+        catalog={h.catalog}
+        workflows={h.workflows}
+        journal={h.journal}
+        clock={h.clock}
+        refreshKey={1}
+        writable={true}
+        onReviewMutated={vi.fn()}
+        onInspectTrade={vi.fn()}
+        onOpenReplay={vi.fn()}
+        onDirtyChange={vi.fn()}
+      />,
+    );
+
+    const closedRegion = await screen.findByRole('region', { name: 'Closed trades' });
+    expect(catalogSpy).not.toHaveBeenCalled();
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    openSpy.mockClear();
+
+    fireEvent.click(within(closedRegion).getByRole('button', { name: /NVDA/ }));
+    fireEvent.click(within(closedRegion).getByRole('button', { name: 'Decline…' }));
+    fireEvent.click(within(closedRegion).getByRole('button', { name: 'Decline the Close Review' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: 'The day, complete' })).toBeInTheDocument(),
+    );
+    expect(within(closedRegion).getByText(/Close Review declined\./)).toBeInTheDocument();
+    expect(openSpy).not.toHaveBeenCalled();
+
+    catalogSpy.mockRestore();
+    openSpy.mockRestore();
+  });
+
+  it('DailyReviewView falls back to dailyReview.open(undefined, { autoRecover: false }) when save() omits view', async () => {
+    const { h } = await setupHarnessWithClosedNvda({ advanceToDueDay: true });
+    const origSave = h.dailyReview.save.bind(h.dailyReview);
+    const saveSpy = vi.spyOn(h.dailyReview, 'save').mockImplementation(async (cmd) => {
+      const res = await origSave(cmd);
+      if (res.status !== 'Saved') return res;
+      const { view: _omitted, ...withoutView } = res;
+      return { ...withoutView, viewRefreshError: 'Simulated post-commit read failure' };
+    });
+    const openSpy = vi.spyOn(h.dailyReview, 'open');
+
+    render(
+      <DailyReviewView
+        dailyReview={h.dailyReview}
+        marketData={h.marketData}
+        workflows={h.workflows}
+        journal={h.journal}
+        clock={h.clock}
+        refreshKey={1}
+        writable={true}
+        onReviewMutated={vi.fn()}
+        onInspectTrade={vi.fn()}
+        onOpenReplay={vi.fn()}
+        onDirtyChange={vi.fn()}
+      />,
+    );
+
+    const closedRegion = await screen.findByRole('region', { name: 'Closed trades' });
+    openSpy.mockClear();
+
+    fireEvent.click(within(closedRegion).getByRole('button', { name: /NVDA/ }));
+    fireEvent.click(within(closedRegion).getByRole('button', { name: 'Decline…' }));
+    fireEvent.click(within(closedRegion).getByRole('button', { name: 'Decline the Close Review' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: 'The day, complete' })).toBeInTheDocument(),
+    );
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    expect(openSpy).toHaveBeenCalledWith(undefined, { autoRecover: false });
+
+    saveSpy.mockRestore();
+    openSpy.mockRestore();
+  });
+
+  it('preserves dirty cell drafts on same reviewDate and resets on date change via mergeMarkCellDrafts / hasDirtyMarkCells', async () => {
+    const h = await createTestJournalHarness('2026-11-18T15:00:00.000Z');
+    await h.openLongStock({
+      symbol: 'MSFT',
+      entry: '400.00',
+      stop: '390.00',
+      target: '420.00',
+      economicTime: '2026-11-18T15:00:00.000Z',
+    });
+    h.clock.setIso('2026-11-18T22:00:00.000Z');
+    const nov18 = await h.dailyReview.open('2026-11-18');
+    h.clock.setIso('2026-11-19T22:00:00.000Z');
+    const nov19 = await h.dailyReview.open('2026-11-19');
+
+    const todayCell = markCellKey('MSFT', '2026-11-19');
+    const priorCell = markCellKey('MSFT', '2026-11-18');
+    const dirtyDrafts = { [todayCell]: '405.00', [priorCell]: '402.00' };
+    expect(hasDirtyMarkCells(nov19, dirtyDrafts)).toBe(true);
+    expect(mergeMarkCellDrafts(dirtyDrafts, nov19, nov19)).toEqual(dirtyDrafts);
+    // Changing reviewDate discards stale drafts cleanly
+    expect(mergeMarkCellDrafts(dirtyDrafts, nov19, nov18)).toEqual({
+      [markCellKey('MSFT', '2026-11-18')]: '',
+    });
+  });
+
+  it('prevents an in-flight dailyReview.open reload from overwriting fresher save().view state', async () => {
+    const { h } = await setupHarnessWithClosedNvda({ advanceToDueDay: true });
+    const initialSnap = await h.dailyReview.open(undefined, { autoRecover: false });
+    let resolveStaleOpen: ((v: typeof initialSnap) => void) | undefined;
+    let callCount = 0;
+    const origOpen = h.dailyReview.open.bind(h.dailyReview);
+    const openSpy = vi.spyOn(h.dailyReview, 'open').mockImplementation(async (d, opts) => {
+      callCount += 1;
+      if (callCount === 1) return origOpen(d, opts);
+      return new Promise<typeof initialSnap>((resolve) => {
+        resolveStaleOpen = resolve;
+      });
+    });
+
+    const { rerender } = render(
+      <DailyReviewView
+        dailyReview={h.dailyReview}
+        marketData={h.marketData}
+        workflows={h.workflows}
+        journal={h.journal}
+        clock={h.clock}
+        refreshKey={1}
+        writable={true}
+        onReviewMutated={vi.fn()}
+        onInspectTrade={vi.fn()}
+        onOpenReplay={vi.fn()}
+        onDirtyChange={vi.fn()}
+      />,
+    );
+
+    const closedRegion = await screen.findByRole('region', { name: 'Closed trades' });
+
+    // Trigger a slow background reload (refreshKey 1 -> 2) before saving
+    rerender(
+      <DailyReviewView
+        dailyReview={h.dailyReview}
+        marketData={h.marketData}
+        workflows={h.workflows}
+        journal={h.journal}
+        clock={h.clock}
+        refreshKey={2}
+        writable={true}
+        onReviewMutated={vi.fn()}
+        onInspectTrade={vi.fn()}
+        onOpenReplay={vi.fn()}
+        onDirtyChange={vi.fn()}
+      />,
+    );
+    await waitFor(() => expect(resolveStaleOpen).toBeDefined());
+
+    fireEvent.click(within(closedRegion).getByRole('button', { name: /NVDA/ }));
+    fireEvent.click(within(closedRegion).getByRole('button', { name: 'Decline…' }));
+    fireEvent.click(within(closedRegion).getByRole('button', { name: 'Decline the Close Review' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: 'The day, complete' })).toBeInTheDocument(),
+    );
+
+    // Resolve the stale in-flight reload with pre-decline Owed snapshot and flush microtasks
+    resolveStaleOpen!(initialSnap);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(screen.getByRole('region', { name: 'The day, complete' })).toBeInTheDocument();
+    expect(within(closedRegion).getByText(/Close Review declined\./)).toBeInTheDocument();
+
+    openSpy.mockRestore();
   });
 });

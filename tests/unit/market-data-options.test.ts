@@ -3,6 +3,7 @@ import {
   checkMarkBatchSanity,
   checkOptionMarkSanity,
   checkStockMarkSanity,
+  markCellKey,
 } from '../../src/market-data/mark-sanity';
 import { fromDecimalString, fromInteger } from '../../src/shared/exact-number';
 import { createTestJournalHarness } from '../helpers/workspace-harness';
@@ -139,8 +140,10 @@ describe('MarketData single-leg options (D9)', () => {
         reviewDate: '2026-11-13',
         rows: [stockRow],
         skippedSessionDates: ['2026-11-12'],
-        skippedDrafts: { 'NVDA::2026-11-12': '104.00' },
-        todayDrafts: { NVDA: '108.00' },
+        draftsByCell: {
+          [markCellKey('NVDA', '2026-11-12')]: '104.00',
+          [markCellKey('NVDA', '2026-11-13')]: '108.00',
+        },
       });
 
       expect(okChained.readyToSave).toBe(true);
@@ -165,8 +168,10 @@ describe('MarketData single-leg options (D9)', () => {
         reviewDate: '2026-11-13',
         rows: [stockRow],
         skippedSessionDates: ['2026-11-12'],
-        skippedDrafts: { 'NVDA::2026-11-12': '104.00' },
-        todayDrafts: { NVDA: '112.00' },
+        draftsByCell: {
+          [markCellKey('NVDA', '2026-11-12')]: '104.00',
+          [markCellKey('NVDA', '2026-11-13')]: '112.00',
+        },
       });
       expect(outlierChained.readyToSave).toBe(false);
       expect(outlierChained.pendingConfirmations['NVDA::2026-11-13']).toMatchObject({
@@ -180,8 +185,10 @@ describe('MarketData single-leg options (D9)', () => {
         reviewDate: '2026-11-13',
         rows: [optionRow],
         skippedSessionDates: ['2026-11-12'],
-        skippedDrafts: { 'NVDA261218C00150000::2026-11-12': '0.00' },
-        todayDrafts: { NVDA261218C00150000: '9.00' },
+        draftsByCell: {
+          [markCellKey('NVDA261218C00150000', '2026-11-12')]: '0.00',
+          [markCellKey('NVDA261218C00150000', '2026-11-13')]: '9.00',
+        },
       });
 
       expect(unconfirmed.readyToSave).toBe(false);
@@ -197,8 +204,10 @@ describe('MarketData single-leg options (D9)', () => {
         reviewDate: '2026-11-13',
         rows: [optionRow],
         skippedSessionDates: ['2026-11-12'],
-        skippedDrafts: { 'NVDA261218C00150000::2026-11-12': '0.00' },
-        todayDrafts: { NVDA261218C00150000: '9.00' },
+        draftsByCell: {
+          [markCellKey('NVDA261218C00150000', '2026-11-12')]: '0.00',
+          [markCellKey('NVDA261218C00150000', '2026-11-13')]: '9.00',
+        },
         confirmedKeys: new Set([
           'NVDA261218C00150000::2026-11-12',
           'NVDA261218C00150000::2026-11-13',
@@ -214,8 +223,10 @@ describe('MarketData single-leg options (D9)', () => {
         reviewDate: '2026-11-13',
         rows: [stockRow],
         skippedSessionDates: ['2026-11-12'],
-        skippedDrafts: { 'NVDA::2026-11-12': '0.00' },
-        todayDrafts: { NVDA: '150.00' },
+        draftsByCell: {
+          [markCellKey('NVDA', '2026-11-12')]: '0.00',
+          [markCellKey('NVDA', '2026-11-13')]: '150.00',
+        },
       });
       expect(zeroRes.readyToSave).toBe(false);
       expect(zeroRes.errors).toEqual([
@@ -231,8 +242,10 @@ describe('MarketData single-leg options (D9)', () => {
         reviewDate: '2026-11-13',
         rows: [stockRow],
         skippedSessionDates: ['2026-11-12'],
-        skippedDrafts: { 'NVDA::2026-11-12': '102.00' },
-        todayDrafts: { NVDA: 'abc' },
+        draftsByCell: {
+          [markCellKey('NVDA', '2026-11-12')]: '102.00',
+          [markCellKey('NVDA', '2026-11-13')]: 'abc',
+        },
       });
       expect(badRes.readyToSave).toBe(false);
       expect(badRes.errors).toEqual([
@@ -251,8 +264,10 @@ describe('MarketData single-leg options (D9)', () => {
         reviewDate: '2026-11-13',
         rows: [opt5],
         skippedSessionDates: ['2026-11-12'],
-        skippedDrafts: { 'NVDA261218C00150000::2026-11-12': '50.00' },
-        todayDrafts: { NVDA261218C00150000: '5.40' },
+        draftsByCell: {
+          [markCellKey('NVDA261218C00150000', '2026-11-12')]: '50.00',
+          [markCellKey('NVDA261218C00150000', '2026-11-13')]: '5.40',
+        },
       });
 
       expect(slipPrompt.readyToSave).toBe(false);
@@ -265,8 +280,10 @@ describe('MarketData single-leg options (D9)', () => {
         reviewDate: '2026-11-13',
         rows: [opt5],
         skippedSessionDates: ['2026-11-12'],
-        skippedDrafts: { 'NVDA261218C00150000::2026-11-12': slip.suggestedRaw },
-        todayDrafts: { NVDA261218C00150000: '5.40' },
+        draftsByCell: {
+          [markCellKey('NVDA261218C00150000', '2026-11-12')]: slip.suggestedRaw,
+          [markCellKey('NVDA261218C00150000', '2026-11-13')]: '5.40',
+        },
         confirmedKeys: new Set(['NVDA261218C00150000::2026-11-12']),
       });
       expect(acceptedSuggestion.readyToSave).toBe(true);
