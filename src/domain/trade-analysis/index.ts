@@ -67,6 +67,7 @@ export {
   type TradeAnalysisRecord,
   type TradeDerivationInput,
 } from './derive.ts';
+export type { TradeSummary } from './trade-summary.ts';
 export type { CalculationResult, NotApplicableReason, UnavailableReason } from '../calculation-result/index.ts';
 export {
   replay,

@@ -23,11 +23,11 @@ import {
   type LifecycleState,
   type PlanBaseline,
   type TradeAnalysisRecord,
+  type TradeSummary,
 } from '../../domain/trade-analysis/index.ts';
 import { daysToExpiration, instrumentKey } from '../../domain/instrument/index.ts';
 import { Temporal } from 'temporal-polyfill';
 import { classifyDue, type SessionCloses } from '../../domain/journal-debt/index.ts';
-import { closedLongStockSummary, openTradeSummary, optionSummary, plannedTradeSummary, type TradeSummary } from '../../domain/trade-summary.ts';
 import type { Clock, Instant } from '../../domain/time/index.ts';
 import { parseDecimal, Rational } from '../../domain/values/index.ts';
 import type { Journal, NarrativeEntry, NarrativeItem, TradeNarrativeItem } from '../../modules/journal/index.ts';
@@ -57,7 +57,7 @@ export interface TradeBrowseRequest<L extends 'Planned' | 'Open' | 'Closed' = 'P
 
 export const BROWSE_PAGE_SIZE = 50;
 
-// Moved to the domain beside plannedLongStockSummary; still reached through this module.
+// Built by Trade Analysis; still reached through this module.
 export type { TradeSummary };
 
 // One Planned Trade as the list presents it.
@@ -435,7 +435,7 @@ function withoutKind(item: Extract<NarrativeItem, { kind: 'Entry' }>): Narrative
 
 type Labels = { readonly strategy: string; readonly account: string; readonly institution: string };
 
-function plannedItem(summary: RecordSummary, analysis: TradeAnalysisRecord, derived: DerivedTradeState, labels: Labels): PlannedTradeItem {
+function plannedItem(summary: RecordSummary, derived: DerivedTradeState, labels: Labels): PlannedTradeItem {
   const { baseline } = derived;
   return {
     tradeId: summary.tradeId,
@@ -446,7 +446,8 @@ function plannedItem(summary: RecordSummary, analysis: TradeAnalysisRecord, deri
     originalPlannedReward: baseline.originalPlannedReward,
     rewardRiskRatio: baseline.rewardRiskRatio,
     holdings: holdingsOf(derived),
-    summary: plannedSummaryOf(analysis),
+    // A Planned Trade's facts give it the Planned form, so derive's summary is its planned one.
+    summary: derived.summary!,
     entryReadiness: 'Awaiting entry',
     ...(derived.findings.length > 0 && { integrity: 'Disagrees' as const }),
   };
@@ -497,21 +498,6 @@ export const expirationLineOf = (analysis: TradeAnalysisRecord, status: Contract
 
 const closedByExpiration = (derived: DerivedTradeState) =>
   derived.terminalDisposition.kind === 'Value' && derived.terminalDisposition.value.some(({ mechanism }) => mechanism === 'Expiration');
-
-const plannedSummaryOf = (analysis: TradeAnalysisRecord): TradeSummary => plannedTradeSummary(analysis.plan.legs);
-
-// The contracts still open, long or short by their sign; none when flat.
-const openSummaryOf = (analysis: TradeAnalysisRecord, derived: DerivedTradeState): TradeSummary | undefined =>
-  openTradeSummary(analysis.plan.legs[0]!.instrument, derived);
-
-// The contracts entered by opening Executions, once none is open (decision 48); none without an opening Execution.
-function closedSummaryOf(analysis: TradeAnalysisRecord, derived: DerivedTradeState): TradeSummary | undefined {
-  const contract = optionContractOf(analysis);
-  if (!contract) return closedLongStockSummary(derived);
-  const side = analysis.plan.legs[0]!.side;
-  const entered = sum(derived.facts.filter((fact) => fact.action === (side === 'Long' ? 'Buy' : 'Sell')).map((fact) => decimal(fact.quantity)));
-  return entered.compare(Rational.of(0n)) === 0 ? undefined : optionSummary(contract, side, entered);
-}
 
 // The Expected Mark Date and the resolution of the Mark that values the Trade, as the module read them. None outside
 // session-policy coverage (decision 54); no resolution when no frame was read: after expiration or with no Position.
@@ -578,7 +564,7 @@ function openItem(summary: RecordSummary, analysis: TradeAnalysisRecord, derived
     plannedQuantity: sum(analysis.plan.legs.map((l) => decimal(l.quantity))),
     averageOpenCost: average ? { kind: 'Value', value: average } : { kind: 'NotApplicable', reason: 'NoRemainingPosition' },
     holdings: holdingsOf(derived),
-    ...optional('summary', openSummaryOf(analysis, derived)),
+    ...optional('summary', derived.summary),
     netCost: derived.netCost,
     incurredFees: derived.fees.incurredOpening,
     entryStatus: entryStatusOf(derived),
@@ -649,7 +635,7 @@ function closedItem(summary: RecordSummary, analysis: TradeAnalysisRecord, deriv
     underlying: summary.underlying,
     ...labels,
     holdings: holdingsOf(derived),
-    ...optional('summary', closedSummaryOf(analysis, derived)),
+    ...optional('summary', derived.summary),
     netRealizedPnl: derived.realizedToDate,
     realizedR: derived.realizedR,
     terminalDisposition: derived.terminalDisposition,
@@ -730,7 +716,7 @@ function closedDetail(open: Omit<OpenTradeDetail, 'current' | 'openAverage'>, cu
   return {
     ...open,
     // The entered quantity, since no Lot is open (decision 48).
-    ...optional('summary', closedSummaryOf(analysis, derived)),
+    ...optional('summary', derived.summary),
     // Expired only when an Expiration disposed of contracts; a Trade only Executions closed has no line (decision 94, row 23.19).
     ...optional('contractExpiration', closedByExpiration(derived) ? expirationLineOf(analysis, 'Expired') : undefined),
     current,
@@ -760,7 +746,7 @@ function detailWithoutValuation(
     lotMatches: lotMatchViews(derived),
     realizedToDate: derived.realizedToDate,
     feeReconciliation: feeReconciliationOf(derived),
-    ...optional('summary', openSummaryOf(analysis, derived)),
+    ...optional('summary', derived.summary),
     netCost: derived.netCost,
     lastActivity,
     fees: derived.fees,
@@ -913,7 +899,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
         // A Trade that is Planned by both its stored lifecycle and its facts keeps D1's Detail, whose
         // narrative holds Entries only, without the item kind; any other Trade gets the Open form.
         if (analysis.storedLifecycle === 'Planned' && derived.expectedLifecycle === 'Planned') {
-          const view: TradeDetailView = { ...planned, summary: plannedSummaryOf(analysis), ...optional('contractExpiration', expirationLineOf(analysis, 'Expires', asOf)), journal: narrative.flatMap((item) => (item.kind === 'Entry' ? [withoutKind(item)] : [])) };
+          const view: TradeDetailView = { ...planned, summary: derived.summary!, ...optional('contractExpiration', expirationLineOf(analysis, 'Expires', asOf)), journal: narrative.flatMap((item) => (item.kind === 'Entry' ? [withoutKind(item)] : [])) };
           return { binding, view };
         }
         const lastActivity = s.lastActivity ?? s.planTime;
@@ -1051,7 +1037,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
               : incoherentClosedItem(summary, analysis, labelsOf(summary), closeReason, owed.has(summary.tradeId), holdingsOf(derived));
           }
           // A Planned item's Baseline needs a replay; facts that cannot be replayed are surfaced, never repaired.
-          return derived.kind === 'Derived' ? plannedItem(summary, analysis, derived, labelsOf(summary)) : incoherentPlannedItem(summary, labelsOf(summary), holdingsOf(derived));
+          return derived.kind === 'Derived' ? plannedItem(summary, derived, labelsOf(summary)) : incoherentPlannedItem(summary, labelsOf(summary), holdingsOf(derived));
         }) as TradeBrowseItem<L>[];
         // The Open page's default order, one step after the page is selected and valued (A262); Planned and Closed keep Trade Record's orders.
         const ordered = request.lifecycle === 'Open' ? byAttentionOrder(items as readonly (OpenTradeItem | IncoherentOpenTradeItem)[]) as TradeBrowseItem<L>[] : items;

@@ -1,6 +1,7 @@
 // I8.7 Repairs and rejections (AC-LIFE-003): a coherent disagreement is repaired in the candidate and disclosed; an
 // incoherent artifact is rejected with every issue.
 import { describe, expect, it } from 'vitest';
+import { Rational } from '../../../src/domain/values/index.ts';
 import type { Application } from '../../../src/app/compose.ts';
 import { artifactOf, CONFIRM, DECLINE, dumpAll, editedArtifact, expectUnchangedWithoutCandidate, linesOf, prepare, prepared, restart, wtDevice } from './support.ts';
 
@@ -23,6 +24,43 @@ function editStore(artifact: { lines: string[] }, store: string, change: (record
     if (change(envelope.r)) artifact.lines[index] = JSON.stringify(envelope);
   });
 }
+
+// The repairable artifact of the case below: fx-0145 (Closed) stored as Open, and Open fx-0075 with its recorded Entry Size occurrence removed.
+// Prepared, applied and restarted, so the lists can name each repaired Trade as the preview's repair line does.
+async function repairedAndListed(lifecycle: 'Open' | 'Closed', tradeId: string) {
+  const { d, app } = await wtDevice();
+  const repairable = editedArtifact(artifactOf('backup-v7'), (artifact) => {
+    editStore(artifact, 'trades', (trade) => {
+      if (trade['tradeId'] === 'fx-0145') trade['lifecycle'] = 'Open';
+      else if (trade['tradeId'] === 'fx-0075') delete trade['deviations'];
+      else return false;
+      return true;
+    });
+  });
+  const { token, preview } = await prepared(app, repairable);
+  await app.Workspace.applyPreparedRestore({ token, confirmation: CONFIRM, safety: DECLINE });
+  const restored = await restart(app, d);
+  const page = await restored.TradeViewsAndReporting.browseTrades({ lifecycle });
+  if (page.kind !== 'Ready') throw new Error(`browseTrades ${lifecycle}: ${page.kind}`);
+  const item = page.view.items.find((i) => i.tradeId === tradeId) as { summary?: unknown } | undefined;
+  return { line: preview.repairs.find((repair) => repair.tradeId === tradeId)!, listed: item?.summary };
+}
+
+describe("Restore's repair line names the Trade as the lists do (O2 (a))", () => {
+  it('should name d8s repaired Open Trade fx-0075, Entry Size deviation missing, by the summary the Open list gives it and not its planned summary', async () => {
+    const { line, listed } = await repairedAndListed('Open', 'fx-0075');
+    expect(listed).toBeDefined();
+    expect(line.tradeSummary.summary).toEqual(listed);
+    // The plan is 100 shares at 50.00; what it holds is the Open list's figure, which the plan's is not.
+    expect(line.tradeSummary.summary).not.toEqual({ kind: 'Stock', direction: 'Long', quantity: Rational.of(100n), price: Rational.of(50n) });
+  }, 120_000);
+
+  it('should name d8s repaired Closed Trade fx-0145, lifecycle recorded Open, by the summary the Closed list gives it', async () => {
+    const { line, listed } = await repairedAndListed('Closed', 'fx-0145');
+    expect(listed).toBeDefined();
+    expect(line.tradeSummary.summary).toEqual(listed);
+  }, 120_000);
+});
 
 describe('I8.7 Repairs and rejections', () => {
   it('should reject the artifact holding R-ref, R-anchor, R-dup and R-inc with four issues leaving W-t unchanged, then prepare and apply the artifact holding R-lc and R-dev with two disclosed repairs, T-A Closed in agreement and the occurrence present with its fingerprint', async () => {

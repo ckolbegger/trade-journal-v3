@@ -126,7 +126,7 @@ describe('browseTrades: Open', () => {
       openQuantity: expect.any(Rational) as unknown,
       plannedQuantity: expect.any(Rational) as unknown,
       averageOpenCost: { kind: 'Value', value: expect.any(Rational) as unknown },
-      holdings: { kind: 'Derived', plannedLegs: expect.any(Array) as unknown, positions: expect.any(Array) as unknown, watched: expect.any(Array) as unknown, holdsStock: true, holdsOption: false },
+      holdings: { kind: 'Derived', plannedLegs: expect.any(Array) as unknown, positions: expect.any(Array) as unknown, watched: expect.any(Array) as unknown, summary: expect.any(Object) as unknown, holdsStock: true, holdsOption: false },
       summary: { kind: 'Stock', direction: 'Long', quantity: expect.any(Rational) as unknown, price: expect.any(Rational) as unknown },
       netCost: { kind: 'Value', value: expect.any(Rational) as unknown },
       incurredFees: expect.any(Rational) as unknown,
@@ -292,6 +292,17 @@ describe('getTradeDetail: Open', () => {
     if (list.kind !== 'Ready') throw new Error(`expected Ready, got ${list.kind}`);
     expect(list.view.items[0]).toEqual(expect.objectContaining({ lastActivity: PC2 }));
     expect(detail.view.lastActivity).toBe(PC2);
+  });
+
+  it('should give the Open Detail an open average equal to the price of its Trade Summary (A236)', async () => {
+    const stack = await openStack();
+    const trade = await stack.confirm('XYZ');
+    await stack.enter(trade, PC1, '60', '50.10');
+
+    const detail = await stack.views.getTradeDetail({ tradeId: trade.tradeId });
+    if (detail.kind !== 'Ready' || !('openAverage' in detail.view) || detail.view.summary?.kind !== 'Stock') throw new Error('expected the Open form of Detail with a stock summary');
+    expect(detail.view.openAverage).toEqual(Rational.of(501n, 10n));
+    expect(detail.view.summary.price).toEqual(detail.view.openAverage);
   });
 
   it('should return the Planned form of Detail unchanged for a Planned Trade', async () => {

@@ -6,7 +6,6 @@ import basis from '../../delivery/capacity-basis.json' with { type: 'json' };
 import { toRuntimeNotWritable } from '../../delivery/write-gate.ts';
 import { toWorkspaceLocal } from '../../domain/time/index.ts';
 import type { IntegrityFinding } from '../../domain/trade-analysis/index.ts';
-import { plannedTradeSummary } from '../../domain/trade-summary.ts';
 import { formatDecimal, type Rational } from '../../domain/values/index.ts';
 import {
   D6_JOURNAL_MANIFEST,
@@ -30,7 +29,6 @@ import {
   type CatalogRecord,
 } from '../../modules/reference-catalog/index.ts';
 import {
-  analysisInputOf,
   applyPreparedRestore as applyTrades,
   exportSnapshot as exportTrades,
   measureCandidateSection as measureTrades,
@@ -614,7 +612,7 @@ export function createRestoreOperations<S>(deps: RestoreDeps<S>, backup: BackupO
           const repair = repairs.get(document.tradeId);
           if (!repair) continue;
           repaired.push({ store: 'trades', value: { ...repairedDocument(document, repair, deps.ids) } });
-          const tradeSummary = { underlying: document.underlying, summary: plannedTradeSummary(analysisInputOf(document).plan.legs) };
+          const tradeSummary = { underlying: document.underlying, summary: repair.summary! };
           for (const finding of repair.findings) repairLines.push({ tradeId: document.tradeId, tradeSummary, ...repairText(finding) });
         }
       }

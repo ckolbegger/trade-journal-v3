@@ -213,6 +213,7 @@ describe('submission', () => {
       postCommit: {
         trade,
         derivation: { tradeId: 'trade-9', factRevision: 1, expectedLifecycle: 'Planned', agreement: { kind: 'Agrees' }, positions: [], baseline: {} },
+        holdings: { summary: { kind: 'Stock', direction: 'Long', quantity: Rational.of(100n), price: Rational.of(50n) } },
         entry: {
           id: 'e-1',
           entryTypeKey: 'entry-type.plan-reflection',
@@ -682,6 +683,7 @@ describe('option Strategies (A116)', () => {
       postCommit: {
         trade,
         derivation: { tradeId: 'trade-7', factRevision: 1, expectedLifecycle: 'Planned', agreement: { kind: 'Agrees' }, positions: [], baseline: { oneR: Rational.of(400n) } },
+        holdings: { summary: { kind: 'Option', direction: 'Long', contracts: Rational.of(2n), expiration: '2026-11-20', strike: '55', right: 'Call' } },
         entry: {
           id: 'e-1',
           entryTypeKey: 'entry-type.plan-reflection',
@@ -1020,6 +1022,7 @@ describe('option Plan receipt (A116)', () => {
           positions: [],
           baseline: { oneR: Rational.of(400n), originalPlannedReward: Rational.of(800n), rewardRiskRatio: Rational.of(2n) },
         },
+        holdings: { summary: { kind: 'Option', direction: 'Long', contracts: Rational.of(2n), expiration: '2026-11-20', strike: '55', right: 'Call' } },
         entry: {
           id: 'e-1',
           entryTypeKey: 'entry-type.plan-reflection',

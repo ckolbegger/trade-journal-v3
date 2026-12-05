@@ -1,6 +1,6 @@
 import { sha256Hex } from '../../delivery/inventory.ts';
 import { exerciseIntentApplies, matchesShape, type StrategyShape } from '../../domain/strategy/index.ts';
-import { derive, type DerivationResult, type TradeAnalysisRecord, type DerivedTradeState, type DeviationAction, type IncoherentFacts, type IntegrityFinding, type LifecycleState } from '../../domain/trade-analysis/index.ts';
+import { derive, type TradeSummary, type DerivationResult, type TradeAnalysisRecord, type DerivedTradeState, type DeviationAction, type IncoherentFacts, type IntegrityFinding, type LifecycleState } from '../../domain/trade-analysis/index.ts';
 import type { RecordSource } from '../../persistence/index.ts';
 import { canonicalJson } from './canonical.ts';
 import { analysisInputOf } from './trade-record.ts';
@@ -49,6 +49,8 @@ export interface TradeSectionRepair {
   readonly findings: readonly IntegrityFinding[];
   readonly expectedLifecycle: LifecycleState;
   readonly deviationActions: readonly DeviationAction[];
+  // What the Trade holds or traded as the repaired record has it, by derive (design record 3.7); the repair line names the Trade by it.
+  readonly summary?: TradeSummary;
 }
 
 export interface TradeSectionValidation {
@@ -183,5 +185,6 @@ function agreementOf(document: TradeDocument, derived: DerivationResult): TradeS
     findings: derived.findings,
     expectedLifecycle: derived.expectedLifecycle,
     deviationActions: derived.reconciliation!.deviationActions,
+    ...(derived.summary && { summary: derived.summary }),
   };
 }

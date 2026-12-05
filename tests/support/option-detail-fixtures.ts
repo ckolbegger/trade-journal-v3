@@ -6,7 +6,6 @@ import { payoffOf } from '../../src/coordinators/settlement.ts';
 import { feeReconciliationOf, lotMatchViews } from '../../src/coordinators/trade-views/index.ts';
 import { derive, evaluate, holdingsOf, type TradeAnalysisRecord } from '../../src/domain/trade-analysis/index.ts';
 import { ocRecord, os2Record, osRecord, OC_CONTRACT, OS_CONTRACT, OS2_CONTRACT } from '../../src/domain/trade-analysis/option-trade.ts';
-import { optionSummary } from '../../src/domain/trade-summary.ts';
 import { Rational } from '../../src/domain/values/index.ts';
 import type { OptionInstrument } from '../../src/domain/instrument/index.ts';
 
@@ -55,13 +54,7 @@ export const ocExcess: RecordedDeviation = {
   ],
 };
 
-const magnitude = (value: Rational) => (value.compare(Rational.of(0n)) < 0 ? Rational.of(0n).sub(value) : value);
 const sum = (values: readonly Rational[]) => values.reduce((a, b) => a.add(b), Rational.of(0n));
-const decimal = (text: string) => {
-  const [whole = '0', fraction = ''] = text.replace('-', '').split('.');
-  const value = Rational.of(BigInt(whole + fraction), 10n ** BigInt(fraction.length));
-  return text.startsWith('-') ? Rational.of(0n).sub(value) : value;
-};
 
 const LABELS = {
   'O-C': { strategy: 'Long Call', account: 'Roth IRA', institution: 'Fidelity' },
@@ -98,9 +91,8 @@ function plannedPart(which: OptionTradeName, record: TradeAnalysisRecord, valuat
 // A Planned option Trade: the Plan's contracts at the intended entry, its Planned payoff, no Current payoff.
 export function optionPlannedDetail(which: OptionTradeName): PlannedTradeDetail {
   const record = recordOf(which, [], 'Planned');
-  const { planned } = plannedPart(which, record);
-  const leg = record.plan.legs[0]!;
-  return { ...planned, summary: optionSummary(contractOf(which), leg.side, magnitude(sum(record.plan.legs.map((l) => decimal(l.quantity))))), journal: [] };
+  const { derived, planned } = plannedPart(which, record);
+  return { ...planned, summary: derived.summary!, journal: [] };
 }
 
 export interface OptionFrames {
@@ -128,11 +120,9 @@ export function optionOpenDetail(which: OptionTradeName, positionChanges: readon
     frame: frameOf(contract, frames, frames.contractMark),
     underlyingFrame: frameOf({ kind: 'Stock', symbol: record.plan.underlying }, frames, frames.underlyingMark),
   });
-  const lots = derived.positions.flatMap((p) => p.openLots);
-  const held = sum(lots.map((l) => l.quantity));
   return {
     ...planned,
-    summary: held.compare(Rational.of(0n)) === 0 ? undefined : optionSummary(contract, held.compare(Rational.of(0n)) < 0 ? 'Short' : 'Long', magnitude(held)),
+    summary: derived.summary,
     positions: derived.positions,
     heldQuantity: sum(derived.positions.map((p) => p.quantity)),
     lotMatches: lotMatchViews(derived),
@@ -179,11 +169,9 @@ export function optionClosedDetail(which: OptionTradeName, positionChanges: read
   const { derived, planned } = plannedPart(which, record, date);
   const contract = contractOf(which);
   const evaluation = evaluate({ state: derived, frame: { instrument: contract, date }, underlyingFrame: { instrument: { kind: 'Stock', symbol: record.plan.underlying }, date } });
-  const leg = record.plan.legs[0]!;
-  const entered = sum(derived.facts.filter((fact) => fact.action === (leg.side === 'Long' ? 'Buy' : 'Sell')).map((fact) => decimal(fact.quantity)));
   return {
     ...planned,
-    summary: optionSummary(contract, leg.side, entered),
+    summary: derived.summary,
     positions: derived.positions,
     heldQuantity: sum(derived.positions.map((p) => p.quantity)),
     lotMatches: lotMatchViews(derived),

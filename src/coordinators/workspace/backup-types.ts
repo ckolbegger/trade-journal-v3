@@ -2,7 +2,7 @@
 // operations behind them are filled in by the backup and Restore tasks (backup.ts, restore.ts).
 import type { ReadinessEvaluation } from '../../delivery/readiness.ts';
 import type { RuntimeNotWritable } from '../../delivery/runtime-not-writable.ts';
-import type { TradeSummary } from '../../domain/trade-summary.ts';
+import type { TradeSummary } from '../../domain/trade-analysis/index.ts';
 import type { WorkspaceSnapshotBinding } from '../../persistence/index.ts';
 
 // A Workspace binding, or the absence of any Workspace (a Restore into an empty browser).

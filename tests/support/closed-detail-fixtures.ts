@@ -3,7 +3,6 @@
 import type { ClosedTradeDetail, NarrativeItem, OpenTradeDetail, PositionChangeFact } from '../../src/app/types.ts';
 import { derive, evaluate } from '../../src/domain/trade-analysis/index.ts';
 import { referenceRecord } from '../../src/domain/trade-analysis/reference-trade.ts';
-import { closedLongStockSummary } from '../../src/domain/trade-summary.ts';
 import { openDetailOf, type OpenDetailOptions } from './open-detail-fixtures.ts';
 
 export interface ClosedDetailOptions extends Omit<OpenDetailOptions, 'storedLifecycle'> {
@@ -18,10 +17,9 @@ export function closedDetailOf(positionChanges: readonly PositionChangeFact[], o
   if (derived.kind !== 'Derived' || derived.terminalTime === null) throw new Error('incoherent fixture');
   const instrument = { kind: 'Stock', symbol: 'XYZ' } as const;
   const evaluation = evaluate({ state: derived, frame: { instrument, date: derived.terminalTime.slice(0, 10) } });
-  const summary = closedLongStockSummary(derived);
   return {
     ...open,
-    ...(summary && { summary }),
+    ...(derived.summary && { summary: derived.summary }),
     // The Closed form carries the evaluation and its coverage only: no Expected Mark Date, Mark, or dated line.
     current: { coverage: [{ instrument, coverage: evaluation.coverage }], evaluation },
     terminalDisposition: derived.terminalDisposition,

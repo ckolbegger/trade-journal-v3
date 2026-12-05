@@ -1,4 +1,3 @@
-import { plannedTradeSummary } from '../../domain/trade-summary.ts';
 import type { ConfirmPlanResult, EntryDefinitionRecord, NarrativeAnswer, PlannedTradeDetail } from '../../app/types.ts';
 
 // Builds the Trade Detail view of a just-confirmed Plan from the command's post-commit result,
@@ -26,8 +25,8 @@ export function confirmedDetail(
     holdings,
     lifecycle: { stored: trade.storedLifecycle, agreement: derivation.agreement },
     baseline: derivation.baseline,
-    // As Trade Views gives a Planned Detail: the Plan's total quantity at its first leg's intended entry.
-    summary: plannedTradeSummary(trade.plan.legs),
+    // As Trade Views gives a Planned Detail: derive's planned quantity at its first leg's intended entry.
+    summary: holdings.summary!,
     ...(contractExpiration && { contractExpiration }),
     payoff,
     labels,

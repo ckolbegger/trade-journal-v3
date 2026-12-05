@@ -1,7 +1,6 @@
 import { Temporal } from 'temporal-polyfill';
 import { instrumentKey, settlementDueOn, type Instrument, type OptionInstrument } from '../../domain/instrument/index.ts';
 import { reasonOwed } from '../../domain/reason-rule.ts';
-import { openTradeSummary } from '../../domain/trade-summary.ts';
 import { Rational } from '../../domain/values/index.ts';
 import { derive, planCall, type PlanCall, type DerivedTradeState, type IncoherentFacts, type LifecycleState, type TradeAnalysisRecord, type TradeEvaluation } from '../../domain/trade-analysis/index.ts';
 import { classifyDue, compareDueAnchors, compareOwed, owedStandingOf, type SessionCloses } from '../../domain/journal-debt/index.ts';
@@ -329,13 +328,13 @@ export interface DailyReview {
 }
 
 // The Trade's place in the walk and, when its facts replay, its evaluation at the Review date, as the module valued it.
-function reviewItem({ summary, analysis, derivation, integrity, valuation, before }: EligibleTrade, lastAction?: LastAction) {
+function reviewItem({ summary, derivation, integrity, valuation, before }: EligibleTrade, lastAction?: LastAction) {
   const identity = { tradeId: summary.tradeId, underlying: summary.underlying, lastActivity: summary.lastActivity ?? summary.planTime, ...(lastAction && { lastAction }) };
   // Facts that cannot be replayed at any time make the Trade incoherent, whichever derivation finds them.
   if (derivation.kind === 'IncoherentFacts') return { item: incoherentItem(identity, derivation), valuation: undefined, before: undefined };
   if (integrity.kind === 'IncoherentFacts') return { item: incoherentItem(identity, integrity), valuation: undefined, before: undefined };
   if (!valuation) throw new Error(`Trade ${summary.tradeId} was not valued`);
-  const held = openTradeSummary(analysis.plan.legs[0]!.instrument, derivation);
+  const held = derivation.summary;
   const exitCarry = lastAction?.action === 'Exit' ? exitCarryOf(integrity, lastAction.reviewDate) : undefined;
   const item: ReviewTradeItem = { ...identity, ...(held && { summary: held }), ...(exitCarry && { exitCarry }), ...attentionOf(derivation, valuation.evaluation, integrity.findings, lastAction) };
   return { item, valuation, before };
@@ -345,7 +344,7 @@ function reviewItem({ summary, analysis, derivation, integrity, valuation, befor
 // otherwise Open with the Position it holds (A90).
 function owedSummary(lifecycle: LifecycleState, state: DerivedTradeState, analysis: TradeAnalysisRecord, closeReason?: { id: string; label: string }, closeReviewOutcome?: ObligationOutcome): OwedTradeSummary {
   if (lifecycle !== 'Closed') {
-    const position = openTradeSummary(analysis.plan.legs[0]!.instrument, state);
+    const position = state.summary;
     return { kind: 'Open', ...(position && { position }), entryResolution: state.entryResolution };
   }
   const leg = analysis.plan.legs[0]!;
@@ -376,7 +375,7 @@ function owedSummary(lifecycle: LifecycleState, state: DerivedTradeState, analys
 // What replaying the Trade yields at the Review-date frame, with the dated line the module found (P83).
 function figuresOf(analysis: TradeAnalysisRecord, valuation: ValuedTrade) {
   const contract = analysis.plan.legs[0]!.instrument;
-  const summary = openTradeSummary(contract, valuation.state);
+  const summary = valuation.state.summary;
   // The card shows the Underlying's frame: a stock's own, an option's paired one.
   const frame = contract.kind === 'Stock' ? valuation.frame : valuation.underlyingFrame;
   const { evaluation, datedLine } = valuation;

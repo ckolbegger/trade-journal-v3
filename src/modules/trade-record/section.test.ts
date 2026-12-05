@@ -151,6 +151,8 @@ describe('Trade Record section', () => {
       causingPositionChangeId: `${tradeId}:pc-3`,
       economicTime: '2026-10-12T18:00:00Z',
     });
+    // The Trade as the lists name it: 60 shares at 50.10 held, or the 120 shares bought by PC1, PC2 and PC3.
+    const held = (quantity: bigint, price: Rational) => ({ kind: 'Stock', direction: 'Long', quantity: Rational.of(quantity), price });
     const trades = [
       // Stored Planned, but PC1 leaves exposure.
       trade('trade-1', [PC1('trade-1')], { lifecycle: 'Planned' }),
@@ -170,6 +172,7 @@ describe('Trade Record section', () => {
         findings: [{ kind: 'LifecycleDisagreement', stored: 'Planned', expected: 'Open' }],
         expectedLifecycle: 'Open',
         deviationActions: [],
+        summary: held(60n, Rational.of(501n, 10n)),
       },
       {
         code: 'StoredStateDisagreement',
@@ -177,6 +180,7 @@ describe('Trade Record section', () => {
         findings: [{ kind: 'DeviationMissing', fingerprint: expectedExcess('trade-2').fingerprint, expected: expectedExcess('trade-2') }],
         expectedLifecycle: 'Open',
         deviationActions: [{ kind: 'Create', occurrence: expectedExcess('trade-2') }],
+        summary: held(120n, Rational.of(3019n, 60n)),
       },
       {
         code: 'StoredStateDisagreement',
@@ -192,6 +196,7 @@ describe('Trade Record section', () => {
         ],
         expectedLifecycle: 'Open',
         deviationActions: [{ kind: 'NewVersion', occurrenceId: 'trade-3:dev-1', occurrence: expectedExcess('trade-3') }],
+        summary: held(120n, Rational.of(3019n, 60n)),
       },
     ]);
   });

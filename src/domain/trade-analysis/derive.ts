@@ -4,6 +4,7 @@ import type { CalculationResult, ExecutionDescription, ExpirationDescription, In
 import { expiredOn, instrumentKey, multiplierOf, settlementDueOn, type OptionInstrument, type StockInstrument } from '../instrument/index.ts';
 import { parseDecimal, Rational } from '../values/index.ts';
 import { frozenBaseline, measurementAheadOf, type ConditionInput, type PlanBaseline, type PlannedLegInput } from './plan.ts';
+import { tradeSummaryOf, type TradeSummary } from './trade-summary.ts';
 
 export type LifecycleState = 'Planned' | 'Open' | 'Closed' | 'Abandoned';
 
@@ -409,6 +410,8 @@ export interface DerivedTradeState {
   readonly positions: readonly InstrumentPosition[];
   // The contract the trader acts on next, by lifecycle (design record 3.4); none for a Trade with no option to act on. Its status needs a valuation date.
   readonly nextExpiration?: NextExpiration;
+  // What the Trade plans, holds or traded, by lifecycle (design record 3.7); none for an Open Trade holding nothing or a Closed one that entered nothing.
+  readonly summary?: TradeSummary;
   // Whether the Trade holds a stock position and an option position, by lifecycle (design record 3.5).
   readonly holdsStock: boolean;
   readonly holdsOption: boolean;
@@ -484,6 +487,7 @@ export interface DerivedHoldings {
   readonly positions: DerivedTradeState['positions'];
   readonly watched: DerivedTradeState['watched'];
   readonly nextExpiration?: NextExpiration;
+  readonly summary?: TradeSummary;
   readonly holdsStock: boolean;
   readonly holdsOption: boolean;
 }
@@ -508,6 +512,7 @@ export function holdingsOf<T extends DerivationResult | Pick<IncoherentFacts, 'p
         positions: answer.positions,
         watched: answer.watched,
         ...(answer.nextExpiration && { nextExpiration: answer.nextExpiration }),
+        ...(answer.summary && { summary: answer.summary }),
         holdsStock: answer.holdsStock,
         holdsOption: answer.holdsOption,
       }
@@ -1234,6 +1239,7 @@ export function derive(input: TradeDerivationInput): DerivationResult {
   const plannedLegs = fulfilledPlannedLegsOf(record.plan, facts, deviations, opens);
   const held = heldByLifecycle(expectedLifecycle, plannedLegs, positions);
   const nextExpiration = nextExpirationOf(expectedLifecycle, held, steps, input.valuationDate);
+  const summary = tradeSummaryOf(expectedLifecycle, plannedLegs, facts, positions);
   const before = input.candidate && derive({ record: input.candidate.before, ...(input.cutoff && { cutoff: input.cutoff }) });
   if (before?.kind === 'IncoherentFacts') return before;
   const agreement: LifecycleAgreement =
@@ -1254,6 +1260,7 @@ export function derive(input: TradeDerivationInput): DerivationResult {
     plannedLegs,
     positions,
     ...(nextExpiration && { nextExpiration }),
+    ...(summary && { summary }),
     watched: watchedOf(positions),
     executionEffects: executionEffectsOf(facts, lotMatches),
     holdsStock: held.some((i) => i.kind === 'Stock'),

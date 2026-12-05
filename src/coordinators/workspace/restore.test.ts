@@ -564,11 +564,11 @@ describe('repairs (AC-LIFE-003, decision 23, D6 review-queue item 2)', () => {
     const result = await target.workspace.prepareRestore({ file: backupFile(repairable) });
 
     if (result.kind !== 'Prepared') throw new Error(`expected Prepared, got ${JSON.stringify(result)}`);
-    // Both Trades are Long Stock plans of 100 shares at 50.00; the summary is what the app shows for a Trade elsewhere.
-    const summary = (underlying: string) => ({ underlying, summary: { kind: 'Stock', direction: 'Long', quantity: Rational.of(100n), price: Rational.of(50n) } });
+    // Both Trades are Long Stock plans of 100 shares at 50.00; each is named by what the lists give it (O2 (a)): KO's 120 shares bought, GIS's 100 traded.
+    const summary = (underlying: string, quantity: bigint, price: Rational) => ({ underlying, summary: { kind: 'Stock', direction: 'Long', quantity: Rational.of(quantity), price } });
     expect(result.preview.repairs).toEqual([
-      { tradeId: 'fx-0075', tradeSummary: summary('KO'), kind: 'EntrySizeDeviation', stored: 'None', expected: '20' },
-      { tradeId: 'fx-0145', tradeSummary: summary('GIS'), kind: 'Lifecycle', stored: 'Open', expected: 'Closed' },
+      { tradeId: 'fx-0075', tradeSummary: summary('KO', 120n, Rational.of(3019n, 60n)), kind: 'EntrySizeDeviation', stored: 'None', expected: '20' },
+      { tradeId: 'fx-0145', tradeSummary: summary('GIS', 100n, Rational.of(251n, 5n)), kind: 'Lifecycle', stored: 'Open', expected: 'Closed' },
     ]);
     // The counts are the finished candidate's: T-A counts as Closed and the occurrence is back.
     expect(result.preview.counts).toEqual(A7_COUNTS);

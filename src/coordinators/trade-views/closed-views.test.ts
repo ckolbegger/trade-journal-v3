@@ -87,6 +87,7 @@ describe('browseTrades: Closed (A95)', () => {
       expect.objectContaining({ tradeId: trades.K, underlying: 'KLM', terminalTime: '2026-10-13T15:00:00Z', integrity: 'Disagrees', reflectionOwed: false }),
     ]);
     expect(result.view.items[0]).not.toHaveProperty('netRealizedPnl');
+    expect(result.view.items[0]).not.toHaveProperty('summary');
   });
 });
 

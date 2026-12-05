@@ -23,6 +23,7 @@ const success = {
       },
     },
     derivation: { agreement: { kind: 'Agrees' }, baseline: {} },
+    holdings: { summary: { kind: 'Stock', direction: 'Long', quantity: Rational.of(100n), price: Rational.of(201n, 4n) } },
     entry: { id: 'e-1', anchor: { kind: 'Trade', tradeId: 'trade-9' }, momentTime: '', authoredTime: '', responses: [] },
     payoff: payoffFixtures.stock(),
   },
@@ -48,6 +49,7 @@ const optionSuccess = {
         exerciseIntent: 'Authorized',
       },
     },
+    holdings: { summary: { kind: 'Option', direction: 'Short', contracts: Rational.of(2n), expiration: '2026-11-20', strike: '45', right: 'Put' } },
     payoff: payoffFixtures.ocPayoffs(),
   },
 } as unknown as ConfirmedResult;

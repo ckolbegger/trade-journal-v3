@@ -27,7 +27,9 @@ describe('I10P.2 the views carry the answer derive gives', () => {
     });
     const underlying = { instrument: { kind: 'Stock', symbol: 'MNO' }, standing: 'UnderlyingOnly', servesPlannedLegs: [] };
     const expiring = { date: '2026-11-20', status: 'DueToday', contracts: [MNO_PUT] };
-    const answers = { holdsStock: false, holdsOption: true };
+    // T10P.4: the Trade Summary joins the answer; O-S sells 2 contracts, so it is Short 2 at each lifecycle.
+    const summary = { kind: 'Option', direction: 'Short', contracts: dec('2'), expiration: MNO_PUT.expiration, strike: MNO_PUT.strike, right: MNO_PUT.right };
+    const answers = { summary, holdsStock: false, holdsOption: true };
     expect(planned.holdings).toEqual({ kind: 'Derived', plannedLegs: [legTerms('Unfilled')], positions: [], watched: [], nextExpiration: expiring, ...answers });
     // The Planned and Closed lists and the confirm save result derive without a valuation date, so their nearest expiration has no status.
     const dateless = { ...expiring, status: undefined };
