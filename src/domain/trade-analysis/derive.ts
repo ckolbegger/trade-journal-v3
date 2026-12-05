@@ -462,12 +462,15 @@ export interface IncoherentHoldings {
 
 export type Holdings = DerivedHoldings | IncoherentHoldings;
 
-export function holdingsOf(answer: DerivedTradeState): DerivedHoldings;
-export function holdingsOf(answer: Pick<IncoherentFacts, 'plannedLegs'>): IncoherentHoldings;
-export function holdingsOf(answer: DerivedTradeState | Pick<IncoherentFacts, 'plannedLegs'>): Holdings {
-  return 'positions' in answer
+// A Derived input gives DerivedHoldings, one that cannot be replayed gives IncoherentHoldings, and the un-narrowed union gives Holdings
+// (the conditional distributes over the union).
+type HoldingsOf<T> = T extends DerivedTradeState ? DerivedHoldings : IncoherentHoldings;
+
+export function holdingsOf<T extends DerivationResult | Pick<IncoherentFacts, 'plannedLegs'>>(answer: T): HoldingsOf<T> {
+  const holdings: Holdings = 'positions' in answer
     ? { kind: 'Derived', plannedLegs: answer.plannedLegs, positions: answer.positions }
     : { kind: 'IncoherentFacts', plannedLegs: answer.plannedLegs };
+  return holdings as HoldingsOf<T>;
 }
 
 function incoherence(record: TradeAnalysisRecord): IncoherentFact[] {

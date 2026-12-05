@@ -1,7 +1,8 @@
 // T10P.2: derive answers the Plan's intent as Planned Legs and what is held as Instrument Positions linked to them (design record 3.2).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { Rational } from '../values/index.ts';
-import { derive, type DerivedTradeState, type DerivationResult, type TradeAnalysisRecord } from './index.ts';
+import { derive, holdingsOf, type DerivedHoldings, type DerivedTradeState, type DerivationResult, type IncoherentFacts, type IncoherentHoldings, type TradeAnalysisRecord } from './index.ts';
+import type { Holdings } from './derive.ts';
 import { OS_CONTRACT, OS_LEG_ID, OS_S1, osRecord } from './option-trade.ts';
 import { LEG_ID, PC1, PC2, PC3, X1, referenceRecord } from './reference-trade.ts';
 
@@ -56,5 +57,19 @@ describe('Planned Legs (design 3.2)', () => {
 describe('Instrument Positions linked to the Planned Legs (design 3.2)', () => {
   it('should give O-S short put Position the id of the Planned Leg its sale to open served', () => {
     expect(derivedAt(osRecord([OS_S1])).positions.map((p) => p.servesPlannedLegs)).toEqual([[OS_LEG_ID]]);
+  });
+});
+
+// T10P.2-B1: the type is the behaviour under test, so this case is checked by `npm run typecheck`; the runtime assertions only prove the three answers' kinds.
+describe('holdingsOf types (T10P.2-B1)', () => {
+  it('should type holdingsOf result as Holdings for an un-narrowed DerivationResult, DerivedHoldings for a Derived one and IncoherentHoldings for IncoherentFacts', () => {
+    const derived: DerivedTradeState = derivedAt(osRecord());
+    const incoherent: IncoherentFacts = { kind: 'IncoherentFacts', findings: [], plannedLegs: derived.plannedLegs };
+    const unnarrowed: DerivationResult = derive({ record: osRecord() });
+    expectTypeOf(holdingsOf(unnarrowed)).toEqualTypeOf<Holdings>();
+    expectTypeOf(holdingsOf(derived)).toEqualTypeOf<DerivedHoldings>();
+    expectTypeOf(holdingsOf(incoherent)).toEqualTypeOf<IncoherentHoldings>();
+    expect(holdingsOf(unnarrowed).kind).toBe('Derived');
+    expect(holdingsOf(incoherent).kind).toBe('IncoherentFacts');
   });
 });
