@@ -36,11 +36,9 @@ export type TradeValuation =
       readonly settlement: readonly SettlementItem[];
       // Each required Instrument's Missing and Acknowledged-Unavailable sessions since its exposure began, when asked for.
       readonly gaps: readonly HistoricalGaps[];
-      // The frame of the Instrument whose Mark values the Trade: the contract for an option, the Underlying for stock.
+      // The frame of the Instrument the Trade holds: the contract for an option, the Underlying for stock.
       // Absent when nothing was read: outside coverage, after expiration, or with no Position.
       readonly frame?: MarkFrame;
-      // An option's Underlying frame, paired for condition status and risk to the Stop (A110).
-      readonly underlyingFrame?: MarkFrame;
       // The Position held at an earlier close, valued with that session's own exact Mark (P13, A54); absent when the
       // current figures need no such line.
       readonly datedLine?: DatedLine;
@@ -55,58 +53,42 @@ type Observation = InstrumentObservation;
 // What the evaluation takes, and the Market Data frames behind it when any was read.
 interface Observations {
   readonly observations: readonly Observation[];
-  readonly read?: { readonly frame: MarkFrame; readonly underlyingFrame?: MarkFrame };
+  // The frames read, one per required Instrument, and the one of the Instrument the Trade holds.
+  readonly read?: { readonly frames: readonly MarkFrame[]; readonly frame?: MarkFrame };
 }
 
-// The frames the evaluation needs, from what `derive` requires at the session's date (P81).
-async function observationsOf(session: MarketDataReadSession, state: DerivedTradeState, analysis: TradeAnalysisRecord): Promise<Observations> {
+// One observation for each Instrument `derive` requires at the session's date (P81, design 4.1). A Trade that requires none (a Planned or
+// Closed Trade, a flat one, or one holding only a contract past its expiration) reads nothing and passes none (A110, A354).
+async function observationsOf(session: MarketDataReadSession, state: DerivedTradeState): Promise<Observations> {
   const required = state.observationRequirements.map((r) => r.instrument);
-  const contract = required.find((i) => i.kind === 'Option');
-  // After its expiration date a contract requires no Mark, so none is read: the evaluation answers Settlement Due from a
-  // frame at the session's own date and close that holds no Mark (A110).
-  const expired = state.positions.find((p) => p.contractStatus === 'PastExpiration')?.instrument;
-  const primary = contract ?? required[0] ?? expired;
-  // No Position to value: nothing is read.
-  if (!primary) return unreadObservations(state, analysis);
-  const underlying: Instrument | undefined = primary.kind === 'Option' ? { kind: 'Stock', symbol: primary.symbol } : undefined;
-  if (!session.covered) return unreadObservations(state, analysis);
-  if (required.length === 0) {
-    const missing = (instrument: Instrument): Observation => ({ instrument, tradingDate: session.tradingDate, closeInstant: session.closeInstant!, resolution: { kind: 'Missing' } });
-    return { observations: [missing(primary), ...(underlying ? [missing(underlying)] : [])] };
-  }
+  if (required.length === 0) return { observations: [] };
+  // Outside session-policy coverage no Mark could apply (P80).
+  if (!session.covered) return { observations: required.map((instrument): Observation => ({ kind: 'NotCovered', instrument, date: state.valuationDate! })) };
   const frames = await session.frames([...new Set(required.map(instrumentKey))]);
   const frameOf = (instrument: Instrument) => frames.find((f) => f.instrumentKey === instrumentKey(instrument))!;
-  const read = { frame: frameOf(primary), ...(underlying && { underlyingFrame: frameOf(underlying) }) };
-  return { observations: [observationFrame(read.frame), ...(read.underlyingFrame ? [observationFrame(read.underlyingFrame)] : [])], read };
+  const held = state.positions.find((p) => p.openLots.length > 0)?.instrument;
+  const frame = held && frames.find((f) => f.instrumentKey === instrumentKey(held));
+  return { observations: required.map((instrument) => observationFrame(frameOf(instrument))), read: { frames, ...(frame && { frame }) } };
 }
 
 // A Trade's valuation from the Provisional Prices on its frames, dated the as-of exchange date (A346). An Instrument with no price keeps its
 // latest eligible Mark (the Expected Mark Date's, or Missing with its older Mark as Stale context), re-dated as of today. The close is the
-// as-of instant for every frame, so a Lot bought today is valued. None when no Instrument has a price.
-function provisionalOf(session: MarketDataReadSession, analysis: TradeAnalysisRecord, read: NonNullable<Observations['read']>, asOf: Instant): ProvisionalValuation | undefined {
-  const frames = [read.frame, ...(read.underlyingFrame ? [read.underlyingFrame] : [])];
+// as-of instant for every observation, so a Lot bought today is valued. None when no Instrument has a price.
+function provisionalOf(session: MarketDataReadSession, analysis: TradeAnalysisRecord, frames: readonly MarkFrame[], asOf: Instant): ProvisionalValuation | undefined {
   if (!frames.some((f) => f.provisional) || session.exchangeDate === undefined) return undefined;
-  const state = derive({ record: analysis, valuationDate: session.exchangeDate });
+  const tradingDate = session.exchangeDate;
+  const state = derive({ record: analysis, valuationDate: tradingDate });
   if (state.kind !== 'Derived') return undefined;
-  const asOfToday = (frame: MarkFrame): Observation => ({
-    ...observationFrame(frame),
-    tradingDate: session.exchangeDate!,
-    closeInstant: asOf,
-    ...(frame.provisional && { resolution: { kind: 'Available' as const, mark: { revisionId: 'provisional', revisionNumber: 0, price: frame.provisional.price } } }),
-  });
-  const evaluation = evaluate({ state, observations: frames.map(asOfToday) });
+  const observationOf = ({ instrument }: { readonly instrument: Instrument }): Observation => {
+    const frame = frames.find((f) => f.instrumentKey === instrumentKey(instrument))!;
+    return frame.provisional
+      ? { kind: 'ProvisionalPrice', instrument, tradingDate, asOf, price: frame.provisional.price, observedAt: frame.provisional.observedAt }
+      : { ...observationFrame(frame), tradingDate, closeInstant: asOf };
+  };
+  const evaluation = evaluate({ state, observations: state.observationRequirements.map(observationOf) });
   const prices = frames.flatMap((f) => (f.provisional ? [{ instrumentKey: f.instrumentKey, price: f.provisional.price, observedAt: f.provisional.observedAt }] : []));
   const pricesAt = prices.map((p) => p.observedAt).reduce((oldest, at) => (Temporal.Instant.compare(at, oldest) < 0 ? at : oldest));
   return { evaluation, markValued: frames.filter((f) => !f.provisional).map((f) => f.instrumentKey), prices, pricesAt };
-}
-
-// Observations at the state's valuation date that name no frame: outside coverage no Mark could apply (P80), and a Trade
-// holding nothing needs none, so every Mark-dependent figure is NotApplicable(NoRemainingPosition) whatever the date (A92).
-function unreadObservations(state: DerivedTradeState, analysis: TradeAnalysisRecord): Observations {
-  const instrument: Instrument = state.positions[0]?.instrument ?? { kind: 'Stock', symbol: analysis.plan.underlying };
-  const date = state.valuationDate!;
-  const uncovered = (of: Instrument): Observation => ({ kind: 'NotCovered', instrument: of, date });
-  return { observations: [uncovered(instrument), ...(instrument.kind === 'Option' ? [uncovered({ kind: 'Stock', symbol: instrument.symbol })] : [])] };
 }
 
 export async function valueTrade(session: MarketDataReadSession, analysis: TradeAnalysisRecord, options: ValuationOptions = {}): Promise<TradeValuation> {
@@ -117,20 +99,19 @@ export async function valueTrade(session: MarketDataReadSession, analysis: Trade
   if (analysis.storedLifecycle === 'Closed' && open.expectedLifecycle === 'Closed') {
     const state = derive({ record: analysis, valuationDate: open.terminalTime!.slice(0, 10) });
     if (state.kind !== 'Derived') return { kind: 'Unavailable', reason: 'FactsIncoherent', findings: state.findings, plannedLegs: state.plannedLegs };
-    // A Closed Trade is valued at its terminal date, with no session read (A92, P80).
-    const { observations } = unreadObservations(state, analysis);
-    return { kind: 'Valued', state, evaluation: evaluate({ state, observations }), settlement: [], gaps: [] };
+    // A Closed Trade is valued at its terminal date, with no session read and no observation (A92, P80, A354).
+    return { kind: 'Valued', state, evaluation: evaluate({ state, observations: [] }), settlement: [], gaps: [] };
   }
   const state = open;
   // Asked together, the frames and the gaps share the date's read snapshot, as `recover`'s do (A193).
   const [{ observations, read }, gaps] = await Promise.all([
-    observationsOf(session, state, analysis),
+    observationsOf(session, state),
     options.withGaps ? session.gaps(state.observationRequirements.map((r) => ({ instrumentKey: instrumentKey(r.instrument), earliestExposure: r.earliestRelevance }))) : [],
   ]);
   const evaluation = evaluate({ state, observations, ...(session.nextSessionDate !== undefined && { nextSessionDate: session.nextSessionDate }) });
-  const datedLine = read && !options.skipDatedLine && (await datedLineFor(session, analysis, read.frame, evaluation));
-  const provisional = read && options.provisional && provisionalOf(session, analysis, read, options.provisional.asOf);
-  return { kind: 'Valued', state, evaluation, settlement: await settlementOf(session, analysis.tradeId, evaluation), gaps, ...read, ...(datedLine && { datedLine }), ...(provisional && { provisional }) };
+  const datedLine = read?.frame && !options.skipDatedLine && (await datedLineFor(session, analysis, read.frame, evaluation));
+  const provisional = read && options.provisional && provisionalOf(session, analysis, read.frames, options.provisional.asOf);
+  return { kind: 'Valued', state, evaluation, settlement: await settlementOf(session, analysis.tradeId, evaluation), gaps, ...(read?.frame && { frame: read.frame }), ...(datedLine && { datedLine }), ...(provisional && { provisional }) };
 }
 
 // A stock's dated line comes from its own frame. An option's comes from the contract's frame and the Underlying's frame at that
@@ -141,8 +122,8 @@ async function datedLineFor(session: MarketDataReadSession, analysis: TradeAnaly
   if (contract.kind === 'Stock') return datedLineOf(analysis, frame, evaluation);
   const date = datedCloseOf(frame, evaluation);
   if (date === undefined) return undefined;
-  const [underlyingFrame] = await session.historicalFrames(date, [contract.symbol]);
-  return underlyingFrame && datedLineOf(analysis, frame, evaluation, underlyingFrame);
+  const [underlying] = await session.historicalFrames(date, [contract.symbol]);
+  return underlying && datedLineOf(analysis, frame, evaluation, underlying);
 }
 
 // The contracts the evaluation finds Due, each with its settlement time from the session's calendar (A111).

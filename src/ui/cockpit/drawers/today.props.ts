@@ -1,12 +1,12 @@
 import type { ClosedTradeDetail, OpenTradeDetail, TradeDetailView } from '../../../app/types.ts';
 import { expiredOn, instrumentKey, type Instrument } from '../../../domain/instrument/index.ts';
-import { text, unavailableWords } from '../../calculation-words.ts';
+import { isAcknowledgedUnavailablePrice, text, unavailableWords } from '../../calculation-words.ts';
 import { parseDecimal, type Rational } from '../../../domain/values/index.ts';
 import { decimalMoney, decimalUnderlyingPrice, money, shortDate, underlyingPrice } from '../../format.ts';
 import { toWorkspaceLocal } from '../../../domain/time/index.ts';
 import { signed } from '../../figures.ts';
 import { conditionDirection } from '../../screens/option-words.ts';
-import { heldEntryOf, heldInstrumentOf, plannedLegOf, underlyingOnly, watchedOf, type Watched } from '../../screens/trade-detail/words.ts';
+import { entryOf, heldEntryOf, heldInstrumentOf, plannedLegOf, underlyingOnly, watchedOf, type Watched } from '../../screens/trade-detail/words.ts';
 import { markAsOf, provisionalAt } from '../../useLatestPrices.ts';
 import type { PriceTrackProps } from '../track.types.ts';
 import type { TodayDrawerProps } from './today.types.ts';
@@ -103,10 +103,16 @@ function provisionalCellOf(view: OpenTradeDetail, provisional: NonNullable<OpenT
   const format = priceTextOf(watched);
   const price = provisional.prices.find((p) => p.instrumentKey === key);
   if (price) return `${format(instrument, price.price)} ${provisionalAt(price.observedAt, timeZone)}`;
-  // The contract's Mark, or on an option Trade the Underlying's own.
-  const mark = underlyingOnly(watched, instrument) ? view.current.underlyingMark : view.current.mark;
+  // The Mark the Instrument's entry gives: the contract's, or on an option Trade the Underlying's own.
+  const mark = markPriceOf(view.current.evaluation, instrument);
   const { expectedMarkDate } = view.current;
-  return provisional.markValued.includes(key) && mark && expectedMarkDate ? `${format(instrument, mark.price)} · ${markAsOf(expectedMarkDate)}` : undefined;
+  return provisional.markValued.includes(key) && mark !== undefined && expectedMarkDate ? `${format(instrument, mark)} · ${markAsOf(expectedMarkDate)}` : undefined;
+}
+
+// The Mark an Instrument's entry gives; none when its entry names a Provisional Price or why there is no price.
+function markPriceOf(evaluation: OpenTradeDetail['current']['evaluation'], instrument: Instrument): string | undefined {
+  const price = entryOf(evaluation, instrument)?.price;
+  return price?.kind === 'Mark' ? price.price : undefined;
 }
 
 // "Today, Thu Oct 15", or "Next session, Mon Oct 19" once the day's session has ended; no date outside session-policy coverage (A232).
@@ -237,11 +243,11 @@ function tracksOf({ replay, timeZone }: TodayInput, view: OpenTradeDetail): read
       return { label: `${money(lot.price)} · ${openedDate(opened, timeZone)}`, price: asNumber(lot.price) };
     }),
   );
-  const { mark, underlyingMark, evaluation, provisional } = view.current;
+  const { evaluation, provisional } = view.current;
   const symbol = view.plan.underlying;
   // The marker is the Provisional Price when the valuation has one for the Instrument, otherwise its Mark.
-  const nowOf = (instrument: Instrument, marked: { readonly price: string } | undefined): string | undefined =>
-    provisional?.prices.find((p) => p.instrumentKey === instrumentKey(instrument))?.price ?? marked?.price;
+  const nowOf = (instrument: Instrument): string | undefined =>
+    provisional?.prices.find((p) => p.instrumentKey === instrumentKey(instrument))?.price ?? markPriceOf(evaluation, instrument);
   const below = (condition: (typeof evaluation.conditions)[number]) =>
     leg.instrument.kind === 'Option'
       ? conditionDirection(condition.role, condition.kind, { right: leg.instrument.right, side: leg.side }) === 'below'
@@ -254,13 +260,13 @@ function tracksOf({ replay, timeZone }: TodayInput, view: OpenTradeDetail): read
   };
   if (!view.holdings.holdsOption) {
     const stock: Instrument = { kind: 'Stock', symbol };
-    const now = nowOf(stock, mark);
+    const now = nowOf(stock);
     return drawn([trackOf(symbol, conditionsOf('UnderlyingPrice'), { ...(entryPrice !== undefined && { entry: entryPrice }), ...earlierMarker(stock), ...(now !== undefined && { now: Number(now) }) }, decimalMoney, now, false, ticks)]);
   }
   const underlying: Instrument = { kind: 'Stock', symbol };
-  const underlyingNow = nowOf(underlying, underlyingMark);
+  const underlyingNow = nowOf(underlying);
   const underlyingTrack = trackOf(symbol, conditionsOf('UnderlyingPrice'), { ...earlierMarker(underlying), ...(underlyingNow !== undefined && { now: Number(underlyingNow) }) }, decimalUnderlyingPrice, underlyingNow, false);
-  const optionNow = nowOf(leg.instrument, mark);
+  const optionNow = nowOf(leg.instrument);
   return drawn([
     trackOf('Option price', conditionsOf('StructureValue'), { ...(entryPrice !== undefined && { entry: entryPrice }), ...earlierMarker(leg.instrument), ...(optionNow !== undefined && { now: Number(optionNow) }) }, decimalMoney, optionNow, true, ticks),
     underlyingTrack,
@@ -289,15 +295,19 @@ function noMarksTextOf(view: OpenTradeDetail, timeZone: string): string | undefi
 
 // Under the table (W29): an acknowledged Mark as the trader's acknowledgment, not a price, and the older Stale context. Each only where it applies.
 function notesOf({ timeZone }: TodayInput, view: OpenTradeDetail): TodayDrawerProps['notes'] {
-  const { markResolution, underlyingMarkResolution, evaluation } = view.current;
+  const { markResolution, evaluation } = view.current;
   const held = heldEntryOf(evaluation);
   const stale = held?.price.kind === 'None' ? held.price.olderMark : undefined;
   const heldInstrument = heldInstrumentOf(view);
+  // The Underlying the Trade watches only as an option's Underlying: a stock Trade's own Instrument is its held one.
+  const underlyingStock: Instrument = { kind: 'Stock', symbol: view.plan.underlying };
+  const underlying = underlyingOnly(watchedOf(view), underlyingStock) ? underlyingStock : undefined;
   // The same words for each Mark, the Underlying's (the table's first row) before the contract's.
   const acknowledgmentOf = (instrument: Instrument): string =>
     `${text(unavailableWords({ reason: 'AcknowledgedUnavailable', instrument, date: evaluation.valuationDate }, 'sentence', timeZone), timeZone)}: your acknowledgment, not a price`;
+  const underlyingPrice = underlying && entryOf(evaluation, underlying)?.price;
   const acknowledged = [
-    ...(underlyingMarkResolution?.kind === 'AcknowledgedUnavailable' ? [acknowledgmentOf({ kind: 'Stock', symbol: view.plan.underlying })] : []),
+    ...(underlyingPrice && isAcknowledgedUnavailablePrice(underlyingPrice) ? [acknowledgmentOf(underlyingStock)] : []),
     ...(markResolution?.kind === 'AcknowledgedUnavailable' && heldInstrument ? [acknowledgmentOf(heldInstrument)] : []),
   ];
   if (!stale && acknowledged.length === 0) return undefined;

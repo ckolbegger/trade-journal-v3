@@ -3440,13 +3440,6 @@
             "savedAt": "2026-11-20T22:00:00Z"
           }
         },
-        "mark": {
-          "source": "Manual",
-          "revisionId": "fx6-0017",
-          "revisionNumber": 1,
-          "price": "51",
-          "savedAt": "2026-11-20T22:00:00Z"
-        },
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-11-20",
@@ -4425,13 +4418,6 @@
             "savedAt": "2026-11-20T22:00:00Z"
           }
         },
-        "mark": {
-          "source": "Manual",
-          "revisionId": "fx6-0062",
-          "revisionNumber": 1,
-          "price": "52",
-          "savedAt": "2026-11-20T22:00:00Z"
-        },
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-11-20",
@@ -5230,13 +5216,6 @@
             "savedAt": "2026-11-20T22:00:00Z"
           }
         },
-        "mark": {
-          "source": "Manual",
-          "revisionId": "fx6-0065",
-          "revisionNumber": 1,
-          "price": "46",
-          "savedAt": "2026-11-20T22:00:00Z"
-        },
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-11-20",
@@ -5978,13 +5957,6 @@
             "source": "Manual",
             "savedAt": "2026-11-20T22:00:00Z"
           }
-        },
-        "mark": {
-          "source": "Manual",
-          "revisionId": "fx6-0066",
-          "revisionNumber": 1,
-          "price": "51",
-          "savedAt": "2026-11-20T22:00:00Z"
         },
         "evaluation": {
           "kind": "Evaluated",
@@ -6914,23 +6886,6 @@
         "expectedMarkDate": "2026-11-20",
         "markResolution": {
           "kind": "Missing"
-        },
-        "underlyingMark": {
-          "source": "Manual",
-          "revisionId": "fx6-0065",
-          "revisionNumber": 1,
-          "price": "46",
-          "savedAt": "2026-11-20T22:00:00Z"
-        },
-        "underlyingMarkResolution": {
-          "kind": "Available",
-          "mark": {
-            "revisionId": "fx6-0065",
-            "revisionNumber": 1,
-            "price": "46",
-            "source": "Manual",
-            "savedAt": "2026-11-20T22:00:00Z"
-          }
         },
         "evaluation": {
           "kind": "Evaluated",
@@ -7945,13 +7900,6 @@
             "savedAt": "2026-11-20T22:00:00Z"
           }
         },
-        "mark": {
-          "source": "Manual",
-          "revisionId": "fx6-0063",
-          "revisionNumber": 1,
-          "price": "51",
-          "savedAt": "2026-11-20T22:00:00Z"
-        },
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-11-20",
@@ -8640,13 +8588,6 @@
             "source": "Manual",
             "savedAt": "2026-11-20T22:00:00Z"
           }
-        },
-        "mark": {
-          "source": "Manual",
-          "revisionId": "fx6-0064",
-          "revisionNumber": 1,
-          "price": "52",
-          "savedAt": "2026-11-20T22:00:00Z"
         },
         "evaluation": {
           "kind": "Evaluated",
@@ -9452,30 +9393,6 @@
             "revisionId": "fx-0235",
             "revisionNumber": 1,
             "price": "3.65",
-            "source": "Manual",
-            "savedAt": "2026-11-20T22:00:00Z"
-          }
-        },
-        "mark": {
-          "source": "Manual",
-          "revisionId": "fx-0235",
-          "revisionNumber": 1,
-          "price": "3.65",
-          "savedAt": "2026-11-20T22:00:00Z"
-        },
-        "underlyingMark": {
-          "source": "Manual",
-          "revisionId": "fx-0234",
-          "revisionNumber": 1,
-          "price": "44.6",
-          "savedAt": "2026-11-20T22:00:00Z"
-        },
-        "underlyingMarkResolution": {
-          "kind": "Available",
-          "mark": {
-            "revisionId": "fx-0234",
-            "revisionNumber": 1,
-            "price": "44.6",
             "source": "Manual",
             "savedAt": "2026-11-20T22:00:00Z"
           }
@@ -16739,22 +16656,6 @@
         "direction": "Long",
         "quantity": "120/1",
         "price": "3019/60"
-      },
-      "frame": {
-        "instrumentKey": "KO",
-        "tradingDate": "2026-11-20",
-        "closeInstant": "2026-11-20T21:00:00Z",
-        "previousCloseInstant": "2026-11-19T21:00:00Z",
-        "resolution": {
-          "kind": "Available",
-          "mark": {
-            "revisionId": "fx6-0063",
-            "revisionNumber": 1,
-            "price": "51",
-            "source": "Manual",
-            "savedAt": "2026-11-20T22:00:00Z"
-          }
-        }
       },
       "evaluation": {
         "kind": "Evaluated",
@@ -24643,22 +24544,6 @@
         "expiration": "2026-11-20",
         "strike": "55",
         "right": "Call"
-      },
-      "frame": {
-        "instrumentKey": "XYZ",
-        "tradingDate": "2026-11-20",
-        "closeInstant": "2026-11-20T21:00:00Z",
-        "previousCloseInstant": "2026-11-19T21:00:00Z",
-        "resolution": {
-          "kind": "Available",
-          "mark": {
-            "revisionId": "fx6-0065",
-            "revisionNumber": 1,
-            "price": "46",
-            "source": "Manual",
-            "savedAt": "2026-11-20T22:00:00Z"
-          }
-        }
       },
       "evaluation": {
         "kind": "Evaluated",
@@ -35684,22 +35569,6 @@
         "quantity": "70/1",
         "price": "703/14"
       },
-      "frame": {
-        "instrumentKey": "XYZ",
-        "tradingDate": "2026-11-20",
-        "closeInstant": "2026-11-20T21:00:00Z",
-        "previousCloseInstant": "2026-11-19T21:00:00Z",
-        "resolution": {
-          "kind": "Available",
-          "mark": {
-            "revisionId": "fx6-0065",
-            "revisionNumber": 1,
-            "price": "46",
-            "source": "Manual",
-            "savedAt": "2026-11-20T22:00:00Z"
-          }
-        }
-      },
       "evaluation": {
         "kind": "Evaluated",
         "valuationDate": "2026-11-20",
@@ -43602,22 +43471,6 @@
         "expiration": "2026-12-18",
         "strike": "45",
         "right": "Put"
-      },
-      "frame": {
-        "instrumentKey": "MNO",
-        "tradingDate": "2026-11-20",
-        "closeInstant": "2026-11-20T21:00:00Z",
-        "previousCloseInstant": "2026-11-19T21:00:00Z",
-        "resolution": {
-          "kind": "Available",
-          "mark": {
-            "revisionId": "fx-0234",
-            "revisionNumber": 1,
-            "price": "44.6",
-            "source": "Manual",
-            "savedAt": "2026-11-20T22:00:00Z"
-          }
-        }
       },
       "evaluation": {
         "kind": "Evaluated",
@@ -56352,22 +56205,6 @@
         "quantity": "100/1",
         "price": "2509/50"
       },
-      "frame": {
-        "instrumentKey": "PFE",
-        "tradingDate": "2026-11-20",
-        "closeInstant": "2026-11-20T21:00:00Z",
-        "previousCloseInstant": "2026-11-19T21:00:00Z",
-        "resolution": {
-          "kind": "Available",
-          "mark": {
-            "revisionId": "fx6-0064",
-            "revisionNumber": 1,
-            "price": "52",
-            "source": "Manual",
-            "savedAt": "2026-11-20T22:00:00Z"
-          }
-        }
-      },
       "evaluation": {
         "kind": "Evaluated",
         "valuationDate": "2026-11-20",
@@ -64214,22 +64051,6 @@
         "direction": "Long",
         "quantity": "140/1",
         "price": "1413/28"
-      },
-      "frame": {
-        "instrumentKey": "CSCO",
-        "tradingDate": "2026-11-20",
-        "closeInstant": "2026-11-20T21:00:00Z",
-        "previousCloseInstant": "2026-11-19T21:00:00Z",
-        "resolution": {
-          "kind": "Available",
-          "mark": {
-            "revisionId": "fx6-0062",
-            "revisionNumber": 1,
-            "price": "52",
-            "source": "Manual",
-            "savedAt": "2026-11-20T22:00:00Z"
-          }
-        }
       },
       "evaluation": {
         "kind": "Evaluated",
@@ -72362,22 +72183,6 @@
         "quantity": "60/1",
         "price": "50/1"
       },
-      "frame": {
-        "instrumentKey": "PRT",
-        "tradingDate": "2026-11-20",
-        "closeInstant": "2026-11-20T21:00:00Z",
-        "previousCloseInstant": "2026-11-19T21:00:00Z",
-        "resolution": {
-          "kind": "Available",
-          "mark": {
-            "revisionId": "fx6-0017",
-            "revisionNumber": 1,
-            "price": "51",
-            "source": "Manual",
-            "savedAt": "2026-11-20T22:00:00Z"
-          }
-        }
-      },
       "evaluation": {
         "kind": "Evaluated",
         "valuationDate": "2026-11-20",
@@ -74112,22 +73917,6 @@
         "direction": "Long",
         "quantity": "30/1",
         "price": "501/10"
-      },
-      "frame": {
-        "instrumentKey": "QRS",
-        "tradingDate": "2026-11-20",
-        "closeInstant": "2026-11-20T21:00:00Z",
-        "previousCloseInstant": "2026-11-19T21:00:00Z",
-        "resolution": {
-          "kind": "Available",
-          "mark": {
-            "revisionId": "fx6-0066",
-            "revisionNumber": 1,
-            "price": "51",
-            "source": "Manual",
-            "savedAt": "2026-11-20T22:00:00Z"
-          }
-        }
       },
       "evaluation": {
         "kind": "Evaluated",

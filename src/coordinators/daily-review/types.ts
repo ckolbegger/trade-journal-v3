@@ -382,10 +382,8 @@ export interface DailyTradeReview {
   // `getTrade` always returns it; optional so a card built by hand needs none (the screen that shows it, T95.16, reads it).
   readonly plan?: { readonly thesis: string; readonly invalidation: string };
   readonly labels: { readonly strategy: string; readonly account: string; readonly institution: string };
-  // The Review-date frame, with its Stale context when the Mark is Missing; this and the figures
-  // below are absent when the Trade's facts cannot be replayed.
-  readonly frame?: MarkFrame;
-  // Evaluated at the Review cutoff with the Review-date frame.
+  // The figures below are absent when the Trade's facts cannot be replayed.
+  // Evaluated at the Review cutoff with the Review-date observations: each Instrument's price and source are its entry.
   readonly evaluation?: TradeEvaluation;
   // The Position held at the Stale context's close, valued with that session's own exact Mark (P13, A54).
   readonly datedLastClose?: { readonly tradingDate: string; readonly evaluation: TradeEvaluation; readonly meter?: MeterReading };

@@ -35,6 +35,10 @@ export const underlyingOnly = (watched: Watched, instrument: Instrument): boolea
 // the evaluation requires no Instrument (a provisional valuation of a contract past its expiration).
 export const heldInstrumentOf = (view: Pick<TradeDetailView, 'holdings'>): Instrument | undefined => watchedOf(view).find((w) => w.standing !== 'UnderlyingOnly')?.instrument;
 
+// The evaluation's entry for one Instrument: the price it used and its source (design 4.2).
+export const entryOf = (evaluation: Pick<OpenTradeDetail['current']['evaluation'], 'instruments'>, instrument: Instrument): OpenTradeDetail['current']['evaluation']['instruments'][number] | undefined =>
+  evaluation.instruments.find((i) => instrumentKey(i.instrument) === instrumentKey(instrument));
+
 // The evaluation's entry for the Instrument the Trade holds: where its older Mark is read from.
 export const heldEntryOf = (evaluation: Pick<OpenTradeDetail['current']['evaluation'], 'instruments'>): OpenTradeDetail['current']['evaluation']['instruments'][number] | undefined =>
   evaluation.instruments.find((i) => i.standing !== 'UnderlyingOnly');

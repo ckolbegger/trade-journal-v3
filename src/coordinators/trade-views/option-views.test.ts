@@ -172,7 +172,7 @@ describe('getTradeDetail: option Trades (AC-SET-003, A119)', () => {
     expect(trade.settlement).toEqual([]);
     // Nothing is held, so no Mark is wanted and none was read: the Closed form has no Expected Mark Date or Mark.
     expect(trade.current.expectedMarkDate).toBeUndefined();
-    expect(trade.current.mark).toBeUndefined();
+    expect(trade.current.evaluation.instruments).toEqual([]);
     expect(trade.current.evaluation.expirationValueAtUnderlyingClose).toEqual({ kind: 'NotApplicable', reason: 'NoRemainingPosition' });
   }, 60_000);
 });
@@ -185,7 +185,7 @@ describe('getTradeDetail: option Underlying Mark (T7.23-B1)', () => {
 
     const detail = openDetail(await thursday.tradeViews.getTradeDetail({ tradeId }));
 
-    expect(detail.current.underlyingMark).toEqual(expect.objectContaining({ source: 'Manual', price: '46' }));
+    expect(detail.current.evaluation.instruments.find((i) => i.instrument.kind === 'Stock')?.price).toEqual(expect.objectContaining({ kind: 'Mark', source: 'Manual', price: '46' }));
   }, 60_000);
 
   it('should carry the Underlying acknowledged-unavailable resolution apart from the contract resolution, T8R.25-B6', async () => {
@@ -195,7 +195,7 @@ describe('getTradeDetail: option Underlying Mark (T7.23-B1)', () => {
 
     const detail = openDetail(await thursday.tradeViews.getTradeDetail({ tradeId }));
 
-    expect(detail.current.underlyingMarkResolution).toEqual(expect.objectContaining({ kind: 'AcknowledgedUnavailable' }));
+    expect(detail.current.evaluation.instruments.find((i) => i.instrument.kind === 'Stock')?.price).toEqual(expect.objectContaining({ kind: 'None', reason: 'AcknowledgedUnavailable' }));
     expect(detail.current.markResolution).toEqual(expect.objectContaining({ kind: 'Missing' }));
   }, 60_000);
 });
@@ -626,5 +626,30 @@ describe('getTradeDetail: Settlement Due Underlying Marks (A234)', () => {
     expect(today).toMatchObject({ kind: 'Missing', tradingDate: '2026-11-25' });
     expect(yesterday).toMatchObject({ kind: 'Missing', tradingDate: '2026-11-24' });
     expect(detail.settlementUnderlying).not.toHaveProperty('change');
+  }, 60_000);
+});
+
+describe("the screens' prices from each Instrument's entry (design 4.2)", () => {
+  it("should give O-C's Detail the call's and XYZ's Marks, or why there is none, from the entries (today's values)", async () => {
+    const marked = await optionStack('2026-10-12T21:00:00Z');
+    const tradeId = await marked.openLongCallAtMonday();
+    await marked.stack.saveMark(instrumentKey(XYZ_CALL), '2.20');
+    await marked.stack.saveMark('XYZ', '52.00');
+
+    const detail = openDetail(await marked.tradeViews.getTradeDetail({ tradeId }));
+
+    expect(detail.current.evaluation.instruments.map((i) => [instrumentKey(i.instrument), i.price.kind])).toEqual([[instrumentKey(XYZ_CALL), 'Mark'], ['XYZ', 'Mark']]);
+    expect(detail.current.evaluation.instruments[0]!.price).toEqual(expect.objectContaining({ source: 'Manual', price: '2.2', session: '2026-10-12' }));
+    expect(detail.current.evaluation.instruments[1]!.price).toEqual(expect.objectContaining({ source: 'Manual', price: '52', session: '2026-10-12' }));
+    // The Mark fields beside the entries are gone: the entries are the one place a price and its source are read.
+    expect(Object.keys(detail.current).filter((key) => /^(mark|underlyingMark\w*)$/.test(key))).toEqual([]);
+
+    // The call has no Mark yet and XYZ's is acknowledged unavailable: each entry says why there is no price.
+    const missing = await optionStack('2026-10-12T21:00:00Z');
+    const missingId = await missing.openLongCallAtMonday();
+    await missing.stack.acknowledge('XYZ');
+    const without = openDetail(await missing.tradeViews.getTradeDetail({ tradeId: missingId }));
+    expect(without.current.evaluation.instruments.map((i) => i.price)).toEqual([{ kind: 'None', reason: 'NotSavedYet' }, { kind: 'None', reason: 'AcknowledgedUnavailable' }]);
+    expect(Object.keys(without.current).filter((key) => /^(mark|underlyingMark\w*)$/.test(key))).toEqual([]);
   }, 60_000);
 });

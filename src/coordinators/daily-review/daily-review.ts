@@ -365,19 +365,6 @@ function owedSummary(lifecycle: LifecycleState, state: DerivedTradeState, analys
   };
 }
 
-// What replaying the Trade yields at the Review-date frame, with the dated line the module found (P83).
-function figuresOf(analysis: TradeAnalysisRecord, valuation: ValuedTrade) {
-  const { summary, holdsOption } = valuation.state;
-  // The card shows the Underlying's frame: a stock's own, an option's paired one.
-  const frame = holdsOption ? valuation.underlyingFrame : valuation.frame;
-  const { evaluation, datedLine } = valuation;
-  // After its expiration date an option requires no Mark, so the module read no frame (A110).
-  if (!frame && !holdsOption) throw new Error(`Market Data returned no frame for ${analysis.plan.underlying}`);
-  // The dated close's meter reading needs the evaluation's outcomes and standing, which every evaluation the module builds carries.
-  const datedMeter = datedLine?.evaluation.outcomes && datedLine.evaluation.standing && meterReadingOf(datedLine.evaluation);
-  return { ...(summary && { summary }), ...(frame && { frame }), evaluation, ...(datedLine && { datedLastClose: { ...datedLine, ...(datedMeter && { meter: datedMeter }) } }) };
-}
-
 export function createDailyReview(deps: DailyReviewDeps): DailyReview {
   // Every Open Trade whose exposure started at or before the cutoff, following the pages; undefined when a Trade commit expired the cursor.
   async function eligibleRecords(cutoff: string): Promise<BrowseRecord[] | undefined> {
@@ -964,8 +951,9 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
     // The Review Date's Actions and, in the same snapshot, this Trade's earlier ones: its most recent is the overview's last Action (P168).
     const actions = await deps.journal.queryActions({ reviewDate, tradeId: analysis.tradeId });
     const { item, valuation } = reviewItem(entry, lastActionsOf(actions.earlier ?? []).get(analysis.tradeId));
-    // Facts that cannot be replayed have no figures.
-    const figures = valuation ? figuresOf(analysis, valuation) : {};
+    // Facts that cannot be replayed have no figures. The dated close's meter reading needs the evaluation's outcomes and standing, which every evaluation the module builds carries.
+    const datedLine = valuation?.datedLine;
+    const datedMeter = datedLine?.evaluation.outcomes && datedLine.evaluation.standing && meterReadingOf(datedLine.evaluation);
     const settlement = settlementItems([{ valuation }]);
     // Trade Analysis's next expiration at the Review Date; the sessions left are counted from the calendar while the contract is Live.
     const next = valuation?.state.nextExpiration;
@@ -1017,7 +1005,9 @@ export function createDailyReview(deps: DailyReviewDeps): DailyReview {
           ...(planCallNow && { planCall: planCallNow }),
           plan: { thesis: analysis.plan.thesis, invalidation: analysis.plan.invalidation },
           labels,
-          ...figures,
+          ...(valuation?.state.summary && { summary: valuation.state.summary }),
+          ...(valuation && { evaluation: valuation.evaluation }),
+          ...(datedLine && { datedLastClose: { ...datedLine, ...(datedMeter && { meter: datedMeter }) } }),
           settlement,
           ...(next && { nextExpiration: { ...next, ...(sessions?.kind === 'Sessions' && { sessionsLeft: sessions.dates.length }) } }),
           ...(standing && { expirationStanding: standing }),

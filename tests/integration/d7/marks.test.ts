@@ -24,8 +24,9 @@ describe('I7.9 Marks of 0', () => {
     // T-1: O-C after X1, one contract left at 1.90 with fee 0.65, realized 88.70. The call at 0 is worth nothing.
     const one = (await detail(app, t1)).current as OpenTradeDetail['current'];
     expect(one.markResolution).toEqual(call.resolution);
-    expect(one.mark).toEqual(expect.objectContaining({ revisionId: call.revision.revisionId, price: '0' }));
-    expect(one.underlyingMark).toEqual(expect.objectContaining({ revisionId: stock.revision.revisionId, price: '0' }));
+    const priceOf = (key: string) => one.evaluation.instruments.find((i) => instrumentKey(i.instrument) === key)?.price;
+    expect(priceOf(instrumentKey(XYZ_CALL))).toEqual(expect.objectContaining({ revisionId: call.revision.revisionId, price: '0' }));
+    expect(priceOf('XYZ')).toEqual(expect.objectContaining({ revisionId: stock.revision.revisionId, price: '0' }));
     const first = one.evaluation;
     if (first.kind !== 'Evaluated') throw new Error('T-1 has no evaluation');
     expect(first.marketValue).toEqual(value('0'));

@@ -146,12 +146,6 @@ export function optionOpenDetail(which: OptionTradeName, positionChanges: readon
         frames.contractMark === undefined
           ? { kind: 'Missing' }
           : { kind: 'Available', mark: { source: 'Manual', revisionId: `mark-${contract.symbol}`, revisionNumber: 1, price: frames.contractMark, observedAt: frames.closeInstant, savedAt: frames.closeInstant } },
-      ...(frames.contractMark !== undefined && {
-        mark: { source: 'Manual' as const, revisionId: `mark-${contract.symbol}`, revisionNumber: 1, price: frames.contractMark, savedAt: frames.closeInstant },
-      }),
-      ...(frames.underlyingMark !== undefined && {
-        underlyingMark: { source: 'Manual' as const, revisionId: `mark-${record.plan.underlying}`, revisionNumber: 1, price: frames.underlyingMark, savedAt: frames.closeInstant },
-      }),
       evaluation,
     },
   };
@@ -164,8 +158,7 @@ export function optionClosedDetail(which: OptionTradeName, positionChanges: read
   if (undated.derived.terminalTime === null) throw new Error('incoherent fixture');
   const date = undated.derived.terminalTime.slice(0, 10);
   const { derived, planned } = plannedPart(which, record, date);
-  const contract = contractOf(which);
-  const evaluation = evaluate({ state: derived, observations: [{ kind: 'NotCovered', instrument: contract, date }, { kind: 'NotCovered', instrument: { kind: 'Stock', symbol: record.plan.underlying }, date }] });
+  const evaluation = evaluate({ state: derived, observations: [] });
   return {
     ...planned,
     summary: derived.summary,

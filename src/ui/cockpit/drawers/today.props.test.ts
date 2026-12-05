@@ -144,9 +144,9 @@ describe('Today drawer (W8): gaps and crowding (T8P.16-B)', () => {
   it('should draw no Underlying track when nothing can be placed on it', () => {
     // An option Plan whose conditions are all option prices, with no Underlying Mark and no earlier session to take one from.
     const view = thursday();
-    const current = { ...view.current, underlyingMark: undefined };
-    delete current.underlyingMark;
-    const optionPricesOnly = { ...view, current: { ...current, evaluation: { ...current.evaluation, conditions: current.evaluation.conditions.filter((c) => c.kind === 'StructureValue') } } };
+    const { current } = view;
+    const unmarked = current.evaluation.instruments.map((entry) => (entry.instrument.kind === 'Stock' ? { ...entry, price: { kind: 'None' as const, reason: 'NotSavedYet' as const } } : entry));
+    const optionPricesOnly = { ...view, current: { ...current, evaluation: { ...current.evaluation, instruments: unmarked, conditions: current.evaluation.conditions.filter((c) => c.kind === 'StructureValue') } } };
     drawer(optionPricesOnly);
     expect(screen.getByRole('img', { name: 'Option price: Stop $3.60, Target $0.30, now $3.20' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'MNO', hidden: true })).toBeNull();
@@ -289,24 +289,26 @@ describe('Today drawer: the Marks table (W29)', () => {
 
   // T8R.25-B6: the Underlying's own acknowledged Mark, in the contract's words with the symbol for the contract.
   describe('an acknowledged Mark under the table (T8R.25-B6)', () => {
-    const acknowledgment = { versionId: 'ack-1', kind: 'Asserted', observedAt: '2026-10-16T21:00:00Z', savedAt: '2026-10-16T21:30:00Z' };
-    const acknowledged = { kind: 'AcknowledgedUnavailable', acknowledgment };
+    const acknowledgment = { versionId: 'ack-1', kind: 'Asserted' as const, observedAt: '2026-10-16T21:00:00Z', savedAt: '2026-10-16T21:30:00Z' };
+    const acknowledged = { kind: 'AcknowledgedUnavailable' as const, acknowledgment };
     const CONTRACT_NOTE = 'Mark acknowledged unavailable for XYZ Nov 20 $55 Call on Fri Oct 16: your acknowledgment, not a price';
     const UNDERLYING_NOTE = 'Mark acknowledged unavailable for XYZ on Fri Oct 16: your acknowledgment, not a price';
-    const fridayView = (current: object): OpenTradeDetail => {
+    // The Underlying's acknowledgment is its entry's price: none, for the reason the trader gave.
+    const fridayView = ({ underlyingAcknowledged, ...current }: { readonly markResolution?: OpenTradeDetail['current']['markResolution']; readonly underlyingAcknowledged?: true }): OpenTradeDetail => {
       const view = withColumns(openAt('2026-10-16', '2026-10-16T20:00:00Z', '3.40'), '2026-10-16', '2026-10-15');
-      return { ...view, current: { ...view.current, ...current } };
+      const instruments = underlyingAcknowledged ? view.current.evaluation.instruments.map((entry) => (entry.instrument.kind === 'Stock' ? { ...entry, price: { kind: 'None' as const, reason: 'AcknowledgedUnavailable' as const } } : entry)) : view.current.evaluation.instruments;
+      return { ...view, current: { ...view.current, ...current, evaluation: { ...view.current.evaluation, instruments } } };
     };
     const noteTexts = () => [...document.querySelectorAll('.grid-note')].map((note) => note.textContent);
 
     it("should note an acknowledged Underlying Mark under the Today table, as it notes the contract's", () => {
-      drawer(fridayView({ underlyingMarkResolution: acknowledged }), replayOfOc([sessionOf('2026-10-15', '51.80', '2.90')]));
+      drawer(fridayView({ underlyingAcknowledged: true }), replayOfOc([sessionOf('2026-10-15', '51.80', '2.90')]));
       expect(noteTexts()).toEqual([UNDERLYING_NOTE]);
       expect(screen.getByRole('table').compareDocumentPosition(screen.getByText(UNDERLYING_NOTE)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     it('should note both acknowledged Marks in the table order, the Underlying first', () => {
-      drawer(fridayView({ markResolution: acknowledged, underlyingMarkResolution: acknowledged }));
+      drawer(fridayView({ markResolution: acknowledged, underlyingAcknowledged: true }));
       expect(noteTexts()).toEqual([UNDERLYING_NOTE, CONTRACT_NOTE]);
     });
 
@@ -318,7 +320,7 @@ describe('Today drawer: the Marks table (W29)', () => {
 
     it("should note a stock Trade's acknowledged Mark", () => {
       const view = openDetailAt([PC1, PC2], tuesday({ kind: 'Missing' }));
-      drawer({ ...view, current: { ...view.current, markResolution: acknowledged } } as OpenTradeDetail);
+      drawer({ ...view, current: { ...view.current, markResolution: acknowledged } });
       expect(noteTexts()).toEqual([expect.stringMatching(/^Mark acknowledged unavailable for XYZ on .*: your acknowledgment, not a price$/)]);
     });
   });

@@ -211,7 +211,7 @@ describe('getTradeDetail: Closed', () => {
     expect(detail.realizedToDate).toEqual(money('248.00'));
     expect(detail.realizedR).toEqual(value(Rational.of(124n, 125n)));
     // A Closed Trade has no current figures and needs no Mark (A92).
-    expect(detail.current.mark).toBeUndefined();
+    expect(detail.current.evaluation.instruments).toEqual([]);
     expect(detail.current.evaluation.currentMarkedPnl).toEqual({ kind: 'NotApplicable', reason: 'NoRemainingPosition' });
     expect(detail.current.evaluation.ongoingRiskToStop).toEqual({ kind: 'NotApplicable', reason: 'NoRemainingPosition' });
     const derived = derive({ record });

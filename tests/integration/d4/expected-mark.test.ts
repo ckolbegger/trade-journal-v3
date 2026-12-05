@@ -59,7 +59,7 @@ async function readB(app: Application, tradeId: string) {
   expect(evaluation.entryQuality.kind).toBe('Value');
   // No dated line, and no figure uses 51.20 (100 shares at it would be 5,120).
   expect(view.current.datedLine).toBeUndefined();
-  expect(view.current.mark).toBeUndefined();
+  expect(evaluation.instruments.some((i) => i.price.kind === 'Mark')).toBe(false);
   expect(evaluation.instruments.map((i) => i.price.kind)).toEqual(['None']);
   const figuresOnly = JSON.stringify({ item: { ...item, markResolution: undefined }, evaluation: { ...evaluation, instruments: undefined } }, (_k, v: unknown) =>
     typeof v === 'bigint' ? v.toString() : v,

@@ -32,8 +32,9 @@ describe('I7.15 Underlying Mark Missing and dated line', () => {
       const current = view.current as OpenTradeDetail['current'];
       if (view.current.evaluation.kind !== 'Evaluated') throw new Error('no evaluation');
       expect(view.current.expectedMarkDate).toBe(TUESDAY_DATE);
-      expect(current.mark).toEqual(expect.objectContaining({ price: '2.4' }));
-      expect(current.underlyingMark).toBeUndefined();
+      const priceOf = (key: string) => current.evaluation.instruments.find((i) => instrumentKey(i.instrument) === key)?.price;
+      expect(priceOf(CALL)).toEqual(expect.objectContaining({ price: '2.4' }));
+      expect(priceOf('XYZ')?.kind).toBe('None');
       expect(view.current.evaluation.marketValue).toEqual(value('480'));
       for (const figures of [item, view.current.evaluation]) {
         expect(figures.remainingOpenPnl).toEqual(value('78.70'));

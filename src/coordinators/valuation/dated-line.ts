@@ -35,14 +35,14 @@ export const datedCloseOf = (frame: MarkFrame, evaluation: TradeEvaluation): str
 // current figures need no such line, or the Trade had no exposure then (P12, P13, A54).
 // An option's contract is the frame and its Underlying's frame at that same dated close supplies the Underlying's Mark (A110).
 // When the Underlying has none there, the line stays: its contract-only figures are Values and the rest Unavailable (A110).
-export function datedLineOf(analysis: TradeAnalysisRecord, frame: MarkFrame, evaluation: TradeEvaluation, underlyingFrame?: MarkFrame): DatedLine | undefined {
+export function datedLineOf(analysis: TradeAnalysisRecord, frame: MarkFrame, evaluation: TradeEvaluation, paired?: MarkFrame): DatedLine | undefined {
   const source = datedSourceOf(frame, evaluation);
   if (!source) return undefined;
   const instrument = instrumentOf(frame.instrumentKey);
   let underlying: ObservationFrame | undefined;
   if (instrument.kind === 'Option') {
-    if (!underlyingFrame || underlyingFrame.tradingDate !== source.tradingDate) throw new Error('an option\'s dated line needs the Underlying\'s frame at the dated close');
-    underlying = { ...observationFrame(underlyingFrame), closeInstant: source.closeInstant };
+    if (!paired || paired.tradingDate !== source.tradingDate) throw new Error('an option\'s dated line needs the Underlying\'s frame at the dated close');
+    underlying = { ...observationFrame(paired), closeInstant: source.closeInstant };
   }
   const atClose = derive({ record: analysis, cutoff: source.closeInstant, valuationDate: source.tradingDate });
   if (atClose.kind !== 'Derived') throw new Error('facts cannot be replayed at the dated close');

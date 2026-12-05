@@ -29,8 +29,8 @@ describe('I5R.3 Shared Mark through either card', () => {
     for (const tradeId of [trades.a, trades.f]) {
       const card = await app.DailyReview.getTrade({ reviewDate: reopened.reviewDate, tradeId, binding: reopened.binding });
       if (card.kind !== 'Ready') throw new Error(card.kind);
-      const resolution = card.trade.frame?.resolution;
-      expect(resolution?.kind === 'Available' ? resolution.mark.price : resolution?.kind).toBe('52');
+      const price = card.trade.evaluation?.instruments[0]?.price;
+      expect(price?.kind === 'Mark' ? price.price : price?.kind).toBe('52');
     }
 
     // One observation record, written once.

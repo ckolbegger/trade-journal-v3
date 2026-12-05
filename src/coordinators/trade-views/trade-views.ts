@@ -31,7 +31,7 @@ import { classifyDue, type SessionCloses } from '../../domain/journal-debt/index
 import type { Clock, Instant } from '../../domain/time/index.ts';
 import { parseDecimal, Rational } from '../../domain/values/index.ts';
 import type { Journal, NarrativeEntry, NarrativeItem, TradeNarrativeItem } from '../../modules/journal/index.ts';
-import type { MarkFrame, MarketData, MarketDataReadSession, MarkResolution, ObservationSource, SeriesPoint } from '../../modules/market-data/index.ts';
+import type { MarkFrame, MarketData, MarketDataReadSession, MarkResolution, SeriesPoint } from '../../modules/market-data/index.ts';
 import type { ReferenceCatalog } from '../../modules/reference-catalog/index.ts';
 import type { BrowseRecord, TradeRecord, TradeSummary as RecordSummary } from '../../modules/trade-record/index.ts';
 import type { Persistence, WorkspaceSnapshotBinding } from '../../persistence/index.ts';
@@ -272,29 +272,12 @@ export interface PlannedTradeDetail {
   readonly journal: readonly NarrativeEntry[];
 }
 
-// The Mark that valued the figures and where it came from (Market Data, "Observation model").
-export interface MarkProvenance {
-  readonly source: ObservationSource;
-  readonly revisionId: string;
-  readonly revisionNumber: number;
-  readonly price: string;
-  readonly savedAt: string;
-  // The reason given when this revision corrected an earlier one.
-  readonly correctionReason?: string;
-}
-
-// The Open Detail's valuation at the Expected Mark Date: the evaluation in full, with the Mark's
-// provenance and the dated line when the current figures need one (P12, P13).
+// The Open Detail's valuation at the Expected Mark Date: the evaluation in full, whose entries give each Instrument's
+// price and source, and the dated line when the current figures need one (P12, P13).
 export interface OpenCurrentEvaluation {
   // Absent outside session-policy coverage, where there is no Expected Mark Date (decision 54).
   readonly expectedMarkDate?: string;
   readonly markResolution?: MarkResolution;
-  // Present when an exact Mark valued the figures.
-  readonly mark?: MarkProvenance;
-  // An option Trade's Underlying Mark, when one is exact (row 23.18).
-  readonly underlyingMark?: MarkProvenance;
-  // How the Underlying's Mark resolved, as `markResolution` does the contract's: the Today drawer names an acknowledged one (T8R.25-B6).
-  readonly underlyingMarkResolution?: MarkResolution;
   readonly evaluation: TradeEvaluation;
   readonly datedLine?: DatedLine;
   // Present when `evaluation` is valued from Provisional Prices (A346); the Mark and the rest stay Mark-based.
@@ -780,13 +763,6 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
     return frame && closesOf(frame);
   }
 
-  // The effective Mark revision's provenance, as Market Data describes it on the frame.
-  function markProvenance(frame: MarkFrame | undefined): MarkProvenance | undefined {
-    if (!frame || frame.resolution.kind !== 'Available') return undefined;
-    const { source, revisionId, revisionNumber, price, savedAt, correctionReason } = frame.resolution.mark;
-    return { source, revisionId, revisionNumber, price, savedAt, ...(correctionReason !== undefined && { correctionReason }) };
-  }
-
   // The Close Reason labels of the given Trades, each resolved in its own call so that an identity the Catalog
   // cannot resolve blanks no other label (T6.12-B1).
   async function closeReasonOf(id: string): Promise<CloseReasonLabel> {
@@ -907,13 +883,10 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
           const view = closedDetail({ ...detailWithoutValuation(planned, analysis, derived, withDueStatus(narrative, closes), lastActivity, []), ...optional('marksColumns', marksColumnsOf(session)) }, current, analysis, derived, closeReason, exitSessionDate);
           return { binding, view };
         }
-        const { evaluation, settlement, frame, underlyingFrame, datedLine } = valuation;
+        const { evaluation, settlement, frame, datedLine } = valuation;
         const current: OpenCurrentEvaluation = {
           // After its expiration date an option requires no Mark, so the module reads none and Detail reports none missing (A110, as the Review does).
           ...expectedMarkOf(session, frame),
-          ...optional('mark', markProvenance(frame)),
-          ...optional('underlyingMark', markProvenance(underlyingFrame)),
-          ...optional('underlyingMarkResolution', underlyingFrame && 'resolution' in underlyingFrame ? underlyingFrame.resolution : undefined),
           // The figures are the provisional valuation's when Market Data holds a price for the Trade; the Mark and the rest stay Mark-based.
           evaluation: valuation.provisional?.evaluation ?? evaluation,
           ...optional('provisional', valuation.provisional && { ...provisionalFiguresOf(valuation.provisional), ...optional('meter', provisionalMeterOf(valuation.provisional, session.tradingDate, evaluation)) }),

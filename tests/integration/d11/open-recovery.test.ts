@@ -6,6 +6,7 @@
 // acknowledgment. A Bar-only change is covered at the unit level (T11.12-B1).
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Application } from '../../../src/app/compose.ts';
+import type { DailyTradeReview } from '../../../src/app/types.ts';
 import { instrumentKey } from '../../../src/domain/instrument/index.ts';
 import { confirmOption, OC_PC1, planStock, record, recordOption, XYZ_CALL } from '../d7/support.ts';
 import { candle, CANDLES, closeWorlds, enableProvider, REVIEW_DATE, seededWorld, TUESDAY_NOON } from './support.ts';
@@ -24,6 +25,9 @@ const open = async (app: Application, now: string) => {
   if (opened.kind !== 'Ready') throw new Error(`open: ${opened.kind}`);
   return opened;
 };
+
+// The card's replay Mark of XYZ on the Review Date: its resolution, and its Daily Bar beside a Mark.
+const replayMarkOf = (trade: DailyTradeReview) => trade.replay?.sessions.find((s) => s.date === REVIEW_DATE)?.marks.find((m) => m.instrument.kind === 'Stock')?.resolution;
 
 const marksRow = (opened: Awaited<ReturnType<typeof open>>) => {
   const family = opened.families.find((f) => f.family === 'Marks');
@@ -51,8 +55,8 @@ describe('I11.4 The Review opens with recovery run first', () => {
     // A card opened against that binding saves an Action.
     const card = await w.app.DailyReview.getTrade({ reviewDate: opened.reviewDate, tradeId: w.seeded, binding: opened.binding });
     if (card.kind !== 'Ready') throw new Error(`getTrade: ${card.kind}`);
-    expect(card.trade.frame?.resolution).toMatchObject({ kind: 'Available', mark: { price: '52' } });
-    expect(card.trade.frame?.bar).toMatchObject({ open: '52', high: '53', low: '51', close: '52' });
+    expect(card.trade.evaluation?.instruments[0]?.price).toMatchObject({ kind: 'Mark', price: '52' });
+    expect(replayMarkOf(card.trade)?.bar).toMatchObject({ open: '52', high: '53', low: '51', close: '52' });
     expect(await w.app.DailyReview.save({ kind: 'SaveTradeAction', binding: card.trade.saveBinding, action: 'Hold' })).toMatchObject({ kind: 'Saved' });
   });
 
@@ -99,7 +103,8 @@ describe('I11.4 The Review opens with recovery run first', () => {
     const opened = await open(w.app, TUESDAY_NOON);
     const card = await w.app.DailyReview.getTrade({ reviewDate: opened.reviewDate, tradeId: w.seeded, binding: opened.binding });
     if (card.kind !== 'Ready') throw new Error(`getTrade: ${card.kind}`);
-    expect(card.trade.frame?.bar).toBeUndefined();
+    expect(replayMarkOf(card.trade)).toBeDefined();
+    expect(replayMarkOf(card.trade)?.bar).toBeUndefined();
 
     // The provider publishes the day's Mark and Bar, and a recovery stores them while the form is open.
     w.emulator.state.setCandles('XYZ', [candle(REVIEW_DATE, '52.00')]);

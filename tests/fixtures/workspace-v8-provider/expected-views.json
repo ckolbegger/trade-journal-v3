@@ -3622,15 +3622,6 @@
             "savedAt": "2026-11-20T22:00:00Z"
           }
         },
-        "mark": {
-          "source": {
-            "provider": "marketdata-app"
-          },
-          "revisionId": "fp8-0013",
-          "revisionNumber": 1,
-          "price": "54",
-          "savedAt": "2026-11-20T22:00:00Z"
-        },
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-11-20",
@@ -4388,15 +4379,6 @@
             "savedAt": "2026-11-20T22:00:00Z"
           }
         },
-        "mark": {
-          "source": {
-            "provider": "marketdata-app"
-          },
-          "revisionId": "fp8-0043",
-          "revisionNumber": 1,
-          "price": "62",
-          "savedAt": "2026-11-20T22:00:00Z"
-        },
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-11-20",
@@ -5106,15 +5088,6 @@
             "observedAt": "2026-11-20T21:00:00Z",
             "savedAt": "2026-11-20T22:00:00Z"
           }
-        },
-        "mark": {
-          "source": {
-            "provider": "marketdata-app"
-          },
-          "revisionId": "fp8-0033",
-          "revisionNumber": 1,
-          "price": "22",
-          "savedAt": "2026-11-20T22:00:00Z"
         },
         "evaluation": {
           "kind": "Evaluated",
@@ -6055,37 +6028,6 @@
             "savedAt": "2026-11-20T22:00:00Z"
           }
         },
-        "mark": {
-          "source": {
-            "provider": "marketdata-app"
-          },
-          "revisionId": "fp8-0044",
-          "revisionNumber": 1,
-          "price": "0.08",
-          "savedAt": "2026-11-20T22:00:00Z"
-        },
-        "underlyingMark": {
-          "source": {
-            "provider": "marketdata-app"
-          },
-          "revisionId": "fp8-0043",
-          "revisionNumber": 1,
-          "price": "62",
-          "savedAt": "2026-11-20T22:00:00Z"
-        },
-        "underlyingMarkResolution": {
-          "kind": "Available",
-          "mark": {
-            "revisionId": "fp8-0043",
-            "revisionNumber": 1,
-            "price": "62",
-            "source": {
-              "provider": "marketdata-app"
-            },
-            "observedAt": "2026-11-20T21:00:00Z",
-            "savedAt": "2026-11-20T22:00:00Z"
-          }
-        },
         "evaluation": {
           "kind": "Evaluated",
           "valuationDate": "2026-11-20",
@@ -6934,15 +6876,6 @@
             "observedAt": "2026-11-20T21:00:00Z",
             "savedAt": "2026-11-20T22:00:00Z"
           }
-        },
-        "mark": {
-          "source": {
-            "provider": "marketdata-app"
-          },
-          "revisionId": "fp8-0023",
-          "revisionNumber": 1,
-          "price": "50",
-          "savedAt": "2026-11-20T22:00:00Z"
         },
         "evaluation": {
           "kind": "Evaluated",
@@ -8647,31 +8580,6 @@
             "revisionId": "fx-0235",
             "revisionNumber": 1,
             "price": "3.65",
-            "source": "Manual",
-            "observedAt": "2026-11-20T22:00:00Z",
-            "savedAt": "2026-11-20T22:00:00Z"
-          }
-        },
-        "mark": {
-          "source": "Manual",
-          "revisionId": "fx-0235",
-          "revisionNumber": 1,
-          "price": "3.65",
-          "savedAt": "2026-11-20T22:00:00Z"
-        },
-        "underlyingMark": {
-          "source": "Manual",
-          "revisionId": "fx-0234",
-          "revisionNumber": 1,
-          "price": "44.6",
-          "savedAt": "2026-11-20T22:00:00Z"
-        },
-        "underlyingMarkResolution": {
-          "kind": "Available",
-          "mark": {
-            "revisionId": "fx-0234",
-            "revisionNumber": 1,
-            "price": "44.6",
             "source": "Manual",
             "observedAt": "2026-11-20T22:00:00Z",
             "savedAt": "2026-11-20T22:00:00Z"
@@ -13883,38 +13791,6 @@
         "direction": "Long",
         "quantity": "120/1",
         "price": "3019/60"
-      },
-      "frame": {
-        "instrumentKey": "KO",
-        "tradingDate": "2026-11-20",
-        "closeInstant": "2026-11-20T21:00:00Z",
-        "previousCloseInstant": "2026-11-19T21:00:00Z",
-        "resolution": {
-          "kind": "Available",
-          "mark": {
-            "revisionId": "fp8-0023",
-            "revisionNumber": 1,
-            "price": "50",
-            "source": {
-              "provider": "marketdata-app"
-            },
-            "observedAt": "2026-11-20T21:00:00Z",
-            "savedAt": "2026-11-20T22:00:00Z"
-          }
-        },
-        "bar": {
-          "revisionId": "fp8-0022",
-          "revisionNumber": 1,
-          "open": "49.75",
-          "high": "51",
-          "low": "49",
-          "close": "50",
-          "source": {
-            "provider": "marketdata-app"
-          },
-          "observedAt": "2026-11-20T21:00:00Z",
-          "savedAt": "2026-11-20T22:00:00Z"
-        }
       },
       "evaluation": {
         "kind": "Evaluated",
@@ -21800,38 +21676,6 @@
         "expiration": "2026-11-20",
         "strike": "55",
         "right": "Call"
-      },
-      "frame": {
-        "instrumentKey": "XYZ",
-        "tradingDate": "2026-11-20",
-        "closeInstant": "2026-11-20T21:00:00Z",
-        "previousCloseInstant": "2026-11-19T21:00:00Z",
-        "resolution": {
-          "kind": "Available",
-          "mark": {
-            "revisionId": "fp8-0043",
-            "revisionNumber": 1,
-            "price": "62",
-            "source": {
-              "provider": "marketdata-app"
-            },
-            "observedAt": "2026-11-20T21:00:00Z",
-            "savedAt": "2026-11-20T22:00:00Z"
-          }
-        },
-        "bar": {
-          "revisionId": "fp8-0042",
-          "revisionNumber": 1,
-          "open": "61.75",
-          "high": "63",
-          "low": "61",
-          "close": "62",
-          "source": {
-            "provider": "marketdata-app"
-          },
-          "observedAt": "2026-11-20T21:00:00Z",
-          "savedAt": "2026-11-20T22:00:00Z"
-        }
       },
       "evaluation": {
         "kind": "Evaluated",
@@ -32915,38 +32759,6 @@
         "quantity": "30/1",
         "price": "501/10"
       },
-      "frame": {
-        "instrumentKey": "QRS",
-        "tradingDate": "2026-11-20",
-        "closeInstant": "2026-11-20T21:00:00Z",
-        "previousCloseInstant": "2026-11-19T21:00:00Z",
-        "resolution": {
-          "kind": "Available",
-          "mark": {
-            "revisionId": "fp8-0033",
-            "revisionNumber": 1,
-            "price": "22",
-            "source": {
-              "provider": "marketdata-app"
-            },
-            "observedAt": "2026-11-20T21:00:00Z",
-            "savedAt": "2026-11-20T22:00:00Z"
-          }
-        },
-        "bar": {
-          "revisionId": "fp8-0032",
-          "revisionNumber": 1,
-          "open": "21.75",
-          "high": "23",
-          "low": "21",
-          "close": "22",
-          "source": {
-            "provider": "marketdata-app"
-          },
-          "observedAt": "2026-11-20T21:00:00Z",
-          "savedAt": "2026-11-20T22:00:00Z"
-        }
-      },
       "evaluation": {
         "kind": "Evaluated",
         "valuationDate": "2026-11-20",
@@ -40916,23 +40728,6 @@
         "expiration": "2026-12-18",
         "strike": "45",
         "right": "Put"
-      },
-      "frame": {
-        "instrumentKey": "MNO",
-        "tradingDate": "2026-11-20",
-        "closeInstant": "2026-11-20T21:00:00Z",
-        "previousCloseInstant": "2026-11-19T21:00:00Z",
-        "resolution": {
-          "kind": "Available",
-          "mark": {
-            "revisionId": "fx-0234",
-            "revisionNumber": 1,
-            "price": "44.6",
-            "source": "Manual",
-            "observedAt": "2026-11-20T22:00:00Z",
-            "savedAt": "2026-11-20T22:00:00Z"
-          }
-        }
       },
       "evaluation": {
         "kind": "Evaluated",
@@ -53739,38 +53534,6 @@
         "quantity": "70/1",
         "price": "703/14"
       },
-      "frame": {
-        "instrumentKey": "XYZ",
-        "tradingDate": "2026-11-20",
-        "closeInstant": "2026-11-20T21:00:00Z",
-        "previousCloseInstant": "2026-11-19T21:00:00Z",
-        "resolution": {
-          "kind": "Available",
-          "mark": {
-            "revisionId": "fp8-0043",
-            "revisionNumber": 1,
-            "price": "62",
-            "source": {
-              "provider": "marketdata-app"
-            },
-            "observedAt": "2026-11-20T21:00:00Z",
-            "savedAt": "2026-11-20T22:00:00Z"
-          }
-        },
-        "bar": {
-          "revisionId": "fp8-0042",
-          "revisionNumber": 1,
-          "open": "61.75",
-          "high": "63",
-          "low": "61",
-          "close": "62",
-          "source": {
-            "provider": "marketdata-app"
-          },
-          "observedAt": "2026-11-20T21:00:00Z",
-          "savedAt": "2026-11-20T22:00:00Z"
-        }
-      },
       "evaluation": {
         "kind": "Evaluated",
         "valuationDate": "2026-11-20",
@@ -61798,28 +61561,6 @@
         "direction": "Long",
         "quantity": "100/1",
         "price": "2509/50"
-      },
-      "frame": {
-        "instrumentKey": "PFE",
-        "tradingDate": "2026-11-20",
-        "closeInstant": "2026-11-20T21:00:00Z",
-        "previousCloseInstant": "2026-11-19T21:00:00Z",
-        "resolution": {
-          "kind": "AcknowledgedUnavailable",
-          "acknowledgment": {
-            "versionId": "fp8-0002",
-            "kind": "Asserted",
-            "reason": "No quote seen",
-            "savedAt": "2026-11-20T22:00:00Z"
-          },
-          "stale": {
-            "tradingDate": "2026-10-19",
-            "price": "47.9",
-            "revisionId": "fx-0109",
-            "revisionNumber": 1,
-            "closeInstant": "2026-10-19T20:00:00Z"
-          }
-        }
       },
       "evaluation": {
         "kind": "Evaluated",
@@ -69959,38 +69700,6 @@
         "direction": "Long",
         "quantity": "140/1",
         "price": "1413/28"
-      },
-      "frame": {
-        "instrumentKey": "CSCO",
-        "tradingDate": "2026-11-20",
-        "closeInstant": "2026-11-20T21:00:00Z",
-        "previousCloseInstant": "2026-11-19T21:00:00Z",
-        "resolution": {
-          "kind": "Available",
-          "mark": {
-            "revisionId": "fp8-0013",
-            "revisionNumber": 1,
-            "price": "54",
-            "source": {
-              "provider": "marketdata-app"
-            },
-            "observedAt": "2026-11-20T21:00:00Z",
-            "savedAt": "2026-11-20T22:00:00Z"
-          }
-        },
-        "bar": {
-          "revisionId": "fp8-0012",
-          "revisionNumber": 1,
-          "open": "53.75",
-          "high": "55",
-          "low": "53",
-          "close": "54",
-          "source": {
-            "provider": "marketdata-app"
-          },
-          "observedAt": "2026-11-20T21:00:00Z",
-          "savedAt": "2026-11-20T22:00:00Z"
-        }
       },
       "evaluation": {
         "kind": "Evaluated",

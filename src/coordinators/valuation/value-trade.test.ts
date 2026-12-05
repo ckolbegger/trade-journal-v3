@@ -111,7 +111,7 @@ describe('Mark-to-Market Valuation (P77, P78, P80)', () => {
 
     if (valuation.kind !== 'Valued') throw new Error(`expected Valued, got ${valuation.kind}`);
     expect(valuation.frame).toMatchObject({ instrumentKey: instrumentKey(XYZ_CALL), resolution: { kind: 'Available', mark: { price: '2.2' } } });
-    expect(valuation.underlyingFrame).toMatchObject({ instrumentKey: 'XYZ', resolution: { kind: 'Available', mark: { price: '52' } } });
+    expect(valuation.evaluation.instruments.find((i) => i.instrument.kind === 'Stock')?.price).toMatchObject({ kind: 'Mark', price: '52' });
     // Source: trade-views/option-views.test.ts, 'should add the dated line from Monday close valuing 2 contracts at the call Mark 2.20
     // with XYZ at 52.00': market value 440, remaining open P&L 38.70; and the Stop reading is evidenced by XYZ's Mark.
     expect(valuation.evaluation.marketValue).toEqual(value(Rational.of(440n)));
@@ -158,7 +158,7 @@ describe('Mark-to-Market Valuation (P77, P78, P80)', () => {
     expect(valuation.settlement).toEqual([{ tradeId, instrument: XYZ_CALL, quantity: Rational.of(1n), expiration: '2026-11-20', settlementTime: { kind: 'Value', value: FRIDAY_1600 } }]);
   });
 
-  it('should value a session outside coverage with coverage NotCovered and its figures Unavailable(SessionPolicyNotCovered)', async () => {
+  it('should value a session outside coverage with its entry None OutsideCoverage and its figures Unavailable(SessionPolicyNotCovered)', async () => {
     const { app, analysisOf, open } = await book(MONDAY_1700);
     const tradeId = await planStock(app, 'XYZ', '50.00', '47.50', '56.00');
     await record(app, tradeId, { quantity: '100', price: '50.00', economicTime: PC1_TIME });
@@ -373,5 +373,51 @@ describe('Mark-to-Market Valuation (P77, P78, P80)', () => {
     ]);
     expect(await session.gaps([{ instrumentKey: 'XYZ', earliestExposure: OC_PC1.economicTime }])).toEqual([valuation.gaps[0]]);
     expect(without.gaps).toEqual([]);
+  });
+});
+
+describe('valueTrade gives one observation per required Instrument (design 4.1)', () => {
+  it('should read and make up no frame for a Planned Trade, a Closed Trade, or a contract past expiration', async () => {
+    // A Planned Trade holds nothing.
+    const planned = await book(MONDAY_1700);
+    const plannedId = await planStock(planned.app, 'XYZ', '50.00', '47.50', '56.00');
+    await saveMark(planned.app, 'XYZ', MONDAY, '52.00');
+    const [plannedSession, plannedAnalysis] = [await planned.open({ kind: 'Current', asOf: MONDAY_1700 }), await planned.analysisOf(plannedId)];
+    const plannedRead = await countRequests(() => valueTrade(plannedSession, plannedAnalysis));
+
+    // A Closed Trade is valued at its terminal date, though a Mark exists on the session's own date.
+    const closed = await book(WEDNESDAY_1700);
+    const closedId = await planStock(closed.app, 'XYZ', '50.00', '47.50', '56.00');
+    await record(closed.app, closedId, { quantity: '100', price: '50.00', economicTime: PC1_TIME });
+    await recordExit(closed.app, closedId, [{ quantity: '100', price: '52.00', economicTime: TUESDAY_1400, fee: '0.60' }], { closeReasonId: await closeReasonId(closed.app, 'Target Reached'), closeReview: await closeReviewDisposition(closed.app, 'Complete') });
+    await saveMark(closed.app, 'XYZ', '2026-10-14', '53.00');
+    const [closedSession, closedAnalysis] = [await closed.open({ kind: 'Current', asOf: WEDNESDAY_1700 }), await closed.analysisOf(closedId)];
+    const closedRead = await countRequests(() => valueTrade(closedSession, closedAnalysis));
+
+    // A contract past its expiration date requires no Mark, and neither it nor its Underlying is read.
+    const expired = await book(MONDAY_NEXT_1700);
+    const expiredId = await oneCall(expired.app);
+    const [expiredSession, expiredAnalysis] = [await expired.open({ kind: 'Review', reviewDate: '2026-11-23' }), await expired.analysisOf(expiredId)];
+    const expiredRead = await countRequests(() => valueTrade(expiredSession, expiredAnalysis));
+
+    for (const { result: valuation, requests } of [plannedRead, closedRead, expiredRead]) {
+      if (valuation.kind !== 'Valued') throw new Error(`expected Valued, got ${valuation.kind}`);
+      expect(requests).toEqual([]);
+      expect(valuation.evaluation.instruments).toEqual([]);
+      expect(valuation.frame).toBeUndefined();
+    }
+  });
+
+  it("should give the dated line one observation per requirement at the earlier close: O-C's contract and XYZ, each at Monday's Mark", async () => {
+    const { app, analysisOf, open } = await book('2026-10-13T21:00:00Z');
+    const tradeId = await twoCalls(app);
+    await saveMark(app, instrumentKey(XYZ_CALL), MONDAY, '2.20');
+    await saveMark(app, 'XYZ', MONDAY, '52.00');
+
+    const valuation = await valueTrade(await open({ kind: 'Current', asOf: '2026-10-13T21:00:00Z' }), await analysisOf(tradeId));
+
+    if (valuation.kind !== 'Valued' || valuation.datedLine?.evaluation.kind !== 'Evaluated') throw new Error('expected a Valued Trade with a dated line');
+    const marks = valuation.datedLine.evaluation.instruments.map((i) => [instrumentKey(i.instrument), i.price.kind === 'Mark' ? [i.price.session, i.price.price] : i.price.kind]);
+    expect(marks).toEqual([[instrumentKey(XYZ_CALL), [MONDAY, '2.2']], ['XYZ', [MONDAY, '52']]]);
   });
 });

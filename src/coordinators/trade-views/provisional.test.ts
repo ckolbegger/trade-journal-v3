@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { instrumentKey } from '../../domain/instrument/index.ts';
 import { nyseSessionPolicy } from '../../domain/session-policy/index.ts';
 import type { Clock } from '../../domain/time/index.ts';
+import type { TradeAnalysisRecord } from '../../domain/trade-analysis/index.ts';
 import { Rational } from '../../domain/values/index.ts';
 import { createMarketData } from '../../modules/market-data/index.ts';
 import type { ProviderAdapterModule, ProviderDescriptor, ProviderObservation } from '../../modules/market-data/provider/port.ts';
@@ -11,6 +12,7 @@ import { dumpAll } from '../../../tests/support/stack.ts';
 import { reviewStack } from '../../../tests/support/review-fixture.ts';
 import { sequentialIds } from '../../../tests/support/workspace.ts';
 import type { ConfirmPlanCommand, PositionChangeMember } from '../trade-workflows/index.ts';
+import { valueTrade } from '../valuation/index.ts';
 import { createTradeViews, type OpenTradeDetail, type OpenTradeItem } from './index.ts';
 
 // T11.25: the provisional valuation of the Open list and Trade Detail (D11 A346, A347; AC-MARK-007).
@@ -261,7 +263,7 @@ describe('the provisional valuation of the Open list and Trade Detail (T11.25)',
     // The meter reads the price too (T11.36-B3): the P&L at 47.00, past the Stop, with Monday's Mark-based result as the earlier reading.
     expect(detail.current.provisional?.meter).toEqual(containing({ now: { kind: 'Value', value: containing({ pnl: Rational.of(-301n), zone: 'PastStop' }) }, previous: containing({ tradingDate: MONDAY, pnl: Rational.of(199n) }) }));
     // Monday's Mark stays the Mark it is, and a Trade with no price keeps Mark-based figures and no label.
-    expect(detail.current).toEqual(containing({ expectedMarkDate: MONDAY, mark: containing({ price: '52' }) }));
+    expect(detail.current).toEqual(containing({ expectedMarkDate: MONDAY, markResolution: containing({ kind: 'Available', mark: containing({ price: '52' }) }) }));
     const other = await book.detailOf(abc.tradeId);
     expect(other.current.evaluation.currentMarkedPnl).toEqual(value(Rational.of(99n)));
     expect(other.current).not.toHaveProperty('provisional');
@@ -337,5 +339,25 @@ describe('the provisional valuation of the Open list and Trade Detail (T11.25)',
     expect(detail.current.evaluation.currentMarkedPnl).toEqual(value(Rational.of(99n)));
     expect(after!.current).not.toHaveProperty('provisional');
     expect(detail.current).not.toHaveProperty('provisional');
+  });
+});
+
+describe('valueTrade gives one observation per required Instrument (design 4.1)', () => {
+  it('should give a Provisional Price as its own kind, so its entry says Provisional Price at its time and the Mark-valued Underlying keeps its Mark', async () => {
+    const book = await world();
+    const tradeId = await book.longCall();
+    await book.stack.saveMark('XYZ', '52.00');
+    await book.press([[CALL_KEY, '2.50', '2026-10-13T15:41:00Z']]);
+    const found = await book.stack.tradeRecord.getRecord({ tradeId, projection: 'AnalysisInput' });
+    if (found.kind !== 'Found') throw new Error('no Trade');
+
+    const valuation = await valueTrade(await book.marketData.openReadSession({ kind: 'Current', asOf: NOON }), found.projection as TradeAnalysisRecord, { provisional: { asOf: NOON } });
+
+    if (valuation.kind !== 'Valued') throw new Error(`expected Valued, got ${valuation.kind}`);
+    const priceOf = (instrument: { kind: 'Stock'; symbol: string } | typeof XYZ_CALL) => valuation.provisional?.evaluation.instruments.find((i) => instrumentKey(i.instrument) === instrumentKey(instrument))?.price;
+    expect(priceOf(XYZ_CALL)).toEqual({ kind: 'ProvisionalPrice', price: '2.50', observedAt: '2026-10-13T15:41:00Z' });
+    expect(priceOf({ kind: 'Stock', symbol: 'XYZ' })).toEqual(containing({ kind: 'Mark', price: '52' }));
+    // The Mark-based valuation beside it is unchanged: the contract has no Mark yet.
+    expect(valuation.evaluation.instruments.map((i) => i.price.kind)).not.toContain('ProvisionalPrice');
   });
 });

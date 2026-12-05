@@ -8367,22 +8367,6 @@
         "quantity": "120/1",
         "price": "3019/60"
       },
-      "frame": {
-        "instrumentKey": "KO",
-        "tradingDate": "2026-10-20",
-        "closeInstant": "2026-10-20T20:00:00Z",
-        "previousCloseInstant": "2026-10-19T20:00:00Z",
-        "resolution": {
-          "kind": "Missing",
-          "stale": {
-            "tradingDate": "2026-10-19",
-            "price": "49.5",
-            "revisionId": "fx-0105",
-            "revisionNumber": 2,
-            "closeInstant": "2026-10-19T20:00:00Z"
-          }
-        }
-      },
       "evaluation": {
         "kind": "Evaluated",
         "valuationDate": "2026-10-20",
@@ -8950,22 +8934,6 @@
         "direction": "Long",
         "quantity": "140/1",
         "price": "1413/28"
-      },
-      "frame": {
-        "instrumentKey": "CSCO",
-        "tradingDate": "2026-10-20",
-        "closeInstant": "2026-10-20T20:00:00Z",
-        "previousCloseInstant": "2026-10-19T20:00:00Z",
-        "resolution": {
-          "kind": "Missing",
-          "stale": {
-            "tradingDate": "2026-10-19",
-            "price": "51.6",
-            "revisionId": "fx-0103",
-            "revisionNumber": 1,
-            "closeInstant": "2026-10-19T20:00:00Z"
-          }
-        }
       },
       "evaluation": {
         "kind": "Evaluated",
@@ -9770,15 +9738,6 @@
         "quantity": "70/1",
         "price": "703/14"
       },
-      "frame": {
-        "instrumentKey": "XYZ",
-        "tradingDate": "2026-10-20",
-        "closeInstant": "2026-10-20T20:00:00Z",
-        "previousCloseInstant": "2026-10-19T20:00:00Z",
-        "resolution": {
-          "kind": "Missing"
-        }
-      },
       "evaluation": {
         "kind": "Evaluated",
         "valuationDate": "2026-10-20",
@@ -10127,15 +10086,6 @@
         "quantity": "30/1",
         "price": "501/10"
       },
-      "frame": {
-        "instrumentKey": "QRS",
-        "tradingDate": "2026-10-20",
-        "closeInstant": "2026-10-20T20:00:00Z",
-        "previousCloseInstant": "2026-10-19T20:00:00Z",
-        "resolution": {
-          "kind": "Missing"
-        }
-      },
       "evaluation": {
         "kind": "Evaluated",
         "valuationDate": "2026-10-20",
@@ -10483,22 +10433,6 @@
         "direction": "Long",
         "quantity": "100/1",
         "price": "2509/50"
-      },
-      "frame": {
-        "instrumentKey": "PFE",
-        "tradingDate": "2026-10-20",
-        "closeInstant": "2026-10-20T20:00:00Z",
-        "previousCloseInstant": "2026-10-19T20:00:00Z",
-        "resolution": {
-          "kind": "Missing",
-          "stale": {
-            "tradingDate": "2026-10-19",
-            "price": "47.9",
-            "revisionId": "fx-0106",
-            "revisionNumber": 1,
-            "closeInstant": "2026-10-19T20:00:00Z"
-          }
-        }
       },
       "evaluation": {
         "kind": "Evaluated",

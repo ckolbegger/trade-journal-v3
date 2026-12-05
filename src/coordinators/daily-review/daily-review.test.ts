@@ -657,6 +657,22 @@ describe('getTrade', () => {
     return stack.dailyReview.getTrade({ reviewDate, tradeId, binding });
   };
 
+  it("should give the Review card's figures with no frame chosen by the Plan's first Leg: each Instrument's price and source are the evaluation's entry", async () => {
+    const stack = await reviewStack(MONDAY_1700);
+    const { a, c } = await fiveTradeFixture(stack);
+    // DEF has no Mark for Monday; Friday's is disclosed as context only.
+    await stack.saveMark('DEF', '39.00', '2026-10-09');
+
+    const marked = await getTrade(stack, a);
+    const missing = await getTrade(stack, c);
+
+    if (marked.kind !== 'Ready' || missing.kind !== 'Ready') throw new Error('expected Ready');
+    expect(marked.trade).not.toHaveProperty('frame');
+    expect(missing.trade).not.toHaveProperty('frame');
+    expect(marked.trade.evaluation?.instruments.map((i) => [i.instrument, i.price])).toEqual([[{ kind: 'Stock', symbol: 'XYZ' }, expect.objectContaining({ kind: 'Mark', session: '2026-10-12', price: '52' }) as unknown]]);
+    expect(missing.trade.evaluation?.instruments.map((i) => [i.instrument, i.price])).toEqual([[{ kind: 'Stock', symbol: 'DEF' }, { kind: 'None', reason: 'NotSavedYet', olderMark: expect.objectContaining({ tradingDate: '2026-10-09', price: '39' }) as unknown }]]);
+  }, 30_000);
+
   it('should return the Trade\'s summary, labels, Review-date frame with Stale context, Review-context evaluation, the existing Action or a new form with Hold preselected only in view state, the definition revision, and the save binding', async () => {
     const stack = await reviewStack(MONDAY_1700);
     const { a, c, e } = await fiveTradeFixture(stack);
@@ -680,12 +696,13 @@ describe('getTrade', () => {
         }) as unknown,
       }),
     );
-    expect(result.kind === 'Ready' && result.trade.frame).toEqual(
-      expect.objectContaining({ instrumentKey: 'XYZ', tradingDate: '2026-10-12', closeInstant: MONDAY_CUTOFF, resolution: expect.objectContaining({ kind: 'Available' }) as unknown }),
-    );
-    expect(missing.kind === 'Ready' && missing.trade.frame?.resolution).toEqual({
-      kind: 'Missing',
-      stale: expect.objectContaining({ tradingDate: '2026-10-09', price: '39' }) as unknown,
+    expect(result.kind === 'Ready' && result.trade.evaluation?.instruments).toEqual([
+      expect.objectContaining({ instrument: { kind: 'Stock', symbol: 'XYZ' }, price: expect.objectContaining({ kind: 'Mark', session: '2026-10-12' }) as unknown }),
+    ]);
+    expect(missing.kind === 'Ready' && missing.trade.evaluation?.instruments[0]?.price).toEqual({
+      kind: 'None',
+      reason: 'NotSavedYet',
+      olderMark: expect.objectContaining({ tradingDate: '2026-10-09', price: '39' }) as unknown,
     });
     // Evaluated at the cutoff with the Review-date frame: Monday's Mark values A; C's missing Mark is named and Friday's never used.
     expect(result.kind === 'Ready' && result.trade.evaluation).toEqual(
@@ -892,10 +909,10 @@ describe('slider figures per walked Trade (P39, A150)', () => {
     const opened = ready(await open(stack, MONDAY_1700));
     const trades = walk(opened);
 
-    const figuresOf = (tradeId: string) => trades.find((t) => t.tradeId === tradeId)!.figures;
-    expect(figuresOf(a)?.rewardRiskNow).toEqual({ kind: 'Value', value: Rational.of(8n, 9n) });
-    expect(figuresOf(b)?.rewardRiskNow.kind).toBe('NotApplicable');
-    const tc = figuresOf(c);
+    const figuresOfTrade = (tradeId: string) => trades.find((t) => t.tradeId === tradeId)!.figures;
+    expect(figuresOfTrade(a)?.rewardRiskNow).toEqual({ kind: 'Value', value: Rational.of(8n, 9n) });
+    expect(figuresOfTrade(b)?.rewardRiskNow.kind).toBe('NotApplicable');
+    const tc = figuresOfTrade(c);
     expect(tc?.riskToStop).toMatchObject({ kind: 'Unavailable' });
     expect(tc?.pnl.kind).toBe('Unavailable');
     expect(tc?.rewardRiskNow.kind).toBe('Unavailable');
@@ -903,7 +920,7 @@ describe('slider figures per walked Trade (P39, A150)', () => {
     for (const tradeId of [a, b, c]) {
       const result = await stack.dailyReview.getTrade({ reviewDate: opened.reviewDate, tradeId, binding: opened.binding });
       const evaluation = result.kind === 'Ready' ? result.trade.evaluation : undefined;
-      expect(figuresOf(tradeId)).toEqual({
+      expect(figuresOfTrade(tradeId)).toEqual({
         riskToStop: evaluation?.ongoingRiskToStop,
         pnl: evaluation?.currentMarkedPnl,
         rewardRiskNow: evaluation?.rewardRiskNow,
