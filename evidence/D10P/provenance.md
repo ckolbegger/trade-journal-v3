@@ -8,6 +8,7 @@ Recorded 2026-12-04 at the session's location checks (handoff, section 1), on `c
 | `npm ci` | exit 0 |
 | `npx vitest run --project unit` | 289 files, 3543 tests passed |
 | `npx vitest run tests/integration` | 178 files, 459 tests passed |
-| `ocr llm test` | ✓ Connection test successful, on the default provider (anthropic, model claude-opus-5-5). `llm test` rejects `--provider`, so the route reviews use (`--provider chatgpt --model gpt-6.1-sol`) is first exercised by T10P.2's review |
+| `ocr llm test` | ✓ Connection test successful, but on ocr's default provider (anthropic, model claude-opus-5-5), which reviews don't use; `llm test` takes no `--provider` |
+| ChatGPT route (the one every review uses, `--provider chatgpt --model gpt-6.1-sol`) | `ocr llm models` lists gpt-6.1-sol; `.claude/scripts/ocr-usage-wait.sh` probe exit 0, "ChatGPT review worked (complete)" (2026-12-04 23:22 local). Checked at the user's direction: ocr reviews run on ChatGPT, never a Claude model |
 | Ports 5175, 4175, 9341, 9342 | nothing listening |
 | `git rev-parse --git-path hooks` | `.githooks` |

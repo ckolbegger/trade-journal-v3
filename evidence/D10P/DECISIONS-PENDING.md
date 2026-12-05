@@ -1,0 +1,30 @@
+# D10 prefactor: pending decisions
+
+Asked one at a time (decision 113 as amended by decision 115); the others are queued here.
+
+## Q1 (T10P.2, T10P.3): the planned tests of an assigned Cash-Secured Put can't be built yet
+
+**Status:** answered 2026-12-04: (a).
+
+**Raised by:** T10P.2's subagent, which stopped before any edit.
+
+**The question.** Four planned tests check what the app says about a Cash-Secured Put after it is assigned: the trader sold 1 MNO Nov 20 $45 Put (O-S), was assigned, and now owns 100 MNO shares and no put. The app can't record an assignment until D20 (decision 10), and no fact, builder or fixture for one exists (`derive.ts:148`: "Later variants add Assignment, Exercise, and cash settlement"; every Execution serves a Planned Leg), so no test can build that Trade. The cases:
+- T10P.2: "it should give an assigned O-S's stock Position no Planned Leg id, and its put Position (now 0) the Planned Leg's".
+- T10P.3: "it should answer stock yes and option no once O-S is assigned (100 shares, no put)"; "it should give the assigned O-S its put (held earlier) and MNO's stock as both held and an Underlying"; "it should answer both yes for that Trade Closed after the shares are sold".
+
+**Options.**
+- (a) **Test the same rules on Trades the app can record today, and leave the assigned cases to D20** (recommended). T10P.2's case becomes: O-S's put Position, back at 0 after its Expiration is recorded, still names the Short Put Planned Leg it served. T10P.3's become: O-S Closed by its Expiration answers option yes, stock no; its watched Instruments are the put (held earlier) and MNO as an Underlying only. The code still states the general rules (a Position lists the Planned Legs its Executions served, none when none; the lifecycle rule), but "a Position serving no Planned Leg" and "an Instrument both held and an Underlying" go untested until D10 or D20 can build such a Trade; D20's breakdown would add them. A plan revision (r142) rewords the four cases.
+- (b) **Drop the four cases with no substitute**, D20 adds them. Less coverage now; also a revision.
+- (c) **Add Assignment to the app now** so the cases can be built. A new kind of settlement fact: stored data, a spec change and D20's scope; outside this prefactor.
+
+**Recommendation:** (a).
+
+**What waits on it:** only those four cases. T10P.2 runs now with its other seven cases; the answer is carried out as T10P.2-D1 (and in T10P.3, or T10P.3-D1 if T10P.3 has run by then).
+
+**Answer (the user, 2026-12-04):** "(a) - You should always implement based only on trades that the app can handle today." Recorded as decision 149, plan revision 142 (tag `claude-opus-5.5-plan-r142`), the breakdown's A369, with the rule saved as standing direction. T10P.2's case is replaced and added by follow-on T10P.2-D1; T10P.3's three cases are replaced by two (one has no substitute) and run in T10P.3 itself.
+
+## Q2 (raised by the user): ocr reviews run on ChatGPT
+
+**Status:** direction, 2026-12-04.
+
+**The user's direction:** "The ocr code review should be done by ChatGPT, not by Claude models." Every review already passes `--provider chatgpt --model gpt-6.1-sol` (`.claude/agents/ocr-review.md`); the session-start `ocr llm test` had answered from ocr's default provider (Anthropic), which reviews don't use. The ChatGPT route was checked (`ocr llm models`, an `ocr-usage-wait.sh` probe: "ChatGPT review worked"; `provenance.md`), and each review's reported model is checked to be gpt-6.1-sol. No plan change.
