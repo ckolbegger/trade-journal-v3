@@ -1,5 +1,4 @@
 import type { OpenTradeDetail, TradeDetailDebt, TradeDetailView } from '../../../app/types.ts';
-import { instrumentKey } from '../../../domain/instrument/index.ts';
 import { Rational } from '../../../domain/values/index.ts';
 import { instrumentLabel, text, unavailableWords } from '../../calculation-words.ts';
 import { DUE_TEXT } from '../../due-text.ts';
@@ -7,7 +6,7 @@ import { calculation, unavailableLabel } from '../../figures.ts';
 import { decimalMoney, decimalUnderlyingPrice, quantity, shortDate } from '../../format.ts';
 import { priceAt } from '../../useLatestPrices.ts';
 import { contractCount, settlementTime } from '../../screens/option-words.ts';
-import { abs, heldInstrumentOf, plannedLegOf, underlyingOnly, watchedOf } from '../../screens/trade-detail/words.ts';
+import { abs, entryOf, heldInstrumentOf, plannedLegOf, underlyingOnly, watchedOf } from '../../screens/trade-detail/words.ts';
 import type { ShellProps } from '../placeholder.ts';
 import { crossingWords } from './conditions.props.ts';
 import type { NeedsYouItem, NeedsYouProps } from './needs-you.types.ts';
@@ -48,9 +47,8 @@ function alertItems(view: OpenTradeDetail, timeZone: string): NeedsYouItem[] {
     const structure = condition.kind === 'StructureValue';
     const subject = structure ? "the option's" : `${plan.underlying}'s`;
     const shown = underlying && !structure ? decimalUnderlyingPrice(price) : decimalMoney(price);
-    const key = structure && leg ? instrumentKey(leg) : plan.underlying;
-    const provisional = view.current.provisional?.prices.find((p) => p.instrumentKey === key);
-    const priced = provisional ? `provisional price is ${shown} ${priceAt(provisional.observedAt, timeZone)}` : `Mark is ${shown}`;
+    const entry = entryOf(view.current.evaluation, structure && leg ? leg : { kind: 'Stock', symbol: plan.underlying });
+    const priced = entry?.price.kind === 'ProvisionalPrice' ? `provisional price is ${shown} ${priceAt(entry.price.observedAt, timeZone)}` : `Mark is ${shown}`;
     return [{ kind: 'Alert', id: condition.id, text: `${condition.role} ${result.value.status.toLowerCase()}: ${subject} ${priced}, ${crossingWords(view, condition)}` }];
   });
 }

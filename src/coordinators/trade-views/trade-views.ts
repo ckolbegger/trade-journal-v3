@@ -104,17 +104,14 @@ export interface OpenCurrentFigures {
   // The Position held at the last close with an exact Mark, valued with that Mark; absent when none applies.
   readonly datedLine?: DatedLine;
   // Present when the figures above are valued from Provisional Prices (A346); a Trade with none keeps Mark-based figures and no label.
-  readonly provisional?: ProvisionalFigures;
+  readonly provisionalLabel?: ProvisionalLabel;
 }
 
-// What labels a provisional valuation: the Instruments it valued from their latest Mark instead of a price (W178).
-export interface ProvisionalFigures {
-  readonly markValued: readonly string[];
-  readonly prices: readonly { readonly instrumentKey: string; readonly price: string; readonly observedAt: string }[];
-  // The oldest of the prices' times.
-  readonly pricesAt: string;
-  // The Stop-to-Target meter's reading from the prices, with the last close's result as its earlier one; a Detail carries it, a list row has its own meter.
-  readonly meter?: MeterReading;
+// What a screen needs from the several Instrument entries of a valuation from Provisional Prices (W157, W178): the oldest of the prices' times, and whether an
+// Instrument has no price and is valued from its latest Mark instead.
+export interface ProvisionalLabel {
+  readonly oldestPriceAt: string;
+  readonly someAtMark: boolean;
 }
 
 // One Open Trade as the list presents it (D2 A32): factual Position and entry figures, with the
@@ -284,7 +281,9 @@ export interface OpenCurrentEvaluation {
   readonly evaluation: TradeEvaluation;
   readonly datedLine?: DatedLine;
   // Present when `evaluation` is valued from Provisional Prices (A346); the Mark and the rest stay Mark-based.
-  readonly provisional?: ProvisionalFigures;
+  readonly provisionalLabel?: ProvisionalLabel;
+  // Present while `evaluation` is valued from Provisional Prices: the Stop-to-Target meter's reading from the prices, with the last close's result as its earlier one.
+  readonly meter?: MeterReading;
   // Present while `evaluation` is valued from Provisional Prices: each Instrument's Provisional Price less the newest completed session's Mark (T11.36-D11);
   // an Instrument with none has no entry. On Marks alone the Replay's `change` gives the Marks table's Change.
   readonly change?: readonly InstrumentChange[];
@@ -534,7 +533,7 @@ function openLotsAverageOf(derived: DerivedTradeState): Rational | undefined {
   return openQuantity.compare(Rational.of(0n)) === 0 ? undefined : sum(lots.map((lot) => lot.quantity.mul(lot.price))).div(openQuantity);
 }
 
-function openItem(summary: RecordSummary, analysis: TradeAnalysisRecord, derived: DerivedTradeState, labels: Labels, expected: ExpectedMark, evaluation: TradeEvaluation, settlement: readonly SettlementItem[], datedLine: DatedLine | undefined, provisional?: ProvisionalFigures): Omit<OpenTradeItem, 'attention' | 'meter'> {
+function openItem(summary: RecordSummary, analysis: TradeAnalysisRecord, derived: DerivedTradeState, labels: Labels, expected: ExpectedMark, evaluation: TradeEvaluation, settlement: readonly SettlementItem[], datedLine: DatedLine | undefined, provisionalLabel?: ProvisionalLabel): Omit<OpenTradeItem, 'attention' | 'meter'> {
   // The signed open quantity at the quantity-weighted Open Lot price.
   const lots = derived.positions.flatMap((p) => p.openLots);
   const openQuantity = sum(lots.map((lot) => lot.quantity));
@@ -569,7 +568,7 @@ function openItem(summary: RecordSummary, analysis: TradeAnalysisRecord, derived
       conditions: evaluation.conditions,
       atEntry: evaluation.atEntry,
       ...optional('datedLine', datedLine),
-      ...optional('provisional', provisional),
+      ...optional('provisionalLabel', provisionalLabel),
     },
     settlement,
   };
@@ -585,13 +584,12 @@ function incoherentAttention(findings: readonly IncoherentFact[]): Attention {
 const underlyingAcknowledgedOf = (evaluation: TradeEvaluation): true | undefined =>
   evaluation.instruments.some((entry) => entry.standing === 'UnderlyingOnly' && entry.price.kind === 'None' && entry.price.reason === 'AcknowledgedUnavailable') ? true : undefined;
 
-// What labels the figures while `current` is valued from Provisional Prices (it is then not `marks`): read from each Instrument's entry, until the view's figures are replaced.
-function provisionalFiguresOf(current: TradeEvaluation, marks: TradeEvaluation): ProvisionalFigures | undefined {
+// What labels the figures while `current` is valued from Provisional Prices (it is then not `marks`), from each Instrument's entry.
+function provisionalLabelOf(current: TradeEvaluation, marks: TradeEvaluation): ProvisionalLabel | undefined {
   if (current === marks) return undefined;
-  const prices = current.instruments.flatMap(({ instrument, price }) => (price.kind === 'ProvisionalPrice' ? [{ instrumentKey: instrumentKey(instrument), price: price.price, observedAt: price.observedAt }] : []));
-  const markValued = current.instruments.filter(({ price }) => price.kind !== 'ProvisionalPrice').map(({ instrument }) => instrumentKey(instrument));
-  const pricesAt = prices.map((p) => p.observedAt).reduce((oldest, at) => (Temporal.Instant.compare(at, oldest) < 0 ? at : oldest));
-  return { markValued, prices, pricesAt };
+  const times = current.instruments.flatMap(({ price }) => (price.kind === 'ProvisionalPrice' ? [price.observedAt] : []));
+  const oldestPriceAt = times.reduce((oldest, at) => (Temporal.Instant.compare(at, oldest) < 0 ? at : oldest));
+  return { oldestPriceAt, someAtMark: current.instruments.some(({ price }) => price.kind !== 'ProvisionalPrice') };
 }
 
 // The Open list's default order: the Review's attention order at the current Expected Mark Date (A262).
@@ -900,18 +898,19 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
           return { binding, view };
         }
         const { current: shown, marks, settlement, frame, datedLine } = valuation;
-        const provisional = provisionalFiguresOf(shown, marks);
+        const provisionalLabel = provisionalLabelOf(shown, marks);
         const current: OpenCurrentEvaluation = {
           // After its expiration date an option requires no Mark, so the module reads none and Detail reports none missing (A110, as the Review does).
           ...expectedMarkOf(session, frame),
           ...optional('underlyingAcknowledged', underlyingAcknowledgedOf(marks)),
           // The figures are Valuation's `current`: the provisional valuation's when Market Data holds a price for the Trade; the Mark and the rest stay Mark-based.
           evaluation: shown,
-          ...optional('provisional', provisional && { ...provisional, ...optional('meter', meter(shown, { tradingDate: session.tradingDate, evaluation: marks })) }),
-          ...optional('change', provisional && provisionalChangesOf(shown, marks)),
+          ...optional('provisionalLabel', provisionalLabel),
+          ...optional('meter', provisionalLabel && meter(shown, { tradingDate: session.tradingDate, evaluation: marks })),
+          ...optional('change', provisionalLabel && provisionalChangesOf(shown, marks)),
           ...optional('datedLine', datedLine),
           // Provisional Prices value the Trade now, so no first Marks are awaited.
-          ...optional('firstMarksDue', provisional ? undefined : firstMarksDueOf(session, marks, datedLine, settlement)),
+          ...optional('firstMarksDue', provisionalLabel ? undefined : firstMarksDueOf(session, marks, datedLine, settlement)),
           ...optional('noLotsAfterMarks', noLotsAfterMarksOf(marks, datedLine)),
         };
         // The closes behind a Debt's due status come from the frame read; with none (after expiration, or no Position), from Market Data's frame for the Underlying.
@@ -1005,7 +1004,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
             // A provisional row's meter reads the price, with the last close (the Expected Mark Date's Mark-based result) as its earlier reading.
             const rowMeter = meter(valuation.current, valuation.current !== valuation.marks ? { tradingDate: session.tradingDate, evaluation: valuation.marks } : before);
             return {
-              ...openItem(summary, analysis, valuation.state, labelsOf(summary), expectedMarkOf(session, valuation.frame), valuation.current, valuation.settlement, valuation.datedLine, provisionalFiguresOf(valuation.current, valuation.marks)),
+              ...openItem(summary, analysis, valuation.state, labelsOf(summary), expectedMarkOf(session, valuation.frame), valuation.current, valuation.settlement, valuation.datedLine, provisionalLabelOf(valuation.current, valuation.marks)),
               attention: attentionOf(valuation.state, valuation.marks, valuation.state.findings, lastActions.get(summary.tradeId)),
               meter: rowMeter,
             };

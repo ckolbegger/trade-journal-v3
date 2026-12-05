@@ -250,8 +250,8 @@ describe('Conditions card: the meter (P130)', () => {
 
   it('should read the meter from the provisional valuation when the Detail holds one, not the replay Mark-based reading', () => {
     const view = os2(TUESDAY);
-    const provisional = { markValued: [], prices: [], pricesAt: '2026-10-13T14:00:00Z', meter: reading({ now: value({ pnl: whole(-251n), zone: 'PastStop' as const, pastBy: { dollars: whole(50n), r: Rational.of(1n, 4n), crossed: true } }) }) };
-    const withPrice: OpenTradeDetail = { ...view, current: { ...view.current, provisional } };
+    const provisional = { provisionalLabel: { oldestPriceAt: '2026-10-13T14:00:00Z', someAtMark: false }, meter: reading({ now: value({ pnl: whole(-251n), zone: 'PastStop' as const, pastBy: { dollars: whole(50n), r: Rational.of(1n, 4n), crossed: true } }) }) };
+    const withPrice: OpenTradeDetail = { ...view, current: { ...view.current, ...provisional } };
     const container = renderWith(withPrice, reading());
     const meter = within(container).getByRole('img');
     expect(meter.getAttribute('aria-label')).toMatch(/^P&L −\$251.00, past the Stop by \$50.00/);

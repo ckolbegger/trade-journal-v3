@@ -35,6 +35,11 @@ const CALL_KEY = instrumentKey(XYZ_CALL);
 const containing = (fields: object): unknown => expect.objectContaining(fields);
 const value = (v: Rational) => ({ kind: 'Value', value: v });
 
+// Each Instrument's entry in a Detail's current evaluation, split by the price it used: the Provisional Prices with their times, and the keys valued from a Mark.
+const provisionalPricesOf = (detail: OpenTradeDetail) =>
+  detail.current.evaluation.instruments.flatMap(({ instrument, price }) => (price.kind === 'ProvisionalPrice' ? [{ instrumentKey: instrumentKey(instrument), price: price.price, observedAt: price.observedAt }] : []));
+const markValuedOf = (detail: OpenTradeDetail) => detail.current.evaluation.instruments.filter(({ price }) => price.kind !== 'ProvisionalPrice').map(({ instrument }) => instrumentKey(instrument));
+
 // The book of a session in progress: the real stack, with one pricing-enabled Market Data shared by the views and by the press.
 async function world(now = NOON) {
   const stack = await reviewStack(now);
@@ -152,7 +157,8 @@ describe('the provisional valuation of the Open list and Trade Detail (T11.25)',
     await fallback.press([[CALL_KEY, '2.50', '2026-10-13T15:41:00Z']]);
     const [priced] = await fallback.openItems();
     expect(priced!.current.remainingOpenPnl).toEqual(value(Rational.of(9870n, 100n)));
-    expect(priced!.current.provisional?.markValued).toEqual(['XYZ']);
+    expect(priced!.current.provisionalLabel?.someAtMark).toBe(true);
+    expect(markValuedOf(await fallback.detailOf(priced!.tradeId))).toEqual(['XYZ']);
     // The Underlying's condition reads its Monday Mark, dated today.
     for (const condition of priced!.current.conditions) {
       expect(condition.result).toEqual({ kind: 'Value', value: containing({ underlying: expect.anything() as unknown, evidence: containing({ date: TUESDAY }) }) });
@@ -165,7 +171,8 @@ describe('the provisional valuation of the Open list and Trade Detail (T11.25)',
     await missing.press([['XYZ', '49.00', '2026-10-13T15:40:00Z']]);
     const [unpriced] = await missing.openItems();
     const unavailable = { kind: 'Unavailable', reason: 'MarkMissing', instrument: XYZ_CALL, date: TUESDAY };
-    expect(unpriced!.current.provisional?.markValued).toEqual([CALL_KEY]);
+    expect(unpriced!.current.provisionalLabel?.someAtMark).toBe(true);
+    expect(markValuedOf(await missing.detailOf(unpriced!.tradeId))).toEqual([CALL_KEY]);
     expect(unpriced!.current.markResolution).toEqual({ kind: 'Missing', stale: containing({ tradingDate: '2026-10-09', price: '2' }) });
     expect(unpriced!.current.remainingOpenPnl).toEqual(unavailable);
     expect(unpriced!.current.currentMarkedPnl).toEqual(unavailable);
@@ -185,18 +192,17 @@ describe('the provisional valuation of the Open list and Trade Detail (T11.25)',
     const items = await book.openItems();
 
     const row = items.find((i) => i.underlying === 'XYZ')!;
-    expect(row.current.provisional).toEqual({
-      pricesAt: '2026-10-13T15:20:00Z',
-      markValued: [],
-      prices: [
-        { instrumentKey: CALL_KEY, price: '2.50', observedAt: '2026-10-13T15:41:00Z' },
-        { instrumentKey: 'XYZ', price: '53.00', observedAt: '2026-10-13T15:20:00Z' },
-      ],
-    });
+    expect(row.current.provisionalLabel).toEqual({ oldestPriceAt: '2026-10-13T15:20:00Z', someAtMark: false });
+    const rowDetail = await book.detailOf(row.tradeId);
+    expect(markValuedOf(rowDetail)).toEqual([]);
+    expect(provisionalPricesOf(rowDetail)).toEqual([
+      { instrumentKey: CALL_KEY, price: '2.50', observedAt: '2026-10-13T15:41:00Z' },
+      { instrumentKey: 'XYZ', price: '53.00', observedAt: '2026-10-13T15:20:00Z' },
+    ]);
     // The other row is exactly as before the press, with no label.
     const other = items.find((i) => i.underlying === 'ABC')!;
     expect(other.current).toEqual(markBased.current);
-    expect(other.current).not.toHaveProperty('provisional');
+    expect(other.current).not.toHaveProperty('provisionalLabel');
   });
 
   it('should give a Stop or Target crossed at a Provisional Price its crossed status, and record no Deviation', async () => {
@@ -261,14 +267,16 @@ describe('the provisional valuation of the Open list and Trade Detail (T11.25)',
     expect(detail.current.evaluation.currentMarkedPnl).toEqual(value(Rational.of(-301n)));
     expect(detail.current.evaluation.currentMarkedPnl).toEqual(row.current.currentMarkedPnl);
     expect(detail.current.evaluation.conditions[0]).toEqual(containing({ role: 'Stop', result: { kind: 'Value', value: containing({ status: 'Breached' }) } }));
-    expect(detail.current.provisional).toEqual(containing({ pricesAt: '2026-10-13T15:40:00Z', markValued: [], prices: [{ instrumentKey: 'XYZ', price: '47.00', observedAt: '2026-10-13T15:40:00Z' }] }));
+    expect(detail.current.provisionalLabel).toEqual({ oldestPriceAt: '2026-10-13T15:40:00Z', someAtMark: false });
+    expect(markValuedOf(detail)).toEqual([]);
+    expect(provisionalPricesOf(detail)).toEqual([{ instrumentKey: 'XYZ', price: '47.00', observedAt: '2026-10-13T15:40:00Z' }]);
     // The meter reads the price too (T11.36-B3): the P&L at 47.00, past the Stop, with Monday's Mark-based result as the earlier reading.
-    expect(detail.current.provisional?.meter).toEqual(containing({ now: { kind: 'Value', value: containing({ pnl: Rational.of(-301n), zone: 'PastStop' }) }, previous: containing({ tradingDate: MONDAY, pnl: Rational.of(199n) }) }));
+    expect(detail.current.meter).toEqual(containing({ now: { kind: 'Value', value: containing({ pnl: Rational.of(-301n), zone: 'PastStop' }) }, previous: containing({ tradingDate: MONDAY, pnl: Rational.of(199n) }) }));
     // Monday's Mark stays the Mark it is, and a Trade with no price keeps Mark-based figures and no label.
     expect(detail.current).toEqual(containing({ expectedMarkDate: MONDAY, markResolution: containing({ kind: 'Available', mark: containing({ price: '52' }) }) }));
     const other = await book.detailOf(abc.tradeId);
     expect(other.current.evaluation.currentMarkedPnl).toEqual(value(Rational.of(99n)));
-    expect(other.current).not.toHaveProperty('provisional');
+    expect(other.current).not.toHaveProperty('provisionalLabel');
   });
 
   it("should keep the Underlying's Mark acknowledged unavailable on Trade Detail while a Provisional Price values the Underlying, T10P.13-B1", async () => {
@@ -300,12 +308,12 @@ describe('the provisional valuation of the Open list and Trade Detail (T11.25)',
     await book.press([['XYZ', '49.00', '2026-10-13T15:40:00Z']]);
     const detail = await book.detailOf(trade.tradeId);
     expect(detail.current.evaluation.currentMarkedPnl).toEqual(value(Rational.of(-101n)));
-    expect(detail.current.provisional).toBeDefined();
+    expect(detail.current.provisionalLabel).toBeDefined();
     expect(detail.current).not.toHaveProperty('firstMarksDue');
     // A Trade with no Provisional Price keeps its first Marks due, unlabelled.
     const unpriced = await book.detailOf(other.tradeId);
     expect(unpriced.current.firstMarksDue).toBe(before.current.firstMarksDue);
-    expect(unpriced.current).not.toHaveProperty('provisional');
+    expect(unpriced.current).not.toHaveProperty('provisionalLabel');
   });
 
   it('should leave the evidence binding unchanged and add no stored read', async () => {
@@ -326,8 +334,8 @@ describe('the provisional valuation of the Open list and Trade Detail (T11.25)',
 
     // The figures did change, yet the Workspace binding, the Market Data snapshot and every request made are the same.
     if (listAfter.result.kind !== 'Ready' || listBefore.result.kind !== 'Ready' || detailAfter.result.kind !== 'Ready' || detailBefore.result.kind !== 'Ready') throw new Error('expected Ready');
-    expect((listAfter.result.view.items as readonly OpenTradeItem[]).every((i) => i.current.provisional !== undefined)).toBe(true);
-    expect((detailAfter.result.view as OpenTradeDetail).current.provisional).toBeDefined();
+    expect((listAfter.result.view.items as readonly OpenTradeItem[]).every((i) => i.current.provisionalLabel !== undefined)).toBe(true);
+    expect((detailAfter.result.view as OpenTradeDetail).current.provisionalLabel).toBeDefined();
     expect(listAfter.result.binding).toEqual(listBefore.result.binding);
     expect(detailAfter.result.binding).toEqual(detailBefore.result.binding);
     expect(listBefore.requests.length).toBeGreaterThan(0);
@@ -355,8 +363,8 @@ describe('the provisional valuation of the Open list and Trade Detail (T11.25)',
     expect(after!.current).toEqual(containing({ expectedMarkDate: TUESDAY, currentMarkedPnl: value(Rational.of(99n)) }));
     expect(detail.current).toEqual(containing({ expectedMarkDate: TUESDAY }));
     expect(detail.current.evaluation.currentMarkedPnl).toEqual(value(Rational.of(99n)));
-    expect(after!.current).not.toHaveProperty('provisional');
-    expect(detail.current).not.toHaveProperty('provisional');
+    expect(after!.current).not.toHaveProperty('provisionalLabel');
+    expect(detail.current).not.toHaveProperty('provisionalLabel');
   });
 });
 
@@ -469,9 +477,9 @@ describe('the meter, built once (design 5.2)', () => {
     const detail = await book.detailOf(tradeId);
     const row = (await book.openItems()).find((i) => i.tradeId === tradeId)!;
 
-    expect(detail.current.provisional?.meter).toBeDefined();
-    expect(detail.current.provisional?.meter?.previous?.tradingDate).toBe(MONDAY);
-    expect(row.meter).toEqual(detail.current.provisional!.meter);
+    expect(detail.current.meter).toBeDefined();
+    expect(detail.current.meter?.previous?.tradingDate).toBe(MONDAY);
+    expect(row.meter).toEqual(detail.current.meter);
   });
 
   it("should read current against the caller's session-before evaluation on Marks alone (Detail's Replay and the Open list agree)", async () => {

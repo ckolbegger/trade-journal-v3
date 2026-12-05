@@ -235,7 +235,7 @@ function TradeDetailOf({ facade, timeZone, onDirtyChange }: TradeDetailProps) {
         railNotes={
           <>
             {holdsInstruments(state.view) && <LatestPricesButton latest={prices} />}
-            {provisionalOf(state.view) && <p className="provisional-line">{pricesAtLine(provisionalOf(state.view)!.pricesAt, timeZone)}</p>}
+            {provisionalLabelOf(state.view) && <p className="provisional-line">{pricesAtLine(provisionalLabelOf(state.view)!.oldestPriceAt, timeZone)}</p>}
           </>
         }
         facade={facade}
@@ -266,7 +266,7 @@ function heldKeys(view: TradeDetailView): readonly string[] {
 }
 
 // What labels a Detail valued from Provisional Prices; only an Open Detail has it (a Closed one has no current figures).
-const provisionalOf = (view: TradeDetailView) => ('current' in view && 'provisional' in view.current ? view.current.provisional : undefined);
+const provisionalLabelOf = (view: TradeDetailView) => ('current' in view && 'provisionalLabel' in view.current ? view.current.provisionalLabel : undefined);
 
 // Only an Open Detail holds an Instrument to price: a Planned, Closed or incoherent one has none, and a Settlement Due one holds only expired contracts.
 const holdsInstruments = (view: TradeDetailView): boolean => 'positionChanges' in view && 'current' in view && !('terminalDisposition' in view) && view.settlement.length === 0;

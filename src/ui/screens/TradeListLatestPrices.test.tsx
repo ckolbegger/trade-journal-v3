@@ -95,13 +95,13 @@ describe('Get latest prices', () => {
 });
 
 // A row valued from Provisional Prices (T11.25): its figures are already the provisional ones, with the prices' time.
-const provisionalRow = <T extends { readonly underlying: string; readonly current: object }>(item: T, pricesAt: string, pnl: bigint, markValued: readonly string[] = []) => ({
+const provisionalRow = <T extends { readonly underlying: string; readonly current: object }>(item: T, oldestAt: string, pnl: bigint, someAtMark = false) => ({
   ...item,
   current: {
     ...item.current,
     currentMarkedPnl: { kind: 'Value', value: Rational.of(pnl, 100n) },
     currentMarkedPnlInPlanR: { kind: 'Unavailable', reason: 'NoPlanR' },
-    provisional: { markValued, prices: [{ instrumentKey: item.underlying, price: '52', observedAt: pricesAt }], pricesAt },
+    provisionalLabel: { oldestPriceAt: oldestAt, someAtMark },
   },
 });
 const rowOf = (underlying: string) => within(screen.getByRole('table', { name: 'Open Trades' })).getByRole('link', { name: underlying }).closest('tr')!;
@@ -284,7 +284,7 @@ describe('after a press', () => {
     cleanup();
 
     // A row valued from its last Mark says which: beside its P&L, in both of its places; a row valued from a price says nothing.
-    const marked = provisionalRow({ ...stock, current: { ...stock.current, expectedMarkDate: '2026-11-27' } }, '2026-10-13T19:15:00Z', 12345n, ['ABC']);
+    const marked = provisionalRow({ ...stock, current: { ...stock.current, expectedMarkDate: '2026-11-27' } }, '2026-10-13T19:15:00Z', 12345n, true);
     const priced = provisionalRow({ ...stock, tradeId: 'trade-def', underlying: 'DEF' }, '2026-10-13T19:15:00Z', 500n);
     openList([marked, priced]);
     await ready();
@@ -364,7 +364,7 @@ describe('a Mark missing under provisional figures', () => {
   it('should name the Expected Mark Date, not the open session, in the Mark missing words of a provisional row', () => {
     // The contract has no price and no Monday Mark: the provisional valuation says it is missing "today", while the Mark missing is Monday's.
     const unavailable = { kind: 'Unavailable', reason: 'MarkMissing', instrument: { kind: 'Stock', symbol: 'ABC' }, date: '2026-10-13' };
-    const row = provisionalRow({ ...stock, current: { ...stock.current, expectedMarkDate: '2026-10-12', currentMarkedPnl: unavailable } }, '2026-10-13T19:15:00Z', 0n, ['ABC']);
+    const row = provisionalRow({ ...stock, current: { ...stock.current, expectedMarkDate: '2026-10-12', currentMarkedPnl: unavailable } }, '2026-10-13T19:15:00Z', 0n, true);
     const provisional = { ...row, current: { ...row.current, currentMarkedPnl: unavailable } };
     expect(openRowsOf([provisional] as never, 'America/New_York').rows[0]![3]).toBe('Mark missing: ABC, Mon Oct 12 · mark as of Oct 12 · provisional');
   });
@@ -372,7 +372,7 @@ describe('a Mark missing under provisional figures', () => {
 
 describe('after a reload or the session completes', () => {
   it('should show the Mark-based figures again after a reload and once the session completes', async () => {
-    const priced = provisionalRow(stock, '2026-10-13T19:15:00Z', 12345n, ['ABC']);
+    const priced = provisionalRow(stock, '2026-10-13T19:15:00Z', 12345n, true);
     const facade = openList([{ ...priced, current: { ...priced.current, expectedMarkDate: '2026-10-12' } }]);
     await ready();
     expect(screen.getByText('Prices at 3:15 PM · provisional')).toBeTruthy();

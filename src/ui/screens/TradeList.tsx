@@ -239,7 +239,7 @@ function OpenList({
   }
   const items = state.items as readonly (OpenTradeItem | IncoherentOpenTradeItem)[];
   // W157's line carries the latest time of the rows valued from Provisional Prices; a row with none keeps its Mark-based figures and no label (T11.36-B6).
-  const pricesAt = items.flatMap((item) => ('current' in item && item.current.provisional ? [item.current.provisional.pricesAt] : [])).sort().at(-1);
+  const latestAt = items.flatMap((item) => ('current' in item && item.current.provisionalLabel ? [item.current.provisionalLabel.oldestPriceAt] : [])).sort().at(-1);
   if (items.length === 0) {
     return (
       <section className="card empty">
@@ -255,7 +255,7 @@ function OpenList({
       <LatestPricesButton latest={latest} />
       {state.rereadFailed && <p role="status">Couldn't refresh the list. These are the earlier figures.</p>}
       <p className="list-order">In the Review's order</p>
-      {pricesAt && <p className="provisional-line">{pricesAtLine(pricesAt, timeZone)}</p>}
+      {latestAt && <p className="provisional-line">{pricesAtLine(latestAt, timeZone)}</p>}
       {/* The columns scroll inside their own focusable region on a narrow screen (Underlying pinned), never the page. */}
     <div className="table-scroll" role="region" aria-label="Open Trades" tabIndex={0}>
       <table className="trades">
@@ -342,15 +342,15 @@ const datedLineText = (datedLine: NonNullable<Current['datedLine']>, timeZone: s
 
 // A Mark missing under provisional figures names the Expected Mark Date, not the open session the provisional valuation is dated (T11.36-B5).
 function markPnlOf(current: Current): Current['currentMarkedPnl'] {
-  const { currentMarkedPnl: pnl, provisional, expectedMarkDate } = current;
-  return provisional && expectedMarkDate && pnl.kind === 'Unavailable' && isMarkMissing(pnl) ? { ...pnl, date: expectedMarkDate } : pnl;
+  const { currentMarkedPnl: pnl, provisionalLabel, expectedMarkDate } = current;
+  return provisionalLabel && expectedMarkDate && pnl.kind === 'Unavailable' && isMarkMissing(pnl) ? { ...pnl, date: expectedMarkDate } : pnl;
 }
 
 // W178: a figure valued from provisional prices that has an Instrument with no current price names the Mark it uses instead.
-const markNote = (current: Current): string => (current.provisional?.markValued.length && current.expectedMarkDate ? ` · ${markAsOf(current.expectedMarkDate)}` : '');
+const markNote = (current: Current): string => (current.provisionalLabel?.someAtMark && current.expectedMarkDate ? ` · ${markAsOf(current.expectedMarkDate)}` : '');
 
 // A row valued from Provisional Prices says so beside its figure, so its accessible name does too; a row with no price says nothing (T11.36-B6).
-const provisionalWord = (current: Current): string => (current.provisional ? ' · provisional' : '');
+const provisionalWord = (current: Current): string => (current.provisionalLabel ? ' · provisional' : '');
 
 // Current Marked Trade P&L: the figure, or in its place the words for what is missing; the Mark missing
 // words link to this Trade's own card in the Review (A161). The dated line's P&L follows, labelled with its date.

@@ -3,7 +3,7 @@
 // none after the session completes; after the close a close-stamped quote is saved and an earlier one is not.
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Application } from '../../../src/app/compose.ts';
-import { instrumentKey } from '../../../src/domain/instrument/index.ts';
+import { instrumentKey, type Instrument } from '../../../src/domain/instrument/index.ts';
 import { Rational } from '../../../src/domain/values/index.ts';
 import type { OpenTradeItem } from '../../../src/coordinators/trade-views/index.ts';
 import { exportBackup, linesOf, manifestOf } from '../d8/support.ts';
@@ -61,6 +61,13 @@ async function detailOf(app: Application, tradeId: string) {
   return result;
 }
 
+// The Provisional Prices a Detail's evaluation used, from each Instrument's entry, with their times.
+async function provisionalPricesOf(app: Application, tradeId: string) {
+  const { view } = await detailOf(app, tradeId);
+  const { instruments } = (view as unknown as { current: { evaluation: { instruments: { instrument: Instrument; price: { kind: string; price?: string; observedAt?: string } }[] } } }).current.evaluation;
+  return instruments.flatMap(({ instrument, price }) => (price.kind === 'ProvisionalPrice' ? [{ instrumentKey: instrumentKey(instrument), price: price.price, observedAt: price.observedAt }] : []));
+}
+
 async function reviewOf(app: Application, asOf: string) {
   const opened = await app.DailyReview.open({ date: { kind: 'LatestCompleted' }, asOf });
   if (opened.kind !== 'Ready') throw new Error(`open: ${opened.kind}`);
@@ -90,8 +97,8 @@ describe('I11.11 A Provisional Price is never recorded', () => {
     const detailBefore = await detailOf(w.app, w.seeded.stock);
     expect(w.emulator.calls.length).toBe(asked);
     // Without a price the Detail has no provisional valuation, so no meter reading of its own.
-    expect((detailBefore.view as unknown as { current: { provisional?: unknown } }).current.provisional).toBeUndefined();
-    expect(before.every((i) => i.current.provisional === undefined)).toBe(true);
+    expect((detailBefore.view as unknown as { current: { provisionalLabel?: unknown } }).current.provisionalLabel).toBeUndefined();
+    expect(before.every((i) => i.current.provisionalLabel === undefined)).toBe(true);
     expect(stockOf(before, w.seeded.stock).current.conditions[0]).toMatchObject({ role: 'Stop', result: { kind: 'Value', value: { status: 'Active' } } });
 
     const pressed = await press(w.app, TUESDAY_NOON);
@@ -105,11 +112,12 @@ describe('I11.11 A Provisional Price is never recorded', () => {
     const items = await openItems(w.app);
     const stock = stockOf(items, w.seeded.stock);
     // Labelled provisional with the time of its price, dated today, with the Stop crossed and Monday's Mark still the Mark.
-    expect(stock.current.provisional).toEqual({ pricesAt: STOCK_PRICED_AT, markValued: [], prices: [{ instrumentKey: 'XYZ', price: '47', observedAt: STOCK_PRICED_AT }] });
+    expect(stock.current.provisionalLabel).toEqual({ oldestPriceAt: STOCK_PRICED_AT, someAtMark: false });
+    expect(await provisionalPricesOf(w.app, w.seeded.stock)).toEqual([{ instrumentKey: 'XYZ', price: '47', observedAt: STOCK_PRICED_AT }]);
     expect(stock.current.conditions[0]).toMatchObject({ role: 'Stop', result: { kind: 'Value', value: { status: 'Breached' } } });
     const call = stockOf(items, w.seeded.call);
-    expect(call.current.provisional?.pricesAt).toBe(STOCK_PRICED_AT);
-    expect(call.current.provisional?.prices.map((p) => [p.instrumentKey, p.price])).toEqual(expect.arrayContaining([[CALL, '2.5'], ['XYZ', '47']]) as unknown);
+    expect(call.current.provisionalLabel?.oldestPriceAt).toBe(STOCK_PRICED_AT);
+    expect((await provisionalPricesOf(w.app, w.seeded.call)).map((p) => [p.instrumentKey, p.price])).toEqual(expect.arrayContaining([[CALL, '2.5'], ['XYZ', '47']]) as unknown);
     // The figures are the prices' own. The stock: 100 shares bought at 50.00 with a 1.00 fee, priced 47.00, 1R 250: 100 x (47 - 50) - 1 = -301; the Stop 47.50 is crossed so nothing
     // more is at risk to it; the whole 4700 is worst case; the Target 56.00 is 100 x (56 - 47) = 900 away.
     const value = (n: bigint, d = 1n) => ({ kind: 'Value', value: Rational.of(n, d) });
@@ -135,9 +143,9 @@ describe('I11.11 A Provisional Price is never recorded', () => {
     expect(stockOf(before, w.seeded.stock).current.markResolution).toMatchObject({ kind: 'Available', mark: { price: '52' } });
     expect(stockOf(before, w.seeded.call).current.markResolution).toMatchObject({ kind: 'Available', mark: { price: '2.1' } });
     // Trade Detail shows the same prices and the same crossed Stop.
-    const detail = (await detailOf(w.app, w.seeded.stock)).view as unknown as { current: { provisional: { meter?: unknown }; evaluation: { conditions: unknown[] } } };
-    const { meter, ...detailFigures } = detail.current.provisional;
-    expect(detailFigures).toEqual(stock.current.provisional);
+    const detail = (await detailOf(w.app, w.seeded.stock)).view as unknown as { current: { provisionalLabel: unknown; meter?: unknown; evaluation: { conditions: unknown[] } } };
+    const { meter } = detail.current;
+    expect(detail.current.provisionalLabel).toEqual(stock.current.provisionalLabel);
     // The Detail's meter reads the prices too: the P&L at 47.00, past the Stop, with Monday's Mark-based 199 as the earlier reading.
     expect(meter).toMatchObject({ now: { kind: 'Value', value: { pnl: Rational.of(-301n), zone: 'PastStop' } }, previous: { pnl: Rational.of(199n) } });
     expect(detail.current.evaluation.conditions[0]).toMatchObject({ role: 'Stop', result: { kind: 'Value', value: { status: 'Breached' } } });
@@ -156,7 +164,7 @@ describe('I11.11 A Provisional Price is never recorded', () => {
 
     await press(w.app, TUESDAY_NOON);
     // The press moved the figures, so the unchanged stores below are not a press that did nothing.
-    expect(stockOf(await openItems(w.app), w.seeded.stock).current.provisional).toBeDefined();
+    expect(stockOf(await openItems(w.app), w.seeded.stock).current.provisionalLabel).toBeDefined();
 
     expect(await dumpAll(w.d.factory)).toEqual(dumpBefore);
     expect((await detailOf(w.app, w.seeded.stock)).binding).toEqual(detailBefore.binding);
@@ -179,13 +187,13 @@ describe('I11.11 A Provisional Price is never recorded', () => {
     quote(w);
     const before = await openItems(w.app);
     await press(w.app, TUESDAY_NOON);
-    expect(stockOf(await openItems(w.app), w.seeded.stock).current.provisional).toBeDefined();
+    expect(stockOf(await openItems(w.app), w.seeded.stock).current.provisionalLabel).toBeDefined();
 
     w.app.persistence.close();
     const reloaded = track(w.emulator, await launchWith(w.d, w.emulator));
 
     const after = await openItems(reloaded);
-    expect(after.every((i) => i.current.provisional === undefined)).toBe(true);
+    expect(after.every((i) => i.current.provisionalLabel === undefined)).toBe(true);
     expect(after).toEqual(before);
   });
 
@@ -203,18 +211,18 @@ describe('I11.11 A Provisional Price is never recorded', () => {
     if (saved.kind !== 'Saved') throw new Error(`save: ${saved.kind}`);
 
     await press(app, TUESDAY_NOON);
-    expect(stockOf(await openItems(app), stock).current.provisional).toBeDefined();
+    expect(stockOf(await openItems(app), stock).current.provisionalLabel).toBeDefined();
 
     // 4:31 PM New York: the close has passed and the session has completed.
     time.now = COMPLETED;
     const asked = w.emulator.calls.length;
-    expect(stockOf(await openItems(app), stock).current.provisional).toBeUndefined();
+    expect(stockOf(await openItems(app), stock).current.provisionalLabel).toBeUndefined();
     const late = await app.MarketData.recover({ context: { kind: 'Current', asOf: COMPLETED }, instruments: [{ instrumentKey: 'XYZ', earliestExposure: '2026-10-12T14:00:00Z' }] });
 
     expect(late).toMatchObject({ kind: 'Recovered' });
     expect(w.emulator.calls.length).toBe(asked);
     expect(late.kind === 'Recovered' && late.provisional?.length).toBeFalsy();
-    expect(stockOf(await openItems(app), stock).current.provisional).toBeUndefined();
+    expect(stockOf(await openItems(app), stock).current.provisionalLabel).toBeUndefined();
   });
 
   it('should not save a price fetched during the session: the next Review holds a Manual task for a quote stamped before the close', async () => {

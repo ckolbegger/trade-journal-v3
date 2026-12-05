@@ -102,7 +102,7 @@ function openProps(view: OpenTradeDetail, replay: MeterReplay | undefined, timeZ
   const waiting = view.current.firstMarksDue !== undefined;
   const conditions = evaluation.conditions.map((condition) => measuredItem(view, condition, waiting, view.current.datedLine));
   // Valued from prices, the page's meter reads them too, as the figures beside it do; otherwise the replay's Mark-based reading.
-  const reading = view.current.provisional?.meter ?? replay?.meter;
+  const reading = view.current.meter ?? replay?.meter;
   const meter = reading && meterProps(reading, 'detail', timeZone);
   // Awaiting its first Marks the card still carries the meter, its track dashed, above the rows and the note.
   if (waiting) return { ...(meter && { meter }), conditions, summary: [{ text: BEFORE_MARKS }] };

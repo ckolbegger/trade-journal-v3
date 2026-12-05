@@ -87,11 +87,13 @@ describe('Get latest prices on the Trade page', () => {
 
 // A Detail valued from Provisional Prices (T11.25): its figures are already the provisional ones, with the prices' time.
 const PRICES_AT = '2026-10-15T18:15:00Z';
-const provisionalDetail = (markValued: readonly string[] = [], expectedMarkDate?: string) => {
-  const view = thursday() as unknown as { current: object };
+const provisionalDetail = (atMark: readonly string[] = [], expectedMarkDate?: string) => {
+  const view = thursday() as unknown as { current: { evaluation: { instruments: readonly object[] } } };
+  // Each Instrument's entry names its price: a Provisional Price, or the Mark it is valued from.
+  const instruments = atMark.length > 0 ? view.current.evaluation.instruments : view.current.evaluation.instruments.map((entry) => ({ ...entry, price: { kind: 'ProvisionalPrice', price: '57.80', observedAt: PRICES_AT } }));
   return {
     ...view,
-    current: { ...view.current, ...(expectedMarkDate && { expectedMarkDate }), provisional: { markValued, prices: markValued.length > 0 ? [] : [{ instrumentKey: 'XYZ', price: '57.80', observedAt: PRICES_AT }], pricesAt: PRICES_AT }, change: markValued.length > 0 ? [] : [{ instrumentKey: 'XYZ', dollars: Rational.of(24n, 5n) }] },
+    current: { ...view.current, ...(expectedMarkDate && { expectedMarkDate }), evaluation: { ...view.current.evaluation, instruments }, provisionalLabel: { oldestPriceAt: PRICES_AT, someAtMark: atMark.length > 0 }, change: atMark.length > 0 ? [] : [{ instrumentKey: 'XYZ', dollars: Rational.of(24n, 5n) }] },
   } as unknown as TradeDetailView;
 };
 

@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { optionOpenDetail, type OptionFrames } from '../../../../tests/support/option-detail-fixtures.ts';
 import { OS_S1, OS2_S1 } from '../../../../tests/support/option-trade-fixtures.ts';
 import type { OpenTradeDetail, TradeDetailDebt, TradeDetailView } from '../../../app/types.ts';
-import { instrumentKey } from '../../../domain/instrument/index.ts';
+import { instrumentKey, type Instrument } from '../../../domain/instrument/index.ts';
 import { RuntimeContext } from '../../runtime.tsx';
 import { termValue, useFixedClock } from '../../screens/trade-detail/test-support.ts';
 import { NeedsYou } from './needs-you.tsx';
@@ -22,6 +22,10 @@ const TUESDAY: OptionFrames = { tradingDate: '2026-10-13', closeInstant: '2026-1
 const WEDNESDAY: OptionFrames = { tradingDate: '2026-10-14', closeInstant: '2026-10-14T20:00:00Z', contractMark: '3.70', underlyingMark: '43.20' };
 
 const os2 = (frames: OptionFrames): OpenTradeDetail => optionOpenDetail('O-S2', [OS2_S1], frames);
+
+// The view's entries with one Instrument's priced by a Provisional Price.
+const provisionalEntries = (view: OpenTradeDetail, instrument: Instrument, price: string, observedAt: string): OpenTradeDetail['current']['evaluation']['instruments'] =>
+  view.current.evaluation.instruments.map((entry) => (instrumentKey(entry.instrument) === instrumentKey(instrument) ? { ...entry, price: { kind: 'ProvisionalPrice' as const, price, observedAt } } : entry));
 
 // The card as the shell renders it: inside the router and the runtime, with the shell's own props.
 function renderCard(view: TradeDetailView, writable = true, extra: { onReflectNow?: (debtId: string) => void } = {}) {
@@ -75,8 +79,7 @@ describe('Needs you (W7)', () => {
   it("should call the price a provisional price, with the W157 label and time, when the crossed condition is valued from one", () => {
     const view = os2(WEDNESDAY);
     const leg = view.holdings.plannedLegs[0]!.instrument;
-    const prices = [{ instrumentKey: instrumentKey(leg), price: '3.70', observedAt: '2026-10-14T13:59:00Z' }];
-    const provisional: OpenTradeDetail = { ...view, current: { ...view.current, provisional: { markValued: [], prices, pricesAt: '2026-10-14T13:59:00Z' } } };
+    const provisional: OpenTradeDetail = { ...view, current: { ...view.current, evaluation: { ...view.current.evaluation, instruments: provisionalEntries(view, leg, '3.70', '2026-10-14T13:59:00Z') }, provisionalLabel: { oldestPriceAt: '2026-10-14T13:59:00Z', someAtMark: false } } };
     const card = renderCard(provisional)!;
     expect(within(card).getAllByRole('alert').map((alert) => alert.textContent)).toEqual(["Stop breached: the option's provisional price is $3.70 at 9:59 AM, at or above $3.60"]);
   });
@@ -116,14 +119,14 @@ describe('Needs you (W7)', () => {
   it('should name the Expected Mark Date, not the provisional valuation date, for a Mark missing after Get latest prices', () => {
     // Tuesday's Mark is missing and Wednesday's session is open: the provisional figures are dated Wednesday, the missing Mark is still Tuesday's.
     const view = os2({ ...TUESDAY, contractMark: undefined });
-    const prices = [{ instrumentKey: instrumentKey(view.holdings.plannedLegs[0]!.instrument), price: '1.80', observedAt: '2026-10-14T13:59:00Z' }];
+    const leg = view.holdings.plannedLegs[0]!.instrument;
     const provisional: OpenTradeDetail = {
       ...view,
       current: {
         ...view.current,
         expectedMarkDate: '2026-10-13',
-        evaluation: { ...view.current.evaluation, valuationDate: '2026-10-14' },
-        provisional: { markValued: [], prices, pricesAt: '2026-10-14T13:59:00Z' },
+        evaluation: { ...view.current.evaluation, valuationDate: '2026-10-14', instruments: provisionalEntries(view, leg, '1.80', '2026-10-14T13:59:00Z') },
+        provisionalLabel: { oldestPriceAt: '2026-10-14T13:59:00Z', someAtMark: false },
       },
     };
     const card = renderCard(provisional)!;

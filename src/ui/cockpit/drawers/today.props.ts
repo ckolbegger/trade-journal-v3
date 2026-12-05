@@ -80,8 +80,8 @@ function marksOf({ replay, timeZone }: TodayInput, view: OpenTradeDetail): Today
   const yesterday = sessionOn(columns?.yesterday);
   const cell = markCellOf(watched);
   // W157's price form, or beside an Instrument valued from its Mark (no current price) that Mark and its date (W178); otherwise the session's Mark.
-  const { provisional } = view.current;
-  const todayCell = (instrument: Instrument): string => (provisional && provisionalCellOf(view, provisional, instrument, timeZone)) || cell(instrument, today);
+  const { provisionalLabel } = view.current;
+  const todayCell = (instrument: Instrument): string => (provisionalLabel && provisionalCellOf(view, instrument, timeZone)) || cell(instrument, today);
   // A Change is given while a Provisional Price is Today's price (the Detail's), else on Marks alone (the replay's).
   const changes = view.current.change ?? replay.change;
   const change = (instrument: Instrument): string => {
@@ -95,22 +95,19 @@ function marksOf({ replay, timeZone }: TodayInput, view: OpenTradeDetail): Today
 }
 
 // The Today cell of an Instrument a provisional valuation covers: its Provisional Price with the price's time (W157), or the Mark it was valued from with its date (W178).
-function provisionalCellOf(view: OpenTradeDetail, provisional: NonNullable<OpenTradeDetail['current']['provisional']>, instrument: Instrument, timeZone: string): string | undefined {
-  const key = instrumentKey(instrument);
-  const watched = watchedOf(view);
-  const format = priceTextOf(watched);
-  const price = provisional.prices.find((p) => p.instrumentKey === key);
-  if (price) return `${format(instrument, price.price)} ${provisionalAt(price.observedAt, timeZone)}`;
+function provisionalCellOf(view: OpenTradeDetail, instrument: Instrument, timeZone: string): string | undefined {
+  const format = priceTextOf(watchedOf(view));
+  const price = entryOf(view.current.evaluation, instrument)?.price;
+  if (price?.kind === 'ProvisionalPrice') return `${format(instrument, price.price)} ${provisionalAt(price.observedAt, timeZone)}`;
   // The Mark the Instrument's entry gives: the contract's, or on an option Trade the Underlying's own.
-  const mark = markPriceOf(view.current.evaluation, instrument);
   const { expectedMarkDate } = view.current;
-  return provisional.markValued.includes(key) && mark !== undefined && expectedMarkDate ? `${format(instrument, mark)} · ${markAsOf(expectedMarkDate)}` : undefined;
+  return price?.kind === 'Mark' && expectedMarkDate ? `${format(instrument, price.price)} · ${markAsOf(expectedMarkDate)}` : undefined;
 }
 
-// The Mark an Instrument's entry gives; none when its entry names a Provisional Price or why there is no price.
-function markPriceOf(evaluation: OpenTradeDetail['current']['evaluation'], instrument: Instrument): string | undefined {
+// The price an Instrument's entry gives, a Provisional Price or a Mark; none when the entry says why there is no price.
+function currentPriceOf(evaluation: OpenTradeDetail['current']['evaluation'], instrument: Instrument): string | undefined {
   const price = entryOf(evaluation, instrument)?.price;
-  return price?.kind === 'Mark' ? price.price : undefined;
+  return price?.kind === 'Mark' || price?.kind === 'ProvisionalPrice' ? price.price : undefined;
 }
 
 // "Today, Thu Oct 15", or "Next session, Mon Oct 19" once the day's session has ended; no date outside session-policy coverage (A232).
@@ -241,11 +238,11 @@ function tracksOf({ replay, timeZone }: TodayInput, view: OpenTradeDetail): read
       return { label: `${money(lot.price)} · ${openedDate(opened, timeZone)}`, price: asNumber(lot.price) };
     }),
   );
-  const { evaluation, provisional } = view.current;
+  const { evaluation } = view.current;
   const symbol = view.plan.underlying;
   // The marker is the Provisional Price when the valuation has one for the Instrument, otherwise its Mark.
   const nowOf = (instrument: Instrument): string | undefined =>
-    provisional?.prices.find((p) => p.instrumentKey === instrumentKey(instrument))?.price ?? markPriceOf(evaluation, instrument);
+    currentPriceOf(evaluation, instrument);
   const below = (condition: (typeof evaluation.conditions)[number]) =>
     leg.instrument.kind === 'Option'
       ? conditionDirection(condition.role, condition.kind, { right: leg.instrument.right, side: leg.side }) === 'below'

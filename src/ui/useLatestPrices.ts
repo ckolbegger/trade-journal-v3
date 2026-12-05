@@ -31,7 +31,7 @@ export function priceAt(observedAt: string, timeZone: string | undefined): strin
 }
 
 // W157's line: the time of the oldest price.
-export const pricesAtLine = (pricesAt: string, timeZone: string | undefined): string => `Prices ${provisionalAt(pricesAt, timeZone)}`;
+export const pricesAtLine = (at: string, timeZone: string | undefined): string => `Prices ${provisionalAt(at, timeZone)}`;
 
 // W178: the Mark an Instrument without a current price is valued from, by its date as "mark as of Nov 27".
 export function markAsOf(date: string): string {
