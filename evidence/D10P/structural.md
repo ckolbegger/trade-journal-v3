@@ -588,3 +588,35 @@ ocr of T10P.21 (session d63fe587): complete, 5 files, 1 finding. `evidence/D10P/
 - T10P.16's stopped subagent was resumed with the ruling (SendMessage) instead of a fresh `tdd-task`, against "don't resume an old subagent". Its work is recorded above as T10P.16.
 
 **Suite run `t10p.21`** (at `3dbd1b82`; browser-auto `a4084fcc` chose the full tier: "first matching path since a4084fcc: e2e/d10p/meter-due.spec.ts"): unit 293 files / 3585 tests pass; integration 183 / 475 pass; browser-1 129 pass (6.8 m), browser-2 79 pass (4.9 m), browser-3 55 pass (3.9 m), browser-4 193 pass, 4 skipped (6.2 m), browser-5 77 pass (2.3 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
+
+## T10P.22 — The meter holds the expiration session's reading (Full)
+
+Commit `58aeae1d` (18 files). Base `124911dc`. New `src/coordinators/valuation/held.ts` (`heldMeter`, `heldDateOf`, `heldMeterOf`, `replayHeldMeter`, `sessionsAt`); `MeterReading.held?: { tradingDate }`; the meter's name and hover end "At expiration, Fri Nov 20." in place of "Up from … on …." (W187, O1 (a)), with no tick. Valid reds: the Mon Nov 23 case on the three screens; the A362 case (`held.test.ts`, `heldDateOf`); the meter label case (`meter.test.tsx`); the Tue Nov 24 case after the subagent mutated code it had written ahead of the case (a process note), giving a genuine red. **First-run passes, flagged:** the held empty track (`heldMeter` omits `held` when "now" isn't a figure; failed 1 of 4), no meter once the Expiration is recorded (the Closed return removed; failed 1 of 4), "one more date of Marks" (`sessionsAt` opens a session on every call; failed 1 of 2), "nothing more" (`sessionsAt` ignores the open session before; failed 1 of 2; request tallies measured with the held reading off and on), the TradeList held row (`meterProps` drops `held`; failed 1 of 44); restored. `d7/query-count.test.ts:100,104,106` changed as planned (`twoDates` gains one `meta.get` and one `observations.getAll`, for Fri 11-13); `TradeList.test.tsx:904-910` replaced by the held-row case, `:894-901` unchanged (A362); `e2e/d9/open-list.spec.ts` header comment only. Unit 2728 to 2730; integration 475 to 482; no snapshot changed. On screen: the held meter's name and hover, "P&L +$248.70, past the Target by $0.00. Stop −$351.30, Target +$248.70. At expiration, Fri Nov 20."; nothing shortened under P137. Browser: `e2e/d10p/held-reading.spec.ts` 3 pass (1280, 375, 320); the planned specs-to-run list 34 pass and six more grep hits 15 pass (per-file counts given); `d10p/meter-due` 4 and `d11/provisional` 4 rerun after the fix below.
+
+Main session's rulings (for the final report):
+- **A regression from T10P.15 and T10P.18, found and fixed here, red first:** on Mon 11:00 after "Get latest prices", a Trade holding an unsettled contract that expired the Friday before made `getTradeDetail` and `browseTrades` throw (`TypeError: Reduce of empty array` in `provisionalLabelOf`): `provisionalOf` derived at Monday, where nothing is left to price, and still gave a `current` apart from `marks`. Fix: `provisionalOf` gives none when nothing is left to price, so Monday's session reads Friday's Marks with nothing provisional, as on Saturday (consistent with Q5's answer). No earlier case or spec reached this state. Accepted; listed in the final report as a fix round.
+- **W187's label**: the meter shows no visible words (W51), and O1 (a) says the label "replaces the 'Up from … on …' sentence", so the held reading is named in the meter's name and hover. Accepted as the plan's reading; the lower-case label form has no place on screen.
+- **The open Review card's Now box** ("Now · Mon Nov 23") draws the held meter (Friday's marker at +$248.70, named "… At expiration, Fri Nov 20."), where it drew the empty track: the Review card's meter holds the reading as Q25 (a) says. Accepted; the gate's critic judges whether the box's heading misleads.
+- The A362 case sits in `held.test.ts` (on `heldDateOf`), not in the section's describe block. Accepted.
+
+## T10P.22
+
+ocr of T10P.22 (session 499bd5a1): complete, 17 files, 1 finding. `evidence/D10P/ocr/T10P.22-58aeae1d.json`.
+
+| Severity | Category | Location | Claim | Assessment | Outcome |
+|---|---|---|---|---|---|
+| medium | bug | `src/coordinators/valuation/held.ts:16-17` | `heldDateOf` looks back seven days from the expiration; `sessionDatesBetween` rejects the whole span when any date is outside the calendar's coverage, so a contract expiring in the first week of coverage (2024-01-01 to 2024-01-07) gets no held reading and keeps "Settlement Due" | Valid: `sessionsBetween` (`src/domain/session-policy/policy.ts`) returns NotCovered at the first uncovered day; coverage starts 2024-01-01 | bug task T10P.22-B1 (if such a Trade can be recorded today, decision 149) |
+
+T10P.22's review: the first ocr run (session f76129da) lost 4 of 17 items to a 504 gateway timeout (`ocr-usage-wait.sh` exited 0 on its first probe, so not usage); the rerun (session 499bd5a1, gpt-6.1-sol) completed and found the same single comment, recorded above. It is Valid: bug task T10P.22-B1.
+
+### T10P.22-B1 — the held reading in the calendar's first week (Full, bug task)
+
+Commit `c7b00a10` (3 files). The app records the Trade (decision 149): a Plan and an entry on Tue 2024-01-02 for a short put expiring Fri 2024-01-05, through `confirmPlan` and `recordPositionChange`, read Mon 2024-01-08 at 17:00. Valid red: `AssertionError: detail: expected undefined to deeply equal { tradingDate: '2024-01-05' }`; green. The case (`tests/integration/d10p/held-reading.test.ts`) checks the P&L still reads Settlement Due and the meter holds 2024-01-05 on Detail, the Open row and the Review card; A362's case in `held.test.ts` stays green. Fix: `heldDateOf` asks the calendar for the expiration's own date first and falls back to the seven-day look-back; no type changed, no words changed. No first-run passes. Integration 482 to 483; coordinators and session-policy 712 unchanged; checks, `verify:fixtures`, both stored-data diffs and the Q6 grep (only `function meterOf`) as expected. Browser: not run (no spec covers an early-2024 expiration).
+
+Subagent's note (recorded, not a task): an expiration that is itself a non-session inside the calendar's first week would still fall back to the look-back; no option contract expires on 2024-01-01.
+
+### T10P.22-B1
+
+ocr of T10P.22-B1 (session 5184f74b): complete, 2 files, no findings. `evidence/D10P/ocr/T10P.22-B1-c7b00a10.json`.
+
+**Suite run `t10p.22`** (at `c7b00a10`, after T10P.22 and T10P.22-B1; browser-auto `124911dc` chose the full tier: "first matching path since 124911dc: e2e/d10p/held-reading.spec.ts"): unit 294 files / 3587 tests pass; integration 185 / 483 pass; browser-1 129 pass (6.0 m), browser-2 79 pass (4.5 m), browser-3 55 pass (3.5 m), browser-4 193 pass, 4 skipped (5.8 m), browser-5 80 pass (2.3 m); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.

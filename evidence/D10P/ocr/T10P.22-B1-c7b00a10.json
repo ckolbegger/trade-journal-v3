@@ -1,0 +1,101 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 0 finding(s) across 2 selected item(s).",
+  "summary": {
+    "files_reviewed": 2,
+    "comments": 0,
+    "total_tokens": 46732,
+    "input_tokens": 46271,
+    "output_tokens": 461,
+    "cache_read_tokens": 35712,
+    "elapsed": "20s"
+  },
+  "tool_calls": {
+    "total": 10,
+    "by_tool": {
+      "code_search": 5,
+      "file_read": 5
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [],
+  "groups": [
+    {
+      "label": "small change set",
+      "files": [
+        "src/coordinators/valuation/held.ts",
+        "tests/integration/d10p/held-reading.test.ts"
+      ]
+    }
+  ],
+  "session_id": "5184f74b-305d-4ae0-8ccb-8960038c5ab8",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "5184f74b-305d-4ae0-8ccb-8960038c5ab8",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "c7b00a10",
+      "resolved_base": "58aeae1d495636ad4a51046025f74369eb4c7dca",
+      "resolved_head": "c7b00a10b9181b9a385cab6ad90c2a477f68aa27",
+      "exact_range": "58aeae1d495636ad4a51046025f74369eb4c7dca..c7b00a10b9181b9a385cab6ad90c2a477f68aa27",
+      "source_artifact_sha256": "7c333b5d9f3f42b376d5e6412e8b38f6011dfe06f0f695dee23eaa687f1f470d"
+    },
+    "execution": {
+      "ocr_version": "v1.14.9",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "efa190fa757144bbedc0701b6243c104033ba4cc88164a02c2883998d1a44520",
+          "path": "src/coordinators/valuation/held.ts",
+          "fingerprint": "a5903c8de8acedd38c255af47de8919629405e00c327491bccde3fec21284b9b"
+        },
+        {
+          "item_id": "f8cdb06f75abf1b8f3c1b78e0ebcaf6e93481dbf67bffc9f146806e6106c7da1",
+          "path": "tests/integration/d10p/held-reading.test.ts",
+          "fingerprint": "54b3abb5d2fdeada8b2933407404a64fc0f0e2d5d381cff5046bdbcd4175fe28"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "efa190fa757144bbedc0701b6243c104033ba4cc88164a02c2883998d1a44520",
+          "path": "src/coordinators/valuation/held.ts",
+          "fingerprint": "a5903c8de8acedd38c255af47de8919629405e00c327491bccde3fec21284b9b"
+        },
+        {
+          "item_id": "f8cdb06f75abf1b8f3c1b78e0ebcaf6e93481dbf67bffc9f146806e6106c7da1",
+          "path": "tests/integration/d10p/held-reading.test.ts",
+          "fingerprint": "54b3abb5d2fdeada8b2933407404a64fc0f0e2d5d381cff5046bdbcd4175fe28"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "bdb24f0c9020ef697c7f2adf68a49464574e91b6fe6c04c9a99bf2c180e96a8f",
+          "path": "evidence/D10P/tdd-log/T10P.22-B1.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 20180
+  }
+}

@@ -1,0 +1,284 @@
+{
+  "status": "complete",
+  "llm": {
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol"
+  },
+  "message": "Review complete: 1 finding(s) across 17 selected item(s).",
+  "summary": {
+    "files_reviewed": 17,
+    "comments": 1,
+    "total_tokens": 476868,
+    "input_tokens": 472981,
+    "output_tokens": 3887,
+    "cache_read_tokens": 332416,
+    "elapsed": "1m40s"
+  },
+  "tool_calls": {
+    "total": 42,
+    "by_tool": {
+      "code_comment": 1,
+      "code_search": 13,
+      "file_find": 3,
+      "file_read": 24,
+      "file_read_diff": 1
+    },
+    "failure": 0,
+    "failure_by_tool": {},
+    "failure_details": []
+  },
+  "comments": [
+    {
+      "path": "src/coordinators/valuation/held.ts",
+      "content": "The seven-day range can cross the calendar's coverage boundary even when the expiration session itself is covered. `sessionsBetween` rejects the entire range if any date is outside coverage, so an expiration in the first week of coverage incorrectly returns no held reading despite a valid `settlementTime`. This leaves all three meters showing Settlement Due rather than the labelled expiration reading. Resolve the latest covered session at or before expiration without requiring the preceding seven days to be covered (and add a coverage-start regression test).",
+      "existing_code": "  const sessions = calendar.sessionDatesBetween(Temporal.PlainDate.from(expiration).subtract({ days: 7 }).toString(), expiration);\n  return sessions.kind === 'Sessions' ? sessions.dates.at(-1) : undefined;",
+      "start_line": 16,
+      "end_line": 17,
+      "category": "bug",
+      "severity": "medium"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Held-reading valuation, coordinator integration, and query-count coverage",
+      "files": [
+        "src/coordinators/daily-review/daily-review.ts",
+        "src/coordinators/trade-views/trade-views.ts",
+        "src/coordinators/valuation/held.test.ts",
+        "src/coordinators/valuation/held.ts",
+        "src/coordinators/valuation/index.ts",
+        "src/coordinators/valuation/meter.ts",
+        "src/coordinators/valuation/value-trade.ts",
+        "tests/integration/d10p/held-reading-query-count.test.ts",
+        "tests/integration/d10p/held-reading.test.ts",
+        "tests/integration/d7/query-count.test.ts"
+      ]
+    },
+    {
+      "label": "Held-reading meter UI and trade-list presentation coverage",
+      "files": [
+        "e2e/d10p/held-reading.spec.ts",
+        "e2e/d9/open-list.spec.ts",
+        "src/ui/cockpit/meter/meter.props.ts",
+        "src/ui/cockpit/meter/meter.test.tsx",
+        "src/ui/cockpit/meter/meter.tsx",
+        "src/ui/cockpit/meter/meter.types.ts",
+        "src/ui/screens/TradeList.test.tsx"
+      ]
+    }
+  ],
+  "session_id": "499bd5a1-8305-4ca1-8893-613d44086034",
+  "manifest": {
+    "schema_version": "ocr.run-manifest/v1",
+    "run_id": "499bd5a1-8305-4ca1-8893-613d44086034",
+    "operation": "review",
+    "terminal_state": "complete",
+    "repository": {
+      "identity_sha256": "d118767c8e164bdd3eb90348cdfa4f5b9101107b5cf2e876f8d86dd20d3984a6"
+    },
+    "input": {
+      "mode": "commit",
+      "requested_head": "58aeae1d",
+      "resolved_base": "124911dca3aee83dc5e4ec07d337ffce08870efb",
+      "resolved_head": "58aeae1d495636ad4a51046025f74369eb4c7dca",
+      "exact_range": "124911dca3aee83dc5e4ec07d337ffce08870efb..58aeae1d495636ad4a51046025f74369eb4c7dca",
+      "source_artifact_sha256": "6505e864d909ce41c0a025f9613d45ded76116a29e36989ee37d20352a926475"
+    },
+    "execution": {
+      "ocr_version": "v1.14.9",
+      "provider": "chatgpt",
+      "model": "gpt-6.1-sol",
+      "configured_concurrency": 8,
+      "max_tool_request_times": 100,
+      "rule_config_sha256": "829514e9ebcf564cdcea43d0578fb98446a6725c5784b4860790649d15a26d39",
+      "runtime_config_sha256": "ac37b215f7682e8e5577fc8ae2adf8572407b91c8779368aef55ef01071d4dd1"
+    },
+    "coverage": {
+      "selected": [
+        {
+          "item_id": "0d960367fbe439fef5b1d5ea3efed32b940a9d748cbdecc2bac3e3e10f72e646",
+          "path": "src/coordinators/daily-review/daily-review.ts",
+          "fingerprint": "22147ae7411dda1eb173741e11c6270d5919e226675e58d6c2ea60823a9d25cb"
+        },
+        {
+          "item_id": "0f94edc3c5bfb0c20b46cd06de6359d7e23ff7a9ccf3556a2a3670ba55efe7ed",
+          "path": "src/ui/cockpit/meter/meter.props.ts",
+          "fingerprint": "35aff78096ecc1fcf9a28e240748eaad31cc3182986345f523593ce05eb77fd7"
+        },
+        {
+          "item_id": "21528fdea1f786ee58019fc622e43786a82d341175e8a059f5ae72ed67e96e01",
+          "path": "src/ui/screens/TradeList.test.tsx",
+          "fingerprint": "d2a65979ce3a72b78d67f675e813c5d3f4047d60c93bad94263bdf8fdfc770e7"
+        },
+        {
+          "item_id": "245cd268cbc797c8fea8dd4d026c877470552851c42d91b62b3f53ad0767a8c3",
+          "path": "src/ui/cockpit/meter/meter.test.tsx",
+          "fingerprint": "b3a952be37c2fe47d9723373a51233f2bd486fea7f5d4fcce9f49b07e9750410"
+        },
+        {
+          "item_id": "25833d3a5aa218a7ec4acc509aece1665dc4d96d4e24e9d1b020f5a64b6b5a6f",
+          "path": "tests/integration/d10p/held-reading-query-count.test.ts",
+          "fingerprint": "ff221ffc975d004f7c1dae655e536b3cf6543d0d72669962f0fe5519d4a5f7b4"
+        },
+        {
+          "item_id": "3184381af3a4dc1ed41cfa385235a1bc1bba75e524cdb33d268576fdaa6d2652",
+          "path": "src/coordinators/trade-views/trade-views.ts",
+          "fingerprint": "285577a5a756fa65957330b730927ab43e15751f3ff14f7c383062fda501d4b9"
+        },
+        {
+          "item_id": "538cde79654618aac7cba9437ce4d20732785d1d307d6ac8edc506f1ca8793ad",
+          "path": "src/coordinators/valuation/held.test.ts",
+          "fingerprint": "0aa679bfeeeda8f4b9d61bfc9ff899bf8b73f4919eaa8ab2d74cfae4d5368cb5"
+        },
+        {
+          "item_id": "5c3780cf0149998f0ef8030ae78019fdb844121273965b0a6fd1514db4e134d0",
+          "path": "src/coordinators/valuation/meter.ts",
+          "fingerprint": "742b86914bfe90eef2ebfe5dc860a93ee989d5ccf0ad91ff35922d5c2b5fb9fb"
+        },
+        {
+          "item_id": "723567e5a302ad9eb7d8af62d290e13f3b520a68185568784622c46201a4c790",
+          "path": "tests/integration/d7/query-count.test.ts",
+          "fingerprint": "93bde7ac4ef4b8e38b965d74ca4847b0bb745da2f156e3e69d42dba052eb0e07"
+        },
+        {
+          "item_id": "8b254b271075d73620ba34b180a9fb209145910c94ddb95ece8f962d79a11022",
+          "path": "src/ui/cockpit/meter/meter.tsx",
+          "fingerprint": "aa9404753246b47ff915cdbd672f186705e7981cfd8db88f427d976edf820977"
+        },
+        {
+          "item_id": "94ec89b2364cb712db2dab3bf99eae87e7d473f7e007b171350ac3814d18bf1a",
+          "path": "src/ui/cockpit/meter/meter.types.ts",
+          "fingerprint": "d70eb4d73fd685346a5830f759c4f6166dec94c2c52e602c14e49bf3d1d09a3b"
+        },
+        {
+          "item_id": "a42819fe84f3e7217e6207897f2e6d629dece782d6bda3514c2f405e35c60abb",
+          "path": "src/coordinators/valuation/value-trade.ts",
+          "fingerprint": "3dc359a87241384b32b0bca6657d8e0e5997ef17052be13283b108bfce8576fc"
+        },
+        {
+          "item_id": "b19ec1bcad75098482125b4592ab045a1607bdf7c921462a97a75c2821f330a5",
+          "path": "src/coordinators/valuation/index.ts",
+          "fingerprint": "95cc25664e7299f9b4c4870110c25855b129b5e09338172fec3b7044ee8338a9"
+        },
+        {
+          "item_id": "d73e074139f828bd2c8773ff2f12ef9b990d7b617b6f0fc7fda120b1be6591a8",
+          "path": "e2e/d9/open-list.spec.ts",
+          "fingerprint": "e759b30b80dcc6d24fb6af5ec72fb90b4ef8c135b8ec8c688718c127ddf6c9e8"
+        },
+        {
+          "item_id": "ea12f86e3774d41752f6a16be6d13cfdea478c69f17944972d76941266a3ae7c",
+          "path": "e2e/d10p/held-reading.spec.ts",
+          "fingerprint": "67b72d061c196293f7016a1ab504d55fd39762776982cf7c3b9a67a29ca25051"
+        },
+        {
+          "item_id": "efa190fa757144bbedc0701b6243c104033ba4cc88164a02c2883998d1a44520",
+          "path": "src/coordinators/valuation/held.ts",
+          "fingerprint": "d950fd4b778b0fa828e7aac4f8d921fd7574c2d9568c273a98084caee5801767"
+        },
+        {
+          "item_id": "f8cdb06f75abf1b8f3c1b78e0ebcaf6e93481dbf67bffc9f146806e6106c7da1",
+          "path": "tests/integration/d10p/held-reading.test.ts",
+          "fingerprint": "8d1997545415f8a086b6549e69aee5009881ca52981d773699bf116235144605"
+        }
+      ],
+      "completed": [
+        {
+          "item_id": "0d960367fbe439fef5b1d5ea3efed32b940a9d748cbdecc2bac3e3e10f72e646",
+          "path": "src/coordinators/daily-review/daily-review.ts",
+          "fingerprint": "22147ae7411dda1eb173741e11c6270d5919e226675e58d6c2ea60823a9d25cb"
+        },
+        {
+          "item_id": "0f94edc3c5bfb0c20b46cd06de6359d7e23ff7a9ccf3556a2a3670ba55efe7ed",
+          "path": "src/ui/cockpit/meter/meter.props.ts",
+          "fingerprint": "35aff78096ecc1fcf9a28e240748eaad31cc3182986345f523593ce05eb77fd7"
+        },
+        {
+          "item_id": "21528fdea1f786ee58019fc622e43786a82d341175e8a059f5ae72ed67e96e01",
+          "path": "src/ui/screens/TradeList.test.tsx",
+          "fingerprint": "d2a65979ce3a72b78d67f675e813c5d3f4047d60c93bad94263bdf8fdfc770e7"
+        },
+        {
+          "item_id": "245cd268cbc797c8fea8dd4d026c877470552851c42d91b62b3f53ad0767a8c3",
+          "path": "src/ui/cockpit/meter/meter.test.tsx",
+          "fingerprint": "b3a952be37c2fe47d9723373a51233f2bd486fea7f5d4fcce9f49b07e9750410"
+        },
+        {
+          "item_id": "25833d3a5aa218a7ec4acc509aece1665dc4d96d4e24e9d1b020f5a64b6b5a6f",
+          "path": "tests/integration/d10p/held-reading-query-count.test.ts",
+          "fingerprint": "ff221ffc975d004f7c1dae655e536b3cf6543d0d72669962f0fe5519d4a5f7b4"
+        },
+        {
+          "item_id": "3184381af3a4dc1ed41cfa385235a1bc1bba75e524cdb33d268576fdaa6d2652",
+          "path": "src/coordinators/trade-views/trade-views.ts",
+          "fingerprint": "285577a5a756fa65957330b730927ab43e15751f3ff14f7c383062fda501d4b9"
+        },
+        {
+          "item_id": "538cde79654618aac7cba9437ce4d20732785d1d307d6ac8edc506f1ca8793ad",
+          "path": "src/coordinators/valuation/held.test.ts",
+          "fingerprint": "0aa679bfeeeda8f4b9d61bfc9ff899bf8b73f4919eaa8ab2d74cfae4d5368cb5"
+        },
+        {
+          "item_id": "5c3780cf0149998f0ef8030ae78019fdb844121273965b0a6fd1514db4e134d0",
+          "path": "src/coordinators/valuation/meter.ts",
+          "fingerprint": "742b86914bfe90eef2ebfe5dc860a93ee989d5ccf0ad91ff35922d5c2b5fb9fb"
+        },
+        {
+          "item_id": "723567e5a302ad9eb7d8af62d290e13f3b520a68185568784622c46201a4c790",
+          "path": "tests/integration/d7/query-count.test.ts",
+          "fingerprint": "93bde7ac4ef4b8e38b965d74ca4847b0bb745da2f156e3e69d42dba052eb0e07"
+        },
+        {
+          "item_id": "8b254b271075d73620ba34b180a9fb209145910c94ddb95ece8f962d79a11022",
+          "path": "src/ui/cockpit/meter/meter.tsx",
+          "fingerprint": "aa9404753246b47ff915cdbd672f186705e7981cfd8db88f427d976edf820977"
+        },
+        {
+          "item_id": "94ec89b2364cb712db2dab3bf99eae87e7d473f7e007b171350ac3814d18bf1a",
+          "path": "src/ui/cockpit/meter/meter.types.ts",
+          "fingerprint": "d70eb4d73fd685346a5830f759c4f6166dec94c2c52e602c14e49bf3d1d09a3b"
+        },
+        {
+          "item_id": "a42819fe84f3e7217e6207897f2e6d629dece782d6bda3514c2f405e35c60abb",
+          "path": "src/coordinators/valuation/value-trade.ts",
+          "fingerprint": "3dc359a87241384b32b0bca6657d8e0e5997ef17052be13283b108bfce8576fc"
+        },
+        {
+          "item_id": "b19ec1bcad75098482125b4592ab045a1607bdf7c921462a97a75c2821f330a5",
+          "path": "src/coordinators/valuation/index.ts",
+          "fingerprint": "95cc25664e7299f9b4c4870110c25855b129b5e09338172fec3b7044ee8338a9"
+        },
+        {
+          "item_id": "d73e074139f828bd2c8773ff2f12ef9b990d7b617b6f0fc7fda120b1be6591a8",
+          "path": "e2e/d9/open-list.spec.ts",
+          "fingerprint": "e759b30b80dcc6d24fb6af5ec72fb90b4ef8c135b8ec8c688718c127ddf6c9e8"
+        },
+        {
+          "item_id": "ea12f86e3774d41752f6a16be6d13cfdea478c69f17944972d76941266a3ae7c",
+          "path": "e2e/d10p/held-reading.spec.ts",
+          "fingerprint": "67b72d061c196293f7016a1ab504d55fd39762776982cf7c3b9a67a29ca25051"
+        },
+        {
+          "item_id": "efa190fa757144bbedc0701b6243c104033ba4cc88164a02c2883998d1a44520",
+          "path": "src/coordinators/valuation/held.ts",
+          "fingerprint": "d950fd4b778b0fa828e7aac4f8d921fd7574c2d9568c273a98084caee5801767"
+        },
+        {
+          "item_id": "f8cdb06f75abf1b8f3c1b78e0ebcaf6e93481dbf67bffc9f146806e6106c7da1",
+          "path": "tests/integration/d10p/held-reading.test.ts",
+          "fingerprint": "8d1997545415f8a086b6549e69aee5009881ca52981d773699bf116235144605"
+        }
+      ],
+      "reused": [],
+      "failed": [],
+      "waived": [],
+      "excluded": [
+        {
+          "item_id": "2ba996e129a16d1718e5c30d96d05155bff97fda8d2fa4742271aff45c967b24",
+          "path": "evidence/D10P/tdd-log/T10P.22.md",
+          "exclude_reason": "user_exclude"
+        }
+      ]
+    },
+    "elapsed_ms": 99912
+  }
+}
