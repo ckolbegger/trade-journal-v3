@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { execution, openDetailAt, PC1, PC2, positionChange } from '../../../../tests/support/open-detail-fixtures.ts';
 import { optionClosedDetail, optionOpenDetail } from '../../../../tests/support/option-detail-fixtures.ts';
 import { OC_CONTRACT, OC_PC1, OC_PC2, OC_X1, ocChange, OS_CONTRACT, OS_ES, OS_S1, OS2_S1 } from '../../../../tests/support/option-trade-fixtures.ts';import type { OpenTradeDetail } from '../../../app/types.ts';
-import type { Instrument } from '../../../domain/instrument/index.ts';
+import { instrumentKey, type Instrument } from '../../../domain/instrument/index.ts';
 import { parseDecimal, Rational } from '../../../domain/values/index.ts';
 import { THURSDAY, tuesday } from '../../screens/trade-detail/test-support.ts';
 import type { TodayReplay } from './today.props.ts';
@@ -30,19 +30,21 @@ const rational = (text: string): Rational => {
   return parsed.value;
 };
 
-// A replayed Mark: its price (or a gap), and the change since the Instrument's previous Mark.
-const mark = (instrument: Instrument, price: string | undefined, change?: { since: string; amount: string }, correctionReason?: string): ReplayMark => ({
+// A replayed Mark: its price (or a gap).
+const mark = (instrument: Instrument, price: string | undefined, correctionReason?: string): ReplayMark => ({
   instrument,
   resolution:
     price === undefined
       ? { kind: 'Missing' }
       : { kind: 'Available', mark: { price, source: 'Manual', savedAt: '2026-10-15T20:30:00Z', ...(correctionReason && { correctionReason }) } },
-  change: change ? { since: change.since, dollars: rational(change.amount) } : null,
 });
 
 const session = (date: string, marks: readonly ReplayMark[]): ReplaySession => ({ date, marks });
 
-const replayOf = (sessions: readonly ReplaySession[]): TodayReplay => ({ instruments: [MNO, PUT], sessions });
+// An Instrument's Change as Valuation gives it (T10P.17): the table selects it and subtracts nothing.
+const changeOf = (instrument: Instrument, amount: string) => ({ instrumentKey: instrumentKey(instrument), dollars: rational(amount) });
+
+const replayOf = (sessions: readonly ReplaySession[], change?: TodayReplay['change']): TodayReplay => ({ instruments: [MNO, PUT], sessions, ...(change && { change }) });
 
 // O-S2 (MNO's Cash-Secured Put) valued at the Thu Oct 15 Marks: put $3.20, MNO 43.00.
 const thursday = (): OpenTradeDetail => ({
@@ -54,8 +56,8 @@ const thursday = (): OpenTradeDetail => ({
 const wednesdayAndThursday = (): TodayReplay =>
   replayOf([
     session('2026-10-14', [mark(MNO, '42.50'), mark(PUT, '3.10')]),
-    session('2026-10-15', [mark(MNO, '43.00', { since: '2026-10-14', amount: '0.50' }), mark(PUT, '3.20', { since: '2026-10-14', amount: '0.10' })]),
-  ]);
+    session('2026-10-15', [mark(MNO, '43.00'), mark(PUT, '3.20')]),
+  ], [changeOf(MNO, '0.50'), changeOf(PUT, '0.10')]);
 
 const parts = (track: HTMLElement, selector: string) => [...track.querySelectorAll<HTMLElement>(selector)];
 // Where a zone ends, in percent of the track: its left edge plus its width.
@@ -125,14 +127,14 @@ describe('Today drawer (W8)', () => {
 
 describe('Today drawer (W8): gaps and crowding (T8P.16-B)', () => {
   it('should show a change only against the compared session when an Instrument had no Mark then', () => {
-    // Both Instruments marked Tuesday, only MNO on Wednesday, both on Thursday: the put's change on Thursday is since Tuesday.
+    // Both Instruments marked Tuesday, only MNO on Wednesday, both on Thursday: Valuation gives the put no Change on Thursday.
     drawer(
       { ...thursday(), marksColumns: { today: { date: '2026-10-15', next: false }, yesterday: '2026-10-14' } },
       replayOf([
         session('2026-10-13', [mark(MNO, '42.00'), mark(PUT, '3.00')]),
         session('2026-10-14', [mark(MNO, '42.50'), mark(PUT, undefined)]),
-        session('2026-10-15', [mark(MNO, '43.00', { since: '2026-10-14', amount: '0.50' }), mark(PUT, '3.20', { since: '2026-10-13', amount: '0.20' })]),
-      ]),
+        session('2026-10-15', [mark(MNO, '43.00'), mark(PUT, '3.20')]),
+      ], [changeOf(MNO, '0.50')]),
     );
     const table = screen.getByRole('table', { name: 'Marks' });
     const [mnoRow, putRow] = within(table).getAllByRole('row').slice(1);
@@ -174,13 +176,10 @@ describe('Today drawer: the Marks table (W29)', () => {
   const openAt = (tradingDate: string, closeInstant: string, contractMark?: string, underlyingMark?: string): OpenTradeDetail =>
     optionOpenDetail('O-C', [OC_PC1, OC_PC2, OC_X1], { tradingDate, closeInstant, ...(contractMark && { contractMark }), ...(underlyingMark && { underlyingMark }) });
   const withColumns = (view: OpenTradeDetail, date: string, yesterday: string, next = false): OpenTradeDetail => ({ ...view, marksColumns: { today: { date, next }, yesterday } });
-  // One session of both Instruments' Marks; `since` is the session each change is against.
-  const sessionOf = (date: string, xyz: string | undefined, call: string | undefined, since?: string): ReplaySession =>
-    session(date, [
-      mark(XYZ, xyz, since && xyz ? { since, amount: '0.50' } : undefined),
-      mark(CALL, call, since && call ? { since, amount: '0.20' } : undefined),
-    ]);
-  const replayOfOc = (sessions: readonly ReplaySession[]): TodayReplay => ({ instruments: [XYZ, CALL], sessions });
+  // One session of both Instruments' Marks.
+  const sessionOf = (date: string, xyz: string | undefined, call: string | undefined): ReplaySession => session(date, [mark(XYZ, xyz), mark(CALL, call)]);
+  const replayOfOc = (sessions: readonly ReplaySession[], change?: TodayReplay['change']): TodayReplay => ({ instruments: [XYZ, CALL], sessions, ...(change && { change }) });
+  const bothChanged = [changeOf(XYZ, '0.50'), changeOf(CALL, '0.20')];
   const tableCells = () => {
     const table = screen.getByRole('table');
     return {
@@ -195,7 +194,7 @@ describe('Today drawer: the Marks table (W29)', () => {
   it("should show Today, Thu Oct 15 and Yesterday, Wed Oct 14 and Change with each Instrument's Mark and change at Thu 18:00", () => {
     drawer(
       withColumns(openAt('2026-10-15', '2026-10-15T20:00:00Z', '3.10', '52.30'), '2026-10-15', '2026-10-14'),
-      replayOfOc([sessionOf('2026-10-14', '51.80', '2.90'), sessionOf('2026-10-15', '52.30', '3.10', '2026-10-14')]),
+      replayOfOc([sessionOf('2026-10-14', '51.80', '2.90'), sessionOf('2026-10-15', '52.30', '3.10')], bothChanged),
     );
     expect(tableCells()).toEqual({
       headings: ['Today, Thu Oct 15', 'Yesterday, Wed Oct 14', 'Change'],
@@ -209,7 +208,7 @@ describe('Today drawer: the Marks table (W29)', () => {
   it("should show a dash in every Today cell and in Change while the session hasn't ended, at Fri 12:00", () => {
     drawer(
       withColumns(openAt('2026-10-16', '2026-10-16T20:00:00Z'), '2026-10-16', '2026-10-15'),
-      replayOfOc([sessionOf('2026-10-14', '51.80', '2.90'), sessionOf('2026-10-15', '52.30', '3.10', '2026-10-14')]),
+      replayOfOc([sessionOf('2026-10-14', '51.80', '2.90'), sessionOf('2026-10-15', '52.30', '3.10')]),
     );
     expect(tableCells()).toEqual({
       headings: ['Today, Fri Oct 16', 'Yesterday, Thu Oct 15', 'Change'],
@@ -223,7 +222,7 @@ describe('Today drawer: the Marks table (W29)', () => {
   it('should show Next session, Mon Oct 19 and Friday as Yesterday on a Saturday', () => {
     drawer(
       withColumns(openAt('2026-10-16', '2026-10-16T20:00:00Z', '3.40', '53.00'), '2026-10-19', '2026-10-16', true),
-      replayOfOc([sessionOf('2026-10-15', '52.30', '3.10'), sessionOf('2026-10-16', '53.00', '3.40', '2026-10-15')]),
+      replayOfOc([sessionOf('2026-10-15', '52.30', '3.10'), sessionOf('2026-10-16', '53.00', '3.40')]),
     );
     expect(tableCells()).toEqual({
       headings: ['Next session, Mon Oct 19', 'Yesterday, Fri Oct 16', 'Change'],
@@ -238,7 +237,7 @@ describe('Today drawer: the Marks table (W29)', () => {
     // Tuesday had Marks, Wednesday had none, Thursday's change is against Tuesday: Wednesday's column and Thursday's Change read a dash.
     drawer(
       withColumns(openAt('2026-10-15', '2026-10-15T20:00:00Z', '3.10', '52.30'), '2026-10-15', '2026-10-14'),
-      replayOfOc([sessionOf('2026-10-13', '51.00', '2.80'), sessionOf('2026-10-14', undefined, undefined), sessionOf('2026-10-15', '52.30', '3.10', '2026-10-13')]),
+      replayOfOc([sessionOf('2026-10-13', '51.00', '2.80'), sessionOf('2026-10-14', undefined, undefined), sessionOf('2026-10-15', '52.30', '3.10')]),
     );
     expect(tableCells().rows).toEqual([
       ['XYZ Mark', '52.30', '—', '—'],
@@ -334,7 +333,7 @@ describe('Today drawer: the Marks table (W29)', () => {
   it('should not show Expected Mark Date, Source, Saved or a Mark-missing link (gone)', () => {
     const view = withColumns(openAt('2026-10-15', '2026-10-15T20:00:00Z', '3.10', '52.30'), '2026-10-15', '2026-10-14');
     const missing = { ...view, current: { ...view.current, markResolution: { kind: 'Missing' } } } as OpenTradeDetail;
-    drawer(missing, replayOfOc([sessionOf('2026-10-14', '51.80', '2.90'), sessionOf('2026-10-15', '52.30', '3.10', '2026-10-14')]));
+    drawer(missing, replayOfOc([sessionOf('2026-10-14', '51.80', '2.90'), sessionOf('2026-10-15', '52.30', '3.10')], bothChanged));
     for (const term of ['Expected Mark Date', 'Source', 'Saved', 'Mark', 'Underlying Mark']) expect(screen.queryByText(term, { selector: 'dt' }), term).toBeNull();
     expect(document.body.textContent).not.toMatch(/Expected Mark Date|Manual|Saved/);
     expect(screen.queryByRole('link', { hidden: true })).toBeNull();
@@ -366,9 +365,9 @@ describe('Today drawer: Settlement Due and Closed (W25, W26, W30)', () => {
     const view: OpenTradeDetail = {
       ...base,
       marksColumns: columns,
-      settlementUnderlying: { today: point('2026-11-23', '51.00'), yesterday: point('2026-11-20', '52.00'), change: { since: '2026-11-20', dollars: rational('-1.00') } },
+      settlementUnderlying: { today: point('2026-11-23', '51.00'), yesterday: point('2026-11-20', '52.00'), change: rational('-1.00') },
     };
-    const replay: TodayReplay = { instruments: [MNO_STOCK, NOV_PUT], sessions: [session('2026-11-19', [mark(NOV_PUT, '0.70')]), session('2026-11-20', [mark(NOV_PUT, '0.80', { since: '2026-11-19', amount: '0.10' })])] };
+    const replay: TodayReplay = { instruments: [MNO_STOCK, NOV_PUT], sessions: [session('2026-11-19', [mark(NOV_PUT, '0.70')]), session('2026-11-20', [mark(NOV_PUT, '0.80')])] };
     return { view, replay };
   };
 

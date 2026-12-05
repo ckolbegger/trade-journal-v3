@@ -516,3 +516,50 @@ describe('the meter, built once (design 5.2)', () => {
     expect(card.trade.datedLastClose?.meter).not.toHaveProperty('previous');
   }, 60_000);
 });
+
+// T10P.17: each Instrument's Change, built once in Valuation (design 5.3); the Marks table shows these cells and subtracts nothing.
+describe("each Instrument's Change, built once (design 5.3)", () => {
+  it('should give each Instrument Change on Marks alone against the session before Mark, and none when it had no Mark then', async () => {
+    // Wed 17:00: the Long Call was bought Monday; XYZ has a Mark each session, the call none on Tuesday.
+    const book = await world('2026-10-14T21:00:00Z');
+    const tradeId = await book.longCall();
+    await book.stack.saveMark('XYZ', '52.00', MONDAY);
+    await book.stack.saveMark('XYZ', '52.50', TUESDAY);
+    await book.stack.saveMark('XYZ', '53.25', '2026-10-14');
+    await book.stack.saveMark(CALL_KEY, '2.20', MONDAY);
+    await book.stack.saveMark(CALL_KEY, '2.60', '2026-10-14');
+    const detail = await book.views.getTradeDetail({ tradeId });
+    if (detail.kind !== 'Ready') throw new Error('expected Ready');
+    const replayed = await book.views.replayTrade({ tradeId, binding: detail.binding });
+    if (replayed.kind !== 'Ready' || !('sessions' in replayed.view)) throw new Error('expected a replay');
+
+    // XYZ: 53.25 against Tuesday's 52.50. The call: Tuesday had no Mark, so nothing, not 2.60 against Monday's 2.20.
+    expect(replayed.view.change).toEqual([{ instrumentKey: 'XYZ', dollars: Rational.of(3n, 4n) }]);
+  }, 60_000);
+
+  it('should give each Instrument Change while provisional as its Provisional Price minus the newest completed session Mark, T11.36-D11', async () => {
+    const book = await world();
+    const tradeId = await book.longCall();
+    await book.stack.saveMark('XYZ', '52.00', MONDAY);
+    await book.stack.saveMark(CALL_KEY, '2.20', MONDAY);
+    await book.press([[CALL_KEY, '2.50', '2026-10-13T15:41:00Z']]);
+
+    const detail = await book.detailOf(tradeId);
+
+    // The call: 2.50 against Monday's 2.20. XYZ is valued from its Mark, so it has no Change.
+    expect(detail.current.change).toEqual([{ instrumentKey: CALL_KEY, dollars: Rational.of(3n, 10n) }]);
+  });
+
+  it('should give the Settlement Due Underlying row Change the same way', async () => {
+    // Mon Nov 23 18:00: the call expired Fri Nov 20 and is Due; XYZ's Marks at the two columns are Fri 52.00 and Mon 51.00.
+    const book = await world('2026-11-23T23:00:00Z');
+    const tradeId = await book.longCall();
+    await book.stack.saveMark('XYZ', '52.00', '2026-11-20');
+    await book.stack.saveMark('XYZ', '51.00', '2026-11-23');
+
+    const detail = await book.detailOf(tradeId);
+
+    expect(detail.settlement).toHaveLength(1);
+    expect(detail.settlementUnderlying?.change).toEqual(Rational.of(-1n));
+  }, 60_000);
+});

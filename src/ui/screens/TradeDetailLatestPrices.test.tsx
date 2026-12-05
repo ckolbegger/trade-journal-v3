@@ -91,7 +91,7 @@ const provisionalDetail = (markValued: readonly string[] = [], expectedMarkDate?
   const view = thursday() as unknown as { current: object };
   return {
     ...view,
-    current: { ...view.current, ...(expectedMarkDate && { expectedMarkDate }), provisional: { markValued, prices: markValued.length > 0 ? [] : [{ instrumentKey: 'XYZ', price: '57.80', observedAt: PRICES_AT }], pricesAt: PRICES_AT } },
+    current: { ...view.current, ...(expectedMarkDate && { expectedMarkDate }), provisional: { markValued, prices: markValued.length > 0 ? [] : [{ instrumentKey: 'XYZ', price: '57.80', observedAt: PRICES_AT }], pricesAt: PRICES_AT }, change: markValued.length > 0 ? [] : [{ instrumentKey: 'XYZ', dollars: Rational.of(24n, 5n) }] },
   } as unknown as TradeDetailView;
 };
 

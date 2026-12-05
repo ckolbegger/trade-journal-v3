@@ -613,7 +613,7 @@ describe('getTradeDetail: Settlement Due Underlying Marks (A234)', () => {
     const { today, yesterday, change } = detail.settlementUnderlying!;
     expect(today).toMatchObject({ kind: 'Available', tradingDate: '2026-11-23', price: '44.25' });
     expect(yesterday).toMatchObject({ kind: 'Available', tradingDate: '2026-11-20', price: '45.5' });
-    expect(change).toEqual({ since: '2026-11-20', dollars: money('-1.25') });
+    expect(change).toEqual(money('-1.25'));
   }, 60_000);
 
   it('should give a missing Mark as a gap and no change', async () => {

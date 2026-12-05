@@ -29,7 +29,7 @@ import { daysToExpiration, instrumentKey } from '../../domain/instrument/index.t
 import { Temporal } from 'temporal-polyfill';
 import { classifyDue, type SessionCloses } from '../../domain/journal-debt/index.ts';
 import type { Clock, Instant } from '../../domain/time/index.ts';
-import { parseDecimal, Rational } from '../../domain/values/index.ts';
+import { Rational } from '../../domain/values/index.ts';
 import type { Journal, NarrativeEntry, NarrativeItem, TradeNarrativeItem } from '../../modules/journal/index.ts';
 import type { MarkFrame, MarketData, MarketDataReadSession, MarkResolution, SeriesPoint } from '../../modules/market-data/index.ts';
 import type { ReferenceCatalog } from '../../modules/reference-catalog/index.ts';
@@ -37,9 +37,9 @@ import type { BrowseRecord, TradeRecord, TradeSummary as RecordSummary } from '.
 import type { Persistence, WorkspaceSnapshotBinding } from '../../persistence/index.ts';
 import { payoffOf } from '../settlement.ts';
 import { assembleReplay } from '../replay/index.ts';
-import type { ReplayChange, ReplayNotApplicable, ReplayTradeRequest, ReplayTradeResult, TradeReplayView } from './replay-view.ts';
+import type { ReplayNotApplicable, ReplaySession, ReplayTradeRequest, ReplayTradeResult, TradeReplayView } from './replay-view.ts';
 import type { ReadViewResult, TradeDetailDebt, TradeDetailNarrativeItem, ViewBinding } from './view-types.ts';
-import { attentionOf, byAttention, holdsBefore, meter, planExitFactsOf, valueTrade, type Attention, type DatedLine, type PlanExitFacts, type MeterReading, type SettlementItem } from '../valuation/index.ts';
+import { attentionOf, byAttention, change, changesOf, holdsBefore, meter, planExitFactsOf, provisionalChangesOf, valueTrade, type Attention, type DatedLine, type InstrumentChange, type PlanExitFacts, type MeterReading, type SettlementItem } from '../valuation/index.ts';
 
 export interface TradeViewsDeps {
   readonly persistence: Persistence;
@@ -285,6 +285,9 @@ export interface OpenCurrentEvaluation {
   readonly datedLine?: DatedLine;
   // Present when `evaluation` is valued from Provisional Prices (A346); the Mark and the rest stay Mark-based.
   readonly provisional?: ProvisionalFigures;
+  // Present while `evaluation` is valued from Provisional Prices: each Instrument's Provisional Price less the newest completed session's Mark (T11.36-D11);
+  // an Instrument with none has no entry. On Marks alone the Replay's `change` gives the Marks table's Change.
+  readonly change?: readonly InstrumentChange[];
   // The trading date whose close brings the Trade's first Marks: present only while no session's Marks have valued it
   // (no dated line, every Lot at entry, nothing settling) and its figures wait on that close, not on a Mark (revision 90).
   readonly firstMarksDue?: string;
@@ -343,8 +346,8 @@ export interface OpenTradeDetail extends Omit<PlannedTradeDetail, 'journal'> {
   readonly current: OpenCurrentEvaluation;
   // A232: the Today table's column dates; absent outside session-policy coverage. Closed Details carry it too.
   readonly marksColumns?: { readonly today: { readonly date: string; readonly next: boolean }; readonly yesterday: string };
-  // A234: a Settlement Due Detail (an Open Detail with `settlement` items): the Underlying's Marks at the two column dates, and their change.
-  readonly settlementUnderlying?: { readonly today?: SeriesPoint; readonly yesterday?: SeriesPoint; readonly change?: ReplayChange };
+  // A234: a Settlement Due Detail (an Open Detail with `settlement` items): the Underlying's Marks at the two column dates, and their Change (Valuation's).
+  readonly settlementUnderlying?: { readonly today?: SeriesPoint; readonly yesterday?: SeriesPoint; readonly change?: Rational };
   // A236: the open lots' average price, on every Open Detail (stock and option); a Closed Detail has none.
   readonly openAverage?: Rational;
   // T95.37, A309: the Plan Exit facts the exit form states and measures a sale with, from the Trade's facts, its latest Marks and its saved Actions.
@@ -440,12 +443,6 @@ function incoherentPlannedItem(summary: RecordSummary, labels: Labels, holdings:
   return { tradeId: summary.tradeId, underlying: summary.underlying, ...labels, planTime: summary.planTime, holdings, integrity: 'Disagrees' };
 }
 
-function decimal(text: string): Rational {
-  const parsed = parseDecimal(text);
-  if (!parsed.ok) throw new Error(`not a decimal: ${text}`);
-  return parsed.value;
-}
-
 const sum = (values: readonly Rational[]) => values.reduce((a, b) => a.add(b), Rational.of(0n));
 
 // The Plan's planned quantity as the Open list words it against the signed open quantity: a short option's is negative (A100), as the Plan stores it.
@@ -471,6 +468,15 @@ async function meterOf(session: MarketDataReadSession, analysis: TradeAnalysisRe
   return meter(valuation.marks, before && { tradingDate: before.date, evaluation: { currentMarkedPnl: before.tradePnl, standing: before.figures?.standing } });
 }
 
+// The Marks table's Change cells on Marks alone: each Instrument's Mark in the newest session against its Mark in the session just before (none when that
+// session had none). They belong to the Today column's session, so there are none while that session has not ended, and none for a Closed Trade.
+function replayChangesOf(session: MarketDataReadSession, whole: DerivedTradeState, replay: TradeReplayView): readonly InstrumentChange[] | undefined {
+  const [latest, before] = [replay.sessions.at(-1), replay.sessions.at(-2)];
+  if (whole.expectedLifecycle === 'Closed' || !latest || !before || latest.date !== marksColumnsOf(session)?.today.date) return undefined;
+  const pricesOf = (marks: ReplaySession['marks']) => marks.map(({ instrument, resolution }) => ({ instrument, price: resolution.kind === 'Available' ? resolution.mark.price : undefined }));
+  return changesOf(pricesOf(latest.marks), pricesOf(before.marks));
+}
+
 // An "Expires" line carries the calendar days from the View Moment's exchange-local date (A208), counted here: the next expiration holds the date, and Trade Analysis has no clock. An "Expired" one does not.
 export const expirationLineFor = (next: DerivedHoldings['nextExpiration'], status: ExpirationLine['status'], viewMoment?: Instant): ExpirationLine | undefined =>
   next && { status, date: next.date, ...(status === 'Expires' && viewMoment && { days: daysToExpiration(next.contracts[0]!, viewMoment) }) };
@@ -494,13 +500,13 @@ function marksColumnsOf(session: MarketDataReadSession): OpenTradeDetail['marksC
 }
 
 // A Settlement Due Detail's Underlying Marks at the two column dates (A234), one `series` read. A date the series does not
-// reach (the next session, not yet completed) has no point. The change is Trade Views' own subtraction, only when both are Available.
+// reach (the next session, not yet completed) has no point. The change is Valuation's, only when both are Available.
 async function settlementUnderlyingOf(session: MarketDataReadSession, symbol: string, columns: NonNullable<OpenTradeDetail['marksColumns']>): Promise<OpenTradeDetail['settlementUnderlying']> {
   const points = await session.series(instrumentKey({ kind: 'Stock', symbol }), columns.yesterday, columns.today.date);
   const today = points.find((p) => p.tradingDate === columns.today.date);
   const yesterday = points.find((p) => p.tradingDate === columns.yesterday);
-  const change = today?.kind === 'Available' && yesterday?.kind === 'Available' ? { since: yesterday.tradingDate, dollars: decimal(today.price).sub(decimal(yesterday.price)) } : undefined;
-  return { ...optional('today', today), ...optional('yesterday', yesterday), ...optional('change', change) };
+  const dollars = today?.kind === 'Available' && yesterday?.kind === 'Available' ? change(today.price, yesterday.price) : undefined;
+  return { ...optional('today', today), ...optional('yesterday', yesterday), ...optional('change', dollars) };
 }
 
 // The session after the Expected Mark Date, which the read session names from the calendar, while the Trade awaits its
@@ -902,6 +908,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
           // The figures are Valuation's `current`: the provisional valuation's when Market Data holds a price for the Trade; the Mark and the rest stay Mark-based.
           evaluation: shown,
           ...optional('provisional', provisional && { ...provisional, ...optional('meter', meter(shown, { tradingDate: session.tradingDate, evaluation: marks })) }),
+          ...optional('change', provisional && provisionalChangesOf(shown, marks)),
           ...optional('datedLine', datedLine),
           // Provisional Prices value the Trade now, so no first Marks are awaited.
           ...optional('firstMarksDue', provisional ? undefined : firstMarksDueOf(session, marks, datedLine, settlement)),
@@ -942,7 +949,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
         if ('kind' in view) return { binding, view };
         // P130: an Open Trade's meter reading at its latest session; the session before is that session's neighbour in this replay (no extra read).
         const replayMeter = await meterOf(session, analysis, whole, view);
-        return { binding, view: { ...view, ...optional('meter', replayMeter) } };
+        return { binding, view: { ...view, ...optional('meter', replayMeter), ...optional('change', replayChangesOf(session, whole, view)) } };
       });
       return result.kind === 'Ready' && 'kind' in result.view ? result.view : (result as ReadViewResult<TradeReplayView>);
     },

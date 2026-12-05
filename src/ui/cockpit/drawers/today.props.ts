@@ -1,7 +1,7 @@
 import type { ClosedTradeDetail, OpenTradeDetail, TradeDetailView } from '../../../app/types.ts';
 import { expiredOn, instrumentKey, type Instrument } from '../../../domain/instrument/index.ts';
 import { text, unavailableWords } from '../../calculation-words.ts';
-import { parseDecimal, type Rational } from '../../../domain/values/index.ts';
+import type { Rational } from '../../../domain/values/index.ts';
 import { decimalMoney, decimalUnderlyingPrice, money, shortDate, underlyingPrice } from '../../format.ts';
 import { toWorkspaceLocal } from '../../../domain/time/index.ts';
 import { signed } from '../../figures.ts';
@@ -20,12 +20,19 @@ export interface TodayInput {
 }
 
 // What the drawer reads of `TradeReplayView` (`coordinators/trade-views/replay-view.ts`): the Instruments in row order, and per completed
-// session, oldest first, each Instrument's Mark or gap with its change since its previous Mark. The UI reaches the replay only through the
+// session, oldest first, each Instrument's Mark or gap, and the Instruments' Changes from Valuation (T10P.17). The UI reaches the replay only through the
 // facade's types (lint:deps `ui-only-through-facade`), and the Trade Views index does not export that type yet, so this is its structural subset:
 // a `TradeReplayView` is assignable to it, which T8P.22's wiring relies on.
 export interface TodayReplay {
   readonly instruments: readonly Instrument[];
   readonly sessions: readonly Session[];
+  // Each Instrument's Change on Marks alone; an Instrument with none has no entry.
+  readonly change?: readonly InstrumentChange[];
+}
+
+interface InstrumentChange {
+  readonly instrumentKey: string;
+  readonly dollars: Rational;
 }
 
 interface Session {
@@ -38,7 +45,6 @@ interface ReplayedMark {
   readonly resolution:
     | { readonly kind: 'Available'; readonly mark: { readonly price: string; readonly source: string; readonly savedAt: string; readonly correctionReason?: string } }
     | { readonly kind: 'Missing' | 'AcknowledgedUnavailable' };
-  readonly change: { readonly since: string; readonly dollars: Rational } | null;
 }
 
 const markOf = (session: Session | undefined, instrument: Instrument): ReplayedMark | undefined =>
@@ -63,7 +69,7 @@ const priceTextOf = (watched: Watched) => (instrument: Instrument, text: string)
   underlyingOnly(watched, instrument) ? decimalUnderlyingPrice(text) : decimalMoney(text);
 
 // The table's cells are selected, never computed (A233): a Mark comes from the replay session dated the column's date, and a session that has
-// not ended (so is not in the replay) or had no Mark reads "—". Change is the replay's, for Today's session, and only against Yesterday's column.
+// not ended (so is not in the replay) or had no Mark reads "—". Change is Valuation's (T10P.17): the Detail's while a Provisional Price is Today's price, otherwise the replay's.
 // Outside session-policy coverage the view names no dates (A232): the headings carry none and no cell is selected.
 function marksOf({ replay, timeZone }: TodayInput, view: OpenTradeDetail): TodayDrawerProps['marks'] {
   const watched = watchedOf(view);
@@ -76,19 +82,11 @@ function marksOf({ replay, timeZone }: TodayInput, view: OpenTradeDetail): Today
   // W157's price form, or beside an Instrument valued from its Mark (no current price) that Mark and its date (W178); otherwise the session's Mark.
   const { provisional } = view.current;
   const todayCell = (instrument: Instrument): string => (provisional && provisionalCellOf(view, provisional, instrument, timeZone)) || cell(instrument, today);
+  // A Change is given while a Provisional Price is Today's price (the Detail's), else on Marks alone (the replay's).
+  const changes = view.current.change ?? replay.change;
   const change = (instrument: Instrument): string => {
-    const format = signed(underlyingOnly(watched, instrument) ? underlyingPrice : money);
-    // While Today's price is a Provisional Price, Change is against the last Mark (the Yesterday column's), computed from the price shown.
-    const price = provisional?.prices.find((p) => p.instrumentKey === instrumentKey(instrument));
-    if (price) {
-      const last = markOf(yesterday, instrument)?.resolution;
-      const now = parseDecimal(price.price);
-      const before = last?.kind === 'Available' ? parseDecimal(last.mark.price) : undefined;
-      return now.ok && before?.ok ? format(now.value.sub(before.value)) : '—';
-    }
-    const against = markOf(today, instrument)?.change;
-    if (!against || against.since !== columns?.yesterday) return '—';
-    return format(against.dollars);
+    const dollars = changes?.find((c) => c.instrumentKey === instrumentKey(instrument))?.dollars;
+    return dollars ? signed(underlyingOnly(watched, instrument) ? underlyingPrice : money)(dollars) : '—';
   };
   return {
     columns: [todayHeadingOf(columns), columns ? `Yesterday, ${shortDate(columns.yesterday)}` : 'Yesterday', 'Change'],
@@ -141,7 +139,7 @@ function settlementMarksOf(input: TodayInput, view: OpenTradeDetail): TodayDrawe
     rows: base.rows.map((row, index) => {
       const instrument = replay.instruments[index]!;
       if (instrument.kind === 'Stock') {
-        return { ...row, today: pointText(underlying?.today), yesterday: pointText(underlying?.yesterday), change: underlying?.change ? signed(underlyingPrice)(underlying.change.dollars) : '—' };
+        return { ...row, today: pointText(underlying?.today), yesterday: pointText(underlying?.yesterday), change: underlying?.change ? signed(underlyingPrice)(underlying.change) : '—' };
       }
       const after = (date: string | undefined): boolean => date !== undefined && expiredOn(instrument, date);
       const name = expiredName(instrument);

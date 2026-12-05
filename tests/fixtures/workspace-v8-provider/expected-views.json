@@ -6008,10 +6008,7 @@
             "savedAt": "2026-11-20T22:00:00Z"
           }
         },
-        "change": {
-          "since": "2026-11-19",
-          "dollars": "1/2"
-        }
+        "change": "1/2"
       },
       "current": {
         "expectedMarkDate": "2026-11-20",

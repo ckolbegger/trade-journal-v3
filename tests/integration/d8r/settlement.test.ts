@@ -16,7 +16,7 @@ describe('I8R.3 Settlement Due', () => {
     const { today, yesterday, change } = monday.settlementUnderlying!;
     expect(today).toMatchObject({ kind: 'Available', tradingDate: '2026-11-23', price: '44.25' });
     expect(yesterday).toMatchObject({ kind: 'Available', tradingDate: '2026-11-20', price: '45.5' });
-    expect(change).toEqual({ since: '2026-11-20', dollars: Rational.of(-5n, 4n) });
+    expect(change).toEqual(Rational.of(-5n, 4n));
 
     // Wed 11-25 18:00: neither session has a Mark, so both are gaps and there is no change.
     const wednesday = await openDetailOf(await restart(app, at(d, WEDNESDAY_NOV_25_1800)), tradeId);
