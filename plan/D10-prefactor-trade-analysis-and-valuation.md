@@ -682,7 +682,7 @@ Applied by plan revision 141 on 2026-12-04, before T10P.1, except the row marked
 | T10P.2 | Done | `681e7336`; B1 `69b5ff87` |
 | T10P.2-D1 | Done (carries out decision 149) | `46987583` |
 | T10P.2-F1 | Done (browser-5 stage; Light) | `bbf1e009` |
-| T10P.3 | Not started | |
+| T10P.3 | Done | `9b9ea031` |
 | T10P.4 | Not started | |
 | T10P.5 | Not started | |
 | T10P.6 | Not started | |

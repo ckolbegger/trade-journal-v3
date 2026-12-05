@@ -121,3 +121,22 @@ Verification:
 - Plan text naming `test:e2e:4` (grep over plan/ and specs/, read-only): plan/D10-prefactor-trade-analysis-and-valuation.md lines 294 and 574 (the line 574 command lists `e2e/d9 e2e/d11 e2e/d10p` directly, so it still covers all three); plan/D09.5-daily-review-redesign.md lines 154 and 2111 and plan/D09R2-review-marks-grid.md line 365 concern e2e/d95 and e2e/d9r2, which stay in `test:e2e:4` by the `e2e/d9` prefix. No line would stop covering e2e/d11 or e2e/d10p, except that the T10P.1 note at line 294 and structural.md line 45 above name `test:e2e:4` as holding d11 and d10p historically; they are history, not commands.
 
 Main session's note on T10P.2-F1: `run-complete.sh` now requires browser-5 for the full tier, so the earlier four-stage run `t10p.2`, checked complete before the change, would now print INCOMPLETE; it stands as recorded.
+
+## T10P.3 — `derive`: the lifecycle answers and each Execution's effect (Full)
+
+Commit `9b9ea031`. Base `5cc9f1de`. Nine cases (two reworded by decision 149): eight valid reds; **one first-run pass, flagged**: "should give a stock Trade no expiration" (the earlier code left the field absent); mutation: `nextExpirationOf` returned `{ date: '1970-01-01', contracts: [] }` with no option, which failed `expected { kind: 'Derived', …(30) } to not have property "nearestExpiration"` (the field's name at that run); restored.
+
+Public types (`derive.ts`): `NextExpiration` {date, status?, contracts}; `WatchedInstrument` {instrument, standing: Held | UnderlyingOnly | HeldAndUnderlying, servesPlannedLegs}; `ExecutionEffect` = Opens | Closes; `DerivedTradeState` gains `nextExpiration?`, `holdsStock`, `holdsOption`, `watched`, `executionEffects` (by Execution id); `DerivedHoldings` gains `watched`, `nextExpiration?`, `holdsStock`, `holdsOption`. Nothing removed; no snapshot regeneration (added fields); stored-data diffs empty; removal grep empty. Unit +9 cases.
+
+Subagent notes and the main session's rulings (for the final report):
+- The field is `nextExpiration`, not section 1.4's indicative `nearestExpiration`: `tests/integration/d8r/detail.test.ts:34,45,55` assert the Detail JSON never holds the text "nearest" (D8R's P111). Names are indicative; accepted. T10P.5 and T10P.8 read `nextExpiration`.
+- A dateless derive (the Planned and Closed lists, ConfirmPlan's `postCommit.holdings`) gives `nextExpiration` with no `status`; `tests/integration/d10p/holdings.test.ts` (T10P.3's own file) compares those items with the Detail's answer minus `status`, values kept. For T10P.5: the confirmation result's line may need a dated derive.
+- A Closed Trade's `nextExpiration.status` is worked from the date like any other (a Closed Trade derived on its expiration day reads DueToday). Accepted as implementation-level; T10P.5's "Expired" line reads the date, not the status. Recorded for review.
+- `watched` comes from the Positions, so a Planned Trade has none ("held now or before", glossary). `executionEffects` is on `DerivedTradeState` only (T10P.7 decides the views).
+- A352 shape edits: `tests/support/views-fixtures.ts`, `open-views.test.ts:129` and `d10p/holdings.test.ts` gained the new fields; no other integration test changed.
+
+## T10P.3
+
+ocr of T10P.3 (session 2684ce29): complete, 5 files, no findings. `evidence/D10P/ocr/T10P.3-9b9ea031.json`.
+
+**Suite run `t10p.3`** (at `9b9ea031`; browser-auto `5cc9f1de` chose the task tier: "no changed path since 5cc9f1de is on the full-tier list"): unit 291 files / 3559 tests pass; integration 179 / 457 pass; browser `@every-task` 5 pass (18.1 s; no `e2e/d10p` folder yet); checks 14 of 14 exit 0. Ports free before and after. `run-complete.sh`: run complete.
