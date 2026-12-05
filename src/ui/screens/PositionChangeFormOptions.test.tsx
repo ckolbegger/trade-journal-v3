@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useFixedClock as fixClock } from './trade-detail/test-support.ts';
-import { exitFormFacade, plannedDetail } from '../../../tests/support/position-change-form-facade.ts';
+import { exitFormFacade, plannedDetail, plannedHoldings } from '../../../tests/support/position-change-form-facade.ts';
 import { closedLongPutTrade, OC_CONTRACT, optionTrade, OS_CONTRACT } from '../../../tests/support/option-trade-fixtures.ts';
 import { Rational } from '../../domain/values/index.ts';
 import { RuntimeContext } from '../runtime.tsx';
@@ -23,7 +23,8 @@ const PUT_LEG = { factId: 'leg-os', side: 'Short', instrument: OS_CONTRACT, quan
 function optionDetail(leg: typeof CALL_LEG, strategy: string, held?: bigint) {
   return {
     ...plannedDetail,
-    plan: { ...plannedDetail.plan, underlying: leg.instrument.symbol, legs: [leg] },
+    plan: { ...plannedDetail.plan, underlying: leg.instrument.symbol },
+    holdings: plannedHoldings(leg),
     labels: { ...plannedDetail.labels, strategy },
     ...(held !== undefined && {
       lifecycle: { stored: 'Open', agreement: { kind: 'Agrees' } },

@@ -75,7 +75,6 @@ function plannedPart(which: OptionTradeName, record: TradeAnalysisRecord, valuat
       thesis: plan.thesis,
       invalidation: plan.invalidation,
       ...(plan.exerciseIntent && { exerciseIntent: plan.exerciseIntent }),
-      legs: plan.legs,
       stops: plan.stops,
       targets: plan.targets,
     },

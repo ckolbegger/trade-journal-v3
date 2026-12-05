@@ -61,7 +61,6 @@ export function positionProps(input: unknown, timeZone: string): PositionDrawerP
           rows: view.lotMatches,
           executions,
           settlements: positionChanges.flatMap((change) => change.settlements ?? []),
-          option: view.plan.legs[0]?.instrument.kind === 'Option',
           timeZone,
         }),
       },

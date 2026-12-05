@@ -7,7 +7,7 @@ import { calculation, unavailableLabel } from '../../figures.ts';
 import { decimalMoney, decimalUnderlyingPrice, quantity, shortDate } from '../../format.ts';
 import { priceAt } from '../../useLatestPrices.ts';
 import { contractCount, settlementTime } from '../../screens/option-words.ts';
-import { abs } from '../../screens/trade-detail/words.ts';
+import { abs, plannedLegOf, underlyingOnly, watchedOf } from '../../screens/trade-detail/words.ts';
 import type { ShellProps } from '../placeholder.ts';
 import { crossingWords } from './conditions.props.ts';
 import type { NeedsYouItem, NeedsYouProps } from './needs-you.types.ts';
@@ -39,19 +39,19 @@ function debtItem(debt: TradeDetailDebt, options: NeedsYouOptions): NeedsYouItem
 // A condition valued from a Provisional Price names it a provisional price, never a Mark, with its time: "the option's provisional price is $3.70 at 9:59 AM".
 function alertItems(view: OpenTradeDetail, timeZone: string): NeedsYouItem[] {
   const { plan } = view;
-  const leg = plan.legs[0]?.instrument;
-  const option = plan.legs[0]?.instrument.kind === 'Option';
+  const leg = plannedLegOf(view)?.instrument;
+  const underlying = underlyingOnly(watchedOf(view), { kind: 'Stock', symbol: plan.underlying });
   return view.current.evaluation.conditions.flatMap((condition): NeedsYouItem[] => {
     const { result } = condition;
     if (result.kind !== 'Value' || result.value.status === 'Active') return [];
     const { price } = result.value.evidence.mark;
-    const structure = option && condition.kind === 'StructureValue';
+    const structure = condition.kind === 'StructureValue';
     const subject = structure ? "the option's" : `${plan.underlying}'s`;
-    const shown = option && !structure ? decimalUnderlyingPrice(price) : decimalMoney(price);
+    const shown = underlying && !structure ? decimalUnderlyingPrice(price) : decimalMoney(price);
     const key = structure && leg ? instrumentKey(leg) : plan.underlying;
     const provisional = view.current.provisional?.prices.find((p) => p.instrumentKey === key);
     const priced = provisional ? `provisional price is ${shown} ${priceAt(provisional.observedAt, timeZone)}` : `Mark is ${shown}`;
-    return [{ kind: 'Alert', id: condition.id, text: `${condition.role} ${result.value.status.toLowerCase()}: ${subject} ${priced}, ${crossingWords(plan, condition)}` }];
+    return [{ kind: 'Alert', id: condition.id, text: `${condition.role} ${result.value.status.toLowerCase()}: ${subject} ${priced}, ${crossingWords(view, condition)}` }];
   });
 }
 

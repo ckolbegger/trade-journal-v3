@@ -18,7 +18,6 @@ export function confirmedDetail(
       thesis: trade.plan.thesis,
       invalidation: trade.plan.invalidation,
       ...(trade.plan.exerciseIntent && { exerciseIntent: trade.plan.exerciseIntent }),
-      legs: trade.plan.legs,
       stops: trade.plan.stops,
       targets: trade.plan.targets,
     },

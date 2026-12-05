@@ -74,7 +74,7 @@ describe('Needs you (W7)', () => {
 
   it("should call the price a provisional price, with the W157 label and time, when the crossed condition is valued from one", () => {
     const view = os2(WEDNESDAY);
-    const leg = view.plan.legs[0]!.instrument;
+    const leg = view.holdings.plannedLegs[0]!.instrument;
     const prices = [{ instrumentKey: instrumentKey(leg), price: '3.70', observedAt: '2026-10-14T13:59:00Z' }];
     const provisional: OpenTradeDetail = { ...view, current: { ...view.current, provisional: { markValued: [], prices, pricesAt: '2026-10-14T13:59:00Z' } } };
     const card = renderCard(provisional)!;
@@ -116,7 +116,7 @@ describe('Needs you (W7)', () => {
   it('should name the Expected Mark Date, not the provisional valuation date, for a Mark missing after Get latest prices', () => {
     // Tuesday's Mark is missing and Wednesday's session is open: the provisional figures are dated Wednesday, the missing Mark is still Tuesday's.
     const view = os2({ ...TUESDAY, contractMark: undefined });
-    const prices = [{ instrumentKey: instrumentKey(view.plan.legs[0]!.instrument), price: '1.80', observedAt: '2026-10-14T13:59:00Z' }];
+    const prices = [{ instrumentKey: instrumentKey(view.holdings.plannedLegs[0]!.instrument), price: '1.80', observedAt: '2026-10-14T13:59:00Z' }];
     const provisional: OpenTradeDetail = {
       ...view,
       current: {

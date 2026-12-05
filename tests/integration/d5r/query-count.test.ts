@@ -44,12 +44,12 @@ const missingDates = dates.slice(0, GAP_SESSIONS);
 async function deferFill(app: Application, tradeId: string, economicTime: string, settle: boolean) {
   const detail = await app.TradeViewsAndReporting.getTradeDetail({ tradeId });
   if (detail.kind !== 'Ready') throw new Error(`detail: ${detail.kind}`);
-  const leg = detail.view.plan.legs[0]!;
+  const leg = detail.view.holdings.plannedLegs[0]!;
   const recorded = await app.TradeWorkflows.recordPositionChange({
     originTradeId: tradeId,
     trades: [{ tradeId, expectedFactRevision: detail.view.factRevision }],
     members: [
-      { kind: 'Execution', tradeId, action: 'Buy', instrument: leg.instrument, intent: { kind: 'ServesPlannedLeg', plannedLegId: leg.factId }, quantity: '1', price: '50.20', fee: '0.01', economicTime },
+      { kind: 'Execution', tradeId, action: 'Buy', instrument: leg.instrument, intent: { kind: 'ServesPlannedLeg', plannedLegId: leg.plannedLegId }, quantity: '1', price: '50.20', fee: '0.01', economicTime },
     ],
     reflection: { kind: 'Defer' },
   });
@@ -93,12 +93,12 @@ async function setup() {
     if (confirmed.kind !== 'Confirmed') throw new Error(`plan ${symbol}: ${confirmed.kind}`);
     const detail = await app.TradeViewsAndReporting.getTradeDetail({ tradeId: confirmed.receipt.tradeId });
     if (detail.kind !== 'Ready') throw new Error(`detail: ${detail.kind}`);
-    const leg = detail.view.plan.legs[0]!;
+    const leg = detail.view.holdings.plannedLegs[0]!;
     const recorded = await app.TradeWorkflows.recordPositionChange({
       originTradeId: confirmed.receipt.tradeId,
       trades: [{ tradeId: confirmed.receipt.tradeId, expectedFactRevision: detail.view.factRevision }],
       members: [
-        { kind: 'Execution', tradeId: confirmed.receipt.tradeId, action: 'Buy', instrument: leg.instrument, intent: { kind: 'ServesPlannedLeg', plannedLegId: leg.factId }, quantity: '100', price: '50.10', fee: '0.65', economicTime: fillTime },
+        { kind: 'Execution', tradeId: confirmed.receipt.tradeId, action: 'Buy', instrument: leg.instrument, intent: { kind: 'ServesPlannedLeg', plannedLegId: leg.plannedLegId }, quantity: '100', price: '50.10', fee: '0.65', economicTime: fillTime },
       ],
       reflection: { kind: 'Decline', definitionId: await reflectionDefinitionId(app) },
     });

@@ -1724,18 +1724,6 @@
         "planTime": "2026-10-16T19:20:00Z",
         "thesis": "BRK.B: base breakout on rising volume.",
         "invalidation": "A daily close below 451.00.",
-        "legs": [
-          {
-            "factId": "fx-0042",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "BRK.B"
-            },
-            "intendedEntry": "462.75",
-            "quantity": "25",
-            "side": "Long"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0043",
@@ -1857,18 +1845,6 @@
         "planTime": "2026-10-15T16:10:00Z",
         "thesis": "COST: base breakout on rising volume.",
         "invalidation": "A daily close below 880.00.",
-        "legs": [
-          {
-            "factId": "fx-0036",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "COST"
-            },
-            "intendedEntry": "905",
-            "quantity": "10",
-            "side": "Long"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0037",
@@ -1990,18 +1966,6 @@
         "planTime": "2026-10-14T13:45:00Z",
         "thesis": "NVDA: base breakout on rising volume.",
         "invalidation": "A daily close below 124.80.",
-        "legs": [
-          {
-            "factId": "fx-0030",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "NVDA"
-            },
-            "intendedEntry": "131.25",
-            "quantity": "120",
-            "side": "Long"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0031",
@@ -2123,18 +2087,6 @@
         "planTime": "2026-10-13T15:30:00Z",
         "thesis": "MSFT: base breakout on rising volume.",
         "invalidation": "A daily close below 402.50.",
-        "legs": [
-          {
-            "factId": "fx-0024",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "MSFT"
-            },
-            "intendedEntry": "415.1",
-            "quantity": "30",
-            "side": "Long"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0025",
@@ -2256,18 +2208,6 @@
         "planTime": "2026-10-12T14:00:00Z",
         "thesis": "AAPL: base breakout on rising volume.",
         "invalidation": "A daily close below 221.00.",
-        "legs": [
-          {
-            "factId": "fx-0018",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "AAPL"
-            },
-            "intendedEntry": "228.4",
-            "quantity": "50",
-            "side": "Long"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0019",
@@ -2389,18 +2329,6 @@
         "planTime": "2026-10-12T13:00:00Z",
         "thesis": "CSCO: reclaiming 50 after a higher low.",
         "invalidation": "A daily close below 47.50.",
-        "legs": [
-          {
-            "factId": "fx-0048",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "CSCO"
-            },
-            "intendedEntry": "50",
-            "quantity": "100",
-            "side": "Long"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0049",
@@ -3543,18 +3471,6 @@
         "planTime": "2026-10-12T13:00:00Z",
         "thesis": "XYZ: reclaiming 50 after a higher low.",
         "invalidation": "A daily close below 47.50.",
-        "legs": [
-          {
-            "factId": "fx-0116",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "XYZ"
-            },
-            "intendedEntry": "50",
-            "quantity": "100",
-            "side": "Long"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0117",
@@ -4255,18 +4171,6 @@
         "planTime": "2026-10-12T13:00:00Z",
         "thesis": "QRS: reclaiming 50 after a higher low.",
         "invalidation": "A daily close below 47.50.",
-        "legs": [
-          {
-            "factId": "fx-0131",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "QRS"
-            },
-            "intendedEntry": "50",
-            "quantity": "100",
-            "side": "Long"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0132",
@@ -4913,18 +4817,6 @@
         "planTime": "2026-10-12T13:00:00Z",
         "thesis": "KO: reclaiming 50 after a higher low.",
         "invalidation": "A daily close below 47.50.",
-        "legs": [
-          {
-            "factId": "fx-0074",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "KO"
-            },
-            "intendedEntry": "50",
-            "quantity": "100",
-            "side": "Long"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0075",
@@ -5933,18 +5825,6 @@
         "planTime": "2026-10-12T13:00:00Z",
         "thesis": "PFE: reclaiming 50 after a higher low.",
         "invalidation": "A daily close below 47.50.",
-        "legs": [
-          {
-            "factId": "fx-0091",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "PFE"
-            },
-            "intendedEntry": "50",
-            "quantity": "100",
-            "side": "Long"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0092",
@@ -6785,18 +6665,6 @@
         "planTime": "2026-10-16T13:00:00Z",
         "thesis": "SYY: reclaiming 50 after a higher low.",
         "invalidation": "A daily close below 47.50.",
-        "legs": [
-          {
-            "factId": "fx-0158",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "SYY"
-            },
-            "intendedEntry": "50",
-            "quantity": "100",
-            "side": "Long"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0159",
@@ -7345,18 +7213,6 @@
         "planTime": "2026-10-15T13:00:00Z",
         "thesis": "GIS: reclaiming 50 after a higher low.",
         "invalidation": "A daily close below 47.50.",
-        "legs": [
-          {
-            "factId": "fx-0144",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "GIS"
-            },
-            "intendedEntry": "50",
-            "quantity": "100",
-            "side": "Long"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0145",

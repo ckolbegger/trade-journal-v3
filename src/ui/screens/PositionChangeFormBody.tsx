@@ -26,7 +26,7 @@ import { checkSale, PlanCheck } from './PlanCheck.tsx';
 import { ReflectionPrompts, type Answers } from './ReflectionPrompts.tsx';
 import { ChoiceGroup, dispositionOf, type Choice } from './reflection-choice.tsx';
 import { LOCAL_TIME_CODES, minuteOf } from './local-time.ts';
-import { INCOHERENT_ENTRY_NOTE } from './trade-detail/words.ts';
+import { INCOHERENT_ENTRY_NOTE, plannedLegOf } from './trade-detail/words.ts';
 
 type Recorded = Extract<PositionChangeResult, { kind: 'Recorded' }>;
 
@@ -311,7 +311,7 @@ export function PositionChangeFormBody({ facade, tradeId, exit, onDone, backLabe
   }
   if (!view || !definition || (exit && !closeReasons)) return <p role="status">{`Loading the ${exit ? 'exit' : 'entry'} form…`}</p>;
 
-  const leg = view.plan.legs[0]!;
+  const leg = plannedLegOf(view)!;
   // An option leg names the action by its side, never by the Strategy: a Long leg buys to open and
   // sells to close, a Short leg the reverse. A Stock leg keeps Buy and Sell.
   const option = leg.instrument.kind === 'Option' ? leg.instrument : undefined;
@@ -395,7 +395,7 @@ export function PositionChangeFormBody({ facade, tradeId, exit, onDone, backLabe
         tradeId,
         action,
         instrument: option ?? { kind: 'Stock', symbol: leg.instrument.symbol },
-        intent: { kind: 'ServesPlannedLeg', plannedLegId: leg.factId },
+        intent: { kind: 'ServesPlannedLeg', plannedLegId: leg.plannedLegId },
         quantity: row.quantity.trim(),
         price: row.price.trim(),
         fee: row.fee.trim(),
@@ -497,8 +497,8 @@ export function PositionChangeFormBody({ facade, tradeId, exit, onDone, backLabe
         {'positions' in view && (
           <p className="number">
             {option
-              ? `${quantity(openQuantity)} of ${leg.quantity.replace('-', '')} contracts entered`
-              : `${quantity(view.positions.reduce((total, p) => total.add(p.quantity), Rational.of(0n)))} of ${leg.quantity} shares entered`}
+              ? `${quantity(openQuantity)} of ${quantity(leg.plannedQuantity)} contracts entered`
+              : `${quantity(view.positions.reduce((total, p) => total.add(p.quantity), Rational.of(0n)))} of ${quantity(leg.plannedQuantity)} shares entered`}
           </p>
         )}
       </section>
@@ -546,8 +546,8 @@ export function PositionChangeFormBody({ facade, tradeId, exit, onDone, backLabe
           <dt>Planned Leg</dt>
           <dd>
             {option
-              ? `${leg.side} ${plural(Number(leg.quantity.replace('-', '')), 'contract', 'contracts')} of ${instrumentLabel(option, timeZone)}`
-              : `${leg.side} ${leg.quantity} shares of ${leg.instrument.symbol}`}
+              ? `${leg.side} ${plural(Number(quantity(leg.plannedQuantity)), 'contract', 'contracts')} of ${instrumentLabel(option, timeZone)}`
+              : `${leg.side} ${quantity(leg.plannedQuantity)} shares of ${leg.instrument.symbol}`}
           </dd>
         </dl>
       </section>

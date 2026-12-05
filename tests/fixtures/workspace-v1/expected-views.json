@@ -70,18 +70,6 @@
         "planTime": "2026-10-16T19:20:00Z",
         "thesis": "BRK.B: base breakout on rising volume.",
         "invalidation": "A daily close below 451.00.",
-        "legs": [
-          {
-            "factId": "fx-0035",
-            "side": "Long",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "BRK.B"
-            },
-            "quantity": "25",
-            "intendedEntry": "462.75"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0036",
@@ -186,18 +174,6 @@
         "planTime": "2026-10-15T16:10:00Z",
         "thesis": "COST: base breakout on rising volume.",
         "invalidation": "A daily close below 880.00.",
-        "legs": [
-          {
-            "factId": "fx-0029",
-            "side": "Long",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "COST"
-            },
-            "quantity": "10",
-            "intendedEntry": "905"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0030",
@@ -302,18 +278,6 @@
         "planTime": "2026-10-14T13:45:00Z",
         "thesis": "NVDA: base breakout on rising volume.",
         "invalidation": "A daily close below 124.80.",
-        "legs": [
-          {
-            "factId": "fx-0023",
-            "side": "Long",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "NVDA"
-            },
-            "quantity": "120",
-            "intendedEntry": "131.25"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0024",
@@ -418,18 +382,6 @@
         "planTime": "2026-10-13T15:30:00Z",
         "thesis": "MSFT: base breakout on rising volume.",
         "invalidation": "A daily close below 402.50.",
-        "legs": [
-          {
-            "factId": "fx-0017",
-            "side": "Long",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "MSFT"
-            },
-            "quantity": "30",
-            "intendedEntry": "415.1"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0018",
@@ -534,18 +486,6 @@
         "planTime": "2026-10-12T14:00:00Z",
         "thesis": "AAPL: base breakout on rising volume.",
         "invalidation": "A daily close below 221.00.",
-        "legs": [
-          {
-            "factId": "fx-0011",
-            "side": "Long",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "AAPL"
-            },
-            "quantity": "50",
-            "intendedEntry": "228.4"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0012",

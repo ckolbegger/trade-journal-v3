@@ -60,7 +60,6 @@ export function ExpirationReceipt({ result, timeZone, fromReview, onDismiss }: E
             executions={trade.positionChanges.flatMap((c) => c.executions)}
             settlements={trade.positionChanges.flatMap((c) => c.settlements ?? [])}
             timeZone={timeZone}
-            option
           />
         </div>
       </section>

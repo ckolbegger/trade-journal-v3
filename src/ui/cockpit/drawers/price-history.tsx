@@ -4,7 +4,7 @@ import { acknowledgedUnavailableStatusLabel } from '../../calculation-words.ts';
 import { plural } from '../../format.ts';
 import { SessionGrid } from '../session-grid.tsx';
 import type { ShellProps } from '../placeholder.ts';
-import { priceHistoryProps, type ReplaySource } from './price-history.props.ts';
+import { priceHistoryProps, watchedOfView, type ReplaySource } from './price-history.props.ts';
 import type { PriceHistoryProps } from './price-history.types.ts';
 
 // The Review route (`review` in src/app/routes.ts); the link's href and the navigation use it together.
@@ -38,7 +38,7 @@ export function PriceHistoryTable({ rowLabels, columns, missingCount, acknowledg
 }
 
 // The Price History drawer. Without a replay it renders nothing.
-export function PriceHistory({ replay, timeZone }: ShellProps & { readonly replay?: ReplaySource }) {
+export function PriceHistory({ view, replay, timeZone }: ShellProps & { readonly replay?: ReplaySource }) {
   const navigate = useNavigate();
-  return replay && timeZone ? <PriceHistoryTable {...priceHistoryProps(replay, () => void navigate(REVIEW_PATH), timeZone)} /> : null;
+  return replay && timeZone ? <PriceHistoryTable {...priceHistoryProps(replay, () => void navigate(REVIEW_PATH), timeZone, watchedOfView(view))} /> : null;
 }

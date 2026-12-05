@@ -10,7 +10,7 @@ import { acknowledgedUnavailableStatusLabel } from '../../calculation-words.ts';
 import { calculation, signed } from '../../figures.ts';
 import { decimalMoney, decimalUnderlyingPrice, localTime, money, shortDate } from '../../format.ts';
 import { OwedDebtItem } from '../../screens/OwedDebtItem.tsx';
-import { answerText } from '../../screens/trade-detail/words.ts';
+import { answerText, underlyingOnly, watchedOf } from '../../screens/trade-detail/words.ts';
 import { dateAndTime, entryLine } from './journal-line.ts';
 import type { JournalCardItem, JournalCardProps, JournalDrawerProps, OwedControl } from './journal.types.ts';
 
@@ -139,9 +139,9 @@ function cardsOf(input: Extract<JournalCardsInput, { readonly replay: object | s
     };
     return { cards: [list] };
   }
-  // An option's price has a "$"; an Underlying's keeps the Underlying format (convention C3), unless the Trade is a stock Trade, whose price is money.
-  const optionTrade = replay.sessions.some((session) => session.marks.some((mark) => mark.instrument.kind === 'Option'));
-  const priceOf = (instrument: Instrument, price: string): string => (instrument.kind === 'Stock' && optionTrade ? decimalUnderlyingPrice(price) : decimalMoney(price));
+  // An option's price has a "$"; an Underlying watched only as an option's keeps the Underlying format (convention C3), a held stock's price is money.
+  const watched = watchedOf(view);
+  const priceOf = (instrument: Instrument, price: string): string => (underlyingOnly(watched, instrument) ? decimalUnderlyingPrice(price) : decimalMoney(price));
   const today = input.today ?? localTime(new Date().toISOString(), timeZone).slice(0, 10);
   const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - DAY).toISOString().slice(0, 10);
   // "Today, Thu Nov 12", "Yesterday, Wed Nov 11", or the date alone.

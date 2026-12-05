@@ -1,4 +1,5 @@
-import type { NarrativeAnswer, OpenTradeDetail, PlannedTradeDetail } from '../../../app/types.ts';
+import type { NarrativeAnswer, OpenTradeDetail, TradeDetailView } from '../../../app/types.ts';
+import { instrumentKey, type Instrument } from '../../../domain/instrument/index.ts';
 import { Rational } from '../../../domain/values/index.ts';
 import { localTime, money, quantity, rMultiple } from '../../format.ts';
 import { holdingText } from '../option-words.ts';
@@ -17,11 +18,29 @@ export function answerText(answer: NarrativeAnswer): string {
   return 'Not answered';
 }
 
-export type PlannedLeg = PlannedTradeDetail['plan']['legs'][number];
+// A Planned Leg as the view carries it (design record 3.6): the Plan's intent, with its fulfillment once the facts replay.
+export type PlannedLeg = TradeDetailView['holdings']['plannedLegs'][number];
+
+// The Trade's Planned Leg: the view's answer, whose first Planned Leg is the one every Trade of this release has.
+export const plannedLegOf = (view: Pick<TradeDetailView, 'holdings'>): PlannedLeg | undefined => view.holdings.plannedLegs[0];
+
+// The Instruments the view's answer watches: none for a Planned Trade or one whose facts cannot be replayed.
+export type Watched = readonly { readonly instrument: Instrument; readonly standing: string }[];
+export const watchedOf = (view: Pick<TradeDetailView, 'holdings'>): Watched => ('watched' in view.holdings ? view.holdings.watched : []);
+
+// An Instrument watched only as an option's Underlying: its price takes the Underlying's format (convention C3); a held Instrument's takes the ordinary one.
+export const underlyingOnly = (watched: Watched, instrument: Instrument): boolean => watched.some((w) => w.standing === 'UnderlyingOnly' && instrumentKey(w.instrument) === instrumentKey(instrument));
+
+// "Marks" when the Trade is watched in more than one Instrument (an option and its Underlying), "Mark" for one.
+export const marksWord = (watched: Watched): 'Marks' | 'Mark' => (watched.length > 1 ? 'Marks' : 'Mark');
+
+// A Planned Leg's quantity as the Plan stores it: a short option's is negative (A100), as the held quantity beside it is.
+export const storedQuantity = (leg: Pick<PlannedLeg, 'side' | 'instrument' | 'plannedQuantity'>): string =>
+  quantity(leg.instrument.kind === 'Option' && leg.side === 'Short' ? Rational.of(0n).sub(leg.plannedQuantity) : leg.plannedQuantity);
 
 // A Planned Leg in words: an option leg by contracts and contract (C2), a stock leg by shares.
-export const legText = (leg: Pick<PlannedLeg, 'side' | 'instrument' | 'quantity'>, timeZone: string): string =>
-  leg.instrument.kind === 'Option' ? holdingText(leg.side, leg.quantity, leg.instrument, timeZone) : `${leg.side} ${leg.quantity} shares of ${leg.instrument.symbol}`;
+export const legText = (leg: Pick<PlannedLeg, 'side' | 'instrument' | 'plannedQuantity'>, timeZone: string): string =>
+  leg.instrument.kind === 'Option' ? holdingText(leg.side, quantity(leg.plannedQuantity), leg.instrument, timeZone) : `${leg.side} ${quantity(leg.plannedQuantity)} shares of ${leg.instrument.symbol}`;
 
 export const abs = (value: Rational): Rational => (value.compare(Rational.of(0n)) < 0 ? Rational.of(0n).sub(value) : value);
 

@@ -254,7 +254,6 @@ export interface PlannedTradeDetail {
     readonly invalidation: string;
     // A long option Plan's Exercise Intent (A100); absent for stock and the Cash-Secured Put.
     readonly exerciseIntent?: 'Authorized' | 'NotAuthorized';
-    readonly legs: TradeAnalysisRecord['plan']['legs'];
     readonly stops: TradeAnalysisRecord['plan']['stops'];
     readonly targets: TradeAnalysisRecord['plan']['targets'];
   };
@@ -859,7 +858,6 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
             thesis: plan.thesis,
             invalidation: plan.invalidation,
             ...optional('exerciseIntent', plan.exerciseIntent),
-            legs: plan.legs,
             stops: plan.stops,
             targets: plan.targets,
           },

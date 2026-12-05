@@ -70,7 +70,6 @@ export function openDetailOf(positionChanges: readonly PositionChangeFact[], opt
       planTime: record.plan.economicTime,
       thesis: record.plan.thesis,
       invalidation: record.plan.invalidation,
-      legs: record.plan.legs,
       stops: record.plan.stops,
       targets: record.plan.targets,
     },

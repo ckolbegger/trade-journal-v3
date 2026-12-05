@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { derive, type TradeAnalysisRecord } from '../../domain/trade-analysis/index.ts';
-import { Rational } from '../../domain/values/index.ts';
+import { parseDecimal, Rational } from '../../domain/values/index.ts';
 import { D6_JOURNAL_MANIFEST, type ReflectionDisposition } from '../../modules/journal/index.ts';
 import { D6_CATALOG_MANIFEST } from '../../modules/reference-catalog/index.ts';
 import { closedTradeReviewFixture } from '../../../tests/support/closed-trade-review-fixture.ts';
@@ -164,7 +164,15 @@ describe('getTradeDetail: Closed', () => {
     const detail = result.view;
     if (!('terminalDisposition' in detail)) throw new Error('expected the Closed form of Detail');
 
-    expect(detail.plan).toEqual(expect.objectContaining({ underlying: 'XYZ', thesis: 'Breakout above the 50-day on volume.', stops: record.plan.stops, targets: record.plan.targets, legs: record.plan.legs }));
+    expect(detail.plan).toEqual(expect.objectContaining({ underlying: 'XYZ', thesis: 'Breakout above the 50-day on volume.', stops: record.plan.stops, targets: record.plan.targets }));
+    const decimal = (text: string) => {
+      const parsed = parseDecimal(text);
+      if (!parsed.ok) throw new Error(`not a decimal: ${text}`);
+      return parsed.value;
+    };
+    expect(detail.holdings.plannedLegs.map(({ plannedLegId, instrument, side, plannedQuantity, intendedEntry }) => ({ factId: plannedLegId, instrument, side, quantity: plannedQuantity, intendedEntry }))).toEqual(
+      record.plan.legs.map(({ factId, instrument, side, quantity, intendedEntry }) => ({ factId, instrument, side, quantity: decimal(quantity.replace('-', '')), intendedEntry: decimal(intendedEntry) })),
+    );
     expect(detail.lifecycle).toEqual({ stored: 'Closed', agreement: { kind: 'Agrees' } });
     expect(detail.terminalDisposition).toEqual(value([{ mechanism: 'Executions', quantity: Rational.of(100n) }] as unknown as Rational));
     expect(detail.closeReason).toEqual(t.closeReason);

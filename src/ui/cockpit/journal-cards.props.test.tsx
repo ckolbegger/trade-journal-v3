@@ -269,7 +269,9 @@ describe('Journal session cards (W10–W13, A214)', () => {
       { instrument: stock, resolution: { kind: 'Available', mark: { price: '57.40' } } },
       { instrument: call, resolution: { kind: 'Missing' } },
     ];
-    show(replayOf([{ ...session('2026-11-09', 10n, '0', null), marks }]));
+    // The Trade watches the call, held, and its stock only as the Underlying.
+    const optionView = { ...view, holdings: { ...view.holdings, watched: [{ instrument: call, standing: 'Held' }, { instrument: stock, standing: 'UnderlyingOnly' }] } };
+    show(replayOf([{ ...session('2026-11-09', 10n, '0', null), marks }]), { view: optionView });
     const card = screen.getByRole('article');
     expect(termValue(card, 'XYZ Mark')).toBe('57.40');
     // The option's Mark is missing: a gap, named for a screen reader.

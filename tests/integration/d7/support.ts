@@ -116,7 +116,7 @@ export interface ChangeOptions {
 // One option Execution serving the Trade's Planned Leg.
 export async function optionExecution(app: Application, tradeId: string, action: 'Buy' | 'Sell', fill: Fill): Promise<PositionChangeMember> {
   const { leg } = await loaded(app, tradeId);
-  return { kind: 'Execution', tradeId, action, instrument: leg.instrument, intent: { kind: 'ServesPlannedLeg', plannedLegId: leg.factId }, quantity: fill.quantity, price: fill.price, fee: fill.fee ?? '1.00', economicTime: fill.economicTime };
+  return { kind: 'Execution', tradeId, action, instrument: leg.instrument, intent: { kind: 'ServesPlannedLeg', plannedLegId: leg.plannedLegId }, quantity: fill.quantity, price: fill.price, fee: fill.fee ?? '1.00', economicTime: fill.economicTime };
 }
 
 // The Expiration member for the Trade's contract: no price, no fee.

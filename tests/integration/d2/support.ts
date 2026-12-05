@@ -118,7 +118,7 @@ export async function decline(app: Application, reason?: string): Promise<Reflec
 export async function loaded(app: Application, tradeId: string) {
   const detail = await app.TradeViewsAndReporting.getTradeDetail({ tradeId });
   if (detail.kind !== 'Ready') throw new Error(`getTradeDetail: ${detail.kind}`);
-  return { factRevision: detail.view.factRevision, leg: detail.view.plan.legs[0]! };
+  return { factRevision: detail.view.factRevision, leg: detail.view.holdings.plannedLegs[0]! };
 }
 
 export async function buy(app: Application, tradeId: string, fill: Fill): Promise<PositionChangeMember> {
@@ -128,7 +128,7 @@ export async function buy(app: Application, tradeId: string, fill: Fill): Promis
     tradeId,
     action: 'Buy',
     instrument: leg.instrument,
-    intent: { kind: 'ServesPlannedLeg', plannedLegId: leg.factId },
+    intent: { kind: 'ServesPlannedLeg', plannedLegId: leg.plannedLegId },
     quantity: fill.quantity,
     price: fill.price,
     fee: fill.fee ?? '1.00',

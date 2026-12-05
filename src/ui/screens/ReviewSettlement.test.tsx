@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useFixedClock as fixClock } from './trade-detail/test-support.ts';
 import { cardProgress } from '../../../tests/support/card-progress.ts';
 import { facadeDouble } from '../../../tests/support/facade-double.ts';
-import { closeReviewDefinition, plannedDetail, reflectionDefinition6 } from '../../../tests/support/position-change-form-facade.ts';
+import { closeReviewDefinition, plannedDetail, plannedHoldings, reflectionDefinition6 } from '../../../tests/support/position-change-form-facade.ts';
 import type { UiFacade } from '../../app/compose.ts';
 import type { DailyTradeReview, OpenDailyReviewResult, ReviewBinding, ReviewSettlementItem, WalkedTrade } from '../../app/types.ts';
 import { Rational } from '../../domain/values/index.ts';
@@ -233,7 +233,8 @@ const settleLater = (): Extract<DailyTradeReview['form'], { kind: 'Saved' }>['ac
 const putDetail = {
   ...plannedDetail,
   factRevision: 4,
-  plan: { ...plannedDetail.plan, underlying: 'CORV', legs: [{ factId: 'leg-put', side: 'Long', instrument: CORV_PUT, quantity: '3', intendedEntry: '2.11' }] },
+  plan: { ...plannedDetail.plan, underlying: 'CORV' },
+  holdings: plannedHoldings({ factId: 'leg-put', side: 'Long', instrument: CORV_PUT, quantity: '3', intendedEntry: '2.11' }),
   labels: { ...plannedDetail.labels, strategy: 'Long Put' },
   lifecycle: { stored: 'Open', agreement: { kind: 'Agrees' } },
   positions: [{ instrument: CORV_PUT, quantity: Rational.of(3n), openLots: [] }],

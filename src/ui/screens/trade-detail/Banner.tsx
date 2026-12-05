@@ -20,8 +20,7 @@ export function IntegrityPanel({ view, timeZone }: { readonly view: OpenTradeDet
     const stored = finding.kind === 'DeviationMissing' ? finding.expected : recordedVersion(finding.occurrenceId);
     const at = shortfall ? shortfallTime(stored) : timeOf(finding.fingerprint.positionChangeId ?? '');
     const record = `Entry Size Deviation, Position Change at ${at}`;
-    const optionLeg = view.plan.legs[0]?.instrument.kind === 'Option';
-    const shares = (amount: string) => `${optionLeg ? contractCount(amount) : `${amount} shares`}${shortfall ? ' below plan' : ''}`;
+    const shares = (amount: string) => `${view.holdings.holdsOption ? contractCount(amount) : `${amount} shares`}${shortfall ? ' below plan' : ''}`;
     switch (finding.kind) {
       case 'DeviationMissing':
         return [record, 'None', shares(quantity(finding.expected.quantityAbovePlan ?? finding.expected.quantityBelowPlan))];

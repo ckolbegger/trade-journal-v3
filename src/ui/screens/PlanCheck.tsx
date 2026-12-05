@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
-import type { OpenTradeDetail, TradeDetailView } from '../../app/types.ts';
+import type { OpenTradeDetail } from '../../app/types.ts';
 import { measurePlanExit, type PlanExitInput, type PlanExitMeasure, type PlanExitReason } from '../../domain/plan-exit/index.ts';
 import { parseDecimal } from '../../domain/values/index.ts';
 import { decimalMoney, quantity, shortDate } from '../format.ts';
 import { conditionDirection } from './option-words.ts';
+import type { PlannedLeg } from './trade-detail/words.ts';
 
 export type PlanExit = NonNullable<OpenTradeDetail['planExit']>;
-type Leg = TradeDetailView['plan']['legs'][number];
+type Leg = PlannedLeg;
 
 // "200", "1": a held quantity as a count, the sign and trailing zeros left off.
 const countOf = (signed: string): string => {

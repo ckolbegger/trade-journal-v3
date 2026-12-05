@@ -3,7 +3,7 @@ import type { TradeDetailView } from '../../../app/types.ts';
 import { plural } from '../../format.ts';
 import { useRuntime } from '../../runtime.tsx';
 import { expirationDate } from '../../screens/option-words.ts';
-import { EXIT_ACTION } from '../../screens/trade-detail/words.ts';
+import { EXIT_ACTION, plannedLegOf } from '../../screens/trade-detail/words.ts';
 import { IdentityCardView } from './identity-card.tsx';
 import type { IdentityAction, IdentityCardProps } from './identity.types.ts';
 
@@ -24,7 +24,7 @@ function actionsOf(view: TradeDetailView): readonly IdentityAction[] {
 
 // The adapter from every Detail form to the identity card's plain props (A216, W2).
 export function identityProps(view: TradeDetailView, writable: boolean): IdentityCardProps {
-  const leg = view.plan.legs[0];
+  const leg = plannedLegOf(view);
   const contract = leg?.instrument.kind === 'Option' ? leg.instrument : undefined;
   const expiration = 'expirationLine' in view ? view.expirationLine : undefined;
   const lines = [

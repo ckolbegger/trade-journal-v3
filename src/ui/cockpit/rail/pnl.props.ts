@@ -5,7 +5,7 @@ import { calculation, closedViaSale, FACTS_INCOHERENT_FIGURE, settlementDueFigur
 import { money, quantity, rMultiple, shortDate } from '../../format.ts';
 import { closedViaOption, timingWords } from '../../screens/option-disposition.ts';
 import { contractCount } from '../../screens/option-words.ts';
-import { abs } from '../../screens/trade-detail/words.ts';
+import { abs, marksWord, plannedLegOf, watchedOf } from '../../screens/trade-detail/words.ts';
 import { PnlCardView } from './pnl-card.tsx';
 import type { PnlCardProps, Tone } from './pnl.types.ts';
 
@@ -28,10 +28,10 @@ const toneProps = <K extends string>(key: K, value: Rational): { readonly [P in 
 
 // "1 of 2 contracts open", "100 of 100 shares open" (A221): what is held against what the Plan sets out to hold.
 function openLineOf(view: PlannedTradeDetail | OpenTradeDetail): string {
-  const leg = view.plan.legs[0];
+  const leg = plannedLegOf(view);
   const held = 'heldQuantity' in view ? view.heldQuantity : ZERO;
-  if (leg?.instrument.kind === 'Option') return `${quantity(abs(held))} of ${contractCount(leg.quantity)} open`;
-  return `${quantity(held)} of ${leg?.quantity ?? ''} shares open`;
+  if (leg?.instrument.kind === 'Option') return `${quantity(abs(held))} of ${contractCount(quantity(leg.plannedQuantity))} open`;
+  return `${quantity(held)} of ${leg ? quantity(leg.plannedQuantity) : ''} shares open`;
 }
 
 // W22: with no figure today, the Position's value at the last session with Marks, from the view's dated line: "+$340.00 at the Tue Nov 10 Marks"
@@ -40,7 +40,7 @@ function datedLineProps(view: OpenTradeDetail): Pick<PnlCardProps, 'datedLine' |
   const dated = view.current.datedLine;
   const pnl = dated?.evaluation.currentMarkedPnl;
   if (!dated || pnl?.kind !== 'Value') return {};
-  const noun = view.plan.legs[0]?.instrument.kind === 'Option' ? 'Marks' : 'Mark';
+  const noun = marksWord(watchedOf(view));
   return { datedLine: `${signed(money)(pnl.value)} at the ${shortDate(dated.tradingDate)} ${noun}`, ...toneProps('datedTone', pnl.value) };
 }
 
@@ -64,7 +64,8 @@ function openProps(view: OpenTradeDetail, replay: PnlReplay | undefined, timeZon
 
 // A Closed Trade's realized P&L and its R, then how it ended in the Result rows' existing labels: no Mark stands behind them (A92).
 function closedProps(view: ClosedTradeDetail): Omit<PnlCardProps, 'name'> {
-  const side = view.plan.legs[0]?.instrument.kind === 'Option' ? view.plan.legs[0].side : undefined;
+  const leg = plannedLegOf(view);
+  const side = leg?.instrument.kind === 'Option' ? leg.side : undefined;
   const rows = [
     { label: 'Terminal Disposition', value: calculation(view.terminalDisposition, side ? (mechanisms) => closedViaOption(side, mechanisms) : closedViaSale) },
     ...(view.optionDispositionTiming ? [{ label: 'Option Disposition Timing', value: calculation(view.optionDispositionTiming, timingWords) }] : []),

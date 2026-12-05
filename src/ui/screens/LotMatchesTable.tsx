@@ -20,7 +20,6 @@ export function LotMatchesTable({
   timeZone,
   caption,
   describedBy,
-  option = false,
 }: {
   readonly rows: readonly LotMatchRow[];
   readonly executions: readonly ExecutionFact[];
@@ -31,9 +30,10 @@ export function LotMatchesTable({
   readonly caption?: string;
   // The id of a note that describes the table, so a screen reader announces it with the table.
   readonly describedBy?: string;
-  // An option Trade's matches are headed Opened and Closed (row 20.13); a stock's Bought and Sold.
-  readonly option?: boolean;
 }) {
+  const instrumentOf = (executionId: string) => executions.find((e) => e.factId === executionId)!.instrument;
+  // Matches of options are headed Opened and Closed (row 20.13); a stock's Bought and Sold.
+  const option = rows.some((match) => instrumentOf(match.openingExecutionId).kind === 'Option');
   const at = (executionId: string) => {
     // A Lot an Expiration disposed names the settlement time and no price (row 21.15).
     const settlement = settlements.find((s) => s.factId === executionId);
@@ -60,7 +60,7 @@ export function LotMatchesTable({
       <tbody>
         {rows.map((match) => (
           <tr key={`${match.openingExecutionId}|${match.disposingExecutionId}`}>
-            <td className="nowrap">{instrumentLabel(executions.find((e) => e.factId === match.openingExecutionId)!.instrument, timeZone)}</td>
+            <td className="nowrap">{instrumentLabel(instrumentOf(match.openingExecutionId), timeZone)}</td>
             <td className="nowrap">{at(match.openingExecutionId)}</td>
             <td className="nowrap">{at(match.disposingExecutionId)}</td>
             <td className="number nowrap">{quantity(match.quantity)}</td>

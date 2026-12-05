@@ -15,6 +15,13 @@ type TradeReplayView = ReplaySource;
 const STOCK: Instrument = { kind: 'Stock', symbol: 'XYZ' };
 const CALL: Instrument = { kind: 'Option', symbol: 'XYZ   261218C00055000', root: 'XYZ', expiration: '2026-12-18', strike: '55', right: 'Call', multiplier: 100 };
 const ZONE = 'America/New_York';
+// What the Detail's holdings watch: an option held with its Underlying behind it, or a stock held.
+const OPTION_WATCHED = [
+  { instrument: CALL, standing: 'Held' },
+  { instrument: STOCK, standing: 'UnderlyingOnly' },
+];
+const STOCK_WATCHED = [{ instrument: STOCK, standing: 'Held' }];
+const OPTION_VIEW = { holdings: { watched: OPTION_WATCHED } };
 // Each Mark was saved at 17:00 New York (21:00 UTC) on 2026-10-14; `correctionReason` marks a corrected revision (W33).
 const available = (instrument: Instrument, price: string, correctionReason?: string): ReplaySession['marks'][number] => ({
   instrument,
@@ -40,7 +47,7 @@ const THU = session('2026-10-15', '57.90', '3.20', 21805);
 
 describe('Price History (W9, P99)', () => {
   it('should show sessions as columns, newest on the left, with rows for each Instrument\'s Mark and Trade P&L', () => {
-    const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([MON, WED, THU]), () => undefined, ZONE)} />);
+    const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([MON, WED, THU]), () => undefined, ZONE, OPTION_WATCHED)} />);
     const table = container.querySelector('table') as HTMLElement;
     const rows = within(table).getAllByRole('row').map((row) => Array.from(row.children).map((c) => c.textContent));
     expect(rows).toEqual([
@@ -60,11 +67,11 @@ describe('Price History (W9, P99)', () => {
       marks: [available(STOCK, price)],
     });
     const stockTrade: TradeReplayView = { instruments: [STOCK], sessions: [stockSession('2026-10-14', '51.00'), stockSession('2026-10-15', '51.50')] };
-    const stockTable = render(<PriceHistoryTable {...priceHistoryProps(stockTrade, () => undefined, ZONE)} />).container.querySelector('table') as HTMLElement;
+    const stockTable = render(<PriceHistoryTable {...priceHistoryProps(stockTrade, () => undefined, ZONE, STOCK_WATCHED)} />).container.querySelector('table') as HTMLElement;
     const stockRows = within(stockTable).getAllByRole('row').map((row) => Array.from(row.children).map((c) => c.textContent));
     expect(stockRows[1]).toEqual(['XYZ Mark', '$51.50', '$51.00']);
 
-    const optionTable = render(<PriceHistoryTable {...priceHistoryProps(replay([MON, WED]), () => undefined, ZONE)} />).container.querySelector('table') as HTMLElement;
+    const optionTable = render(<PriceHistoryTable {...priceHistoryProps(replay([MON, WED]), () => undefined, ZONE, OPTION_WATCHED)} />).container.querySelector('table') as HTMLElement;
     const optionRows = within(optionTable).getAllByRole('row').map((row) => Array.from(row.children).map((c) => c.textContent));
     expect(optionRows[1]).toEqual(['XYZ Mark', '57.40', '56.00']);
     expect(optionRows[2]).toEqual(['Call Mark', '$2.90', '$2.10']);
@@ -75,7 +82,7 @@ describe('Price History (W9, P99)', () => {
     const Where = () => <p data-testid="where">{useLocation().pathname}</p>;
     const { getByTestId } = render(
       <MemoryRouter initialEntries={['/trades/t1']}>
-        <PriceHistory view={{}} replay={replay([MON, TUE])} timeZone="America/New_York" />
+        <PriceHistory view={OPTION_VIEW} replay={replay([MON, TUE])} timeZone="America/New_York" />
         <Where />
       </MemoryRouter>,
     );
@@ -87,7 +94,7 @@ describe('Price History (W9, P99)', () => {
 
   // T8P.20-B2.
   it('should scroll a long history inside the drawer, not the page', () => {
-    const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([MON, WED, THU]), () => undefined, ZONE)} />);
+    const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([MON, WED, THU]), () => undefined, ZONE, OPTION_WATCHED)} />);
     const region = within(container).getByRole('region', { name: 'Price History' });
     expect(region.classList.contains('table-scroll')).toBe(true);
     expect(region.getAttribute('tabindex')).toBe('0');
@@ -105,16 +112,16 @@ describe('Price History (W9, P99)', () => {
 
   // Not a planned case: the shell's wiring (T8P.5's ShellProps) until T8P.22 gives the Detail its replay.
   it('should show the replay the shell passes, and nothing without one', () => {
-    const shown = render(<MemoryRouter><PriceHistory view={{}} replay={replay([MON, WED])} timeZone="America/New_York" /></MemoryRouter>);
+    const shown = render(<MemoryRouter><PriceHistory view={OPTION_VIEW} replay={replay([MON, WED])} timeZone="America/New_York" /></MemoryRouter>);
     expect(shown.container.querySelectorAll('thead th')).toHaveLength(3);
-    const none = render(<MemoryRouter><PriceHistory view={{}} timeZone="America/New_York" /></MemoryRouter>);
+    const none = render(<MemoryRouter><PriceHistory view={OPTION_VIEW} timeZone="America/New_York" /></MemoryRouter>);
     expect(none.container.innerHTML).toBe('');
   });
 
   it('should render a 500-session history in one table', () => {
     const day = (i: number) => new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10);
     const sessions = Array.from({ length: 500 }, (_, i) => session(day(i), '56.00', '2.10', 1870));
-    const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay(sessions), () => undefined, ZONE)} />);
+    const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay(sessions), () => undefined, ZONE, OPTION_WATCHED)} />);
     expect(container.querySelectorAll('table')).toHaveLength(1);
     expect(container.querySelectorAll('thead th')).toHaveLength(501);
     expect(container.querySelectorAll('tbody tr')).toHaveLength(3);
@@ -124,7 +131,7 @@ describe('Price History (W9, P99)', () => {
   });
 
   it('should say "No sessions yet" before the first session ends', () => {
-    const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([]), () => undefined, ZONE)} />);
+    const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([]), () => undefined, ZONE, OPTION_WATCHED)} />);
     expect(container.textContent).toBe("No sessions yet: the first ends once the Trade's first session ends.");
     expect(container.querySelector('table')).toBeNull();
     expect(priceHistoryTabCount(replay([]))).toBe(0);
@@ -133,7 +140,7 @@ describe('Price History (W9, P99)', () => {
   it('should show a gap as "—" named "No Mark", count sessions without Marks on the tab, and link to the Review', () => {
     const gappy = replay([MON, TUE, WED, THU, session('2026-10-16', null, null, null)]);
     let opened = 0;
-    const { container } = render(<PriceHistoryTable {...priceHistoryProps(gappy, () => (opened += 1), ZONE)} />);
+    const { container } = render(<PriceHistoryTable {...priceHistoryProps(gappy, () => (opened += 1), ZONE, OPTION_WATCHED)} />);
     const table = container.querySelector('table') as HTMLElement;
     const gaps = within(table).getAllByRole('img', { name: 'No Mark' });
     expect(gaps).toHaveLength(6);
@@ -142,7 +149,7 @@ describe('Price History (W9, P99)', () => {
     expect(container.textContent).toContain('2 sessions without Marks.');
     fireEvent.click(within(container).getByRole('link', { name: 'Enter Marks in the Review' }));
     expect(opened).toBe(1);
-    const whole = render(<PriceHistoryTable {...priceHistoryProps(replay([MON, WED, THU]), () => undefined, ZONE)} />);
+    const whole = render(<PriceHistoryTable {...priceHistoryProps(replay([MON, WED, THU]), () => undefined, ZONE, OPTION_WATCHED)} />);
     expect(whole.container.textContent).not.toContain('without Marks');
     expect(within(whole.container).queryByRole('link', { hidden: true })).toBeNull();
     expect(priceHistoryTabCount(replay([MON, WED, THU]))).toBe(0);
@@ -152,14 +159,14 @@ describe('Price History (W9, P99)', () => {
   const ACK: ReplaySession = { ...session('2026-10-16', null, null, 100), marks: [acknowledged(STOCK), acknowledged(CALL)] };
 
   it('should show an acknowledged session\'s cell as "Acknowledged Unavailable", not "—" named "No Mark" (W78)', () => {
-    const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([MON, ACK]), () => undefined, ZONE)} />);
+    const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([MON, ACK]), () => undefined, ZONE, OPTION_WATCHED)} />);
     const newest = within(container.querySelector('tbody') as HTMLElement).getAllByRole('row').map((row) => (row.children[1] as HTMLElement).textContent);
     expect(newest).toEqual(['Acknowledged Unavailable', 'Acknowledged Unavailable', '+$1.00']);
     expect(within(container).queryAllByRole('img', { name: 'No Mark', hidden: true })).toHaveLength(0);
   });
 
   it('should count only Missing sessions in the line under the table when another session is acknowledged', () => {
-    const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([MON, TUE, ACK]), () => undefined, ZONE)} />);
+    const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([MON, TUE, ACK]), () => undefined, ZONE, OPTION_WATCHED)} />);
     expect(container.querySelector('.price-history-gaps')?.textContent).toContain('1 session without Marks.');
   });
 
@@ -169,9 +176,9 @@ describe('Price History (W9, P99)', () => {
   });
 
   it('should say how many sessions are acknowledged under the table, without the link when none is Missing (W81)', () => {
-    const both = render(<PriceHistoryTable {...priceHistoryProps(replay([MON, TUE, ACK]), () => undefined, ZONE)} />);
+    const both = render(<PriceHistoryTable {...priceHistoryProps(replay([MON, TUE, ACK]), () => undefined, ZONE, OPTION_WATCHED)} />);
     expect(both.container.querySelector('.price-history-gaps')?.textContent).toBe('1 session without Marks. 1 session acknowledged unavailable. Enter Marks in the Review');
-    const ackOnly = render(<PriceHistoryTable {...priceHistoryProps(replay([MON, ACK, { ...ACK, date: '2026-10-19' }]), () => undefined, ZONE)} />);
+    const ackOnly = render(<PriceHistoryTable {...priceHistoryProps(replay([MON, ACK, { ...ACK, date: '2026-10-19' }]), () => undefined, ZONE, OPTION_WATCHED)} />);
     expect(ackOnly.container.querySelector('.price-history-gaps')?.textContent).toBe('2 sessions acknowledged unavailable.');
     expect(within(ackOnly.container).queryByRole('link', { hidden: true })).toBeNull();
   });
@@ -180,7 +187,7 @@ describe('Price History (W9, P99)', () => {
   it('should not count the final session of a Closed Trade, flat at its close, as a session without Marks', () => {
     const flat: ReplaySession = { ...session('2026-10-13', null, null, 19800), positions: [{ quantity: Rational.of(0n) }] };
     const closed = replay([session('2026-10-12', '51.00', '2.10', 100), flat]);
-    const { container } = render(<PriceHistoryTable {...priceHistoryProps(closed, () => undefined, ZONE)} />);
+    const { container } = render(<PriceHistoryTable {...priceHistoryProps(closed, () => undefined, ZONE, OPTION_WATCHED)} />);
     expect(priceHistoryTabCount(closed)).toBe(0);
     expect(container.querySelector('.price-history-gaps')).toBeNull();
     expect(container.textContent).not.toContain('without Marks');
@@ -191,14 +198,14 @@ describe('Price History (W9, P99)', () => {
     // A real gap before the final session still counts, and only that one.
     const gappy = replay([session('2026-10-12', '51.00', '2.10', 100), TUE, flat]);
     expect(priceHistoryTabCount(gappy)).toBe(1);
-    expect(render(<PriceHistoryTable {...priceHistoryProps(gappy, () => undefined, ZONE)} />).container.textContent).toContain('1 session without Marks.');
+    expect(render(<PriceHistoryTable {...priceHistoryProps(gappy, () => undefined, ZONE, OPTION_WATCHED)} />).container.textContent).toContain('1 session without Marks.');
   });
 
   describe('Price History: Mark provenance (W33)', () => {
     const cells = (container: HTMLElement) => container.querySelectorAll('tbody td');
 
     it('should give each Mark cell "Manual · saved Oct 14 5:00 PM" as hover text and in its accessible name', () => {
-      const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([WED]), () => undefined, ZONE)} />);
+      const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([WED]), () => undefined, ZONE, OPTION_WATCHED)} />);
       const [xyz] = cells(container);
       expect(xyz?.getAttribute('title')).toBe('Manual · saved Oct 14 5:00 PM');
       expect(xyz?.getAttribute('aria-label')).toBe('57.40. Manual · saved Oct 14 5:00 PM');
@@ -213,7 +220,7 @@ describe('Price History (W9, P99)', () => {
         resolution: { kind: 'Available', mark: { price, source: 'testprov', observedAt: '2026-10-14T20:16:00.000Z', savedAt: '2026-10-14T21:00:00.000Z' } },
       });
       const mixed: ReplaySession = { ...WED, marks: [fetched(STOCK, '57.40'), available(CALL, '2.90')] };
-      const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([mixed]), () => undefined, ZONE)} />);
+      const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([mixed]), () => undefined, ZONE, OPTION_WATCHED)} />);
       const [xyz, call] = cells(container);
       expect(xyz?.getAttribute('title')).toBe('Pricing provider · close of Oct 14');
       expect(xyz?.getAttribute('aria-label')).toBe('57.40. Pricing provider · close of Oct 14');
@@ -230,7 +237,7 @@ describe('Price History (W9, P99)', () => {
           bar: { high: '58.40', low: '56.90' },
         },
       };
-      const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([{ ...WED, marks: [barred, available(CALL, '2.90')] }]), () => undefined, ZONE)} />);
+      const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([{ ...WED, marks: [barred, available(CALL, '2.90')] }]), () => undefined, ZONE, OPTION_WATCHED)} />);
       const [xyz] = cells(container);
       expect(xyz?.getAttribute('title')).toBe('Pricing provider · close of Oct 14. H 58.40 L 56.90');
       expect(xyz?.getAttribute('aria-label')).toBe('57.40. Pricing provider · close of Oct 14. H 58.40 L 56.90');
@@ -247,7 +254,7 @@ describe('Price History (W9, P99)', () => {
         instrument: STOCK,
         resolution: { kind: 'Available', mark: { price: '57.40', source: 'testprov', observedAt: '2026-10-14T20:16:00.000Z', savedAt: '2026-10-14T21:00:00.000Z' } },
       };
-      const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([{ ...WED, marks: [closeOnly, fetchedOption] }]), () => undefined, ZONE)} />);
+      const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([{ ...WED, marks: [closeOnly, fetchedOption] }]), () => undefined, ZONE, OPTION_WATCHED)} />);
       const [xyz, call] = cells(container);
       expect(xyz?.getAttribute('title')).toBe('Pricing provider · close of Oct 14');
       expect(call?.getAttribute('title')).toBe('Pricing provider · close of Oct 14');
@@ -260,7 +267,7 @@ describe('Price History (W9, P99)', () => {
         resolution: { kind: 'Available', mark: { price: '57.40', source: 'Manual', savedAt: '2026-10-14T21:00:00.000Z', overridden: true } },
       };
       const corrected = available(CALL, '2.90', 'Typo in the first entry');
-      const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([{ ...WED, marks: [overridden, corrected] }]), () => undefined, ZONE)} />);
+      const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([{ ...WED, marks: [overridden, corrected] }]), () => undefined, ZONE, OPTION_WATCHED)} />);
       const [xyz, call] = cells(container);
       expect(xyz?.getAttribute('title')).toBe('Manual · saved Oct 14 5:00 PM. Overridden');
       expect(xyz?.getAttribute('aria-label')).toBe('57.40. Manual · saved Oct 14 5:00 PM. Overridden');
@@ -269,7 +276,7 @@ describe('Price History (W9, P99)', () => {
 
     it('should add Corrected and its reason after the saved time on a corrected Mark', () => {
       const corrected: ReplaySession = { ...WED, marks: [available(STOCK, '57.40', 'Typo in the first entry'), available(CALL, '2.90')] };
-      const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([corrected]), () => undefined, ZONE)} />);
+      const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([corrected]), () => undefined, ZONE, OPTION_WATCHED)} />);
       const [xyz, call] = cells(container);
       expect(xyz?.getAttribute('title')).toBe('Manual · saved Oct 14 5:00 PM. Corrected: Typo in the first entry');
       expect(xyz?.getAttribute('aria-label')).toBe('57.40. Manual · saved Oct 14 5:00 PM. Corrected: Typo in the first entry');
@@ -278,7 +285,7 @@ describe('Price History (W9, P99)', () => {
 
     it('should show a visible Corrected marker in a corrected Mark cell, and none in an uncorrected one', () => {
       const corrected: ReplaySession = { ...WED, marks: [available(STOCK, '57.40', 'Typo in the first entry'), available(CALL, '2.90')] };
-      const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([corrected]), () => undefined, ZONE)} />);
+      const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([corrected]), () => undefined, ZONE, OPTION_WATCHED)} />);
       const [xyz, call] = cells(container);
       expect(xyz?.textContent).toBe('57.40Corrected');
       const marker = xyz?.querySelector('[aria-hidden="true"]');
@@ -288,7 +295,7 @@ describe('Price History (W9, P99)', () => {
     });
 
     it('should give a gap no provenance', () => {
-      const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([TUE]), () => undefined, ZONE)} />);
+      const { container } = render(<PriceHistoryTable {...priceHistoryProps(replay([TUE]), () => undefined, ZONE, OPTION_WATCHED)} />);
       const [xyz] = cells(container);
       expect(xyz?.hasAttribute('title')).toBe(false);
       expect(xyz?.hasAttribute('aria-label')).toBe(false);

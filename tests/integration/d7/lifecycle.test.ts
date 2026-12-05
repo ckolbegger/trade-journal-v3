@@ -3,7 +3,7 @@
 // equals the stored Trade, and the dump holds an Expiration settlement fact with no price or fee, no Close
 // Reason fact and no Lot-Match record.
 import { describe, expect, it } from 'vitest';
-import { Rational } from '../../../src/domain/values/index.ts';
+import { parseDecimal, Rational } from '../../../src/domain/values/index.ts';
 import { closedViaOption } from '../../../src/ui/screens/option-disposition.ts';
 import {
   closeReviewDisposition, confirmOption, dec, detailOf, dumpAll, listed, OC_PC1, OC_PC2, OC_X1, onboardedAt, recordExpiration, recordOption, restart, FRIDAY_1600, FRIDAY_1700, XYZ_CALL,
@@ -29,7 +29,15 @@ describe('I7.3 Long Call lifecycle', () => {
     expect(planned.payoff).toEqual(confirmed.postCommit.payoff);
     expect(confirmed.receipt.factRevision).toBe(planned.factRevision);
     expect(confirmed.postCommit.trade.factRevision).toBe(planned.factRevision);
-    expect(confirmed.postCommit.trade.plan.legs).toEqual(planned.plan.legs);
+    const decimal = (text: string) => {
+      const parsed = parseDecimal(text);
+      if (!parsed.ok) throw new Error(`not a decimal: ${text}`);
+      return parsed.value;
+    };
+    // The Planned Leg's quantity is a magnitude; the stored fact keeps its sign (A351).
+    expect(planned.holdings.plannedLegs.map(({ plannedLegId, instrument, side, plannedQuantity, intendedEntry }) => ({ factId: plannedLegId, instrument, side, quantity: plannedQuantity, intendedEntry }))).toEqual(
+      confirmed.postCommit.trade.plan.legs.map(({ factId, instrument, side, quantity, intendedEntry }) => ({ factId, instrument, side, quantity: decimal(quantity.replace('-', '')), intendedEntry: decimal(intendedEntry) })),
+    );
     expect(confirmed.postCommit.trade.plan.exerciseIntent).toBe('NotAuthorized');
     const definitionId = (await app.Journal.getDefinitions({ latestFor: 'entry-type.plan-reflection' }))
     expect(definitionId.kind).toBe('Found');
@@ -108,7 +116,7 @@ describe('I7.3 Long Call lifecycle', () => {
     expect(detail.closeReason).toBeUndefined();
     expect(detail.terminalTime).toBe(FRIDAY_1600);
     expect(detail.journal).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'Entry', entryTypeKey: 'entry-type.close-review' })]));
-    expect(detail.plan.legs[0]!.instrument).toEqual(XYZ_CALL);
+    expect(detail.holdings.plannedLegs[0]!.instrument).toEqual(XYZ_CALL);
 
     // Browse: Closed only.
     expect((await listed(again, 'Planned')).map((i) => i.tradeId)).toEqual([]);

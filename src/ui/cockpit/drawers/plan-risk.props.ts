@@ -6,7 +6,7 @@ import { calculation, dollarsAndR, settlementDueFigure } from '../../figures.ts'
 import { decimalMoney as price, decimalUnderlyingPrice, localTime, money, quantity, ratio, rMultiple, shortDate, tradeSummary, underlyingPrice } from '../../format.ts';
 import { instrumentLabel } from '../../calculation-words.ts';
 import { conditionDirection, contractCount, exerciseIntentText } from '../../screens/option-words.ts';
-import { abs, changeTime, legText, measureText } from '../../screens/trade-detail/words.ts';
+import { abs, changeTime, legText, marksWord, measureText, plannedLegOf, storedQuantity, underlyingOnly, watchedOf, type PlannedLeg } from '../../screens/trade-detail/words.ts';
 import { conditionText } from '../rail/conditions.props.ts';
 import type { PlanRiskDrawerProps, PlanRiskGroup, PlanRiskRow } from './plan-risk.types.ts';
 
@@ -17,7 +17,7 @@ export interface PlanRiskSource {
 }
 
 type Condition = TradeDetailView['plan']['stops'][number];
-type Leg = TradeDetailView['plan']['legs'][number];
+type Leg = PlannedLeg;
 type Evaluation = OpenTradeDetail['current']['evaluation'];
 type Reading = Extract<Evaluation['conditions'][number]['result'], { readonly kind: 'Value' }>['value'];
 
@@ -33,13 +33,13 @@ export function conditionLines(role: 'Stop' | 'Target', conditions: readonly Pic
 }
 
 function planGroup(view: TradeDetailView, timeZone: string): PlanRiskGroup {
-  const leg = view.plan.legs[0];
+  const leg = plannedLegOf(view);
   const rows: PlanRiskRow[] = [];
   if (leg?.instrument.kind === 'Option') rows.push({ label: 'Contract', value: instrumentLabel(leg.instrument, timeZone), plain: true });
   rows.push({ label: 'Leg', value: leg ? legText(leg, timeZone) : '', plain: true });
   if (view.plan.exerciseIntent) rows.push({ label: 'Exercise Intent', value: exerciseIntentText(view.plan.exerciseIntent), plain: true });
   rows.push(
-    { label: 'Intended entry', value: leg ? price(leg.intendedEntry) : '' },
+    { label: 'Intended entry', value: leg ? money(leg.intendedEntry) : '' },
     { label: 'Stop', value: conditionLines('Stop', view.plan.stops, leg, view.plan.underlying) },
     { label: 'Target', value: conditionLines('Target', view.plan.targets, leg, view.plan.underlying) },
     { label: 'Plan time', value: localTime(view.plan.planTime, timeZone), plain: true },
@@ -51,7 +51,7 @@ function planGroup(view: TradeDetailView, timeZone: string): PlanRiskGroup {
 // W6: what the worst case is. A long option loses its premium as the contract expires worthless; a Cash-Secured Put and a stock Position lose
 // most if the Underlying goes to zero.
 function worstCaseWords(view: TradeDetailView): string {
-  const leg = view.plan.legs[0];
+  const leg = plannedLegOf(view);
   return leg?.instrument.kind === 'Option' && leg.side === 'Long' ? `the ${leg.instrument.right.toLowerCase()} expires worthless` : `${view.plan.underlying} goes to zero`;
 }
 
@@ -70,15 +70,14 @@ function notesOf(view: OpenTradeDetail, evaluation: Evaluation, datedLabel: stri
 // Analysis gave) and its Risk to stop or Reward to target. A crossed condition shows how far past it is, in the price and in dollars and R.
 function conditionsGroup(view: TradeDetailView, timeZone: string): PlanRiskGroup | undefined {
   if (!('current' in view) || 'terminalDisposition' in view) return undefined;
-  const leg = view.plan.legs[0];
-  const option = leg?.instrument.kind === 'Option';
+  const underlying = underlyingOnly(watchedOf(view), { kind: 'Stock', symbol: view.plan.underlying });
   // Without today's Mark (every condition Unavailable) the last Marks' figures stand in, labelled with their date (W31, as W21).
   const { datedLine } = view.current;
   // A contract due for settlement is not measured (W6), so no dated figures stand in for it.
   const dated = datedLine && !('settlement' in view && view.settlement.length > 0) && view.current.evaluation.conditions.every((c) => c.result.kind === 'Unavailable') ? datedLine : undefined;
   const evaluation = dated?.evaluation ?? view.current.evaluation;
   const { conditions } = evaluation;
-  const datedLabel = dated ? ` · ${shortDate(dated.tradingDate)} ${option ? 'Marks' : 'Mark'}` : '';
+  const datedLabel = dated ? ` · ${shortDate(dated.tradingDate)} ${marksWord(watchedOf(view))}` : '';
   // A figure with no reading says why at the figure length, where it lives (A222).
   // A contract due for settlement is not measured (W6), whatever its result carries: another reason, or a reading from the expiration evening's Marks.
   const due = 'settlement' in view ? view.settlement[0] : undefined;
@@ -86,7 +85,7 @@ function conditionsGroup(view: TradeDetailView, timeZone: string): PlanRiskGroup
     due ? settlementDueFigure(due, timeZone) : calculation(c.result, format, timeZone);
   const rows = conditions.map((c) => {
     // An option's Underlying condition is measured in the Underlying's price (C3); every other condition in dollars.
-    const priced = (value: Rational) => (option && c.kind === 'UnderlyingPrice' ? underlyingPrice(value) : money(value));
+    const priced = (value: Rational) => (underlying && c.kind === 'UnderlyingPrice' ? underlyingPrice(value) : money(value));
     const distanceText = ({ status, trigger }: Pick<Reading, 'status' | 'trigger'>, dateLabel: string): string => {
       if (!trigger) return '';
       if (status === 'Active') return `${priced(trigger.distance)} away${dateLabel}`;
@@ -103,10 +102,10 @@ function conditionsGroup(view: TradeDetailView, timeZone: string): PlanRiskGroup
     const at = Number(c.id.split('-')[1]) - 1;
     // Only an option's Underlying condition has one: the contract's value if the Underlying sits at the boundary at expiration.
     const basis = (c.role === 'Stop' ? view.baseline.stopBasis : view.baseline.targetBasis)[at];
-    const atExpiration = option && c.kind === 'UnderlyingPrice' && basis?.valueAtExpiration ? money(basis.valueAtExpiration) : '';
+    const atExpiration = c.kind === 'UnderlyingPrice' && basis?.valueAtExpiration ? money(basis.valueAtExpiration) : '';
     const planned = (c.role === 'Stop' ? view.plan.stops : view.plan.targets)[at];
     // The rail's own words (row 2), so the two places cannot drift: "ABC at or below $47.50".
-    const trigger = planned ? conditionText(view.plan, { id: c.id, role: c.role, kind: planned.kind, boundary: planned.price }) : '';
+    const trigger = planned ? conditionText(view, { id: c.id, role: c.role, kind: planned.kind, boundary: planned.price }) : '';
     return [trigger, distance, risk, atExpiration];
   });
   if (rows.length === 0) return undefined;
@@ -127,13 +126,12 @@ function sinceLastMarksGroup(view: TradeDetailView): PlanRiskGroup | undefined {
   // Before the first Marks every lot is newer than them, and Entry Quality covers the entry (`firstMarksDue`, revision 90).
   // Nor when no Marks exist for a lot to be newer than, or the contract is past expiration (`noLotsAfterMarks`).
   if (!atEntry || view.current.firstMarksDue !== undefined || view.current.noLotsAfterMarks) return undefined;
-  const optionTrade = view.plan.legs[0]?.instrument.kind === 'Option';
   const inR = (dollars: Rational, planR: Rational) => `${money(dollars)} · ${rMultiple(planR)}`;
   return {
     id: 'since-last-marks',
     heading: 'Since the last Marks',
     rows: [
-      { label: 'New lots', value: optionTrade ? contractCount(quantity(abs(atEntry.quantity))) : `${quantity(atEntry.quantity)} shares`, plain: true },
+      { label: 'New lots', value: view.holdings.holdsOption ? contractCount(quantity(abs(atEntry.quantity))) : `${quantity(atEntry.quantity)} shares`, plain: true },
       { label: 'Average price of new lots', value: money(atEntry.averageEntry) },
       { label: 'Risk from that price', value: inR(atEntry.riskFromEntry, atEntry.riskFromEntryInPlanR) },
       { label: 'Reward from that price', value: inR(atEntry.rewardFromEntry, atEntry.rewardFromEntryInPlanR) },
@@ -156,7 +154,8 @@ function baselineGroup(baseline: { readonly oneR: Rational; readonly originalPla
 // Entry Quality once the Entry Resolution Point is reached, and progress toward it before (A24). A Planned Detail has entered nothing.
 function entryQualityGroup(view: TradeDetailView, timeZone: string): PlanRiskGroup {
   const base = { id: 'entry-quality', heading: 'Entry Quality' };
-  const planned = view.plan.legs[0]?.quantity ?? '';
+  const leg = plannedLegOf(view);
+  const planned = leg ? storedQuantity(leg) : '';
   if (!('positionChanges' in view)) return { ...base, rows: [], note: `Entry not yet resolved: ${quantity(Rational.of(0n))} of ${planned} entered` };
   const quality = view.entryQuality;
   // The Summary card's Entry status, "Entering" or "Resolved" (revision 96).
@@ -191,10 +190,9 @@ const FULFILLMENT: Record<string, string> = {
 // Change that caused it. Deviations is absent when none were recorded; a Planned or incoherent Detail has neither group.
 function fulfillmentGroups(view: TradeDetailView, timeZone: string): PlanRiskGroup[] {
   if (!('positionChanges' in view)) return [];
-  const optionLeg = view.plan.legs[0]?.instrument.kind === 'Option';
   const items = view.deviations.map((occurrence) => {
     const current = occurrence.versions.at(-1)!;
-    const unit = optionLeg ? contractCount(current.quantityAbovePlan ?? 0) : `${current.quantityAbovePlan} shares`;
+    const unit = view.holdings.holdsOption ? contractCount(current.quantityAbovePlan ?? 0) : `${current.quantityAbovePlan} shares`;
     return {
       text: `Entry Size (Excess): ${unit} above plan, caused by the Position Change at ${changeTime(view, current.causingPositionChangeId, timeZone)}.`,
       superseded: current.status !== 'Active',
@@ -204,7 +202,7 @@ function fulfillmentGroups(view: TradeDetailView, timeZone: string): PlanRiskGro
     {
       id: 'fulfillment',
       heading: 'Planned-Leg Fulfillment',
-      rows: view.holdings.plannedLegs.map((leg) => ({ label: legText({ side: leg.side, instrument: leg.instrument, quantity: quantity(leg.plannedQuantity) }, timeZone), value: FULFILLMENT[leg.fulfillment]!, plain: true })),
+      rows: view.holdings.plannedLegs.map((leg) => ({ label: legText(leg, timeZone), value: FULFILLMENT[leg.fulfillment]!, plain: true })),
     },
     ...(items.length > 0 ? [{ id: 'deviations', heading: 'Deviations', rows: [], items }] : []),
   ];

@@ -2830,23 +2830,6 @@
         "thesis": "JKL: the premium is worth the risk.",
         "invalidation": "A close through 55.00.",
         "exerciseIntent": "Authorized",
-        "legs": [
-          {
-            "factId": "fx-0219",
-            "side": "Long",
-            "instrument": {
-              "kind": "Option",
-              "symbol": "JKL",
-              "root": "JKL",
-              "expiration": "2026-11-20",
-              "strike": "60",
-              "right": "Call",
-              "multiplier": 100
-            },
-            "quantity": "1",
-            "intendedEntry": "2"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0220",
@@ -3016,18 +2999,6 @@
         "planTime": "2026-10-16T19:20:00Z",
         "thesis": "BRK.B: base breakout on rising volume.",
         "invalidation": "A daily close below 451.00.",
-        "legs": [
-          {
-            "factId": "fx-0045",
-            "side": "Long",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "BRK.B"
-            },
-            "quantity": "25",
-            "intendedEntry": "462.75"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0046",
@@ -3149,18 +3120,6 @@
         "planTime": "2026-10-15T16:10:00Z",
         "thesis": "COST: base breakout on rising volume.",
         "invalidation": "A daily close below 880.00.",
-        "legs": [
-          {
-            "factId": "fx-0039",
-            "side": "Long",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "COST"
-            },
-            "quantity": "10",
-            "intendedEntry": "905"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0040",
@@ -3282,18 +3241,6 @@
         "planTime": "2026-10-14T13:45:00Z",
         "thesis": "NVDA: base breakout on rising volume.",
         "invalidation": "A daily close below 124.80.",
-        "legs": [
-          {
-            "factId": "fx-0033",
-            "side": "Long",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "NVDA"
-            },
-            "quantity": "120",
-            "intendedEntry": "131.25"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0034",
@@ -3415,18 +3362,6 @@
         "planTime": "2026-10-13T15:30:00Z",
         "thesis": "MSFT: base breakout on rising volume.",
         "invalidation": "A daily close below 402.50.",
-        "legs": [
-          {
-            "factId": "fx-0027",
-            "side": "Long",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "MSFT"
-            },
-            "quantity": "30",
-            "intendedEntry": "415.1"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0028",
@@ -3548,18 +3483,6 @@
         "planTime": "2026-10-12T14:00:00Z",
         "thesis": "AAPL: base breakout on rising volume.",
         "invalidation": "A daily close below 221.00.",
-        "legs": [
-          {
-            "factId": "fx-0021",
-            "side": "Long",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "AAPL"
-            },
-            "quantity": "50",
-            "intendedEntry": "228.4"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0022",
@@ -3681,18 +3604,6 @@
         "planTime": "2026-10-12T13:00:00Z",
         "thesis": "CSCO: reclaiming 50 after a higher low.",
         "invalidation": "A daily close below 47.50.",
-        "legs": [
-          {
-            "factId": "fx-0051",
-            "side": "Long",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "CSCO"
-            },
-            "quantity": "100",
-            "intendedEntry": "50"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0052",
@@ -4976,18 +4887,6 @@
         "planTime": "2026-10-12T13:00:00Z",
         "thesis": "XYZ: reclaiming 50 after a higher low.",
         "invalidation": "A daily close below 47.50.",
-        "legs": [
-          {
-            "factId": "fx-0119",
-            "side": "Long",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "XYZ"
-            },
-            "quantity": "100",
-            "intendedEntry": "50"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0120",
@@ -5772,18 +5671,6 @@
         "planTime": "2026-10-12T13:00:00Z",
         "thesis": "QRS: reclaiming 50 after a higher low.",
         "invalidation": "A daily close below 47.50.",
-        "legs": [
-          {
-            "factId": "fx-0134",
-            "side": "Long",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "QRS"
-            },
-            "quantity": "100",
-            "intendedEntry": "50"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0135",
@@ -6515,23 +6402,6 @@
         "thesis": "XYZ: the premium is worth the risk.",
         "invalidation": "A close through 48.00.",
         "exerciseIntent": "NotAuthorized",
-        "legs": [
-          {
-            "factId": "fx-0176",
-            "side": "Long",
-            "instrument": {
-              "kind": "Option",
-              "symbol": "XYZ",
-              "root": "XYZ",
-              "expiration": "2026-11-20",
-              "strike": "55",
-              "right": "Call",
-              "multiplier": 100
-            },
-            "quantity": "2",
-            "intendedEntry": "2"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0177",
@@ -7561,18 +7431,6 @@
         "planTime": "2026-10-12T13:00:00Z",
         "thesis": "KO: reclaiming 50 after a higher low.",
         "invalidation": "A daily close below 47.50.",
-        "legs": [
-          {
-            "factId": "fx-0077",
-            "side": "Long",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "KO"
-            },
-            "quantity": "100",
-            "intendedEntry": "50"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0078",
@@ -8726,18 +8584,6 @@
         "planTime": "2026-10-12T13:00:00Z",
         "thesis": "PFE: reclaiming 50 after a higher low.",
         "invalidation": "A daily close below 47.50.",
-        "legs": [
-          {
-            "factId": "fx-0094",
-            "side": "Long",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "PFE"
-            },
-            "quantity": "100",
-            "intendedEntry": "50"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0095",
@@ -9719,23 +9565,6 @@
         "planTime": "2026-10-12T13:00:00Z",
         "thesis": "MNO: the premium is worth the risk.",
         "invalidation": "A close through 41.00.",
-        "legs": [
-          {
-            "factId": "fx-0225",
-            "side": "Short",
-            "instrument": {
-              "kind": "Option",
-              "symbol": "MNO",
-              "root": "MNO",
-              "expiration": "2026-12-18",
-              "strike": "45",
-              "right": "Put",
-              "multiplier": 100
-            },
-            "quantity": "-2",
-            "intendedEntry": "1.2"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0226",
@@ -10686,23 +10515,6 @@
         "planTime": "2026-10-12T13:00:00Z",
         "thesis": "MNO: the premium is worth the risk.",
         "invalidation": "A close through 42.00.",
-        "legs": [
-          {
-            "factId": "fx-0191",
-            "side": "Short",
-            "instrument": {
-              "kind": "Option",
-              "symbol": "MNO",
-              "root": "MNO",
-              "expiration": "2026-11-20",
-              "strike": "45",
-              "right": "Put",
-              "multiplier": 100
-            },
-            "quantity": "-2",
-            "intendedEntry": "1.2"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0192",
@@ -11406,23 +11218,6 @@
         "thesis": "ABC: the premium is worth the risk.",
         "invalidation": "A close through 55.00.",
         "exerciseIntent": "Authorized",
-        "legs": [
-          {
-            "factId": "fx-0205",
-            "side": "Long",
-            "instrument": {
-              "kind": "Option",
-              "symbol": "ABC",
-              "root": "ABC",
-              "expiration": "2026-11-20",
-              "strike": "50",
-              "right": "Put",
-              "multiplier": 100
-            },
-            "quantity": "1",
-            "intendedEntry": "1.5"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0206",
@@ -12123,18 +11918,6 @@
         "planTime": "2026-10-16T13:00:00Z",
         "thesis": "SYY: reclaiming 50 after a higher low.",
         "invalidation": "A daily close below 47.50.",
-        "legs": [
-          {
-            "factId": "fx-0161",
-            "side": "Long",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "SYY"
-            },
-            "quantity": "100",
-            "intendedEntry": "50"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0162",
@@ -12729,18 +12512,6 @@
         "planTime": "2026-10-15T13:00:00Z",
         "thesis": "GIS: reclaiming 50 after a higher low.",
         "invalidation": "A daily close below 47.50.",
-        "legs": [
-          {
-            "factId": "fx-0147",
-            "side": "Long",
-            "instrument": {
-              "kind": "Stock",
-              "symbol": "GIS"
-            },
-            "quantity": "100",
-            "intendedEntry": "50"
-          }
-        ],
         "stops": [
           {
             "factId": "fx-0148",

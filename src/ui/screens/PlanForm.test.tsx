@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { payoffFixtures } from '../../../tests/support/payoff-fixtures.ts';
 import { planFormFacade } from '../../../tests/support/plan-form-facade.ts';
+import { plannedHoldings } from '../../../tests/support/position-change-form-facade.ts';
 import type { UiFacade } from '../../app/compose.ts';
 import { Rational } from '../../domain/values/index.ts';
 import { money } from '../format.ts';
@@ -1022,7 +1023,7 @@ describe('option Plan receipt (A116)', () => {
           positions: [],
           baseline: { oneR: Rational.of(400n), originalPlannedReward: Rational.of(800n), rewardRiskRatio: Rational.of(2n) },
         },
-        holdings: { summary: { kind: 'Option', direction: 'Long', contracts: Rational.of(2n), expiration: '2026-11-20', strike: '55', right: 'Call' } },
+        holdings: { ...plannedHoldings(trade.plan.legs[0]!), summary: { kind: 'Option', direction: 'Long', contracts: Rational.of(2n), expiration: '2026-11-20', strike: '55', right: 'Call' } },
         entry: {
           id: 'e-1',
           entryTypeKey: 'entry-type.plan-reflection',

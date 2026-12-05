@@ -98,7 +98,6 @@ export function ExitReceipt({ result, timeZone, closeReasons, onDismiss }: ExitR
             rows={derivation.lotMatches.map((match, index) => ({ ...match, realized: derivation.lotMatchResults[index]!.realized }))}
             executions={trade.positionChanges.flatMap((c) => c.executions)}
             timeZone={timeZone}
-            option={option}
           />
         </div>
       </section>

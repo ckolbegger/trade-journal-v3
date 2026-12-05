@@ -310,7 +310,7 @@ async function measureDebtPhase(app: Application, workspace: string, tradeIds: r
             tradeId,
             action: 'Buy' as const,
             instrument: { kind: 'Stock' as const, symbol },
-            intent: { kind: 'ServesPlannedLeg' as const, plannedLegId: detail.view.plan.legs[0]!.factId },
+            intent: { kind: 'ServesPlannedLeg' as const, plannedLegId: detail.view.holdings.plannedLegs[0]!.plannedLegId },
             quantity: '1',
             price: `${40 + (i % 160)}.${String(10 + (deferred % 90)).padStart(2, '0')}`,
             fee: '0.65',
@@ -543,7 +543,7 @@ async function measureClosePhase(app: Application, workspace: string, context: P
       for (let k = 0; k < PATTERN[n % PATTERN.length]!; k++) {
         const detail = await app.TradeViewsAndReporting.getTradeDetail({ tradeId });
         if (detail.kind !== 'Ready') throw new Error(`close trade ${n}: ${detail.kind}`);
-        planLeg = detail.view.plan.legs[0]!.factId;
+        planLeg = detail.view.holdings.plannedLegs[0]!.plannedLegId;
         const fills = PATTERN[(n + k) % PATTERN.length]!;
         const recorded = await app.TradeWorkflows.recordPositionChange({
           originTradeId: tradeId,
@@ -1026,7 +1026,7 @@ async function measure(plans: number, openTrades: number) {
         tradeId,
         action: 'Buy' as const,
         instrument: { kind: 'Stock' as const, symbol },
-        intent: { kind: 'ServesPlannedLeg' as const, plannedLegId: detail.view.plan.legs[0]!.factId },
+        intent: { kind: 'ServesPlannedLeg' as const, plannedLegId: detail.view.holdings.plannedLegs[0]!.plannedLegId },
         quantity: '1',
         price: `${40 + (i % 160)}.${String(10 + ((n + j) % 90)).padStart(2, '0')}`,
         fee: '0.65',

@@ -17,12 +17,12 @@ afterEach(cleanup);
 const TUESDAY = { tradingDate: '2026-10-13', closeInstant: '2026-10-13T20:00:00Z', contractMark: '2.50', underlyingMark: '50.00' };
 
 // Builds the view data in place (A216 lets only this file import `app/types`): the Long Call with a strike of 150 and the expiration line.
-function longCall<V extends TradeDetailView & { readonly plan: { readonly legs: readonly { readonly instrument: object }[] } }>(
+function longCall<V extends TradeDetailView>(
   view: V,
   expiration: { readonly status: 'Expires' | 'Expired'; readonly date: string; readonly days?: number },
 ): V {
-  const leg = view.plan.legs[0]!;
-  return { ...view, plan: { ...view.plan, legs: [{ ...leg, instrument: { ...leg.instrument, strike: '150' } }] }, expirationLine: expiration };
+  const leg = view.holdings.plannedLegs[0]!;
+  return { ...view, holdings: { ...view.holdings, plannedLegs: [{ ...leg, instrument: { ...leg.instrument, strike: '150' } }] }, expirationLine: expiration };
 }
 
 function show(view: TradeDetailView, writable = true) {

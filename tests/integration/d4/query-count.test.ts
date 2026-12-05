@@ -87,7 +87,7 @@ async function openLong(app: Application, symbol: string, planTime: string, fill
   const detail = await app.TradeViewsAndReporting.getTradeDetail({ tradeId });
   const definition = await app.Journal.getDefinitions({ latestFor: 'entry-type.position-change-reflection' });
   if (detail.kind !== 'Ready' || definition.kind !== 'Found') throw new Error('detail or definition missing');
-  const leg = detail.view.plan.legs[0]!;
+  const leg = detail.view.holdings.plannedLegs[0]!;
   const recorded = await app.TradeWorkflows.recordPositionChange({
     originTradeId: tradeId,
     trades: [{ tradeId, expectedFactRevision: detail.view.factRevision }],
@@ -97,7 +97,7 @@ async function openLong(app: Application, symbol: string, planTime: string, fill
         tradeId,
         action: 'Buy',
         instrument: leg.instrument,
-        intent: { kind: 'ServesPlannedLeg', plannedLegId: leg.factId },
+        intent: { kind: 'ServesPlannedLeg', plannedLegId: leg.plannedLegId },
         quantity: '100',
         price: '50.10',
         fee: '0.65',

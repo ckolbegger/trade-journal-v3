@@ -624,11 +624,12 @@ describe('Record entry load attempts', () => {
     await user.click(await screen.findByRole('button', { name: 'Retry' }));
     expect(await screen.findByText(ERROR_TEXT)).toBeTruthy();
 
-    const leg = plannedDetail.plan.legs[0]!;
+    const leg = plannedDetail.holdings.plannedLegs[0]!;
     const newerTrade = {
       ...plannedDetail,
       factRevision: 2,
-      plan: { ...plannedDetail.plan, underlying: 'ABC', legs: [{ ...leg, instrument: { kind: 'Stock', symbol: 'ABC' } }] },
+      plan: { ...plannedDetail.plan, underlying: 'ABC' },
+      holdings: { ...plannedDetail.holdings, plannedLegs: [{ ...leg, instrument: { kind: 'Stock', symbol: 'ABC' } }] },
     };
     vi.mocked(facade.TradeViewsAndReporting.getTradeDetail).mockResolvedValue({
       kind: 'Ready',

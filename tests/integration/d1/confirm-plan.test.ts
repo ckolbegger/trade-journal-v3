@@ -26,7 +26,6 @@ describe('I1.3 confirm a Plan', () => {
       planTime: postCommit.trade.plan.economicTime,
       thesis: postCommit.trade.plan.thesis,
       invalidation: postCommit.trade.plan.invalidation,
-      legs: postCommit.trade.plan.legs,
       stops: postCommit.trade.plan.stops,
       targets: postCommit.trade.plan.targets,
     });

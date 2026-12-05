@@ -6,6 +6,7 @@ import { decimalMoney, decimalUnderlyingPrice, money, shortDate, underlyingPrice
 import { toWorkspaceLocal } from '../../../domain/time/index.ts';
 import { signed } from '../../figures.ts';
 import { conditionDirection } from '../../screens/option-words.ts';
+import { plannedLegOf, underlyingOnly, watchedOf, type Watched } from '../../screens/trade-detail/words.ts';
 import { markAsOf, provisionalAt } from '../../useLatestPrices.ts';
 import type { PriceTrackProps } from '../track.types.ts';
 import type { TodayDrawerProps } from './today.types.ts';
@@ -57,25 +58,26 @@ const rowLabel = (instrument: Instrument): string => (instrument.kind === 'Optio
 
 const asNumber = (value: Rational): number => Number(value.numerator) / Number(value.denominator);
 
-// An Underlying's price has no "$" on an option Trade (C3); a stock Trade's and an option's are money.
-const priceTextOf = (optionTrade: boolean) => (instrument: Instrument, text: string): string =>
-  instrument.kind === 'Option' || !optionTrade ? decimalMoney(text) : decimalUnderlyingPrice(text);
+// An Underlying's price has no "$" where the Trade watches it only as an option's Underlying (C3); a held stock's and an option's are money.
+const priceTextOf = (watched: Watched) => (instrument: Instrument, text: string): string =>
+  underlyingOnly(watched, instrument) ? decimalUnderlyingPrice(text) : decimalMoney(text);
 
 // The table's cells are selected, never computed (A233): a Mark comes from the replay session dated the column's date, and a session that has
 // not ended (so is not in the replay) or had no Mark reads "—". Change is the replay's, for Today's session, and only against Yesterday's column.
 // Outside session-policy coverage the view names no dates (A232): the headings carry none and no cell is selected.
-function marksOf({ replay, timeZone }: TodayInput, view: OpenTradeDetail, optionTrade: boolean): TodayDrawerProps['marks'] {
+function marksOf({ replay, timeZone }: TodayInput, view: OpenTradeDetail): TodayDrawerProps['marks'] {
+  const watched = watchedOf(view);
   const columns = view.marksColumns;
   if (!replay) return undefined;
   const sessionOn = (date: string | undefined): Session | undefined => replay.sessions.find((s) => s.date === date);
   const today = sessionOn(columns?.today.date);
   const yesterday = sessionOn(columns?.yesterday);
-  const cell = markCellOf(optionTrade);
+  const cell = markCellOf(watched);
   // W157's price form, or beside an Instrument valued from its Mark (no current price) that Mark and its date (W178); otherwise the session's Mark.
   const { provisional } = view.current;
-  const todayCell = (instrument: Instrument): string => (provisional && provisionalCellOf(view, provisional, instrument, optionTrade, timeZone)) || cell(instrument, today);
+  const todayCell = (instrument: Instrument): string => (provisional && provisionalCellOf(view, provisional, instrument, timeZone)) || cell(instrument, today);
   const change = (instrument: Instrument): string => {
-    const format = signed(instrument.kind === 'Option' || !optionTrade ? money : underlyingPrice);
+    const format = signed(underlyingOnly(watched, instrument) ? underlyingPrice : money);
     // While Today's price is a Provisional Price, Change is against the last Mark (the Yesterday column's), computed from the price shown.
     const price = provisional?.prices.find((p) => p.instrumentKey === instrumentKey(instrument));
     if (price) {
@@ -95,13 +97,14 @@ function marksOf({ replay, timeZone }: TodayInput, view: OpenTradeDetail, option
 }
 
 // The Today cell of an Instrument a provisional valuation covers: its Provisional Price with the price's time (W157), or the Mark it was valued from with its date (W178).
-function provisionalCellOf(view: OpenTradeDetail, provisional: NonNullable<OpenTradeDetail['current']['provisional']>, instrument: Instrument, optionTrade: boolean, timeZone: string): string | undefined {
+function provisionalCellOf(view: OpenTradeDetail, provisional: NonNullable<OpenTradeDetail['current']['provisional']>, instrument: Instrument, timeZone: string): string | undefined {
   const key = instrumentKey(instrument);
-  const format = priceTextOf(optionTrade);
+  const watched = watchedOf(view);
+  const format = priceTextOf(watched);
   const price = provisional.prices.find((p) => p.instrumentKey === key);
   if (price) return `${format(instrument, price.price)} ${provisionalAt(price.observedAt, timeZone)}`;
   // The contract's Mark, or on an option Trade the Underlying's own.
-  const mark = instrument.kind === 'Option' || !optionTrade ? view.current.mark : view.current.underlyingMark;
+  const mark = underlyingOnly(watched, instrument) ? view.current.underlyingMark : view.current.mark;
   const { expectedMarkDate } = view.current;
   return provisional.markValued.includes(key) && mark && expectedMarkDate ? `${format(instrument, mark.price)} · ${markAsOf(expectedMarkDate)}` : undefined;
 }
@@ -110,9 +113,9 @@ function provisionalCellOf(view: OpenTradeDetail, provisional: NonNullable<OpenT
 const todayHeadingOf = (columns: OpenTradeDetail['marksColumns']): string => (columns ? `${columns.today.next ? 'Next session' : 'Today'}, ${shortDate(columns.today.date)}` : 'Today');
 
 // A Mark cell: the replay session's Mark, or "—" for a session that has not ended or had none.
-const markCellOf = (optionTrade: boolean) => (instrument: Instrument, session: Session | undefined): string => {
+const markCellOf = (watched: Watched) => (instrument: Instrument, session: Session | undefined): string => {
   const mark = markOf(session, instrument);
-  return mark?.resolution.kind === 'Available' ? priceTextOf(optionTrade)(instrument, mark.resolution.mark.price) : '—';
+  return mark?.resolution.kind === 'Available' ? priceTextOf(watched)(instrument, mark.resolution.mark.price) : '—';
 };
 
 // An expired option's cell reads "Expired" and a screen reader hears "Expired Fri Nov 20" (W25).
@@ -123,7 +126,7 @@ const expiredName = (instrument: Instrument): string => `Expired${instrument.kin
 function settlementMarksOf(input: TodayInput, view: OpenTradeDetail): TodayDrawerProps['marks'] {
   const { replay } = input;
   const columns = view.marksColumns;
-  const base = marksOf(input, view, true);
+  const base = marksOf(input, view);
   if (!base || !replay) return base;
   const { settlementUnderlying: underlying } = view;
   const pointText = (point: NonNullable<OpenTradeDetail['settlementUnderlying']>['today']): string => (point?.kind === 'Available' ? decimalUnderlyingPrice(point.price) : '—');
@@ -148,16 +151,17 @@ function settlementMarksOf(input: TodayInput, view: OpenTradeDetail): TodayDrawe
 // A Closed Detail's table (A235): the second column is the exit session's, headed "Exit Fri Nov 13" (by sale) or "Expired Fri Nov 20" (by
 // expiration) by the Detail's exit session. An Instrument's cell is its final exit Execution's price (an option that expired reads "Expired") and the
 // Underlying's its Mark at that session, or "—" until that session's Marks exist. Today's column is headed by the view and empty.
-function closedMarksOf({ replay }: TodayInput, view: ClosedTradeDetail, optionTrade: boolean): TodayDrawerProps['marks'] {
+function closedMarksOf({ replay }: TodayInput, view: ClosedTradeDetail): TodayDrawerProps['marks'] {
   if (!replay) return undefined;
+  const watched = watchedOf(view);
   const byExpiration = view.terminalDisposition.kind === 'Value' && view.terminalDisposition.value.some(({ mechanism }) => mechanism === 'Expiration');
   // The exit session is the Detail's (decision P1); the replay reaches it only once that session has closed, so until then the Underlying's cell is a dash.
   const exitDate = view.exitSessionDate;
   const exitSession = replay.sessions.find((session) => session.date === exitDate);
-  const cell = markCellOf(optionTrade);
+  const cell = markCellOf(watched);
   const exitPrice = (instrument: Instrument): string => {
     const final = view.positionChanges.flatMap((change) => change.executions).filter((e) => instrumentKey(e.instrument) === instrumentKey(instrument)).at(-1);
-    return final ? priceTextOf(optionTrade)(instrument, final.price) : '—';
+    return final ? priceTextOf(watched)(instrument, final.price) : '—';
   };
   // The exit cell: the option's "Expired" by expiration, the Underlying's Mark at the exit session, otherwise the final exit Execution's price.
   const exitCell = (instrument: Instrument, underlying: boolean, expired: boolean): string => {
@@ -168,7 +172,7 @@ function closedMarksOf({ replay }: TodayInput, view: ClosedTradeDetail, optionTr
   return {
     columns: [todayHeadingOf(view.marksColumns), `${byExpiration ? 'Expired' : 'Exit'}${exitDate ? ` ${shortDate(exitDate)}` : ''}`, 'Change'],
     rows: replay.instruments.map((instrument) => {
-      const underlying = optionTrade && instrument.kind === 'Stock';
+      const underlying = underlyingOnly(watched, instrument);
       // By expiration the option's cell is "Expired", not a price.
       const expired = byExpiration && !underlying;
       return {
@@ -216,8 +220,8 @@ function trackOf(
   };
 }
 
-function tracksOf({ replay, timeZone }: TodayInput, view: OpenTradeDetail, optionTrade: boolean): readonly PriceTrackProps[] {
-  const leg = view.plan.legs[0];
+function tracksOf({ replay, timeZone }: TodayInput, view: OpenTradeDetail): readonly PriceTrackProps[] {
+  const leg = plannedLegOf(view);
   if (!leg) return [];
   const comparison = comparisonOf(replay);
   const earlierOf = (instrument: Instrument) => {
@@ -248,7 +252,7 @@ function tracksOf({ replay, timeZone }: TodayInput, view: OpenTradeDetail, optio
     const earlier = earlierOf(instrument);
     return earlier && { earlier };
   };
-  if (!optionTrade) {
+  if (!view.holdings.holdsOption) {
     const stock: Instrument = { kind: 'Stock', symbol };
     const now = nowOf(stock, mark);
     return drawn([trackOf(symbol, conditionsOf('UnderlyingPrice'), { ...(entryPrice !== undefined && { entry: entryPrice }), ...earlierMarker(stock), ...(now !== undefined && { now: Number(now) }) }, decimalMoney, now, false, ticks)]);
@@ -304,9 +308,8 @@ function notesOf({ timeZone }: TodayInput, view: OpenTradeDetail): TodayDrawerPr
 export function todayProps(input: TodayInput): TodayDrawerProps {
   const { view } = input;
   if (!('current' in view)) return { tracks: [] };
-  const optionTrade = view.plan.legs[0]?.instrument.kind === 'Option';
   if ('terminalDisposition' in view) {
-    const closedMarks = closedMarksOf(input, view, optionTrade);
+    const closedMarks = closedMarksOf(input, view);
     return { ...(closedMarks && { marks: closedMarks }), stamp: 'Closed', tracks: [] };
   }
   // A Settlement Due Detail has the Marks table and its notes alone (revision 96): no price tracks, dated card or At entry.
@@ -315,14 +318,14 @@ export function todayProps(input: TodayInput): TodayDrawerProps {
     const settlementNotes = notesOf(input, view);
     return { ...(settlementMarks && { marks: settlementMarks }), ...(settlementNotes && { notes: settlementNotes }), tracks: [] };
   }
-  const marks = marksOf(input, view, optionTrade);
+  const marks = marksOf(input, view);
   const noMarksText = noMarksTextOf(view, input.timeZone);
   const notes = notesOf(input, view);
   return {
     ...(marks && { marks }),
     ...(notes && { notes }),
     ...(noMarksText && { noMarksText }),
-    tracksHeading: optionTrade ? 'Where the prices sit' : 'Where the price sits',
-    tracks: tracksOf(input, view, optionTrade),
+    tracksHeading: watchedOf(view).length > 1 ? 'Where the prices sit' : 'Where the price sits',
+    tracks: tracksOf(input, view),
   };
 }

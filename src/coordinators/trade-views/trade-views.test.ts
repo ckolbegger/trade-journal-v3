@@ -118,10 +118,10 @@ describe('getTradeDetail: Planned', () => {
       planTime: '2026-10-12T13:30:00Z',
       thesis: 'Breakout.',
       invalidation: 'Below 48.',
-      legs: [expect.objectContaining({ side: 'Long', instrument: { kind: 'Stock', symbol: 'XYZ' }, quantity: '100', intendedEntry: '50' })],
       stops: [expect.objectContaining({ kind: 'UnderlyingPrice', price: '47.5' })],
       targets: [expect.objectContaining({ kind: 'UnderlyingPrice', price: '56' })],
     });
+    expect(view.holdings.plannedLegs).toEqual([expect.objectContaining({ side: 'Long', instrument: { kind: 'Stock', symbol: 'XYZ' }, plannedQuantity: Rational.of(100n), intendedEntry: Rational.of(50n) })]);
     expect(view.lifecycle).toEqual({ stored: 'Planned', agreement: { kind: 'Agrees' } });
     expect(view.baseline.oneR.equals(Rational.of(250n))).toBe(true);
     expect(view.baseline.stopBasis).toHaveLength(1);

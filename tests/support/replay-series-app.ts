@@ -55,7 +55,7 @@ async function addSeries(app: Application, series: ReplayTestSeries, strategyKey
   for (const [i, pc] of changes.entries()) {
     const { factRevision, leg: planned } = await loaded(app, tradeId);
     const members: (PositionChangeMember | ExpirationMember)[] = [
-      ...pc.executions.map((e): PositionChangeMember => ({ kind: 'Execution', tradeId, action: e.action, instrument: e.instrument, intent: { kind: 'ServesPlannedLeg', plannedLegId: planned.factId }, quantity: e.quantity.replace('-', ''), price: e.price, fee: e.fee, economicTime: e.economicTime })),
+      ...pc.executions.map((e): PositionChangeMember => ({ kind: 'Execution', tradeId, action: e.action, instrument: e.instrument, intent: { kind: 'ServesPlannedLeg', plannedLegId: planned.plannedLegId }, quantity: e.quantity.replace('-', ''), price: e.price, fee: e.fee, economicTime: e.economicTime })),
       ...(pc.settlements ?? []).map((s): ExpirationMember => ({ kind: 'Expiration', tradeId, instrument: s.instrument, quantity: s.quantity, economicTime: s.economicTime })),
     ];
     const closing = options.closes === true && i === changes.length - 1;

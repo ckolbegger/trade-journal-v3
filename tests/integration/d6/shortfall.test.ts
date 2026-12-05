@@ -53,12 +53,12 @@ describe('I6.7 shortfall and the moving cutoff', () => {
     // The window is cut at XS with 60 entered, so the Entry Quality is over PC1 only.
     expect(detail.entryResolution).toEqual({ kind: 'Resolved', positionChangeId: pc1 });
     expect(detail.entryQuality).toEqual(PC1_ONLY_QUALITY);
-    const leg = detail.plan.legs[0]!;
-    expect(detail.holdings.plannedLegs.map(({ plannedLegId, fulfillment }) => ({ plannedLegId, fulfillment }))).toEqual([{ plannedLegId: leg.factId, fulfillment: 'FilledWithDeviation' }]);
+    const leg = detail.holdings.plannedLegs[0]!;
+    expect(detail.holdings.plannedLegs.map(({ plannedLegId, fulfillment }) => ({ plannedLegId, fulfillment }))).toEqual([{ plannedLegId: leg.plannedLegId, fulfillment: 'FilledWithDeviation' }]);
     const shortfall = (await storedDeviations(d, tradeId)).flatMap(({ occurrenceId, versions }) => versions.map((version) => ({ occurrenceId, ...version })));
     expect(shortfall).toEqual([
       expect.objectContaining({
-        fingerprint: { tradeId, plannedLegId: leg.factId, form: 'Shortfall' },
+        fingerprint: { tradeId, plannedLegId: leg.plannedLegId, form: 'Shortfall' },
         type: 'EntrySize',
         form: 'Shortfall',
         quantityBelowPlan: '40',
@@ -116,7 +116,7 @@ describe('I6.7 shortfall and the moving cutoff', () => {
     const detail = await detailOf(again, tradeId);
     expect(detail.entryResolution).toEqual({ kind: 'Resolved', positionChangeId: pc1 });
     expect(detail.entryQuality).toEqual(PC1_ONLY_QUALITY);
-    expect(detail.holdings.plannedLegs.map(({ plannedLegId, fulfillment }) => ({ plannedLegId, fulfillment }))).toEqual([{ plannedLegId: detail.plan.legs[0]!.factId, fulfillment: 'FilledWithDeviation' }]);
+    expect(detail.holdings.plannedLegs.map(({ plannedLegId, fulfillment }) => ({ plannedLegId, fulfillment }))).toEqual([{ plannedLegId: detail.holdings.plannedLegs[0]!.plannedLegId, fulfillment: 'FilledWithDeviation' }]);
     expect(detail.deviations).toEqual(await storedDeviations(d, tradeId));
     expect((await storedDeviations(d, tradeId)).map(({ versions }) => versions.map((v) => v['causingPositionChangeId']))).toEqual([[sellChange]]);
   }, 60_000);
