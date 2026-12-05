@@ -143,7 +143,7 @@ export interface OpenTradeItem {
   readonly current: OpenCurrentFigures;
   // The option contracts due for settlement, as Detail has them (A111); empty for stock and before the settlement time.
   readonly settlement: readonly SettlementItem[];
-  // The Trade's attention band and reasons at the Expected Mark Date, the figures the default order sorts by (A262).
+  // The Trade's attention band and reasons from the valuation the row shows (the latest prices while provisional, else the Marks), the figures the default order sorts by (A262, Q2).
   readonly attention: Attention;
   // The Stop-to-Target meter's reading, with the session before's result when it has one (A260).
   readonly meter: MeterReading;
@@ -606,7 +606,7 @@ function provisionalLabelOf(current: TradeEvaluation, marks: TradeEvaluation): P
   return { oldestPriceAt, someAtMark: current.instruments.some(({ price }) => price.kind !== 'ProvisionalPrice') };
 }
 
-// The Open list's default order: the Review's attention order at the current Expected Mark Date (A262).
+// The Open list's default order: the Review's attention order, on each row's own valuation (A262, Q2).
 const byAttentionOrder = <T extends OpenTradeItem | IncoherentOpenTradeItem>(items: readonly T[]): T[] =>
   [...items].sort((a, b) => byAttention({ ...a.attention, lastActivity: a.lastActivity, tradeId: a.tradeId }, { ...b.attention, lastActivity: b.lastActivity, tradeId: b.tradeId }));
 
@@ -1021,7 +1021,7 @@ export function createTradeViews(deps: TradeViewsDeps): TradeViews {
             const rowMeter = meter(valuation.current, valuation.current !== valuation.marks ? { tradingDate: session.tradingDate, evaluation: valuation.marks } : before);
             return {
               ...openItem(summary, analysis, valuation.state, labelsOf(summary), expectedMarkOf(session, valuation.frame), valuation.current, valuation.settlement, valuation.datedLine, provisionalLabelOf(valuation.current, valuation.marks)),
-              attention: attentionOf(valuation.state, valuation.marks, valuation.state.findings, lastActions.get(summary.tradeId)),
+              attention: attentionOf(valuation.state, valuation.current, valuation.state.findings, lastActions.get(summary.tradeId)),
               meter: rowMeter,
             };
           }

@@ -229,7 +229,7 @@ describe('the provisional valuation of the Open list and Trade Detail (T11.25)',
     expect(await dumpAll(book.stack.factory)).toEqual(dumpBefore);
   });
 
-  it('should keep the Open list attention order from the Mark-based valuation', async () => {
+  it('should rank the Open list by the Provisional Prices its rows show, the Trade a price crosses the Stop of first', async () => {
     const book = await world();
     for (const symbol of ['ABC', 'XYZ']) {
       const trade = await book.stack.confirm({ symbol, shares: '100', entry: '50.00', stop: '47.50', target: '56.00' });
@@ -237,15 +237,17 @@ describe('the provisional valuation of the Open list and Trade Detail (T11.25)',
       await book.stack.saveMark(symbol, '52.00');
     }
     const orderBefore = (await book.openItems()).map((i) => i.underlying);
-    // The Trade the Marks rank last is the one a price crosses the Stop of.
+    // The Trade the Marks rank last is the one a price crosses the Stop of: it moves up when the price arrives.
     const last = orderBefore.at(-1)!;
 
     await book.press([[last, '47.00', '2026-10-13T15:40:00Z']]);
     const items = await book.openItems();
 
-    expect(items.map((i) => i.underlying)).toEqual(orderBefore);
-    expect(items.at(-1)!.current.conditions[0]).toEqual(containing({ role: 'Stop', result: { kind: 'Value', value: containing({ status: 'Breached' }) } }));
-    expect(items.at(-1)!.attention.band).toBe(items[0]!.attention.band);
+    // The row valued from the price now ranks first, on the Stop it breaches; the other row keeps its Mark-based place after it.
+    expect(items.map((i) => i.underlying)).toEqual([last, orderBefore[0]]);
+    expect(items[0]!.current.conditions[0]).toEqual(containing({ role: 'Stop', result: { kind: 'Value', value: containing({ status: 'Breached' }) } }));
+    expect(items[0]!.attention.band).toBe('StopReached');
+    expect(items[1]!.attention.band).not.toBe('StopReached');
   });
 
   it('should give Trade Detail the same provisional valuation', async () => {

@@ -254,7 +254,7 @@ function OpenList({
     <>
       <LatestPricesButton latest={latest} />
       {state.rereadFailed && <p role="status">Couldn't refresh the list. These are the earlier figures.</p>}
-      <p className="list-order">In the Review's order</p>
+      <p className="list-order">{latestAt ? "In the Review's order, at the latest prices" : "In the Review's order"}</p>
       {latestAt && <p className="provisional-line">{pricesAtLine(latestAt, timeZone)}</p>}
       {/* The columns scroll inside their own focusable region on a narrow screen (Underlying pinned), never the page. */}
     <div className="table-scroll" role="region" aria-label="Open Trades" tabIndex={0}>

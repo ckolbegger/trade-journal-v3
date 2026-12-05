@@ -891,6 +891,18 @@ describe('Open list: the meter (W51, W52)', () => {
     expect(screen.getByText("In the Review's order")).toBeTruthy();
   });
 
+  it('should show W186 under Open Trades while a row is valued from a Provisional Price, and W52 otherwise', async () => {
+    const plain = withMeter('t1', 'AAA', within62);
+    await openTable([plain, { ...withMeter('t2', 'BBB', within62), current: { ...plain.current, provisionalLabel: { oldestPriceAt: '2026-10-13T15:20:00Z', someAtMark: false } } }]);
+    expect(screen.getByText("In the Review's order, at the latest prices")).toBeTruthy();
+    expect(screen.queryByText("In the Review's order")).toBeNull();
+    cleanup();
+
+    await openTable([plain]);
+    expect(screen.getByText("In the Review's order")).toBeTruthy();
+    expect(screen.queryByText("In the Review's order, at the latest prices")).toBeNull();
+  });
+
   it('should show the dashed track on a row with no Mark or a Settlement Due contract', async () => {
     const table = await openTable([withMeter('t1', 'AAA', noMark), withMeter('t2', 'BBB', { ...noMark, now: { kind: 'Unavailable', reason: 'SettlementDue', instrument: { kind: 'Stock', symbol: 'BBB' }, date: '2026-10-13' } as never })]);
     const [, first, second] = within(table).getAllByRole('row');
