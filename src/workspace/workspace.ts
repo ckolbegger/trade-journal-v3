@@ -2,11 +2,7 @@ import {
   CATALOG_SEED_MANIFEST_VERSION,
   type ReferenceCatalog,
 } from '../catalog/reference-catalog';
-import {
-  JOURNAL_SEED_MANIFEST_VERSION,
-  seedJournalDefinitions,
-  type Journal,
-} from '../journal/journal';
+import { type Journal } from '../journal/journal';
 import {
   CURRENT_SCHEMA_VERSION,
   SCHEMA_VERSION_V7,
@@ -186,7 +182,7 @@ export function createWorkspace(options: {
   readonly persistence: PersistenceSeam;
   readonly readiness: RuntimeReadinessController;
   readonly catalog: ReferenceCatalog;
-  readonly journal?: Journal;
+  readonly journal: Journal;
   readonly clock: Clock;
   readonly requestPersistentStorage: () => Promise<StorageProtectionStatus>;
 }): Workspace {
@@ -253,7 +249,7 @@ export function createWorkspace(options: {
           const migrated = await persistence.migrateWorkspace({
             afterCopyStep: async ({ toSchemaVersion, runCandidateWriteTx }) => {
               const now = clock.nowIso();
-              if (toSchemaVersion === SCHEMA_VERSION_V7 && journal) {
+              if (toSchemaVersion === SCHEMA_VERSION_V7) {
                 const added = await runCandidateWriteTx(
                   ['journal_meta', 'journal_definitions'],
                   (tx) => journal.stageSeedDefaultsInTx(tx, now),
@@ -305,18 +301,15 @@ export function createWorkspace(options: {
             readiness: readiness.getCurrent() ?? activeReadiness,
           };
         }
-        let journalAdditions: readonly string[] = [];
-        if (journal) {
-          const journalSeeded = await journal.seedDefaults();
-          if (journalSeeded.status === 'RuntimeNotWritable') {
-            return {
-              status: 'RuntimeNotWritable',
-              reason: journalSeeded.reason,
-              readiness: readiness.getCurrent() ?? activeReadiness,
-            };
-          }
-          journalAdditions = journalSeeded.additions;
+        const journalSeeded = await journal.seedDefaults();
+        if (journalSeeded.status === 'RuntimeNotWritable') {
+          return {
+            status: 'RuntimeNotWritable',
+            reason: journalSeeded.reason,
+            readiness: readiness.getCurrent() ?? activeReadiness,
+          };
         }
+        const journalAdditions = journalSeeded.additions;
         const mergedAdditions = [
           ...new Set([...preActivationAdditions, ...seeded.additions, ...journalAdditions]),
         ];
@@ -384,25 +377,10 @@ export function createWorkspace(options: {
           tx.put('workspace_meta', workspaceMeta);
 
           const stagedCatalog = await catalog.stageSeedDefaultsInTx(tx, now);
-          const additions = [...stagedCatalog.additions];
-
-          if (journal) {
-            additions.push(...(await journal.stageSeedDefaultsInTx(tx, now)));
-          } else {
-            const definitions = await tx.getAll('journal_definitions');
-            additions.push(
-              ...seedJournalDefinitions(
-                (def) => tx.put('journal_definitions', def),
-                definitions,
-                now,
-              ),
-            );
-            tx.put('journal_meta', {
-              key: 'singleton',
-              seedManifestVersion: JOURNAL_SEED_MANIFEST_VERSION,
-              seededAt: now,
-            });
-          }
+          const additions = [
+            ...stagedCatalog.additions,
+            ...(await journal.stageSeedDefaultsInTx(tx, now)),
+          ];
 
           return {
             fresh: true,

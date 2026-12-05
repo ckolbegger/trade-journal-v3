@@ -84,9 +84,9 @@ describe('TradeViewsAndReporting single-leg options (D9)', () => {
     expect(openDetail?.priceHistory[0]?.optionMarkDisplay).toBe('$11.60');
 
     // Grouped review Marks view lists NVDA first, then NVDA261120C00150000
-    const marksView = await h.views.getReviewMarksView('2026-11-12');
-    expect(marksView.rows.map((r) => r.symbol)).toEqual(['NVDA', 'NVDA261120C00150000']);
-    expect(marksView.rows[1]?.instrumentKind).toBe('Option');
+    const reviewMarks = await h.dailyReview.open('2026-11-12');
+    expect(reviewMarks.marks.map((r) => r.symbol)).toEqual(['NVDA', 'NVDA261120C00150000']);
+    expect(reviewMarks.marks[1]?.instrumentKind).toBe('Option');
   });
 
   it('builds OV-08 Option replay model with Strike price and option Marks in replayTrade', async () => {
@@ -100,14 +100,14 @@ describe('TradeViewsAndReporting single-leg options (D9)', () => {
     }
   });
 
-  it('transitions open Option past expiration to SettlementDue and omits expired Option from getReviewMarksView', async () => {
+  it('transitions open Option past expiration to SettlementDue and omits expired Option from DailyReview marks', async () => {
     const { h, tradeId } = await createMarkedOpenNvdaCallHarness();
     h.clock.setIso('2026-11-23T22:00:00.000Z');
     const dueDetail = await h.views.getTradeDetail(tradeId);
     expect(dueDetail?.evaluation?.availability).toBe('SettlementDue');
     expect(dueDetail?.optionRight).toBe('Call');
-    const postExpMarksView = await h.views.getReviewMarksView('2026-11-23');
-    expect(postExpMarksView.rows.map((r) => r.symbol)).toEqual([]);
+    const postExpReview = await h.dailyReview.open('2026-11-23');
+    expect(postExpReview.marks.map((r) => r.symbol)).toEqual([]);
   });
 
   it('extends Closed PriceHistory through post-expiration settlement date and computes prior P&L from Option Mark alone', async () => {
@@ -139,7 +139,7 @@ describe('TradeViewsAndReporting single-leg options (D9)', () => {
     expect(nov23Row).toBeDefined();
   });
 
-  it('promotes positive Stock fallbackEntry when an Option trade precedes a Stock trade on the same ticker', async () => {
+  it('promotes positive Stock fallbackEntry when an Option trade and Stock trade share the same ticker', async () => {
     const h = await createTestJournalHarness('2026-11-10T15:00:00.000Z');
     await h.openLongStock({
       symbol: 'NVDA',
@@ -150,7 +150,7 @@ describe('TradeViewsAndReporting single-leg options (D9)', () => {
       economicTime: '2026-11-10T15:00:00.000Z',
     });
 
-    // openTrades in getReviewMarksView sorts by createdAt descending, so creating the Option trade later guarantees Option-before-Stock order
+    // Create Option trade after Stock trade on the same ticker, then verify DailyReview promotes Stock fallbackEntry
     h.clock.setIso('2026-11-10T15:10:00.000Z');
     const optPlan = await h.workflows.confirmPlan({
       accountId: h.accountId,
@@ -180,9 +180,9 @@ describe('TradeViewsAndReporting single-leg options (D9)', () => {
       reflection: { kind: 'Defer' },
     });
 
-    const marksView = await h.views.getReviewMarksView('2026-11-10');
-    expect(marksView.openTrades.map((t) => t.instrumentKind)).toEqual(['Option', 'Stock']);
-    const nvdaStockRow = marksView.rows.find((r) => r.symbol === 'NVDA');
+    const review = await h.dailyReview.open('2026-11-10');
+    expect(review.trades.map((t) => t.instrumentKind).sort()).toEqual(['Option', 'Stock']);
+    const nvdaStockRow = review.marks.find((r) => r.symbol === 'NVDA');
     expect(nvdaStockRow?.referencePrice).toEqual(fromInteger(140));
   });
 
@@ -245,8 +245,8 @@ describe('TradeViewsAndReporting single-leg options (D9)', () => {
     }
 
     h.clock.setIso('2026-11-20T22:00:00.000Z');
-    const expDayMarks = await h.views.getReviewMarksView('2026-11-20');
-    expect(expDayMarks.rows).toEqual([]);
+    const expDayReview = await h.dailyReview.open('2026-11-20');
+    expect(expDayReview.marks).toEqual([]);
   });
 
   it('resolves synchronized priorContext session in getTradeDetail when a newer intermediate session has only Underlying Mark', async () => {

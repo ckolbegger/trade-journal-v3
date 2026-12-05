@@ -11,6 +11,7 @@ import { createMarketData } from '../../src/market-data/market-data';
 import { createPersistenceSeam } from '../../src/persistence/idb';
 import { createRuntimeReadinessController } from '../../src/runtime/readiness';
 import { createManualClock } from '../../src/shared/clock';
+import { createTradeRecord } from '../../src/trade-record/trade-record';
 import { createTradeViews } from '../../src/trade-views/trade-views';
 import { createTradeWorkflows } from '../../src/trade-workflows/trade-workflows';
 import { createWorkspace } from '../../src/workspace/workspace';
@@ -46,6 +47,8 @@ async function setupD6WorkflowsHarness(autoOpen = true) {
 
   const catalog = createReferenceCatalog({ persistence, clock });
   const journal = createJournal({ persistence, clock });
+  const tradeRecord = createTradeRecord({ persistence });
+  const marketData = createMarketData({ persistence, clock });
   const workspace = createWorkspace({
     persistence,
     readiness,
@@ -54,10 +57,30 @@ async function setupD6WorkflowsHarness(autoOpen = true) {
     clock,
     requestPersistentStorage: async () => ({ state: 'Protected' }),
   });
-  const workflows = createTradeWorkflows({ persistence, clock });
-  const views = createTradeViews({ persistence, clock });
-  const marketData = createMarketData({ persistence, clock });
-  const dailyReview = createDailyReview({ persistence, clock });
+  const workflows = createTradeWorkflows({
+    persistence,
+    clock,
+    catalog,
+    tradeRecord,
+    journal,
+    marketData,
+  });
+  const views = createTradeViews({
+    persistence,
+    clock,
+    catalog,
+    tradeRecord,
+    journal,
+    marketData,
+  });
+  const dailyReview = createDailyReview({
+    persistence,
+    clock,
+    catalog,
+    tradeRecord,
+    journal,
+    marketData,
+  });
 
   await workspace.initialize({ proposedTimeZone: 'America/New_York' });
   const inst = await catalog.save({ kind: 'CreateInstitution', label: 'Fidelity' });
@@ -263,7 +286,7 @@ describe('TradeWorkflows.recordPositionChange (D6 Partial & Closing Exits) seam'
     });
     expect(partialWithReason.status).toBe('Rejected');
 
-    // Valid partial exit (40 sh @ $145 -> realized +$200) -> ReviewMarksView should report realizedRDisplay!
+    // Valid partial exit (40 sh @ $145 -> realized +$200) -> DailyReview should report realizedRDisplay!
     await h.marketData.save({
       kind: 'SaveManualMark',
       symbol: 'NVDA',
@@ -281,9 +304,9 @@ describe('TradeWorkflows.recordPositionChange (D6 Partial & Closing Exits) seam'
       reflection: { kind: 'Defer' },
     });
     expect(partialOk.status).toBe('Recorded');
-    const marksView = await h.views.getReviewMarksView('2026-11-19');
-    const nvdaRow = marksView.openTrades.find((t) => t.id === h.tradeId);
-    expect(nvdaRow?.realizedRDisplay).toBe('+0.25R');
+    const reviewAfterPartial = await h.dailyReview.open('2026-11-19');
+    const nvdaRow = reviewAfterPartial.trades.find((t) => t.tradeId === h.tradeId);
+    expect(nvdaRow?.derived.realizedRDisplay).toBe('+0.25R');
 
     // Backdated Sell of 60 sh at 2026-11-18T16:00:00Z closes overall position (60@Nov18 + 40@Nov19 = 100),
     // leaving 40 open at Nov 18 cutoff -> StopDiscipline shrinks overrun from -$200 to -$80 atomically!

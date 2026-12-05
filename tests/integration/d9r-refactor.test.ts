@@ -86,21 +86,20 @@ describe('D9R cumulative real-stack integration', () => {
     });
     expect(saveBatch11.status).toBe('Saved');
 
-    const [rev11, browse11, marks11, detail11] = await Promise.all([
+    const [rev11, browse11, detail11] = await Promise.all([
       h.dailyReview.open('2026-11-11'),
       h.views.browseTrades({ lifecycleState: 'Open' }),
-      h.views.getReviewMarksView('2026-11-11'),
       h.views.getTradeDetail(tradeId),
     ]);
 
     const drItem11 = rev11.trades.find((t) => t.tradeId === tradeId)!;
     const browseItem11 = browse11.items.find((t) => t.id === tradeId)!;
-    const marksItem11 = marks11.openTrades.find((t) => t.id === tradeId)!;
 
     expect(drItem11.standing.kind).toBe('PastStop');
     expect(detail11?.evaluation?.availability).toBe('Available');
     expect(browseItem11.evaluation).toEqual(detail11?.evaluation);
-    expect(marksItem11.evaluation).toEqual(detail11?.evaluation);
+    expect(drItem11.evaluation).toEqual(detail11?.evaluation);
+    expect(drItem11.evaluation.availability).toBe('Available');
     if (drItem11.evaluation.availability === 'Available') {
       // Short 2 @ (3.00 - 4.60) * 100 - $1.30 fee = -$321.30
       expect(drItem11.evaluation.openPnl).toEqual(fromDecimalString('-321.30'));

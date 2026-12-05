@@ -12,6 +12,7 @@ import { createMarketData } from '../../src/market-data/market-data';
 import { createPersistenceSeam } from '../../src/persistence/idb';
 import { createRuntimeReadinessController } from '../../src/runtime/readiness';
 import { createManualClock } from '../../src/shared/clock';
+import { createTradeRecord } from '../../src/trade-record/trade-record';
 import { createTradeWorkflows } from '../../src/trade-workflows/trade-workflows';
 import { createWorkspace } from '../../src/workspace/workspace';
 
@@ -46,6 +47,8 @@ async function createD5Harness() {
 
   const catalog = createReferenceCatalog({ persistence, clock });
   const journal = createJournal({ persistence, clock });
+  const tradeRecord = createTradeRecord({ persistence });
+  const marketData = createMarketData({ persistence, clock });
   const workspace = createWorkspace({
     persistence,
     readiness,
@@ -54,9 +57,22 @@ async function createD5Harness() {
     clock,
     requestPersistentStorage: async () => ({ state: 'Protected' }),
   });
-  const workflows = createTradeWorkflows({ persistence, clock });
-  const marketData = createMarketData({ persistence, clock });
-  const dailyReview = createDailyReview({ persistence, clock });
+  const workflows = createTradeWorkflows({
+    persistence,
+    clock,
+    catalog,
+    tradeRecord,
+    journal,
+    marketData,
+  });
+  const dailyReview = createDailyReview({
+    persistence,
+    clock,
+    catalog,
+    tradeRecord,
+    journal,
+    marketData,
+  });
 
   await workspace.initialize({ proposedTimeZone: 'America/New_York' });
   const inst = await catalog.save({ kind: 'CreateInstitution', label: 'Fidelity' });
@@ -856,6 +872,9 @@ describe('D5 DailyReview coordinator seam', () => {
     const { createTradeWorkflows: createLocalWorkflows } = await import(
       '../../src/trade-workflows/trade-workflows'
     );
+    const { createTradeRecord: createLocalTradeRecord } = await import(
+      '../../src/trade-record/trade-record'
+    );
     const { createManualClock: createLocalClock } = await import('../../src/shared/clock');
 
     let writable = true;
@@ -887,9 +906,24 @@ describe('D5 DailyReview coordinator seam', () => {
 
     const catalog = createLocalCatalog({ persistence, clock });
     const journal = createLocalJournal({ persistence, clock });
-    const workflows = createLocalWorkflows({ persistence, clock });
+    const tradeRecord = createLocalTradeRecord({ persistence });
     const marketData = createLocalMarketData({ persistence, clock });
-    const dailyReview = createLocalDailyReview({ persistence, clock });
+    const workflows = createLocalWorkflows({
+      persistence,
+      clock,
+      catalog,
+      tradeRecord,
+      journal,
+      marketData,
+    });
+    const dailyReview = createLocalDailyReview({
+      persistence,
+      clock,
+      catalog,
+      tradeRecord,
+      journal,
+      marketData,
+    });
 
     await catalog.seedDefaults();
     await journal.seedDefaults();

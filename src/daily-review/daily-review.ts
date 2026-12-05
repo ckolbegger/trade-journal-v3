@@ -1,12 +1,8 @@
-import {
-  createReferenceCatalog,
-  type ReferenceCatalog,
-} from '../catalog/reference-catalog';
+import { type ReferenceCatalog } from '../catalog/reference-catalog';
 import {
   buildDailyTradeReviewDefinition,
   CLOSE_REVIEW_TYPE_ID,
   closeReviewObligationKey,
-  createJournal,
   DAILY_REVIEW_ACTION_OPTIONS,
   DAILY_TRADE_REVIEW_TYPE_ID,
   isCloseReviewTakeAgain,
@@ -19,7 +15,6 @@ import {
   type PrimaryEmotion,
 } from '../journal/journal';
 import {
-  createMarketData,
   type MarketData,
   type ProviderConfigurationStatus,
   type RecoverInstrumentTarget,
@@ -70,7 +65,7 @@ import {
   isPlanConditionTriggered,
   resolveEffectivePlanConditions,
 } from '../trade-analysis/conditions';
-import { createTradeRecord, type TradeRecord } from '../trade-record/trade-record';
+import type { TradeRecord } from '../trade-record/trade-record';
 import {
   analyzeTradeAsOfSession,
   buildTradeReplayForSession,
@@ -590,16 +585,12 @@ function toDailyReviewDebtItem(
 export function createDailyReview(options: {
   readonly persistence: PersistenceSeam;
   readonly clock: Clock;
-  readonly catalog?: ReferenceCatalog;
-  readonly tradeRecord?: TradeRecord;
-  readonly journal?: Journal;
-  readonly marketData?: MarketData;
+  readonly catalog: ReferenceCatalog;
+  readonly tradeRecord: TradeRecord;
+  readonly journal: Journal;
+  readonly marketData: MarketData;
 }): DailyReview {
-  const { persistence, clock } = options;
-  const catalog = options.catalog ?? createReferenceCatalog({ persistence, clock });
-  const tradeRecord = options.tradeRecord ?? createTradeRecord({ persistence });
-  const journal = options.journal ?? createJournal({ persistence, clock });
-  const marketData = options.marketData ?? createMarketData({ persistence, clock });
+  const { persistence, clock, catalog, tradeRecord, journal, marketData } = options;
 
   const sortExecs = (list: readonly ExecutionRecord[]): ExecutionRecord[] =>
     [...list].sort((a, b) => {

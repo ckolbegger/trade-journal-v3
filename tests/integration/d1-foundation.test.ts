@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { createReferenceCatalog } from '../../src/catalog/reference-catalog';
+import { createJournal } from '../../src/journal/journal';
 import { createPersistenceSeam } from '../../src/persistence/idb';
 import { verifyOfflineInventory } from '../../src/runtime/inventory';
 import { createRuntimeReadinessController } from '../../src/runtime/readiness';
@@ -79,10 +80,12 @@ describe('D1 mock-free real-stack integration', () => {
       });
       gateHolder.checkWritable = () => readiness.checkWritable();
       const catalog = createReferenceCatalog({ persistence, clock });
+      const journal = createJournal({ persistence, clock });
       const workspace = createWorkspace({
         persistence,
         readiness,
         catalog,
+        journal,
         clock,
         requestPersistentStorage: async () => ({ state: 'Protected' }),
       });

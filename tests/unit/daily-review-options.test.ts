@@ -408,7 +408,7 @@ describe('DailyReview single-leg options (D9)', () => {
       }
     });
 
-    it('keeps open-card evaluation and save-time Stop Plan Check consistent across DailyReview.open, DailyReview.save, TradeViews.browseTrades, and TradeViews.getReviewMarksView', async () => {
+    it('keeps open-card evaluation and save-time Stop Plan Check consistent across DailyReview.open, DailyReview.save, TradeViews.browseTrades, and TradeViews.getTradeDetail', async () => {
       const h = await createTestJournalHarness('2026-11-12T22:00:00.000Z');
       const conf = await h.workflows.confirmPlan({
         accountId: h.accountId,
@@ -456,19 +456,16 @@ describe('DailyReview single-leg options (D9)', () => {
         intent: 'Initial',
       });
 
-      const [review, browse, marksView, detail] = await Promise.all([
+      const [review, browse, detail] = await Promise.all([
         h.dailyReview.open('2026-11-12'),
         h.views.browseTrades(),
-        h.views.getReviewMarksView('2026-11-12'),
         h.views.getTradeDetail(tradeId),
       ]);
 
       const reviewItem = review.trades.find((t) => t.tradeId === tradeId)!;
       const browseItem = browse.items.find((i) => i.id === tradeId)!;
-      const marksItem = marksView.openTrades.find((i) => i.id === tradeId)!;
 
       expect(reviewItem.evaluation).toEqual(browseItem.evaluation);
-      expect(marksItem.evaluation).toEqual(browseItem.evaluation);
       expect(detail?.evaluation).toEqual(browseItem.evaluation);
 
       // Save without reason while PastStop must reject identically to open view's PastStop check

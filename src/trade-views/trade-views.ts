@@ -1,9 +1,6 @@
-import {
-  createReferenceCatalog,
-  type ReferenceCatalog,
-} from '../catalog/reference-catalog';
-import { createJournal, DAILY_TRADE_REVIEW_TYPE_ID, type Journal } from '../journal/journal';
-import { createMarketData, type MarketData } from '../market-data/market-data';
+import type { ReferenceCatalog } from '../catalog/reference-catalog';
+import { DAILY_TRADE_REVIEW_TYPE_ID, type Journal } from '../journal/journal';
+import type { MarketData } from '../market-data/market-data';
 import {
   calendarDaysBetween,
   countTradingSessionsBetween,
@@ -25,7 +22,6 @@ import type {
   TradeLifecycleState,
   TradeRecordRow,
 } from '../shared/domain-records';
-import { systemClock } from '../shared/clock';
 import {
   add,
   ExactNumber,
@@ -35,7 +31,6 @@ import {
   sub,
   toDecimalString,
   toMoneyString,
-  type Rational,
 } from '../shared/exact-number';
 import {
   formatOptionContractShort,
@@ -48,10 +43,9 @@ import {
   analyzeTradeAsOfSession,
   buildPlanAnalysisInput,
   buildTradeReplayForSession,
-  resolveRequiredMarkTargets,
   resolveTradeShapeAndContract,
 } from '../trade-analysis/analyze-session';
-import { createTradeRecord, type TradeRecord } from '../trade-record/trade-record';
+import type { TradeRecord } from '../trade-record/trade-record';
 import {
   deriveTradePositionAsOfSession,
   type DerivedTradeState,
@@ -145,29 +139,6 @@ export interface TradeDetailCockpitViewModel {
   readonly journalDeclines: readonly JournalDeclineRecord[];
 }
 
-export interface ReviewMarkSymbolRow {
-  readonly symbol: string;
-  readonly instrumentKind: TradeInstrumentKind;
-  readonly underlyingSymbol: string;
-  readonly displayLabel: string;
-  readonly expirationDate: string | null;
-  readonly openTradeCount: number;
-  readonly priorSessionDate: string | null;
-  readonly priorMarkDisplay: string | null;
-  readonly referencePrice: Rational | null;
-  readonly todayMarkDisplay: string | null;
-  readonly todayMarkRaw: string;
-  readonly todayUnavailableAcknowledged: boolean;
-}
-
-export interface ReviewMarksViewModel {
-  readonly sessionDate: string;
-  readonly sessionDateShort: string;
-  readonly snapshotId: number;
-  readonly rows: readonly ReviewMarkSymbolRow[];
-  readonly openTrades: readonly TradeBrowseItem[];
-}
-
 export interface TradeReplayView {
   readonly trade: TradeRecordRow;
   readonly strategyLabel: string;
@@ -200,7 +171,6 @@ export interface TradeViewsAndReporting {
     readonly lifecycleState?: TradeLifecycleState;
   }): Promise<{ readonly items: readonly TradeBrowseItem[] }>;
   getTradeDetail(tradeId: string): Promise<TradeDetailCockpitViewModel | null>;
-  getReviewMarksView(sessionDate?: string): Promise<ReviewMarksViewModel>;
   replayTrade(
     tradeId: string,
     options?: { readonly asOfSessionDate?: string },
@@ -228,19 +198,14 @@ function collectTradeMarkSymbols(
 
 export function createTradeViews(options: {
   readonly persistence: PersistenceSeam;
-  readonly clock?: Clock;
-  readonly catalog?: ReferenceCatalog;
-  readonly tradeRecord?: TradeRecord;
-  readonly journal?: Journal;
-  readonly marketData?: MarketData;
+  readonly clock: Clock;
+  readonly catalog: ReferenceCatalog;
+  readonly tradeRecord: TradeRecord;
+  readonly journal: Journal;
+  readonly marketData: MarketData;
 }): TradeViewsAndReporting {
-  const { persistence } = options;
-  const effectiveClock = options.clock ?? systemClock;
-  const getNow = () => effectiveClock.now();
-  const catalog = options.catalog ?? createReferenceCatalog({ persistence, clock: effectiveClock });
-  const tradeRecord = options.tradeRecord ?? createTradeRecord({ persistence });
-  const journal = options.journal ?? createJournal({ persistence, clock: effectiveClock });
-  const marketData = options.marketData ?? createMarketData({ persistence, clock: effectiveClock });
+  const { persistence, clock, catalog, tradeRecord, journal, marketData } = options;
+  const getNow = () => clock.now();
 
   return {
     async browseTrades(filter = {}) {
@@ -631,135 +596,6 @@ export function createTradeViews(options: {
             journalEntries: [...entries].sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)),
             journalDebt: [...debt].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
             journalDeclines: [...declines].sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)),
-          };
-        },
-      );
-    },
-
-    async getReviewMarksView(sessionDateOverride?: string): Promise<ReviewMarksViewModel> {
-      const sessionDate = sessionDateOverride ?? getLatestCompletedSessionDate(getNow());
-
-      return persistence.runReadTransaction(
-        [
-          'trades',
-          'executions',
-          'catalog_institutions',
-          'catalog_accounts',
-          'catalog_strategies',
-          'proj_trade_analysis_input',
-          'market_meta',
-          'market_marks',
-          'market_acknowledgments',
-        ],
-        async (tx) => {
-          const [batch, catalogSnapshot] = await Promise.all([
-            tradeRecord.loadTradesWithExecutionsInTx(tx, {
-              lifecycleState: 'Open',
-              includeProjections: true,
-            }),
-            catalog.loadSnapshotInTx(tx, {
-              families: ['Institution', 'Account', 'Strategy'],
-            }),
-          ]);
-
-          const marketSeries = await marketData.loadEffectiveSeriesForSymbolsInTx(
-            tx,
-            collectTradeMarkSymbols(batch.trades, batch.executionsByTrade),
-            { includeBars: false },
-          );
-
-          const instMap = catalogSnapshot.institutionLabelsById;
-          const acctMap = catalogSnapshot.accountLabelsById;
-          const stratObjMap = catalogSnapshot.strategiesById;
-          const { marksBySymbol, activeAckSet: ackSet } = marketSeries;
-
-          const openRecords = [...batch.trades]
-            .filter((t) => t.lifecycleState === 'Open')
-            .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-
-          const requiredTargetInputs: {
-            trade: TradeRecordRow;
-            shape: ReturnType<typeof analyzeTradeAsOfSession>['shape'];
-            derived: ReturnType<typeof analyzeTradeAsOfSession>['derived'];
-            entrySessionDate?: string;
-          }[] = [];
-
-          const openTrades: TradeBrowseItem[] = openRecords.map((t) => {
-            const strat = stratObjMap.get(t.strategyId);
-            const tradeExecs = batch.executionsByTrade.get(t.id) ?? [];
-            const analysis = analyzeTradeAsOfSession({
-              trade: t,
-              strategy: strat,
-              sortedExecutions: tradeExecs,
-              asOfSessionDate: sessionDate,
-              marksBySymbol,
-              ackSet,
-              calendar: nyseSessionCalendar,
-              evaluateOpen: true,
-            });
-            const { shape, derived, evaluation, entrySessionDate } = analysis;
-            requiredTargetInputs.push({
-              trade: t,
-              shape,
-              derived,
-              entrySessionDate,
-            });
-
-            return {
-              id: t.id,
-              symbol: t.symbol,
-              instrumentKind: shape.instrumentKind,
-              positionSide: shape.positionSide,
-              activeOptionContract: shape.activeOptionContract,
-              optionContractShortLabel: shape.activeOptionContract
-                ? formatOptionContractShort(shape.activeOptionContract)
-                : null,
-              lifecycleState: t.lifecycleState,
-              strategyLabel: strat?.currentLabel ?? 'Unknown Strategy',
-              accountLabel: acctMap.get(t.accountId) ?? 'Unknown Account',
-              institutionLabel: instMap.get(t.institutionId) ?? 'Unknown Institution',
-              plannedQuantityDisplay: formatQuantityString(ExactNumber.fromJSON(t.plannedQuantity)),
-              openSharesDisplay: batch.projectionsByTrade.get(t.id)?.openSharesDisplay ?? '0',
-              intendedEntryDisplay: toMoneyString(ExactNumber.fromJSON(t.intendedEntryPrice)),
-              oneRDisplay: t.baseline.originalPlannedRiskDisplay,
-              plannedRewardDisplay: t.baseline.originalPlannedRewardDisplay,
-              plannedRRDisplay: t.baseline.plannedRewardToRiskDisplay,
-              realizedPnlDisplay:
-                derived.lotMatches.length > 0 ? derived.realizedPnlDisplay : null,
-              realizedRDisplay:
-                derived.lotMatches.length > 0 ? derived.realizedRDisplay : null,
-              closeReasonLabel: null,
-              evaluation,
-              createdAt: t.createdAt,
-            };
-          });
-
-          const rows: ReviewMarkSymbolRow[] = resolveRequiredMarkTargets({
-            openTrades: requiredTargetInputs,
-            asOfSessionDate: sessionDate,
-            marksBySymbol,
-            ackSet,
-          }).map((t) => ({
-            symbol: t.symbol,
-            instrumentKind: t.instrumentKind,
-            underlyingSymbol: t.underlyingSymbol,
-            displayLabel: t.displayLabel,
-            expirationDate: t.expirationDate,
-            openTradeCount: t.openTradeCount,
-            priorSessionDate: t.priorSessionDate,
-            priorMarkDisplay: t.priorMarkDisplay,
-            referencePrice: t.referencePrice,
-            todayMarkDisplay: t.todayMarkDisplay,
-            todayMarkRaw: t.todayMarkRaw,
-            todayUnavailableAcknowledged: t.todayUnavailableAcknowledged,
-          }));
-
-          return {
-            sessionDate,
-            sessionDateShort: formatSessionDateShort(sessionDate),
-            snapshotId: marketSeries.snapshotId,
-            rows,
-            openTrades,
           };
         },
       );

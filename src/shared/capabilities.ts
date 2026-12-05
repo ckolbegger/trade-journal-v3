@@ -44,7 +44,6 @@ export const INSTALLED_CAPABILITY_MANIFEST: InstalledCapabilityManifest = Object
     'DailyReview.save',
     'TradeViewsAndReporting.browseTrades',
     'TradeViewsAndReporting.getTradeDetail',
-    'TradeViewsAndReporting.getReviewMarksView',
     'TradeViewsAndReporting.replayTrade',
   ]),
   reportFamilies: Object.freeze([]),

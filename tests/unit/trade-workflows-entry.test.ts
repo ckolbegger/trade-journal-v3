@@ -6,9 +6,11 @@ import {
   PLAN_REFLECTION_TYPE_ID,
   POSITION_CHANGE_REFLECTION_TYPE_ID,
 } from '../../src/journal/journal';
+import { createMarketData } from '../../src/market-data/market-data';
 import { createPersistenceSeam } from '../../src/persistence/idb';
 import { createRuntimeReadinessController } from '../../src/runtime/readiness';
 import { createManualClock } from '../../src/shared/clock';
+import { createTradeRecord } from '../../src/trade-record/trade-record';
 import { createTradeViews } from '../../src/trade-views/trade-views';
 import { createTradeWorkflows } from '../../src/trade-workflows/trade-workflows';
 import { createWorkspace } from '../../src/workspace/workspace';
@@ -48,6 +50,8 @@ async function setupD3Harness() {
 
   const catalog = createReferenceCatalog({ persistence, clock });
   const journal = createJournal({ persistence, clock });
+  const tradeRecord = createTradeRecord({ persistence });
+  const marketData = createMarketData({ persistence, clock });
   const workspace = createWorkspace({
     persistence,
     readiness,
@@ -56,8 +60,22 @@ async function setupD3Harness() {
     clock,
     requestPersistentStorage: async () => ({ state: 'Protected' }),
   });
-  const workflows = createTradeWorkflows({ persistence, clock });
-  const views = createTradeViews({ persistence });
+  const workflows = createTradeWorkflows({
+    persistence,
+    clock,
+    catalog,
+    tradeRecord,
+    journal,
+    marketData,
+  });
+  const views = createTradeViews({
+    persistence,
+    clock,
+    catalog,
+    tradeRecord,
+    journal,
+    marketData,
+  });
 
   await workspace.initialize({ proposedTimeZone: 'America/New_York' });
   const inst = await catalog.save({ kind: 'CreateInstitution', label: 'Fidelity' });
@@ -326,6 +344,12 @@ describe('TradeWorkflows.recordPositionChange (D3 Opening Execution) seam', () =
     const { createJournal: createLocalJournal, PLAN_REFLECTION_TYPE_ID } = await import(
       '../../src/journal/journal'
     );
+    const { createMarketData: createLocalMarketData } = await import(
+      '../../src/market-data/market-data'
+    );
+    const { createTradeRecord: createLocalTradeRecord } = await import(
+      '../../src/trade-record/trade-record'
+    );
     const { createManualClock: createLocalClock } = await import('../../src/shared/clock');
 
     let writable = true;
@@ -357,7 +381,16 @@ describe('TradeWorkflows.recordPositionChange (D3 Opening Execution) seam', () =
 
     const catalog = createLocalCatalog({ persistence, clock });
     const journal = createLocalJournal({ persistence, clock });
-    const workflows = createLocalWorkflows({ persistence, clock });
+    const tradeRecord = createLocalTradeRecord({ persistence });
+    const marketData = createLocalMarketData({ persistence, clock });
+    const workflows = createLocalWorkflows({
+      persistence,
+      clock,
+      catalog,
+      tradeRecord,
+      journal,
+      marketData,
+    });
     await catalog.seedDefaults();
     await journal.seedDefaults();
     const inst = await catalog.save({ kind: 'CreateInstitution', label: 'Fidelity' });

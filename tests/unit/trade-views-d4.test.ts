@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { createReferenceCatalog } from '../../src/catalog/reference-catalog';
+import { createDailyReview } from '../../src/daily-review/daily-review';
 import { createJournal, PLAN_REFLECTION_TYPE_ID } from '../../src/journal/journal';
 import { createMarketData } from '../../src/market-data/market-data';
 import {
@@ -14,6 +15,7 @@ import {
 } from '../../src/persistence/idb';
 import { createRuntimeReadinessController } from '../../src/runtime/readiness';
 import { createManualClock } from '../../src/shared/clock';
+import { createTradeRecord } from '../../src/trade-record/trade-record';
 import { createTradeViews } from '../../src/trade-views/trade-views';
 import { createTradeWorkflows } from '../../src/trade-workflows/trade-workflows';
 import { createWorkspace } from '../../src/workspace/workspace';
@@ -50,6 +52,8 @@ describe('D4 Integration — v3->v4 migration, MarketData + TradeViews, OV-04 fa
 
     const catalog = createReferenceCatalog({ persistence, clock });
     const journal = createJournal({ persistence, clock });
+    const tradeRecord = createTradeRecord({ persistence });
+    const marketData = createMarketData({ persistence, clock });
     const workspace = createWorkspace({
       persistence,
       readiness,
@@ -58,7 +62,14 @@ describe('D4 Integration — v3->v4 migration, MarketData + TradeViews, OV-04 fa
       clock,
       requestPersistentStorage: async () => ({ state: 'Protected' }),
     });
-    const workflows = createTradeWorkflows({ persistence, clock });
+    const workflows = createTradeWorkflows({
+      persistence,
+      clock,
+      catalog,
+      tradeRecord,
+      journal,
+      marketData,
+    });
 
     // 1. Initialize workspace, create Institution + Account + Open NVDA Trade on 2025-11-18
     await workspace.initialize({ proposedTimeZone: 'America/New_York' });
@@ -120,16 +131,30 @@ describe('D4 Integration — v3->v4 migration, MarketData + TradeViews, OV-04 fa
 
     // 2. Advance clock to Thu 2025-11-20 17:00 ET (22:00 UTC) -> latest completed session = 2025-11-20
     clock.setIso('2025-11-20T22:00:00.000Z');
-    const marketData = createMarketData({ persistence, clock });
-    const views = createTradeViews({ persistence, clock });
+    const views = createTradeViews({
+      persistence,
+      clock,
+      catalog,
+      tradeRecord,
+      journal,
+      marketData,
+    });
+    const dailyReview = createDailyReview({
+      persistence,
+      clock,
+      catalog,
+      tradeRecord,
+      journal,
+      marketData,
+    });
 
-    // Before any Marks: ReviewMarksView lists NVDA missing; TradeDetail has evaluation=Unavailable (no priorContext)
-    const reviewBefore = await views.getReviewMarksView();
-    expect(reviewBefore.sessionDate).toBe('2025-11-20');
-    expect(reviewBefore.rows).toHaveLength(1);
-    expect(reviewBefore.rows[0]?.symbol).toBe('NVDA');
-    expect(reviewBefore.rows[0]?.todayMarkDisplay).toBeNull();
-    expect(reviewBefore.rows[0]?.todayUnavailableAcknowledged).toBe(false);
+    // Before any Marks: DailyReview lists NVDA missing; TradeDetail has evaluation=Unavailable (no priorContext)
+    const reviewBefore = await dailyReview.open();
+    expect(reviewBefore.reviewDate).toBe('2025-11-20');
+    expect(reviewBefore.marks).toHaveLength(1);
+    expect(reviewBefore.marks[0]?.symbol).toBe('NVDA');
+    expect(reviewBefore.marks[0]?.todayMarkDisplay).toBeNull();
+    expect(reviewBefore.marks[0]?.todayUnavailableAcknowledged).toBe(false);
 
     const detailBefore = await views.getTradeDetail(tradeId);
     expect(detailBefore?.evaluation?.availability).toBe('Unavailable');
@@ -171,8 +196,8 @@ describe('D4 Integration — v3->v4 migration, MarketData + TradeViews, OV-04 fa
     });
     expect(saveToday.status).toBe('Saved');
 
-    const reviewAfter = await views.getReviewMarksView();
-    expect(reviewAfter.rows[0]?.todayMarkDisplay).toBe('$150.00');
+    const reviewAfter = await dailyReview.open();
+    expect(reviewAfter.marks[0]?.todayMarkDisplay).toBe('$150.00');
 
     const detailToday = await views.getTradeDetail(tradeId);
     expect(detailToday?.evaluation?.availability).toBe('Available');
@@ -196,7 +221,7 @@ describe('D4 Integration — v3->v4 migration, MarketData + TradeViews, OV-04 fa
       expect(itemEval.openPnlRDisplay).toBe('+1.25R');
     }
 
-    // 6. Create a second Open Trade on NVDA -> ReviewMarksView deduplicates to 1 symbol row covering 2 trades
+    // 6. Create a second Open Trade on NVDA -> DailyReview deduplicates to 1 symbol row covering 2 trades
     const plan2 = await workflows.confirmPlan({
       accountId: acct.record.id,
       strategyId: longStock.id,
@@ -225,10 +250,10 @@ describe('D4 Integration — v3->v4 migration, MarketData + TradeViews, OV-04 fa
         reflection: { kind: 'Defer' },
       });
     }
-    const reviewDedup = await views.getReviewMarksView();
-    expect(reviewDedup.rows).toHaveLength(1);
-    expect(reviewDedup.rows[0]?.openTradeCount).toBe(2);
-    expect(reviewDedup.openTrades).toHaveLength(2);
+    const reviewDedup = await dailyReview.open();
+    expect(reviewDedup.marks).toHaveLength(1);
+    expect(reviewDedup.marks[0]?.openTradeCount).toBe(2);
+    expect(reviewDedup.trades).toHaveLength(2);
 
     // 7. Scale into trade 1 on 2025-11-20 (+100 shares @ $150.00):
     // Price History on 2025-11-18 must still reflect ONLY the 100 shares open on 11-18 (+$400.00), not 200 shares!

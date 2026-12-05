@@ -1,10 +1,6 @@
-import {
-  createReferenceCatalog,
-  type ReferenceCatalog,
-} from '../catalog/reference-catalog';
+import { type ReferenceCatalog } from '../catalog/reference-catalog';
 import {
   CLOSE_REVIEW_TYPE_ID,
-  createJournal,
   DAILY_TRADE_REVIEW_TYPE_ID,
   PLAN_REFLECTION_TYPE_ID,
   POSITION_CHANGE_REFLECTION_TYPE_ID,
@@ -14,10 +10,7 @@ import {
   type PlanReflectionInput,
   type PositionChangeReflectionInput,
 } from '../journal/journal';
-import {
-  createMarketData,
-  type MarketData,
-} from '../market-data/market-data';
+import { type MarketData } from '../market-data/market-data';
 import {
   getExchangeDateForInstant,
   nyseSessionCalendar,
@@ -44,7 +37,7 @@ import {
   type OptionContractSpec,
 } from '../shared/instrument';
 import type { RuntimeNotWritableResult } from '../shared/result';
-import { createTradeRecord, type TradeRecord } from '../trade-record/trade-record';
+import type { TradeRecord } from '../trade-record/trade-record';
 import { assessTradePlan } from '../trade-analysis/assess-plan';
 import { deriveTradePosition, type DerivedTradeState } from '../trade-analysis/derive';
 import {
@@ -155,16 +148,12 @@ export interface TradeWorkflows {
 export function createTradeWorkflows(options: {
   readonly persistence: PersistenceSeam;
   readonly clock: Clock;
-  readonly catalog?: ReferenceCatalog;
-  readonly tradeRecord?: TradeRecord;
-  readonly journal?: Journal;
-  readonly marketData?: MarketData;
+  readonly catalog: ReferenceCatalog;
+  readonly tradeRecord: TradeRecord;
+  readonly journal: Journal;
+  readonly marketData: MarketData;
 }): TradeWorkflows {
-  const { persistence, clock } = options;
-  const catalog = options.catalog ?? createReferenceCatalog({ persistence, clock });
-  const tradeRecord = options.tradeRecord ?? createTradeRecord({ persistence });
-  const journal = options.journal ?? createJournal({ persistence, clock });
-  const marketData = options.marketData ?? createMarketData({ persistence, clock });
+  const { persistence, clock, catalog, tradeRecord, journal, marketData } = options;
 
   return {
     async confirmPlan(command: ConfirmPlanCommand): Promise<ConfirmPlanResult> {

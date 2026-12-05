@@ -499,6 +499,7 @@ describe('Workspace seam', () => {
       persistence: wrappedPersistence,
       readiness,
       catalog,
+      journal: createJournal({ persistence: wrappedPersistence, clock }),
       clock,
       requestPersistentStorage: async () => ({ state: 'Protected' }),
     });
