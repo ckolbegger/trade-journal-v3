@@ -400,7 +400,7 @@ describe('current and marks (design 5.1)', () => {
     return valuation;
   };
 
-  it('should give one evaluation as both current and marks with no Provisional Prices (O-C3 on Mon Marks)', async () => {
+  it('should give one evaluation as both current and marks with no Provisional Prices', async () => {
     const book = await world();
     const tradeId = await book.longCall();
     await book.stack.saveMark('XYZ', '52.00');
