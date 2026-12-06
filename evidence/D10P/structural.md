@@ -682,3 +682,8 @@ Its minor observations (not defects), with the main session's reading:
 ### Benchmark
 
 Passed at `27e4dc96` (`evidence/D10P/bench.md`, `bench-run.md`). Section 7's commands: `acceptance-commands.sh` exit 0 in the full run `t10p-23-full` (15 commands, 0 failed); `bench:run` (AC-PERF-001) passed here; the browser critic (AC-UI-002) passed. No matrix row changes status.
+
+### After the gate
+
+- Section 7's commands passed (above); tag `claude-opus-5.5-d10p` placed locally on `35c720db` (not pushed).
+- D10's section of `plan/implementation-plan.md` checked for references to code this prefactor removed or renamed: none stale. `derive`, `evaluate`, `ExplicitlyUnplanned`, `WalkedTrade.expiresOnReviewDate` and the details of A374 exist; `settlement[0]` is at the eight sites the section names (`ReviewCard.tsx:268`, `TradeList.tsx:380`, `ExpirationForm.tsx:130,161`, `daily-review.ts:972`, `position.props.ts:26`, `plan-risk.props.ts:83`, `pnl.props.ts:55`, `needs-you.props.ts:79`); `Structure` is the Trade Summary variant D10 adds. No revision needed.
