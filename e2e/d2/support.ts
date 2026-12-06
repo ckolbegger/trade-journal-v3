@@ -168,12 +168,13 @@ export async function confirmD1Plan(page: Page, values: PlanValues): Promise<voi
 export const SECOND_PLAN: PlanValues = { ...PLAN, symbol: 'ABC', thesis: 'Second Plan thesis.', invalidation: 'Second Plan invalidation.' };
 
 // Asks the browser to look for a newer release, as "Check for updates" does, and waits for the
-// attempt to settle (installed and waiting, or discarded).
+// attempt to settle (installed and waiting, or discarded), for up to 30 s: with the browser workers side by side,
+// installing the release's files has taken over 10 s.
 export function checkForUpdate(page: Page): Promise<{ waiting: string | null }> {
   return page.evaluate(async () => {
     const registration = (await navigator.serviceWorker.getRegistration())!;
     await registration.update().catch(() => undefined);
-    for (let i = 0; i < 100 && registration.installing; i++) await new Promise((resolve) => setTimeout(resolve, 100));
+    for (let i = 0; i < 300 && registration.installing; i++) await new Promise((resolve) => setTimeout(resolve, 100));
     return { waiting: registration.waiting?.state ?? null };
   });
 }

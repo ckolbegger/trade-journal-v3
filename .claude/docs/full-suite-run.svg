@@ -11,8 +11,6 @@
 <text x="60" y="76" class="p">full-suite.sh &lt;evidence&gt; &lt;label&gt; · measured 2026-12-05: 4 min 51 s in all (was 6 min 20 s with five browser stages, about 25 min originally).</text>
 <text x="60" y="114" class="h2">Timeline</text>
 <rect x="60.0" y="128" width="111.4" height="56" rx="8" fill="#B279A2"/><text x="117.2" y="154" class="bl">Checks</text><text x="117.2" y="171" class="bs">~26 s</text>
-<rect x="174.4" y="128" width="243.3" height="26" rx="8" fill="#4C78A8"/><text x="297.5" y="139" class="bl">Unit</text><text x="297.5" y="156" class="bs"></text>
-<text x="268.9" y="146" class="bl">Unit · 43 s</text>
 <rect x="174.4" y="128" width="186.1" height="26" rx="6" fill="#4C78A8"/>
 <text x="268.9" y="146" class="bl">Unit · 43 s</text>
 <rect x="174.4" y="158" width="243.3" height="26" rx="6" fill="#72B7B2"/>

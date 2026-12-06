@@ -1,7 +1,7 @@
 #!/bin/bash
 # usage: with-browser-lock.sh <command...>
 # Runs the command while holding the one lock that serializes every user of port 5175: the test
-# servers, the tj-release cache in the temp directory, and the CDP ports 9341 and 9342 (decision 111).
+# servers and the tj-release cache in the temp directory (decision 111).
 # The lock is a kernel lock (flock, taken by this wrapper through Perl) on the file
 # <temp dir>/tj-browser-lock-5175.flock. The wrapper holds it while the command runs; the command does
 # not inherit it. A second caller waits until it is released. The kernel releases the lock when the

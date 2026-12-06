@@ -148,13 +148,14 @@ checks_step() {
   echo "$passed of $((${#checks[@]} + 1)) exit 0 (npm run build, then npm run build:releases, then the rest at once): npm run build, $(IFS=,; echo "${checks[*]}" | sed "s/,/, /g")"
 }
 
-# Unit and integration side by side; each one's summary is printed once both have finished.
+# Unit and integration side by side; each one's summary is printed once both have finished. Each gets a share of the workers
+# (8 and 6): left to their defaults, each starts one per core, and tests time out on the overloaded machine (decision 155).
 unit_and_integration() {
   local tmp up ip
   tmp=$(mktemp -d)
-  (failed=0; suite unit 'npx vitest run --project unit --reporter=verbose' >"$tmp/unit"; exit $failed) &
+  (failed=0; suite unit 'npx vitest run --project unit --maxWorkers=8 --reporter=verbose' >"$tmp/unit"; exit $failed) &
   up=$!
-  (failed=0; suite integration 'npx vitest run tests/integration --reporter=verbose' >"$tmp/integration"; exit $failed) &
+  (failed=0; suite integration 'npx vitest run tests/integration --maxWorkers=6 --reporter=verbose' >"$tmp/integration"; exit $failed) &
   ip=$!
   wait $up || failed=1
   wait $ip || failed=1
