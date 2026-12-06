@@ -2,7 +2,7 @@
 
 Definition: `plan/implementation-plan.md`, "D10 — Multi-leg option Strategies" (decisions 48, 89, 124, 142, 147 to 155). Sources: the user's settled points in `plan/D10-drafting-handoff.md` (section 4), the D10 prefactor's breakdown and final report (tag `claude-opus-5.5-d10p`), the user's review of it (`evidence/D10P/user-review.md`, 2026-12-06), and the proposed spec changes (`plan/D10-spec-changes.md`). Drafted on `claude-opus-5.5` at `de5a6138`, after plan revision 148.
 
-Status: **Draft, not agreed.** Section 11 has nine questions for the user, and Q5.1 that follows from Q5's answer, asked one at a time; Q1, Q2, Q3, Q4 and Q5 are answered. Numbering continues from the D10 prefactor and D11: P197, A375, W188, and decision 156; the next plan revision is 149.
+Status: **Draft, not agreed.** Section 11 has nine questions for the user, and Q5.1 that follows from Q5's answer, asked one at a time; Q1, Q2, Q3, Q4, Q5 and Q5.1 are answered. Numbering continues from the D10 prefactor and D11: P197, A375, W188, and decision 156; the next plan revision is 149.
 
 **Checked against all of `specs/`, 2026-12-06.** Read in full by the drafting session: Trade Analysis, Trade Record, Trade Workflows, Trade Views and Reporting, the Reference Catalog, the glossary, Market Data, the UI contract, Daily Review, the overview, the delivery contract, Performance Analysis, the Journal, Workspace, every ADR, and the acceptance scenarios D10 owns. The README, the planning protocol, the traceability index and the kickoff prompt were swept by keyword.
 
@@ -147,7 +147,7 @@ Proposed, each to be approved by the user with the breakdown. Existing words are
 
 | ID | Where | Text | Task | Question |
 |---|---|---|---|---|
-| W188 | Trade Detail's Payoff drawer: the note above an estimated chart, and the Planned view; the Now box's Max reward row | "Estimated: the Jan 21 '28 $80 Call's value on Dec 18 comes from a pricing model, at the 30.0% volatility implied from its Mark."; "No planned payoff chart: the legs expire on different dates."; "Estimated in the payoff chart" | T10.32 | Q5 |
+| W188 | Trade Detail's Payoff drawer: the note above an estimated chart, and the Planned view; the Now box's Max reward row | "Estimated: the Jan 21 '28 $80 Call's value on Dec 18 comes from a pricing model, at the 30.0% volatility implied from its Mark."; "No planned payoff chart: the legs expire on different dates."; "Estimated in the payoff chart"; "until you record what happened to the Dec 18 $110 Call" | T10.32 | Q5, Q5.1 |
 | W189 | Open list badge, Trade Detail rail heading, for two or more due contracts | "Settlement Due · Fri Dec 18 · 4 contracts" | T10.18, T10.19 | Q2 |
 | W190 | The Review card's expiration block heading, two or more contracts (W136 for one) | "Expired Fri Dec 18 · 4 contracts · no Action needed" | T10.21 | Q2 |
 | W191 | The block, one line per contract (W137's words, per contract) | "$90 Put: BRIX $96.00, $6.00 out of the money, worth $0.00" | T10.21 | Q2 |
@@ -532,7 +532,7 @@ Files: `plan.ts`, `payoff.ts`, `direction.ts`, their tests. A379. Question Q9.
 
 ### T10.28.1 — Estimated Current payoff while legs expire on different dates (Full)
 
-Files: `src/domain/trade-analysis/payoff.ts` (`currentExpirationView`), the Implied Volatility read-back the replay uses (decision 117), their tests. Spec change items 6, 7 and 8. Question Q5 (Q5.1 adds the in-the-money case).
+Files: `src/domain/trade-analysis/payoff.ts` (`currentExpirationView`), the Implied Volatility read-back the replay uses (decision 117), their tests. Spec change items 6, 7 and 8. Question Q5 (and Q5.1, the in-the-money case).
 1. it should give S-PMCC's Current payoff, while both calls are held, as an Estimate at Dec 18: the $110 Call at its exercise value, the $80 Call priced with Black-Scholes at the Implied Volatility read back from its latest Mark, with that session's BRIX Mark, the stated rate and the days from Dec 18 to Jan 21 '28; the test works each point out from those inputs
 2. it should give the curve's break-even and greatest gain as Estimates, and its lowest point exactly: −$2,400, every contract worthless
 3. it should be Unavailable, with the Implied Volatility's reason, when the $80 Call's latest Mark is missing or no volatility fits it
@@ -540,6 +540,7 @@ Files: `src/domain/trade-analysis/payoff.ts` (`currentExpirationView`), the Impl
 5. it should count the $110 Call at zero once Dec 18's session has ended with BRIX's Mark below $110, before its Expiration is recorded, and give the exact curve: −$2,400 at or below $80, zero at $104, no cap
 6. it should give the same curve after the Expiration is recorded, with the +$100 as the realized offset
 7. it should keep S-PMCC's Planned payoff Unavailable (T10.28)
+8. it should keep the Estimate, the $110 Call at its $3.00 exercise value, once Dec 18's session has ended with BRIX's Mark at $113.00, until its Assignment or a buy-back is recorded (Q5.1)
 
 ### T10.29 — Stock held beside its own call (Full)
 
@@ -578,7 +579,8 @@ Files: the Payoff drawer, `now-box.props.ts`, `NowBox.tsx`, their tests. Figures
 5. it should show the Estimate's Unavailable reason in place of the chart when it can't be worked out
 6. it should draw the exact curve, with no estimate note, once the short call's session has ended out of the money
 7. it should still draw S-CC's chart
-8. Screen states: nothing here saves; after a closing sale the drawer shows no Current payoff, as today; a Provisional Price doesn't change the Estimate, which reads Marks only.
+8. it should add W188's in-the-money words to the note while the short call's session has ended in the money and nothing is recorded (Q5.1)
+9. Screen states: nothing here saves; after a closing sale the drawer shows no Current payoff, as today; a Provisional Price doesn't change the Estimate, which reads Marks only.
 
 ### T10.33 — Each Instrument's price line on Trade Detail (Standard)
 
@@ -881,6 +883,8 @@ Follows from Q5's answer. Worked Trade, S-PMCC: bought the Jan 21 '28 $80 Call a
 - (a) **Keep the estimate until the outcome is recorded** (recommended): the chart stays the Estimate, its note adding "until you record what happened to the Dec 18 $110 Call". Recording the Assignment or the buy-back makes it exact.
 - (b) Assume assignment: draw the exact curve with short 100 BRIX at $110 beside the long call. Wrong if the call was bought back.
 - (c) No chart until the outcome is recorded.
+
+**Answered 2026-12-06: (a)**, keep the estimate until the outcome is recorded; recorded by decision 156 with the agreement. Added to spec change items 6 and 7, T10.28.1 case 8, T10.32 case 9 and W188.
 
 Shapes T10.28.1, T10.32.
 

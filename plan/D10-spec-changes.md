@@ -8,7 +8,7 @@
 - **An Underlying-price condition can't always be measured** (item 4). Decision 31 measures one at the Planned Expiration Payoff. With two expirations there is no Planned payoff (ADR 0007, kept by item 6); with a leg chosen by criteria there is no strike; with an Iron Condor the payoff falls on both sides. Question Q9, option (a).
 - **A structure-value condition is "worked from the contract"** (item 5), which reads as one contract. For a structure it is every leg's, at one session (Market Data already requires synchronized same-date Marks for multi-Instrument structures).
 
-- **A PMCC's payoff chart is an estimate** (items 6, 7 and 8). The user chose, in question Q5, to relax ADR 0007 for the Current payoff only. While the legs expire on different dates, the later leg is priced with Black-Scholes at the volatility read back from its own Mark. The result is labelled an Estimate and no exact figure reads it. The chart is exact again once the short call's session ends out of the money; the in-the-money case waits on question Q5.1.
+- **A PMCC's payoff chart is an estimate** (items 6, 7 and 8). The user chose, in question Q5, to relax ADR 0007 for the Current payoff only. While the legs expire on different dates, the later leg is priced with Black-Scholes at the volatility read back from its own Mark. The result is labelled an Estimate and no exact figure reads it. The chart is exact again once the short call's session ends out of the money; a call that ends in the money keeps the estimate until its outcome is recorded (question Q5.1).
 
 There are 8 items: the glossary (item 1), Trade Analysis (items 2, 3, 4, 5 and 7), ADR 0007 (item 6) and the acceptance contract (item 8).
 
@@ -75,7 +75,7 @@ A structure's value needs every leg's Mark for one session (P202, P203).
 
 ### Item 6. `specs/adr/0007-observed-valuation-and-expiration-payoff.md`: a new paragraph at the end
 
-Relaxes ADR 0007 for the Current payoff only (question Q5). Question Q5.1 decides the in-the-money case and may add a sentence.
+Relaxes ADR 0007 for the Current payoff only (questions Q5 and Q5.1).
 
 **Now** (the file's last paragraph):
 
@@ -83,7 +83,7 @@ Relaxes ADR 0007 for the Current payoff only (question Q5). Question Q5.1 decide
 
 **Proposed:** the same paragraph, then:
 
-> Amended by plan revision 149. While a Trade's open option legs expire on different dates, its Current Expiration Payoff is an Estimate at the nearest expiration date: each leg expiring then counts at its exercise value, and each later leg is priced by the textbook formula at the Implied Volatility read back from its own latest Mark, with the same session's Underlying Mark, the stated rate and the days it will have left. The curve and every figure read from it, such as a break-even or the greatest gain, are Estimates under the revision 106 rules; for calls only, the lowest point, where every contract ends worthless, is exact. The Estimate is Unavailable, with its reason, where an Implied Volatility can't be read back. A Planned Expiration Payoff with multiple expirations stays Unavailable: a Plan's figures are fixed at confirmation, and an Estimate is never a stored fact. Once the session of a contract's expiration has ended with that contract out of the money at the Underlying's Mark for that session, the payoff counts it at zero before its Expiration is recorded.
+> Amended by plan revision 149. While a Trade's open option legs expire on different dates, its Current Expiration Payoff is an Estimate at the nearest expiration date: each leg expiring then counts at its exercise value, and each later leg is priced by the textbook formula at the Implied Volatility read back from its own latest Mark, with the same session's Underlying Mark, the stated rate and the days it will have left. The curve and every figure read from it, such as a break-even or the greatest gain, are Estimates under the revision 106 rules; for calls only, the lowest point, where every contract ends worthless, is exact. The Estimate is Unavailable, with its reason, where an Implied Volatility can't be read back. A Planned Expiration Payoff with multiple expirations stays Unavailable: a Plan's figures are fixed at confirmation, and an Estimate is never a stored fact. Once the session of a contract's expiration has ended with that contract out of the money at the Underlying's Mark for that session, the payoff counts it at zero before its Expiration is recorded. One that has ended in the money keeps the Estimate, at its exercise value, until its Assignment, Exercise or closing Execution is recorded.
 
 ### Item 7. `specs/design/trade-analysis.md`: `expirationPayoff`, second paragraph
 
@@ -93,7 +93,7 @@ Relaxes ADR 0007 for the Current payoff only (question Q5). Question Q5.1 decide
 
 **Proposed:**
 
-> The operation performs no theoretical pricing, except the labelled Current Estimate below. Co-expiring option structures of any Strategy are supported and Stock Legs may participate at that one expiration anchor. Current is Not Applicable when flat. Stock-only exposure without an option expiration anchor is Not Applicable. Planned with multiple expirations is Unavailable. Current with multiple expirations is an Estimate at the nearest expiration date (ADR 0007, plan revision 149): it needs each later leg's latest Mark and the Underlying's Mark for the same session, and is otherwise Unavailable with the Implied Volatility's reason. No other result reads it. A contract whose expiration session has ended out of the money at the Underlying's Mark for that session counts at zero before its Expiration is recorded, so the curve is exact once one expiration date is left.
+> The operation performs no theoretical pricing, except the labelled Current Estimate below. Co-expiring option structures of any Strategy are supported and Stock Legs may participate at that one expiration anchor. Current is Not Applicable when flat. Stock-only exposure without an option expiration anchor is Not Applicable. Planned with multiple expirations is Unavailable. Current with multiple expirations is an Estimate at the nearest expiration date (ADR 0007, plan revision 149): it needs each later leg's latest Mark and the Underlying's Mark for the same session, and is otherwise Unavailable with the Implied Volatility's reason. No other result reads it. A contract whose expiration session has ended out of the money at the Underlying's Mark for that session counts at zero before its Expiration is recorded, so the curve is exact once one expiration date is left. A contract whose expiration session has ended in the money keeps the Estimate, at its exercise value, until its Assignment, Exercise or closing Execution is recorded.
 
 ### Item 8. `specs/acceptance/acceptance-contract.md`: AC-CALC-004, its Then line
 
