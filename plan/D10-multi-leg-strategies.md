@@ -2,7 +2,7 @@
 
 Definition: `plan/implementation-plan.md`, "D10 — Multi-leg option Strategies" (decisions 48, 89, 124, 142, 147 to 155). Sources: the user's settled points in `plan/D10-drafting-handoff.md` (section 4), the D10 prefactor's breakdown and final report (tag `claude-opus-5.5-d10p`), the user's review of it (`evidence/D10P/user-review.md`, 2026-12-06), and the proposed spec changes (`plan/D10-spec-changes.md`). Drafted on `claude-opus-5.5` at `de5a6138`, after plan revision 148.
 
-Status: **Draft, not agreed.** Section 11 has nine questions for the user, and Q5.1 that follows from Q5's answer, asked one at a time; Q1, Q2, Q3, Q4, Q5 and Q5.1 are answered. Numbering continues from the D10 prefactor and D11: P197, A375, W188, and decision 156; the next plan revision is 149.
+Status: **Draft, not agreed.** Section 11 has nine questions for the user, and Q5.1 that follows from Q5's answer, asked one at a time; Q1, Q2, Q3, Q4, Q5, Q5.1 and Q6 are answered. Numbering continues from the D10 prefactor and D11: P197, A375, W188, and decision 156; the next plan revision is 149.
 
 **Checked against all of `specs/`, 2026-12-06.** Read in full by the drafting session: Trade Analysis, Trade Record, Trade Workflows, Trade Views and Reporting, the Reference Catalog, the glossary, Market Data, the UI contract, Daily Review, the overview, the delivery contract, Performance Analysis, the Journal, Workspace, every ADR, and the acceptance scenarios D10 owns. The README, the planning protocol, the traceability index and the kickoff prompt were swept by keyword.
 
@@ -158,7 +158,7 @@ Proposed, each to be approved by the user with the breakdown. Existing words are
 | W196 | The Replay's main line and readout, for a structure | "Spread value" | T10.22 | Q3 |
 | W203 | The Replay of a spread, its switch and the Legs view's line (Q3, answered) | "Show: Spread | Legs"; "Each leg's Mark; BRIX below. The Stop and Target are on the spread's value, so they aren't drawn here." | T10.22 | Q3 |
 | W204 | Trade Detail's Payoff drawer, a Closed Trade: the flat line's label, the legend, one line per leg | "Final P&L +$350"; "Final P&L, the same at any BRIX price"; "$100 Call: +$400 realized" | T10.18.1 | — |
-| W197 | Trade Detail, one line per Instrument whose price a figure uses; the role is "held" for anything held (a Covered Call's BRIX too) and "underlying" for an Underlying not held | "Dec 18 $110 Call · held · Mark $1.20 · Fri Dec 11 · fetched"; "BRIX · underlying · Mark $104.00 · Fri Dec 11 · fetched" | T10.33 | Q6 |
+| W197 | Trade Detail and the Review card (Q6 (b)), one line per Instrument whose price a figure uses; the role is "held" for anything held (a Covered Call's BRIX too) and "underlying" for an Underlying not held | "Dec 18 $110 Call · held · Mark $1.20 · Fri Dec 11 · fetched"; "BRIX · underlying · Mark $104.00 · Fri Dec 11 · fetched" | T10.33 | Q6 |
 | W198 | Plan form, criteria fields of an option row | "Days to expiration", "Strike, % below BRIX's price", "Strike, % above BRIX's price" | T10.46 | Q8 |
 | W199 | Entry form, the leg chooser's last choice | "Unplanned hedge" | T10.47 | — |
 | W200 | Trade Detail and the Review card, a Planned Leg's fulfillment | "Filled as planned", "Partly filled", "Filled, not as planned", "Not entered", "Can't check: no BRIX Mark for Mon Dec 7" | T10.48 | Q8 |
@@ -250,7 +250,7 @@ Levels are decision 122's: Full, Standard, Light. "Outside `src/ui/`" says wheth
 | T10.30 | A PMCC's short call expires; the Trade stays open | Full | yes | T10.28 | Q2 |
 | T10.31 | Trade Summary: two expirations, shares with a call, and the `Legs` variant | Standard | yes | T10.28 | — |
 | T10.32 | A PMCC's payoff chart: an estimate while the legs expire on different dates | Full | no | T10.28.1 | Q5 |
-| T10.33 | Each Instrument's price line on Trade Detail | Standard | no | T10.29 | Q6 |
+| T10.33 | Each Instrument's price line on Trade Detail and the Review card | Standard | no | T10.29 | Q6 |
 | T10.34 | Expiration per contract in the Review: the Marks grid and the slip check | Full | yes, and screens | T10.30 | Q4 |
 | T10.35 | The Plan form, entry form and Trade Detail for a PMCC and a Covered Call | Full | no | T10.29, T10.30, T10.31 | — |
 | T10.36 | Capability variants and routes, Part B | Standard | yes | T10.28, T10.29, T10.30 | — |
@@ -595,14 +595,16 @@ Files: the Payoff drawer, `now-box.props.ts`, `NowBox.tsx`, their tests. Figures
 8. it should add W188's in-the-money words to the note while the short call's session has ended in the money and nothing is recorded (Q5.1)
 9. Screen states: nothing here saves; after a closing sale the drawer shows the final result (T10.18.1); a Provisional Price doesn't change the Estimate, which reads Marks only.
 
-### T10.33 — Each Instrument's price line on Trade Detail (Standard)
+### T10.33 — Each Instrument's price line on Trade Detail and the Review card (Standard)
 
-Files: the Position drawer (`drawers/position.props.ts`), its tests. Figures: `current.evaluation.instruments[]`'s price, source, session and `observedAt` (decision 154). W197. Question Q6.
+Files: the Position drawer (`drawers/position.props.ts`), `now-box.props.ts`, `NowBox.tsx`, their tests. Figures: `current.evaluation.instruments[]`'s price, source, session and `observedAt` (decision 154). W197. Question Q6.
 1. it should list one line per Instrument a figure uses: "Dec 18 $110 Call · held · Mark $1.20 · Fri Dec 11 · fetched" (W197)
 2. it should say "typed" for a Manual Mark and give a Provisional Price's time ("Provisional Price $1.60 at 10:12")
 3. it should list S-CC's BRIX once, as "held" (it is also the call's Underlying), and S-PMCC's BRIX as "underlying", beside each call's own "held" line (the user, 2026-12-06)
 4. it should say W195's words on a line with no price
-5. Screen states: nothing here saves; after a closing sale only the Underlying's line stays while settlement is due, otherwise none; the hour before the close shows Provisional Prices with their time (case 2).
+5. it should show the same lines on the Review card, under the Marks line, from that session's Marks (Q6 (b))
+6. it should show only Marks on the Review card: before the Review Date's Marks are saved, the last Marks' lines, never a Provisional Price
+7. Screen states: nothing here saves; after a closing sale only the Underlying's line stays while settlement is due, otherwise none; the hour before the close shows Provisional Prices with their time (case 2).
 
 ### T10.34 — Expiration per contract in the Review (Full)
 
@@ -909,6 +911,8 @@ The prefactor's design (Q15) gave each price a line such as "Dec 18 $110 Call ·
 Worked Trade, S-CC on Fri Dec 11: BRIX's Mark $104.00 (fetched), the $110 Call's $1.80 (typed).
 - (a) **Trade Detail's Position drawer, one line per Instrument under the positions** (recommended): "BRIX · held and Underlying · Mark $104.00 · Fri Dec 11 · fetched" and "Dec 18 $110 Call · held · Mark $1.80 · Fri Dec 11 · typed" (W197). The Review card keeps its Marks line (each Mark and its change), with no source.
 - (b) Also on the Review card: the grid above it already shows each Mark and where it came from.
+
+**Answered 2026-12-06: (b)**, on Trade Detail and the Review card too (mockup `prototypes/price-lines/index.html`). The role words are the user's: "held" for anything held (a Covered Call's BRIX too), "underlying" for an Underlying not held. Recorded by decision 156 with the agreement.
 
 Shapes T10.33.
 
