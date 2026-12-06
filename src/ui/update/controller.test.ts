@@ -41,6 +41,15 @@ describe('activation', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('should show no notice on a first visit while the first release installs, and notify of a later release', () => {
+    const { controller, registration, container } = tab(undefined, undefined, new FakeContainer(false));
+    registration.releaseWaiting();
+    expect(controller.state().notice).toBe('None');
+    container.controllerChange();
+    registration.releaseWaiting();
+    expect(controller.state().notice).toBe('Ready');
+  });
+
   it('should not reload a first visit when the first release claims the page, and reload on a later activation', () => {
     const { container, reload } = tab(undefined, undefined, new FakeContainer(false));
     container.controllerChange();

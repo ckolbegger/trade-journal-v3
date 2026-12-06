@@ -89,7 +89,8 @@ export function createReleaseUpdateController(deps: ReleaseUpdateControllerDeps)
   });
   deps.channel.postMessage({ type: 'query', tabId } satisfies ChannelMessage);
   deps.registration.addEventListener('updatefound', () => {
-    if (deps.registration.waiting) set({ ...state, notice: 'Ready' });
+    // On a first visit the first release itself passes through waiting; only a release after the one in control is an update.
+    if (deps.registration.waiting && controlled) set({ ...state, notice: 'Ready' });
   });
   return {
     state: () => state,
