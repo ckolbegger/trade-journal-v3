@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Replay for spreads: (a) and (b)</title>
+<style>
+
+/* The app's own tokens (src/ui/app.css), as in the other prototypes. */
+:root {
+  --ground: #f7f3ea;
+  --card: #ffffff;
+  --ink: #1c1b19;
+  --muted: #55524b;
+  --line: #d9d3c5;
+  --focus: #1f5fbf;
+  --warning-ground: #fff4dd;
+  --warning-line: #b26b00;
+  --stop: #a3261b;
+  --stop-ground: #f7e3e0;
+  --target: #1d6b34;
+  --target-ground: #e2f0e5;
+  --info-ground: #e4edfa;
+  --info-ink: #163b75;
+  --neutral-ground: #ece7da;
+  --tint: #f3efe6;
+  --time: #8a5200;
+  --vol: #6b3fa0;
+  --radius: 14px;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--ink);
+  background: var(--ground);
+  line-height: 1.45;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.num, td, dd { font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; }
+h1, h2, h3, h4 { margin: 0; line-height: 1.2; }
+p { margin: 0; }
+a { color: var(--info-ink); }
+
+
+header, main { max-width: 1180px; margin: 0 auto; padding: 14px 16px; }
+header h1 { font-size: 1.2rem; }
+header p { color: var(--muted); font-size: 0.92rem; max-width: 85ch; margin-top: 6px; }
+.model-flag { margin-top: 10px; padding: 8px 12px; border-left: 4px solid var(--warning-line); background: var(--warning-ground); font-size: 0.88rem; max-width: 90ch; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin-top: 12px; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--muted); border-radius: 18px; padding: 2px; background: var(--card); }
+.seg button { border: 0; background: none; border-radius: 999px; padding: 6px 12px; cursor: pointer; font-size: 0.88rem; min-height: 36px; }
+.seg button[aria-pressed='true'] { background: var(--ink); color: #fff; }
+.seg-label { font-size: 0.85rem; color: var(--muted); margin-right: 4px; }
+.ctl { position: sticky; top: 0; z-index: 5; background: var(--ground); border-bottom: 1px solid var(--line); padding: 8px 0; }
+.slide { display: flex; align-items: center; gap: 8px; }
+.slide input { flex: 1 1 auto; min-width: 0; height: 36px; accent-color: var(--ink); }
+.step { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--ink); background: var(--card); cursor: pointer; flex: none; }
+.slide output { min-width: 9ch; font-weight: 650; }
+.story { margin: 10px 0 4px; font-size: 0.92rem; max-width: 90ch; }
+.plan { font-size: 0.9rem; color: var(--muted); }
+.views { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 12px; }
+@media (min-width: 1000px) { .views { grid-template-columns: 1fr 1fr; } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; min-width: 0; }
+.card h2 { font-size: 1.02rem; }
+.card .sub { color: var(--muted); font-size: 0.85rem; margin: 2px 0 8px; }
+svg { width: 100%; height: auto; display: block; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.8rem; color: var(--muted); margin: 4px 0 6px; }
+.legend span::before { content: ''; display: inline-block; width: 18px; height: 0; border-top: 3px solid var(--c); margin-right: 5px; vertical-align: middle; }
+.legend span.dash::before { border-top-style: dashed; }
+.readout { margin-top: 10px; font-size: 0.9rem; }
+.readout h3 { font-size: 0.95rem; margin-bottom: 4px; }
+.readout p { margin: 3px 0; }
+.readout .warn { background: var(--warning-ground); border-left: 4px solid var(--warning-line); padding: 4px 8px; }
+.readout .sale { background: var(--info-ground); color: var(--info-ink); padding: 4px 8px; border-radius: 6px; }
+.readout table { border-collapse: collapse; width: 100%; margin-top: 6px; font-size: 0.86rem; }
+.readout th, .readout td { text-align: right; padding: 3px 6px; border-bottom: 1px solid var(--line); }
+.readout th:first-child, .readout td:first-child { text-align: left; }
+.stop { color: var(--stop); font-weight: 650; }
+.target { color: var(--target); font-weight: 650; }
+.note { margin-top: 10px; font-size: 0.82rem; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 8px; }
+.look { margin-top: 18px; }
+.look h2 { font-size: 1rem; }
+.look li { margin: 4px 0; font-size: 0.9rem; max-width: 95ch; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Replay for a spread: (a) the spread's value as the main line, or (b) one line per leg</h1>
+  <p>D10 breakdown, question Q3. The same three spreads, each with a bullish and a bearish series over the 15 sessions Mon Nov 2 to Fri Nov 20, 2026, as in the round 2 replay mockup (ELIX and FENN are round 2's spreads; GRAN is a new short Iron Condor). Move the slider: each chart shows only the sessions up to it.</p>
+  <p class="model-flag"><strong>Model, not Marks.</strong> The stock's Marks are written by hand; every option's Mark is priced from them with Black-Scholes (rate 4%, the stated volatility, the real days to expiration), rounded to cents. In the app every Mark is observed and the figures come from Trade Analysis.</p>
+  <div class="controls" role="group" aria-label="Choices">
+    <span><span class="seg-label">Trade</span><span class="seg" id="trades"></span></span>
+    <span><span class="seg-label">Series</span><span class="seg" id="series"></span></span>
+  </div>
+</header>
+<main>
+  <div class="ctl">
+    <div class="slide">
+      <button class="step" id="prev" aria-label="Previous session">&#8249;</button>
+      <input type="range" id="slider" min="0" max="14" value="14" aria-label="Session">
+      <button class="step" id="next" aria-label="Next session">&#8250;</button>
+      <output id="when" for="slider"></output>
+    </div>
+  </div>
+  <p class="story" id="story"></p>
+  <p class="plan" id="plan"></p>
+  <div class="views">
+    <section class="card" aria-labelledby="ha">
+      <h2 id="ha">(a) Spread value is the main line</h2>
+      <p class="sub">One line for what the spread is worth a share, the Plan's Stop and Target on the same scale; the stock below.</p>
+      <div class="legend" id="lega"></div>
+      <div id="charta"></div>
+      <div class="readout" id="reada" aria-live="polite"></div>
+      <p class="note">Needs from Trade Analysis: the spread's value per session (every leg's Mark that session, or none), each leg's Mark, change and Implied Volatility, the sale's net price per share and its measure against the Plan Exit.</p>
+    </section>
+    <section class="card" aria-labelledby="hb">
+      <h2 id="hb">(b) One line per leg</h2>
+      <p class="sub">One line for each leg's Mark; the stock below. The Stop and Target are on the spread's value, which this chart doesn't draw.</p>
+      <div class="legend" id="legb"></div>
+      <div id="chartb"></div>
+      <div class="readout" id="readb" aria-live="polite"></div>
+      <p class="note">Needs the same figures. What the chart can't show: where the spread stands against its Stop and Target, which is the gap between the lines.</p>
+    </section>
+  </div>
+  <section class="look">
+    <h2>What to look for</h2>
+    <ul>
+      <li><strong>ELIX, bearish:</strong> the spread crosses its $1.00 Stop on Mon Nov 9 and is sold Tue Nov 10. In (a) the line meets the red rail; in (b) both legs fall and nothing marks the Stop.</li>
+      <li><strong>ELIX, bullish:</strong> Tue Nov 10 has no Mark for the $125 Call. In (a) the spread's line has a gap there and the readout names the missing leg; in (b) only that leg's line breaks.</li>
+      <li><strong>GRAN (Short Iron Condor), bullish:</strong> a short spread's value is what it costs to buy back, so its Stop sits above the line ($2.25) and its Target below ($0.45). Four legs in (b), two of them near zero.</li>
+      <li><strong>FENN, bearish:</strong> the spread climbs to its $1.90 Target on Thu Nov 12 and is sold there; the sale is measured at its net price.</li>
+    </ul>
+  </section>
+</main>
+<script>
+'use strict';
+
+'use strict';
+/* ====================================================================================================
+   THE MODEL. Everything in this block is a demonstration model: sessions, pricing, the six trades,
+   and the per-session figures. In the app, Marks are observed and nothing is generated; the figures
+   would come from Trade Analysis and Trade Views (the UI calculates nothing, ADR 0001).
+   ==================================================================================================== */
+
+const SESSIONS = ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20'];
+const EXPIRATION = '2026-11-20';
+const RATE = 0.04; // the short-term rate; every option here expires in 18 days. (Long-term options would use 5.25%.)
+const dayNumber = (iso) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86400000;
+const daysLeft = (i) => dayNumber(EXPIRATION) - dayNumber(SESSIONS[i]);
+const cents = (x) => Math.round((x + (x >= 0 ? 1e-9 : -1e-9)) * 100) / 100;
+
+// Standard normal distribution (Abramowitz and Stegun 26.2.17, error below 7.5e-8).
+function normCdf(x) {
+  const t = 1 / (1 + 0.2316419 * Math.abs(x));
+  const d = 0.3989422804014327 * Math.exp((-x * x) / 2);
+  const p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  return x >= 0 ? 1 - p : p;
+}
+
+// Black-Scholes price of a European option with no dividends. type 'C' or 'P'; calendar days to expiration; vol as a fraction.
+function blackScholes(type, S, K, days, vol, r = RATE) {
+  if (days <= 0) return Math.max(type === 'C' ? S - K : K - S, 0);
+  const T = days / 365;
+  const sd = vol * Math.sqrt(T);
+  const d1 = (Math.log(S / K) + (r + (vol * vol) / 2) * T) / sd;
+  const d2 = d1 - sd;
+  const df = Math.exp(-r * T);
+  return type === 'C' ? S * normCdf(d1) - K * df * normCdf(d2) : K * df * normCdf(-d2) - S * normCdf(-d1);
+}
+
+// The option's price change per $1 of the Underlying, from the same formula (used for the share equivalent).
+function bsDelta(type, S, K, days, vol, r = RATE) {
+  if (days <= 0) return type === 'C' ? (S > K ? 1 : 0) : (S < K ? -1 : 0);
+  const T = days / 365;
+  const sd = vol * Math.sqrt(T);
+  const d1 = (Math.log(S / K) + (r + (vol * vol) / 2) * T) / sd;
+  return type === 'C' ? normCdf(d1) : normCdf(d1) - 1;
+}
+
+/* Implied volatility: the volatility at which Black-Scholes returns the observed Mark. It explains a price that was
+   observed and predicts nothing. Unavailable (na) when no volatility fits or when the answer would mean little;
+   "fit" is then the volatility that reproduces the Mark, kept only so a move can still be split. */
+function impliedVol(type, mark, S, K, days, r = RATE) {
+  if (mark == null || S == null) return { na: 'a Mark is missing' };
+  if (days <= 0) return { na: 'on the expiration session the price no longer depends on volatility' };
+  const floor = blackScholes(type, S, K, days, 0.0001, r);
+  if (mark <= floor + 0.005) return { na: 'the Mark is at or below the option’s exercise value, so no volatility fits' };
+  let lo = 0.0001;
+  let hi = 5;
+  if (blackScholes(type, S, K, days, hi, r) < mark) return { na: 'no volatility fits this Mark' };
+  for (let n = 0; n < 60; n += 1) {
+    const mid = (lo + hi) / 2;
+    if (blackScholes(type, S, K, days, mid, r) < mark) lo = mid; else hi = mid;
+  }
+  const vol = (lo + hi) / 2;
+  // What one volatility point is worth. Under half a cent, a one-cent step in the Mark swings the answer.
+  const perPoint = blackScholes(type, S, K, days, vol + 0.01, r) - blackScholes(type, S, K, days, vol, r);
+  if (perPoint < 0.005) return { na: 'this far from the strike, or this close to expiration, the price barely depends on volatility', fit: vol };
+  return { vol };
+}
+
+
+const TRADES = [
+  { id: 'elix', symbol: 'ELIX', name: 'Long 4 Nov 20 $120/$125 Vertical Call Debit Spread', legs: [{ type: 'C', strike: 120, side: 1 }, { type: 'C', strike: 125, side: -1, skew: -1 }], dir: 1, qty: 4, entryAt: 119.5, entryVol: 30, stop: 1.0, target: 4.0,
+    series: {
+      bull: { story: 'ELIX is above both strikes by Nov 6, yet the spread is slow to reach its $5.00 cap: time has to run out as well. The Target is reached on Nov 12. Tue Nov 10 has no Mark for the $125 Call.',
+        u: [120.2, 121.5, 122.8, 124.0, 125.6, 126.4, 127.1, 126.5, 127.8, 128.6, 128.0, 129.1, 128.7, 129.5, 130.2], vol: [30, 30, 29.5, 29, 29, 28.5, 28, 28, 28, 27.5, 27.5, 27, 27, 27, 27], missing: [{ i: 6, leg: 1 }] },
+      bear: { story: 'ELIX falls below both strikes. The spread crosses its Stop on Mon Nov 9 and is sold on Tue Nov 10.',
+        u: [118.8, 118.0, 118.6, 117.2, 116.0, 115.1, 115.8, 114.6, 113.9, 114.4, 113.2, 112.8, 113.5, 112.6, 112.0], vol: [31, 32, 32, 33, 35, 36, 36, 37, 38, 38, 39, 39, 39, 40, 40], exit: 6 },
+    } },
+  { id: 'fenn', symbol: 'FENN', name: 'Long 10 Nov 20 $37.50/$40 Vertical Put Debit Spread', legs: [{ type: 'P', strike: 40, side: 1 }, { type: 'P', strike: 37.5, side: -1, skew: 2 }], dir: 1, qty: 10, entryAt: 40.6, entryVol: 45, stop: 0.4, target: 1.9,
+    series: {
+      bull: { story: 'FENN rises away from both strikes. The spread decays, crosses its Stop on Nov 6 and expires worthless.',
+        u: [40.9, 41.3, 41.0, 41.8, 42.2, 42.6, 42.3, 43.0, 43.4, 43.1, 43.8, 44.0, 43.7, 44.3, 44.6], vol: [45, 44, 44, 43, 42, 42, 41, 41, 40, 40, 40, 39, 39, 39, 39] },
+      bear: { story: 'FENN falls through both strikes. The spread climbs toward its $2.50 cap and is sold at its Target on Thu Nov 12.',
+        u: [40.2, 39.6, 39.0, 38.2, 37.6, 37.0, 37.4, 36.6, 36.0, 36.3, 35.6, 35.2, 35.7, 35.1, 34.8], vol: [45, 46, 47, 49, 51, 52, 51, 52, 53, 52, 53, 53, 52, 53, 53], exit: 8 },
+    } },
+  { id: 'gran', symbol: 'GRAN', name: 'Short 2 Nov 20 $90/$95/$105/$110 Iron Condor', legs: [{ type: 'P', strike: 90, side: 1 }, { type: 'P', strike: 95, side: -1 }, { type: 'C', strike: 105, side: -1 }, { type: 'C', strike: 110, side: 1 }], dir: -1, qty: 2, entryAt: 100, entryVol: 32, stop: 2.25, target: 0.45,
+    series: {
+      bull: { story: 'GRAN climbs toward the $105 call strike. The cost to buy the condor back rises past its $2.25 Stop on Fri Nov 13, and it is bought back on Mon Nov 16.',
+        u: [100.2, 101.1, 102.4, 101.8, 103.2, 104.1, 105.3, 104.6, 106.2, 107.0, 106.4, 107.6, 107.1, 108.0, 108.4], vol: [32, 32, 32.5, 33, 33.5, 34, 34.5, 35, 35.5, 36, 36, 36, 36, 36, 36], exit: 10 },
+      bear: { story: 'GRAN stays between $99 and $101. Time does the work: the cost to buy it back falls to its $0.45 Target on Fri Nov 13, and it is bought back that day. Mon Nov 9 has no Mark for the $105 Call.',
+        u: [99.6, 100.4, 99.1, 100.8, 99.9, 101.2, 100.3, 99.4, 100.6, 99.8, 100.9, 100.1, 99.5, 100.4, 100.2], vol: [32, 31.5, 31, 31, 30.5, 30, 30, 29.5, 29, 29, 28.5, 28.5, 28, 28, 28], exit: 9, missing: [{ i: 5, leg: 2 }] },
+    } },
+];
+
+const money = (x, sign) => (sign && x > 0 ? '+' : x < 0 ? '−' : '') + '$' + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const dollars = (x) => (x > 0 ? '+' : x < 0 ? '−' : '') + '$' + Math.abs(Math.round(x)).toLocaleString('en-US');
+const strike = (k) => '$' + (Number.isInteger(k) ? k : k.toFixed(2));
+const legName = (l) => strike(l.strike) + (l.type === 'C' ? ' Call' : ' Put');
+const legSide = (l) => (l.side > 0 ? 'Long' : 'Short');
+const DAY = (iso) => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+const legPricesAt = (t, S, i, vol) => t.legs.map((l) => cents(blackScholes(l.type, S, l.strike, daysLeft(i), (vol + (l.skew || 0)) / 100)));
+const valueOf = (t, marks) => (marks.some((m) => m == null) ? null : cents(t.dir * marks.reduce((s, m, k) => s + t.legs[k].side * m, 0)));
+
+function build(t, key) {
+  const s = t.series[key];
+  const entryLegs = legPricesAt(t, t.entryAt, 0, t.entryVol);
+  const entry = valueOf(t, entryLegs);
+  const size = t.qty * 100;
+  const oneR = cents(t.dir * (entry - t.stop) * size);
+  const reward = cents(t.dir * (t.target - entry) * size);
+  const rows = SESSIONS.map((date, i) => {
+    const marks = legPricesAt(t, s.u[i], i, s.vol[i]);
+    (s.missing || []).filter((m) => m.i === i).forEach((m) => { marks[m.leg] = null; });
+    const value = valueOf(t, marks);
+    const iv = marks.map((m, k) => impliedVol(t.legs[k].type, m, s.u[i], t.legs[k].strike, daysLeft(i)));
+    return { i, date, u: s.u[i], marks, value, iv };
+  });
+  const exitAt = s.exit;
+  const exit = exitAt == null ? null : { i: exitAt, legs: rows[exitAt].marks.slice(), price: rows[exitAt].value };
+  let crossedAt = null; let reachedAt = null;
+  rows.forEach((r) => {
+    if (r.value == null || (exit && r.i > exit.i)) return;
+    if (crossedAt == null && t.dir * (r.value - t.stop) <= 0) crossedAt = r.i;
+    if (reachedAt == null && t.dir * (r.value - t.target) >= 0) reachedAt = r.i;
+  });
+  rows.forEach((r) => {
+    r.held = !exit || r.i <= exit.i;
+    r.pnl = exit && r.i >= exit.i ? cents(t.dir * (exit.price - entry) * size) : r.value == null ? null : cents(t.dir * (r.value - entry) * size);
+  });
+  return { t, s, entry, entryLegs, oneR, reward, rows, exit, crossedAt, reachedAt };
+}
+
+const state = { trade: 'elix', series: 'bear', i: 14 };
+const COLORS = ['#163b75', '#8a5200', '#6b3fa0', '#1d6b34'];
+let W = 640; const H = 330, L = 56, R = 16, TOP = 14, PH = 190, GAP = 34, UH = 70;
+const xOf = (i) => L + (i * (W - L - R)) / 14;
+
+function scale(lo, hi, y0, h) { const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad; return { y: (v) => y0 + h - ((v - lo) * h) / (hi - lo), lo, hi }; }
+function path(points) {
+  let d = ''; let pen = false;
+  points.forEach((p) => { if (p == null) { pen = false; return; } d += (pen ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1) + ' '; pen = true; });
+  return d;
+}
+function axisTicks(sc, x0, x1, fmt) {
+  const step = niceStep((sc.hi - sc.lo) / 4); let out = '';
+  for (let v = Math.ceil(sc.lo / step) * step; v <= sc.hi; v += step) out += '<line x1="' + x0 + '" x2="' + x1 + '" y1="' + sc.y(v) + '" y2="' + sc.y(v) + '" stroke="#ece7da"/><text x="' + (x0 - 6) + '" y="' + (sc.y(v) + 4) + '" text-anchor="end" font-size="11" fill="#55524b">' + fmt(v) + '</text>';
+  return out;
+}
+function niceStep(raw) { const p = Math.pow(10, Math.floor(Math.log10(raw))); const n = raw / p; return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * p; }
+function dateAxis(y) {
+  let out = '';
+  const every = W < 500 ? 4 : 2; SESSIONS.forEach((d, i) => { if ((i % every === 0 && 14 - i >= every) || i === 14) out += '<text x="' + xOf(i) + '" y="' + y + '" text-anchor="' + (i === 14 ? 'end' : 'middle') + '" font-size="10.5" fill="#55524b">' + DAY(d).replace(/^\w+, /, '') + '</text>'; });
+  return out;
+}
+function underlyingStrip(b, upto) {
+  const us = b.rows.map((r) => r.u); const ks = b.t.legs.map((l) => l.strike);
+  const sc = scale(Math.min(...us, ...ks), Math.max(...us, ...ks), TOP + PH + GAP, UH);
+  let out = '<text x="' + L + '" y="' + (TOP + PH + GAP - 6) + '" font-size="11.5" font-weight="650" fill="#1c1b19">' + b.t.symbol + ' (the stock)</text>';
+  [...new Set(ks)].forEach((k) => { out += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + sc.y(k) + '" y2="' + sc.y(k) + '" stroke="#d9d3c5" stroke-dasharray="3 3"/><text x="' + (L - 6) + '" y="' + (sc.y(k) + 4) + '" text-anchor="end" font-size="10.5" fill="#55524b">' + strike(k) + '</text>'; });
+  const pts = b.rows.map((r) => (r.i <= upto ? [xOf(r.i), sc.y(r.u)] : null));
+  out += '<path d="' + path(pts) + '" fill="none" stroke="#55524b" stroke-width="2"/>';
+  pts.forEach((p) => { if (p) out += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="2.5" fill="#55524b"/>'; });
+  return out;
+}
+function cursor(upto) { return '<line x1="' + xOf(upto) + '" x2="' + xOf(upto) + '" y1="' + TOP + '" y2="' + (TOP + PH + GAP + UH) + '" stroke="#1f5fbf" stroke-opacity="0.35" stroke-width="2"/>'; }
+function rail(sc, v, color, label, dash) {
+  return '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + sc.y(v) + '" y2="' + sc.y(v) + '" stroke="' + color + '" stroke-width="2"' + (dash ? ' stroke-dasharray="6 4"' : '') + '/><text x="' + (W - R - 4) + '" y="' + (sc.y(v) - 5) + '" text-anchor="end" font-size="11.5" font-weight="650" fill="' + color + '">' + label + '</text>';
+}
+
+function chartA(b, upto) {
+  const vals = b.rows.map((r) => r.value).filter((v) => v != null);
+  const sc = scale(Math.min(0, ...vals, b.t.stop, b.t.target, b.entry), Math.max(...vals, b.t.stop, b.t.target, b.entry), TOP, PH);
+  let g = axisTicks(sc, L, W - R, (v) => '$' + v.toFixed(2));
+  g += rail(sc, b.t.stop, '#a3261b', 'Stop ' + money(b.t.stop), true) + rail(sc, b.t.target, '#1d6b34', 'Target ' + money(b.t.target), true);
+  g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + sc.y(b.entry) + '" y2="' + sc.y(b.entry) + '" stroke="#55524b" stroke-dasharray="1 4" stroke-width="2"/><text x="' + (L + 4) + '" y="' + (sc.y(b.entry) - 5) + '" font-size="11" fill="#55524b">Entry ' + money(b.entry) + '</text>';
+  const last = b.exit ? Math.min(upto, b.exit.i) : upto;
+  const pts = b.rows.map((r) => (r.i <= last && r.value != null ? [xOf(r.i), sc.y(r.value)] : null));
+  g += '<path d="' + path(pts) + '" fill="none" stroke="#1c1b19" stroke-width="3"/>';
+  pts.forEach((p) => { if (p) g += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="3.5" fill="#1c1b19"/>'; });
+  b.rows.forEach((r) => { if (r.i <= last && r.value == null) g += '<text x="' + xOf(r.i) + '" y="' + (TOP + PH - 4) + '" text-anchor="middle" font-size="11" fill="#b26b00">no value</text>'; });
+  if (b.exit && upto >= b.exit.i) { const x = xOf(b.exit.i), y = sc.y(b.exit.price); g += '<rect x="' + (x - 6) + '" y="' + (y - 6) + '" width="12" height="12" transform="rotate(45 ' + x + ' ' + y + ')" fill="#163b75"/><text x="' + x + '" y="' + (y + 22) + '" text-anchor="middle" font-size="11.5" font-weight="650" fill="#163b75">' + (b.t.dir > 0 ? 'Sold ' : 'Bought back ') + money(b.exit.price) + '</text>'; }
+  g += underlyingStrip(b, upto) + cursor(upto) + dateAxis(H - 2);
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Spread value per share for ' + b.t.symbol + ' up to ' + DAY(SESSIONS[upto]) + ', with the Stop, the Target and the entry, and the stock below. The figures are in the readout.">' + g + '</svg>';
+}
+
+function chartB(b, upto) {
+  const all = b.rows.flatMap((r) => r.marks).filter((v) => v != null);
+  const sc = scale(0, Math.max(...all, ...b.entryLegs), TOP, PH);
+  let g = axisTicks(sc, L, W - R, (v) => '$' + v.toFixed(2));
+  const last = b.exit ? Math.min(upto, b.exit.i) : upto;
+  b.t.legs.forEach((l, k) => {
+    const pts = b.rows.map((r) => (r.i <= last && r.marks[k] != null ? [xOf(r.i), sc.y(r.marks[k])] : null));
+    const dash = legSide(l, b.t.dir) === 'Short' ? ' stroke-dasharray="7 4"' : '';
+    g += '<path d="' + path(pts) + '" fill="none" stroke="' + COLORS[k] + '" stroke-width="2.5"' + dash + '/>';
+    pts.forEach((p) => { if (p) g += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="3" fill="' + COLORS[k] + '"/>'; });
+    if (b.exit && upto >= b.exit.i) { const x = xOf(b.exit.i), y = sc.y(b.exit.legs[k]); g += '<rect x="' + (x - 5) + '" y="' + (y - 5) + '" width="10" height="10" transform="rotate(45 ' + x + ' ' + y + ')" fill="' + COLORS[k] + '"/>'; }
+  });
+  g += underlyingStrip(b, upto) + cursor(upto) + dateAxis(H - 2);
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Each leg\'s Mark for ' + b.t.symbol + ' up to ' + DAY(SESSIONS[upto]) + ', and the stock below. The figures are in the readout.">' + g + '</svg>';
+}
+
+function prevWith(b, i, f) { for (let j = i - 1; j >= 0; j -= 1) if (f(b.rows[j]) != null) return b.rows[j]; return null; }
+function status(b, i) {
+  const s = b.crossedAt != null && b.crossedAt <= i ? '<span class="stop">Stop ' + money(b.t.stop) + ' crossed ' + DAY(SESSIONS[b.crossedAt]) + '</span>' : 'Stop ' + money(b.t.stop) + ': not crossed';
+  const t = b.reachedAt != null && b.reachedAt <= i ? '<span class="target">Target ' + money(b.t.target) + ' reached ' + DAY(SESSIONS[b.reachedAt]) + '</span>' : 'Target ' + money(b.t.target) + ': not reached';
+  return '<p>' + s + ' · ' + t + '</p>';
+}
+function pnlLine(b, r) {
+  if (r.pnl == null) return '<p>Trade P&amp;L: not available</p>';
+  const word = b.exit && r.i >= b.exit.i ? 'Realized' : 'Trade P&amp;L';
+  return '<p>' + word + ' ' + dollars(r.pnl) + ' · ' + (r.pnl / b.oneR >= 0 ? '+' : '−') + Math.abs(r.pnl / b.oneR).toFixed(1) + 'R</p>';
+}
+function missingWords(b, r) { const k = r.marks.findIndex((m) => m == null); return 'Needs the ' + legName(b.t.legs[k]) + '\'s Mark for ' + DAY(r.date) + '.'; }
+function measure(b) {
+  const p = b.exit.price; const gapStop = cents(t2(b) * (p - b.t.stop)); const gapTarget = cents(t2(b) * (p - b.t.target));
+  const nearer = Math.abs(gapStop) <= Math.abs(gapTarget) ? ['Stop', b.t.stop, p - b.t.stop] : ['Target', b.t.target, p - b.t.target];
+  const diff = cents(nearer[2]);
+  return 'Net ' + money(p) + ' a share: ' + (diff === 0 ? 'at' : money(Math.abs(diff)) + (diff > 0 ? ' above' : ' below')) + ' the ' + money(nearer[1]) + ' ' + nearer[0] + '.';
+}
+const t2 = (b) => b.t.dir;
+function legTable(b, r, withIv) {
+  const before = prevWith(b, r.i, () => 1);
+  let h = '<table><thead><tr><th scope="col">Leg</th><th scope="col">Mark</th><th scope="col">Change</th>' + (withIv ? '<th scope="col">Implied vol.</th>' : '') + '</tr></thead><tbody>';
+  b.t.legs.forEach((l, k) => {
+    const m = r.marks[k]; const pm = before ? before.marks[k] : b.entryLegs[k];
+    const ch = m == null || pm == null ? '—' : money(cents(m - pm), true);
+    const iv = r.iv[k].vol != null ? (r.iv[k].vol * 100).toFixed(1) + '%' : '—';
+    h += '<tr><td>' + legSide(l, b.t.dir) + ' ' + b.t.qty + ' ' + legName(l) + '</td><td>' + (m == null ? 'No Mark' : money(m)) + '</td><td>' + ch + '</td>' + (withIv ? '<td>' + iv + '</td>' : '') + '</tr>';
+  });
+  return h + '</tbody></table>';
+}
+function readA(b, i) {
+  const r = b.rows[i]; const prev = prevWith(b, i, (x) => x.value);
+  let h = '<h3>' + DAY(r.date) + ' · ' + b.t.symbol + ' ' + money(r.u) + '</h3>';
+  const closed = b.exit && i > b.exit.i;
+  if (closed) h += '<p>Closed ' + DAY(SESSIONS[b.exit.i]) + '.</p>';
+  else if (r.value == null) h += '<p class="warn">Spread value: ' + missingWords(b, r) + '</p>';
+  else h += '<p><strong>Spread value ' + money(r.value) + '</strong>' + (prev ? ' · ' + (r.value >= prev.value ? 'up ' : 'down ') + money(Math.abs(cents(r.value - prev.value))) + ' since ' + DAY(prev.date).split(',')[0] : ' · entry ' + money(b.entry)) + '</p>';
+  h += pnlLine(b, r) + status(b, i);
+  if (b.exit && i === b.exit.i) h += '<p class="sale">' + (b.t.dir > 0 ? 'Sold' : 'Bought back') + ' the spread. ' + measure(b) + '</p>';
+  if (!closed) h += legTable(b, r, true);
+  return h;
+}
+function readB(b, i) {
+  const r = b.rows[i];
+  let h = '<h3>' + DAY(r.date) + ' · ' + b.t.symbol + ' ' + money(r.u) + '</h3>';
+  const closed = b.exit && i > b.exit.i;
+  if (closed) h += '<p>Closed ' + DAY(SESSIONS[b.exit.i]) + '.</p>'; else h += legTable(b, r, true);
+  h += pnlLine(b, r) + status(b, i);
+  if (b.exit && i === b.exit.i) h += '<p class="sale">' + b.t.legs.map((l, k) => (legSide(l, b.t.dir) === 'Long' ? 'Sold ' : 'Bought back ') + legName(l) + ' at ' + money(b.exit.legs[k])).join('; ') + '. ' + measure(b) + '</p>';
+  return h;
+}
+
+function seg(el, items, current, onPick, label) {
+  el.setAttribute('role', 'group'); el.setAttribute('aria-label', label);
+  el.innerHTML = items.map(([v, text]) => '<button type="button" data-v="' + v + '" aria-pressed="' + (v === current) + '">' + text + '</button>').join('');
+  el.querySelectorAll('button').forEach((bt) => bt.addEventListener('click', () => onPick(bt.dataset.v)));
+}
+function render() {
+  W = document.getElementById('charta').clientWidth < 500 ? 380 : 640;
+  const t = TRADES.find((x) => x.id === state.trade); const b = build(t, state.series);
+  seg(document.getElementById('trades'), TRADES.map((x) => [x.id, x.symbol + (x.dir < 0 ? ' (Iron Condor)' : ' (vertical)')]), state.trade, (v) => { state.trade = v; render(); focusPressed('trades'); }, 'Trade');
+  seg(document.getElementById('series'), [['bull', 'Bullish'], ['bear', 'Bearish']], state.series, (v) => { state.series = v; render(); focusPressed('series'); }, 'Series');
+  document.getElementById('when').textContent = DAY(SESSIONS[state.i]);
+  document.getElementById('slider').value = state.i;
+  document.getElementById('story').textContent = t.name + '. ' + t.series[state.series].story;
+  document.getElementById('plan').innerHTML = 'Plan: entry ' + (t.dir > 0 ? 'debit ' : 'credit ') + money(b.entry) + ' a share · Stop ' + money(t.stop) + ' · Target ' + money(t.target) + ' (on the spread\'s value) · 1R ' + dollars(b.oneR).replace('+', '') + ' · reward ' + dollars(b.reward).replace('+', '');
+  document.getElementById('lega').innerHTML = '<span style="--c:#1c1b19">Spread value</span><span class="dash" style="--c:#a3261b">Stop</span><span class="dash" style="--c:#1d6b34">Target</span><span style="--c:#55524b">' + t.symbol + '</span>';
+  document.getElementById('legb').innerHTML = t.legs.map((l, k) => '<span class="' + (legSide(l, t.dir) === 'Short' ? 'dash' : '') + '" style="--c:' + COLORS[k] + '">' + legSide(l, t.dir) + ' ' + legName(l) + '</span>').join('') + '<span style="--c:#55524b">' + t.symbol + '</span>';
+  document.getElementById('charta').innerHTML = chartA(b, state.i);
+  document.getElementById('chartb').innerHTML = chartB(b, state.i);
+  document.getElementById('reada').innerHTML = readA(b, state.i);
+  document.getElementById('readb').innerHTML = readB(b, state.i);
+}
+function focusPressed(id) { document.querySelector('#' + id + ' [aria-pressed="true"]').focus(); }
+document.getElementById('slider').addEventListener('input', (e) => { state.i = +e.target.value; render(); });
+document.getElementById('prev').addEventListener('click', () => { state.i = Math.max(0, state.i - 1); render(); });
+document.getElementById('next').addEventListener('click', () => { state.i = Math.min(14, state.i + 1); render(); });
+render();
+let lastW = W; window.addEventListener('resize', () => { const w = document.getElementById('charta').clientWidth < 500 ? 380 : 640; if (w !== lastW) { lastW = w; render(); } });
+</script>
+</body>
+</html>
