@@ -712,4 +712,4 @@ Applied by plan revision 141 on 2026-12-04, before T10P.1, except the row marked
 | T10P.20 | Done | `ed0fb366` |
 | T10P.21 | Done | `3dbd1b82` |
 | T10P.22 | Done | `58aeae1d`; B1 `c7b00a10` |
-| T10P.23 | In progress from `0cc15d32` (audit done; Q6 and Q7 answered) | |
+| T10P.23 | Done (audit; full tier; critic-1, no defects; benchmark passed) | |

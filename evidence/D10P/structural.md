@@ -678,3 +678,7 @@ Its minor observations (not defects), with the main session's reading:
 4. The Settlement Due panel beside the P&L figure "$248.70" on Fri 16:40 after Friday's Marks are saved: T10P.21's planned change (valued at Friday's Marks), not a defect.
 5. The Open list's "Prices at" line shows the latest of the rows' times: D11's rule (T11.36-B6), unchanged (`TradeList.tsx`, the `.sort().at(-1)` listed at T10P.18).
 6. Not run by the critic: T10P.19's case for an Open row that held nothing at the earlier close (no such Trade can be recorded today, decision 149; `since-line.test.ts:141`), and axe on the since-line and Open-order screens (the D10P specs for those screens don't run axe; AC-UI-002 names the meter screens).
+
+### Benchmark
+
+Passed at `27e4dc96` (`evidence/D10P/bench.md`, `bench-run.md`). Section 7's commands: `acceptance-commands.sh` exit 0 in the full run `t10p-23-full` (15 commands, 0 failed); `bench:run` (AC-PERF-001) passed here; the browser critic (AC-UI-002) passed. No matrix row changes status.
