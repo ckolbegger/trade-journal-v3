@@ -6,7 +6,7 @@ Status: **Draft, not agreed.** Section 11's questions are asked one at a time: Q
 
 **The user's scope decisions, 2026-12-06** (to be recorded by decision 156; this breakdown is drafted to them):
 - **Plans by selection criteria are out of scope** for the product. They were never discussed when the scope was settled and aren't needed; every Planned Leg names its exact contract. Spec change items 1, 2, 3, 9, 10, 11 and 12 remove them, with `Not Verifiable`; story 3's criteria and AC-PLAN-001's "objective selection criteria complete it in D10" leave the plan.
-- **Unplanned hedges and the two Deviation kinds (Planned-Leg Terms, Unplanned Exposure) move to a new deliverable, D10.5**, after D10, with story 3's hedge and the rest of AC-POS-005. Entry Size, a Deviation since D6, stays as it is, and D10 keeps Not Entered (question Q10).
+- **Unplanned hedges and the two Deviation kinds (Planned-Leg Terms, Unplanned Exposure) move to a new deliverable, D10.5**, after D10, with story 3's hedge and the rest of AC-POS-005. Entry Size, a Deviation recorded today, stays as it is, and D10 keeps Not Entered (question Q10).
 - **D10's parts are re-cut:** A, the verticals and the Iron Condor from Plan to Replay, with the payoff calculation (the Plan's Worst case, Max reward and an Underlying-price 1R need it); B, the payoff chart for a single expiration date, on and after that date; C, spreads whose legs expire on different dates (the PMCC), with the Covered Call beside it.
 
 **Checked against all of `specs/`, 2026-12-06.** Read in full by the drafting session: Trade Analysis, Trade Record, Trade Workflows, Trade Views and Reporting, the Reference Catalog, the glossary, Market Data, the UI contract, Daily Review, the overview, the delivery contract, Performance Analysis, the Journal, Workspace, every ADR, and the acceptance scenarios D10 owns. The README, the planning protocol, the traceability index and the kickoff prompt were swept by keyword.
@@ -68,7 +68,7 @@ The spec map was retagged when this breakdown was drafted (section 3), and `plan
   - the capability lines lose "*Plans:* objective selection criteria …" (line 1130) and "*Deviations:* Planned-Leg Terms and Unplanned Exposure" (line 1132);
   - "Payoff Unavailable for mixed expirations such as PMCC" (line 1131) and "multi-expiration payoff Unavailable" (line 1138) read "the Planned payoff Unavailable and the Current payoff an Estimate for mixed expirations such as the PMCC (ADR 0007, revision 149)";
   - "objective-criteria conformance, multi-leg Deviations" leaves the operations line (line 1138);
-  - durable representation (line 1141) becomes "shape constraints on the Catalog's Strategy records (manifest 4), a Position Change's list of Expirations, and the Entry Size shortfall with nothing entered";
+  - durable representation (line 1141) loses "Plan selection criteria and evidence" and "the `ExplicitlyUnplanned` intent", keeps "structure-value conditions on structures", and gains "shape constraints on the Catalog's Strategy records (manifest 4), a Position Change's list of Expirations, and the Entry Size shortfall with nothing entered";
   - acceptance: AC-POS-005 (line 1146) becomes "partial (Not Entered across legs; completed by D10.5)"; AC-CALC-005 is added, "partial (spreads: each leg's Estimates). Completed by D9's single-leg rows and this." (P206).
 - Earlier D-sections' "Declared scope" lines: AC-PLAN-001's (lines 352 and 651) say it is completed in D10 with exact contracts, selection criteria being out of scope; AC-POS-005's (lines 395 and 589) name D10 for Not Entered and D10.5 for Planned-Leg Terms and Unplanned Exposure, Not Verifiable being out of scope.
 - A new section, **D10.5 — Unplanned hedges and the Planned-Leg Deviations**, after D10: story 3 ("mark an Execution as an unplanned hedge"); the `ExplicitlyUnplanned` and `OtherInstrument` variants; the Planned-Leg Terms and Unplanned Exposure Deviations with their own schema change; AC-POS-005 completed; AC-LIFE-003's disagreement fixture for those two kinds; the held contract that differs from the planned one (T10P.14) and the Open-form Detail whose facts are still Planned (T10P.10). Its breakdown is drafted after D10.
@@ -113,7 +113,7 @@ The task graph has 49 tasks and holds a schema change that reaches every layer (
 
 **What A leaves unfinished, and why that is acceptable before a release for real use.**
 - The Payoff drawer draws whatever curve Trade Analysis gives it, so once T10.6 and T10.15 land, Trade Detail already shows a spread's Planned and Current curves. A adds no code to hide them and no test of them; B tests them (question Q7).
-- A Closed Trade's drawer reads as it does today (the Planned curve, "nothing held") until T10.29.
+- A Closed Trade's drawer reads as it does today (the Planned curve, and the Current one Not Applicable, "no open position") until T10.29.
 - The PMCC and the Covered Call are not offered on the Plan form. A fill in another contract than its leg's, or a fill marked as an unplanned hedge, is refused as not installed, as today (D10.5).
 - Nothing recorded in this state is wrong or lost, and nothing recorded in it changes meaning later: the stored shape is final from T10.3 (P198).
 
@@ -175,6 +175,7 @@ Proposed, each to be approved by the user with the breakdown. Existing words are
 | W203 | The Replay of a spread, its switch and the Legs view's line (Q3, answered) | "Show: Spread | Legs"; "Each leg's Mark; BRIX below. The Stop and Target are on the spread's value, so they aren't drawn here." | T10.22 | Q3 |
 | W204 | Trade Detail's Payoff drawer, a Closed Trade: the flat line's label, the legend, one line per leg | "Final P&L +$350"; "Final P&L, the same at any BRIX price"; "$100 Call: +$400 realized" | T10.29 | — |
 | W197 | Trade Detail and the Review card (Q6 (b)), one line per Instrument whose price a figure uses; the role is "held" for anything held (a Covered Call's BRIX too) and "underlying" for an Underlying not held | "Dec 18 $110 Call · held · Mark $1.20 · Fri Dec 11 · fetched"; "BRIX · underlying · Mark $104.00 · Fri Dec 11 · fetched" | T10.37 | Q6 |
+| W205 | Trade Detail's Plan and risk drawer, a Planned Leg never filled when the Trade ends | "Not entered" | T10.18 | Q10 |
 
 W198, W199, W200, W201 and W202 were the criteria, hedge and Deviation words of the first draft; they are not reused. The hedge and Deviation words return with D10.5.
 
@@ -203,6 +204,8 @@ Marks used by the cases: S-BCS's legs on Fri Dec 11 at $5.50 and $1.20 (spread $
 D10 does not:
 - record exercise, assignment or a Roll (D20 and later); an in-the-money expiration keeps D9.5's "record later" (Settle Later);
 - record one Position Change across two Trades (`MultipleTrades` stays uninstalled);
+- plan a leg by selection criteria (out of the product, decision 156);
+- record an unplanned hedge or a fill in another contract than its leg's, or derive the Planned-Leg Terms and Unplanned Exposure Deviations (D10.5);
 - seed any Strategy beyond the seven in the Reference Catalog (no calendar, butterfly or ratio spread);
 - change the pricing provider, Provisional Prices or the Marks precedence (D11);
 - add Journal forms, or Performance Analysis by Strategy;
@@ -239,7 +242,7 @@ Levels are decision 122's: Full, Standard, Light. "Outside `src/ui/`" says wheth
 | T10.15 | Trade Views: units entered, the `Structure` summary with its label, the due list | Full | yes | T10.8, T10.11, T10.12 | Q1, Q2 |
 | T10.16 | The Plan form for a spread | Full | no | T10.4, T10.7 | Q9 |
 | T10.17 | The entry and exit form for several legs | Full | no | T10.9, T10.16 | — |
-| T10.18 | Trade Detail for a spread | Full | no | T10.15 | Q1, Q2 |
+| T10.18 | Trade Detail for a spread | Full | no | T10.15 | Q1, Q2, Q10 |
 | T10.19 | The Open and Closed lists for a spread | Standard | no | T10.15 | Q1, Q2 |
 | T10.20 | The Review card and Marks step for a spread | Full | no | T10.13, T10.15 | — |
 | T10.21 | The expiration block for several contracts | Full | no | T10.13, T10.20 | Q2 |
@@ -385,6 +388,7 @@ Files: `src/domain/trade-analysis/evaluate.ts` (`:360`, conditions, headline), `
 7. it should keep realized-to-date P&L a Value after a partial exit while a remaining leg's Mark is Missing (AC-CALC-002's fixture)
 8. it should never put a fill price, a zero or an older Mark in place of a Missing leg Mark
 9. it should give the attention inputs from every held Instrument, not the first one
+10. it should give the value at expiration at the Underlying's Mark (`expirationValueAtUnderlyingClose`) from every held contract: S-IC +$140 at BRIX $96.00 and +$40 at $89.00 (the Payoff drawer's marker, T10.28)
 
 ### T10.12 — Several contracts expire in one Position Change (Full)
 
@@ -463,6 +467,7 @@ Files: `src/ui/screens/trade-detail/words.ts` (`:25`, `:44`, `:50` `storedQuanti
 8. it should show the provisional figures for the spread when "Get latest prices" gives every leg a price, and the last Marks' figures when one leg has none (screen state: the hour before the close)
 9. it should keep the page as it is in a read-only Workspace (no Record or Edit) and after a failed re-read (screen states)
 10. it should lay out the legs at 375 wide
+11. it should show S-NE's call legs "Not entered" in the Plan and risk drawer (`drawers/plan-risk.props.ts`, its fulfillment words), each with its Entry Size shortfall under Deviations (W205, Q10)
 
 ### T10.19 — The Open and Closed lists for a spread (Standard)
 
@@ -816,7 +821,7 @@ Worked Trade, S-PMCC: bought the Jan 21 '28 $80 Call at $25.00, sold the Dec 18 
 **Answered 2026-12-06: the pricing model On, with the chart exact as soon as the short call's session ends** (mockup `prototypes/payoff/diagonal.html`). Recorded by decision 156 with the agreement. ADR 0007 is relaxed for the Current payoff only: spec change items 6, 7 and 8, new task T10.32.1, T10.36 rewritten, W188 reworded.
 - While the legs expire on different dates, the Current payoff is an Estimate at the nearest expiration date: the later leg priced with Black-Scholes at the volatility read back from its own latest Mark. It is labelled, drawn unlike an exact curve, and read by no exact figure (P&L, risk, reward, the meter, conditions, Deviations, reports, stored facts).
 - Once the short call's session has ended out of the money at BRIX's Mark, the chart counts that call at zero before its Expiration is recorded, and is exact.
-- **Added at the user's request, 2026-12-06:** the Payoff drawer no longer goes blank once a Trade is Closed (sold out, or every contract's Expiration recorded). It draws the final P&L as a flat line, with each leg's realized result under it (T10.29, W204; mockup date 9). It is drawn from the realized P&L, so Trade Analysis's Current payoff stays Not Applicable when flat and no spec text changes. Left out: the mockup's dashed line of what was held before the sale and the sale's diamond.
+- **Added at the user's request, 2026-12-06:** the Payoff drawer no longer shows only the Planned curve and "no open position" once a Trade is Closed (sold out, or every contract's Expiration recorded). It draws the final P&L as a flat line, with each leg's realized result under it (T10.29, W204; mockup date 9). It is drawn from the realized P&L, so Trade Analysis's Current payoff stays Not Applicable when flat and no spec text changes. Left out: the mockup's dashed line of what was held before the sale and the sale's diamond.
 - Defaults recorded with the answer, for the user to confirm at the agreement: the Planned payoff stays Unavailable (a Plan's figures are fixed at confirmation, and an unfilled contract has no Mark to read a volatility from), so A379 and T10.32 case 3 stand; Worst case stays exact (every contract worthless, −$2,400); the Now box's Max reward shows words, not an estimate; with no volatility to read (a missing Mark, or none fits), the chart is Unavailable with that reason.
 
 Shapes T10.32.1, T10.36.
@@ -848,12 +853,14 @@ Shapes T10.37.
 
 The user re-cut the parts on 2026-12-06 (section 1.5): A, the verticals and the Iron Condor (29 tasks); B, the payoff chart through one expiration date (4); C, the PMCC and the Covered Call, then the tail (16). One thing found since: the Payoff drawer draws whatever curve Trade Analysis gives it. So once Part A's payoff calculation (T10.6) and Trade Views (T10.15) are in, Trade Detail already shows a spread's chart, with no Part B code.
 
-Worked Trade, S-IC at the end of Part A: Trade Detail's Payoff drawer draws the Planned curve (−$360 below $85 and above $115, +$140 from $90 to $110) and the Current one, with BRIX's latest Mark on it. On Fri Dec 18, with BRIX's Mark at $96.00, it still draws them, $96.00 marked at +$140. Once the four Expirations are recorded, the drawer shows the Planned curve and "nothing held", as a Closed single-leg Trade does today.
+Worked Trade, S-IC at the end of Part A: Trade Detail's Payoff drawer draws the Planned curve (−$360 below $85 and above $115, +$140 from $90 to $110) and the Current one, with BRIX's latest Mark on it. On Fri Dec 18, with BRIX's Mark at $96.00, it still draws them, $96.00 marked at +$140. Once the four Expirations are recorded, the drawer shows the Planned curve and the Current one Not Applicable ("no open position"), as a Closed single-leg Trade does today.
 - (a) **Keep B as its own part** (as drafted): B tests the chart through the expiration date (T10.28, whose cases may pass on their first run, each then checked by mutation) and adds the final result (T10.29), then its own light gate (a full suite run and a browser critic).
 - (b) Fold B's two tasks into A, just before A's suites: one gate fewer, and A ends with the chart right through expiration and after. 31 tasks before A's gate.
 - (c) Move the chart's tests (T10.28) into A's Trade Detail task and keep only the final result as B.
 
 Recommended: (b). B's only new code is the final result, and a gate for two screen tasks costs a full run and a critic for little. Either way nothing else changes.
+
+A default recorded with this question, for the user to confirm: a spread whose legs all expire on one date keeps its curves after that session, until the Expirations are recorded, as a single option does today; the final result shows once they are. Spec change items 6 and 7 now say so (the rule that counts an out-of-the-money contract at zero after its session applies only while legs expire on different dates). The other reading, closer to Q5's answer: show the final result as soon as the session ends with every contract out of the money.
 
 Shapes T10.28, T10.29, T10.30, T10.31.
 
@@ -877,13 +884,13 @@ Shapes T10.5, T10.7, T10.16, T10.32.
 
 ### Q10. An untouched leg when the Trade ends (Not Entered)
 
-Entry Size has been a Deviation since D6: a leg filled above its plan is Entry Size excess, one filled below it when the entry window closes is a shortfall. A spread adds a leg that was never filled at all. The specs call that leg Not Entered, with an Entry Size shortfall of the whole planned quantity. The user's decision moves the Planned-Leg Terms and Unplanned Exposure Deviations to D10.5; this asks whether Not Entered goes with them.
+Entry Size is a Deviation the app records today: a leg filled above its plan is Entry Size excess, and one still below it when the entry window closes is a shortfall. Trade Detail's Plan and risk drawer lists each Planned Leg's fulfillment ("Unfilled", "Partially filled", "Filled as planned") and, under it, each Deviation. A spread adds a leg that was never filled at all. The specs call that leg Not Entered, with an Entry Size shortfall of its whole planned quantity. The user's decision moves the Planned-Leg Terms and Unplanned Exposure Deviations to D10.5; this asks whether Not Entered goes with them.
 
 Worked Trade, S-NE: you plan S-IC (Buy 1 $85 Put, Sell 1 $90 Put, Sell 1 $110 Call, Buy 1 $115 Call, all Dec 18). Mon Dec 7 you sell the put side for $0.70. Wed Dec 9 BRIX has fallen; you buy the put side back for $1.50 and never sell the call side. The Trade is Closed.
-- (a) **Keep it in D10** (recommended): the two call legs read "Not entered", each with an Entry Size shortfall of 1, as a single leg filled short reads today. It needs one small stored change (a shortfall with nothing entered, A388) inside schema 9, and T10.10 case 9.
-- (b) Move it to D10.5: in D10 the call legs read "Unfilled" on a Closed Trade, with no Deviation, until D10.5. A Closed Trade saying a leg is still waiting to be filled is wrong, so D10 would need a stopgap to hide it.
+- (a) **Keep it in D10** (recommended): the Plan and risk drawer reads "$110 Call: Not entered" and "$115 Call: Not entered" (W205), and lists an Entry Size shortfall of 1 for each under Deviations, as a single leg left short reads today. It needs one small stored change inside schema 9 (a shortfall with nothing entered, A388), T10.10 case 9 and T10.18 case 11.
+- (b) Move it to D10.5: until then the drawer reads "$110 Call: Unfilled" on a Closed Trade, with no Deviation, as if the leg were still waiting to be filled.
 
-Shapes T10.3, T10.10.
+Shapes T10.3, T10.10, T10.18.
 
 ## 12. Acceptance matrix rows
 
