@@ -90,8 +90,8 @@ The task graph has 59 tasks. It holds a schema change that reaches every layer (
 
 | Part | Stories | Tasks | Ends with |
 |---|---|---|---|
-| **A. Spreads on one expiration** | 1, 2 (the verticals and the Iron Condor) | T10.1, T10.2, T10.3, T10.3.1, T10.3.2, T10.4, T10.5, T10.6, T10.7, T10.8, T10.9, T10.10, T10.11, T10.12, T10.13, T10.14, T10.15, T10.16, T10.17, T10.18, T10.18.1, T10.19, T10.20, T10.21, T10.22, T10.23, T10.24, T10.25, T10.26, T10.27 (29) | A light gate: the cumulative suites and a browser critic. |
-| **B. Two expirations, and stock with a call** | 1, 2 (the PMCC and the Covered Call) | T10.28, T10.28.1, T10.29, T10.30, T10.31, T10.32, T10.33, T10.34, T10.35, T10.36, T10.37, T10.38, T10.39 (12) | A light gate. |
+| **A. Spreads on one expiration** | 1, 2 (the verticals and the Iron Condor) | T10.1, T10.2, T10.3, T10.3.1, T10.3.2, T10.4, T10.5, T10.6, T10.7, T10.8, T10.9, T10.10, T10.11, T10.12, T10.13, T10.14, T10.15, T10.16, T10.17, T10.18, T10.18.1, T10.19, T10.20, T10.21, T10.22, T10.23, T10.24, T10.25, T10.26, T10.27 (30) | A light gate: the cumulative suites and a browser critic. |
+| **B. Two expirations, and stock with a call** | 1, 2 (the PMCC and the Covered Call) | T10.28, T10.28.1, T10.29, T10.30, T10.31, T10.32, T10.33, T10.34, T10.35, T10.36, T10.37, T10.38, T10.39 (13) | A light gate. |
 | **C. Plans by rules, unplanned hedges, and the Deviations** | 3 | T10.40, T10.41, T10.42, T10.43, T10.44, T10.45, T10.46, T10.47, T10.48, T10.49, T10.50, T10.51, T10.52, T10.53, T10.54, T10.55 (16) | The full gate: fixtures frozen, capacity, benchmark, critic. |
 
 **Why these seams.** Each part ends with a set of Strategies the trader can use from Plan to expiration.
