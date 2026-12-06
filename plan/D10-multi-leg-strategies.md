@@ -2,7 +2,7 @@
 
 Definition: `plan/implementation-plan.md`, "D10 — Multi-leg option Strategies" (decisions 48, 89, 124, 142, 147 to 155). Sources: the user's settled points in `plan/D10-drafting-handoff.md` (section 4), the D10 prefactor's breakdown and final report (tag `claude-opus-5.5-d10p`), the user's review of it (`evidence/D10P/user-review.md`, 2026-12-06), and the proposed spec changes (`plan/D10-spec-changes.md`). Drafted on `claude-opus-5.5` at `de5a6138`, after plan revision 148.
 
-Status: **Draft, not agreed.** Section 11's questions are asked one at a time: Q1, Q2, Q3, Q4, Q5, Q5.1, Q6 and Q7 are answered; Q8 is settled by the user's scope decision; Q7.1, Q9 and Q10 are open. Numbering continues from the D10 prefactor and D11: P197, A375, W188, and decision 156; the next plan revision is 149.
+Status: **Draft, not agreed.** Section 11's questions are asked one at a time: Q1, Q2, Q3, Q4, Q5, Q5.1, Q6, Q7 and Q7.1 are answered; Q8 is settled by the user's scope decision; Q9 and Q10 are open. Numbering continues from the D10 prefactor and D11: P197, A375, W188, and decision 156; the next plan revision is 149.
 
 **The user's scope decisions, 2026-12-06** (to be recorded by decision 156; this breakdown is drafted to them):
 - **Plans by selection criteria are out of scope** for the product. They were never discussed when the scope was settled and aren't needed; every Planned Leg names its exact contract. Spec change items 1, 2, 3, 9, 10, 11 and 12 remove them, with `Not Verifiable`; story 3's criteria and AC-PLAN-001's "objective selection criteria complete it in D10" leave the plan.
@@ -854,6 +854,8 @@ Shapes T10.24, T10.25.
 Follows from Q5 and Q7. Worked Trade, S-IC on Fri Dec 18: the session ends with BRIX's Mark at $96.00, so all four contracts are out of the money; you haven't recorded the Expiration yet.
 - (a) **Keep the curves until the Expirations are recorded** (recommended), as a single option does today: the Planned and Current curves with $96.00 marked at +$140. Recording the Expiration turns the drawer to the final result, "Final P&L +$140". Spec change items 6 and 7 are written this way (the rule that counts an out-of-the-money contract at zero after its session applies only while legs expire on different dates).
 - (b) Show the final result as soon as the session ends with every contract out of the money, as the PMCC's chart turns exact then (Q5): "Final P&L +$140" before anything is recorded. Had one contract ended in the money, the curves would stay until its outcome is recorded.
+
+**Answered 2026-12-06: (a)**, keep the curves until the Expirations are recorded; recorded by decision 156 with the agreement. Spec change items 6 and 7 stand as written.
 
 Shapes T10.24, spec change items 6 and 7.
 
