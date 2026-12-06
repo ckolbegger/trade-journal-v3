@@ -662,3 +662,19 @@ Q7 answered (a) on 2026-12-05: decision 154, revision 147, A374; audit rows 1 to
 ### Browser critics
 
 Brief: `critic-brief.md` (2026-10-24 helpers rule) with D10P's flows (section 5, item 3), helpers and not-defects list, saved as `test-results/critic-d10p-<n>/brief.md`.
+
+A first critic-1 start found no brief: it had been written under `test-results/`, which the full run's Playwright cleared. It did no review (29,927 tokens, 8 tool calls, 13 s) and is not counted as a critic. Briefs are kept in the session scratchpad from here on; the critic's own scratch files stay under `test-results/critic-d10p-<n>/`.
+
+| Critic | Gate | Tokens | Tool calls | Duration | Brief version | Defects |
+|---|---|---|---|---|---|---|
+| critic-1 | T10P.23 | 274,038 | 243 | 25 min 9 s | critic-brief.md (2026-10-24 helpers rule), D10P (section 5's flows, helpers and not-defects list; the session scratchpad's `critic-d10p-1-brief.md`) | none |
+
+**Critic-1** (`evidence/D10P/critic-1.md`, at `61dd7a32`): every flow PASS at 1280, 375 and 320 wide, no defects. It also compared the screens of flow 5 with a build of `claude-opus-5.5-d11` (served on 5175 under the lock): every difference is one of the four planned changes, O2 (a) or A370. **The gate closes on critic-1** (`critic-brief.md`: a critic with no defects closes the gate; the full run before it stands).
+
+Its minor observations (not defects), with the main session's reading:
+1. The acknowledged-unavailable note under the Marks table names the valuation date (Wed Oct 14) where the acknowledgment was for Tue Oct 13. Same at `claude-opus-5.5-d11`: tech debt.
+2. DEF's Open row at Wed 10:00 provisional repeats its figure ("+$99.00 · +0.50R Mon Oct 12 close +$99.00 · +0.50R · provisional"), with "close" for a Mark. Same at the tag: tech debt.
+3. Two journal cards at the same time (a closing sale's Position Change Reflection and its owed Close Review, both 11:00) swap order between runs. Same at the tag: tech debt.
+4. The Settlement Due panel beside the P&L figure "$248.70" on Fri 16:40 after Friday's Marks are saved: T10P.21's planned change (valued at Friday's Marks), not a defect.
+5. The Open list's "Prices at" line shows the latest of the rows' times: D11's rule (T11.36-B6), unchanged (`TradeList.tsx`, the `.sort().at(-1)` listed at T10P.18).
+6. Not run by the critic: T10P.19's case for an Open row that held nothing at the earlier close (no such Trade can be recorded today, decision 149; `since-line.test.ts:141`), and axe on the since-line and Open-order screens (the D10P specs for those screens don't run axe; AC-UI-002 names the meter screens).
