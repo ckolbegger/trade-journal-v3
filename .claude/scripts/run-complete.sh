@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # Checks that a cumulative run's stage files are all finished.
 # Usage: run-complete.sh <evidence-dir> <label>
-# A full-tier run has eight files (unit, integration, browser-1, browser-2, browser-3, browser-4, browser-5, checks); a task-tier
-# run, or a run made before decision 98's revision 65, has four (unit, integration, browser, checks).
-# The tier is read from the files: if any of browser-1, browser-2, browser-3, browser-4 or browser-5 exists, all five are required;
-# otherwise the single browser file is. A run is a lane tier (decision 111), needing three files
+# A full-tier or task-tier run has four files (checks, unit, integration, browser). A full-tier run made while the browser
+# tier ran as five stages has eight (unit, integration, browser-1, browser-2, browser-3, browser-4, browser-5, checks): if any of
+# those five files exists, all five are required; otherwise the single browser file is. A run is a lane tier (decision 111), needing three files
 # (unit, integration, checks), only when it has the marker file <label>-lane.txt that full-suite.sh's
 # lane stage writes and no browser file; a run with neither is judged as the task tier, so its missing
 # browser file is named. Prints one line per stage and exits 0 only when every

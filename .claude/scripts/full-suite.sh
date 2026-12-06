@@ -1,49 +1,42 @@
 #!/bin/bash
 # Runs the complete cumulative suite and writes the full outputs as evidence.
-# Usage: .claude/scripts/full-suite.sh <evidence-dir> <label> [unit|integration|browser-1|browser-2|browser-3|browser-4|browser-5|browser-task|checks|lane]
-#        .claude/scripts/full-suite.sh <evidence-dir> <label> browser-auto <base>
-#   e.g. .claude/scripts/full-suite.sh evidence/D02 t2.5-recordPositionChange browser-1
-# With a stage, runs only that stage, so each stage fits in one foreground Bash call
-# (the whole suite takes longer than the Bash tool's 10-minute limit). Without one,
-# runs all eight in order (unit, integration, browser-1, browser-2, browser-3, browser-4, browser-5, checks), the full browser tier.
-# Browser tiers (decisions P55 and 98):
-#   browser-1     a third of the full tier: npm run test:e2e:1 (e2e/d1, d2, d4), writing <label>-browser-1.txt.
-#   browser-2     the next third: npm run test:e2e:2 (e2e/d5, d5r, d6, d7p, d7), writing <label>-browser-2.txt.
-#   browser-3     npm run test:e2e:3 (e2e/d8p, d8, which also matches d8r), writing <label>-browser-3.txt.
-#   browser-4     npm run test:e2e:4 (e2e/d9, which also matches d9ar), writing <label>-browser-4.txt.
-#   browser-5     the newest folders: npm run test:e2e:5 (e2e/d11, e2e/d10p; later deliverables join it),
-#                 writing <label>-browser-5.txt (decision 119's rule: a stage above 8 minutes splits).
-#                 The five run one after the other (all use port 5175); a plain `browser` stage no longer exists.
-#   browser-task  the task tier: the @every-task tests over the test:e2e:1, :2, :3, :4 and :5 folders, then the
-#                 current deliverable's own e2e folder when it exists (derived from the
-#                 evidence folder, e.g. evidence/D06 -> e2e/d6; TJ_E2E_CURRENT overrides it).
-#                 Both playwright calls write to the one browser file, each ending in its
-#                 own EXIT line, and the summary adds up their counts.
-#   browser-auto  picks the full tier when `git diff --name-only <base> HEAD` touches a path
-#                 on P55's list, the task tier otherwise; prints the tier and why.
-#                 Task tier: runs it (one call, writing <label>-browser.txt).
-#                 Full tier: runs nothing. It prints "browser tier: full (...)" and "next: run
-#                 stages browser-1, browser-2, browser-3, browser-4 and browser-5", and the caller makes those five calls.
+# Usage: .claude/scripts/full-suite.sh <evidence-dir> <label> [task|lane|checks|unit|integration|browser|browser-task]
+#        .claude/scripts/full-suite.sh <evidence-dir> <label> auto|browser-auto <base>
+#   e.g. .claude/scripts/full-suite.sh evidence/D02 t2.5-recordPositionChange auto 1a2b3c4
+# A whole run (no stage, task, auto or lane) goes in three steps, in one call (about 4.5 minutes for the full tier):
+#   1. checks: the release builds the checks read (npm run build, npm run build:releases), then every check at once.
+#      A failed check (or build) ends the run there: the later steps' files say they were not run and end in EXIT 1.
+#   2. unit and integration, side by side.
+#   3. the browser stage of the run's tier (none for lane).
+# Whole runs:
+#   (none)   the full browser tier: every e2e folder in one Playwright run (npm run test:e2e), writing <label>-browser.txt.
+#   task     the task tier (browser-task, below).
+#   auto     picks the tier as browser-auto does, then runs it.
+#   lane     the lane tier (decision 111): checks, unit and integration, no browser, in the current root (a lane
+#            worktree), writing the marker <label>-lane.txt ("TIER lane") that run-complete.sh needs to judge the run.
+# Single stages, for a rerun (each writes its own file and nothing else):
+#   checks, unit, integration, browser (the full tier), browser-task, browser-auto <base>.
+#   browser-task  the @every-task tests over the test:e2e folders, then the current deliverable's own e2e folder when
+#                 it exists (derived from the evidence folder, e.g. evidence/D06 -> e2e/d6; TJ_E2E_CURRENT overrides it).
+#                 Both playwright calls write to the one browser file, each ending in its own EXIT line, and the summary
+#                 adds up their counts.
+#   browser-auto  runs the full tier when `git diff --name-only <base> HEAD` touches a path on P55's list, the task tier
+#                 otherwise; prints the tier and why, then runs it (one call, writing <label>-browser.txt).
 # Unit-test files (*.test.ts, *.test.tsx) never pick the full tier.
 # Read-only queries (print and exit; nothing runs and no evidence is written):
 #   .claude/scripts/full-suite.sh --current-folder <evidence-dir>   the derived e2e folder
 #   .claude/scripts/full-suite.sh --choose-tier <base>              "task" or "full: <path>"
 # A trailing /suite-runs on <evidence-dir> is ignored, so it is never doubled.
-# Writes <evidence-dir>/suite-runs/<label>-{unit,integration,browser-1,browser-2,browser-3,browser-4,browser-5,checks}.txt
-# (full tier) or <label>-{unit,integration,browser,checks}.txt (task tier)
-# and prints a short summary. Exits non-zero if any command failed.
-# Lane tier (decision 111): `<evidence-dir> <label> lane` runs the unit, integration and checks
-#   stages, no browser, in the current root (a lane worktree), writing <label>-{unit,integration,checks}.txt
-#   and the marker <label>-lane.txt ("TIER lane"), which run-complete.sh needs to judge the run as a lane tier.
-# Every browser command runs inside .claude/scripts/with-browser-lock.sh, which serializes all
-#   users of port 5175 (the test servers, the tj-release cache and the CDP ports 9341 and 9342).
+# Writes <evidence-dir>/suite-runs/<label>-{checks,unit,integration,browser}.txt and prints a short summary. Exits non-zero
+# if any command failed. The five browser stages (browser-1 to browser-5) are gone: one Playwright run takes about 3.5 minutes.
+# Every browser command runs inside .claude/scripts/with-browser-lock.sh, which serializes all users of port 5175.
 set -u
 lock="$(cd "$(dirname "$0")" && pwd)/with-browser-lock.sh"
 cd "$(git rev-parse --show-toplevel)" || exit 2
 
 usage() {
-  echo "usage: $0 <evidence-dir> <label> [unit|integration|browser-1|browser-2|browser-3|browser-4|browser-5|browser-task|checks|lane]" >&2
-  echo "       $0 <evidence-dir> <label> browser-auto <base>" >&2
+  echo "usage: $0 <evidence-dir> <label> [task|lane|checks|unit|integration|browser|browser-task]" >&2
+  echo "       $0 <evidence-dir> <label> auto|browser-auto <base>" >&2
   echo "       $0 --current-folder <evidence-dir>" >&2
   echo "       $0 --choose-tier <base>" >&2
   exit 2
@@ -80,13 +73,13 @@ case "${1:-}" in
   --choose-tier) [[ $# -eq 2 ]] || usage; choose_tier "$2"; exit $? ;;
 esac
 
-[[ $# -eq 2 || $# -eq 3 || ( $# -eq 4 && "${3:-}" == browser-auto ) ]] || usage
+[[ $# -eq 2 || $# -eq 3 || ( $# -eq 4 && ( "${3:-}" == browser-auto || "${3:-}" == auto ) ) ]] || usage
 stage=${3:-}
 case "$stage" in
-  ''|unit|integration|browser-1|browser-2|browser-3|browser-4|browser-5|browser-task|checks|lane) [[ $# -le 3 ]] || usage ;;
-  browser-auto) [[ $# -eq 4 ]] || usage ;;
-  browser) echo "the stage browser no longer exists (decision 98, revision 65): run the full browser tier as five calls, browser-1, browser-2, browser-3, browser-4 and then browser-5" >&2; exit 2 ;;
-  *) echo "unknown stage: $stage (expected unit, integration, browser-1, browser-2, browser-3, browser-4, browser-5, browser-task, browser-auto, checks or lane)" >&2; exit 2 ;;
+  ''|task|lane|checks|unit|integration|browser|browser-task) [[ $# -le 3 ]] || usage ;;
+  auto|browser-auto) [[ $# -eq 4 ]] || usage ;;
+  browser-[1-5]) echo "the stage $stage no longer exists: the full browser tier is one stage, browser" >&2; exit 2 ;;
+  *) echo "unknown stage: $stage (expected task, auto, lane, checks, unit, integration, browser, browser-task or browser-auto)" >&2; exit 2 ;;
 esac
 # Accept evidence/D02, evidence/D02/, or evidence/D02/suite-runs alike.
 dir=${1%/}
@@ -104,12 +97,10 @@ echo "date: $(date '+%Y-%m-%d %H:%M %Z')"
 # Evidence and plan files are left out: the main session commits a task's evidence (and its Progress row) once, at its end.
 echo "commit: $(git rev-parse --short HEAD)$( [[ -n $(git status --porcelain -- . ':!evidence' ':!plan') ]] && echo ' + uncommitted changes')"
 
-want() { [[ -z "$stage" || "$stage" == "$1" || ( "$stage" == lane && "$1" != browser-* ) ]]; }
-
-suite() { # name, command; the browser stages run inside the browser lock
-  want "$1" || return 0
+# suite <name> <command>: runs one command into <label>-<name>.txt (the browser stage inside the browser lock).
+suite() {
   local file="$out/$label-$1.txt" wrap=()
-  [[ "$1" == browser-* ]] && wrap=("$lock")
+  [[ "$1" == browser ]] && wrap=("$lock")
   : >"$file"
   ${wrap[@]+"${wrap[@]}"} bash -c "$2" >"$file" 2>&1
   local ec=$?
@@ -119,10 +110,62 @@ suite() { # name, command; the browser stages run inside the browser lock
   grep -E "$summary" "$file" | tail -4
 }
 
+# not_run <name>...: the file of a step a failed check stopped, so the run is finished and failed, not cut off.
+not_run() {
+  local name
+  for name in "$@"; do
+    printf 'not run: a check failed (see %s)\nEXIT 1\n' "$label-checks.txt" >"$out/$label-$name.txt"
+    echo "== $name: not run, a check failed"
+  done
+}
+
+# The builds the checks read first, one after the other (npm run build, itself a check, writes the dist/ that verify:release and
+# verify:no-fault-hooks read; npm run build:releases the dist-releases/ that verify:releases reads), then every other check at once.
+# The file lists them in this order, each "$ <command>" then its output and EXIT.
+checks_step() {
+  local file="$out/$label-checks.txt" tmp i ec passed=0 builds_ok=1 c
+  local builds=("npm run build" "npm run build:releases") checks=("npm run typecheck" "npx tsc6 --noEmit" "npm run lint" "npm run lint:deps")
+  while read -r c; do checks+=("npm run $c"); done < <(node -p 'Object.keys(require("./package.json").scripts).filter(k => k.startsWith("verify:")).join("\n")')
+  : >"$file"
+  echo "== checks -> $file"
+  for c in "${builds[@]}"; do
+    echo "\$ $c" >>"$file"
+    bash -c "$c" >>"$file" 2>&1
+    ec=$?
+    echo "EXIT $ec" >>"$file"
+    if (( ec != 0 )); then builds_ok=0; echo "FAILED: $c (exit $ec)"; elif [[ "$c" == "npm run build" ]]; then passed=1; fi
+  done
+  if (( builds_ok == 0 )); then failed=1; checks_failed=1; echo "the checks did not run: a build failed"; return; fi
+  tmp=$(mktemp -d)
+  for i in "${!checks[@]}"; do (bash -c "${checks[$i]}" >"$tmp/$i.log" 2>&1; echo $? >"$tmp/$i.exit") & done
+  wait
+  for i in "${!checks[@]}"; do
+    ec=$(cat "$tmp/$i.exit")
+    { echo "\$ ${checks[$i]}"; cat "$tmp/$i.log"; echo "EXIT $ec"; } >>"$file"
+    if (( ec == 0 )); then passed=$((passed + 1)); else failed=1; checks_failed=1; echo "FAILED: ${checks[$i]} (exit $ec)"; fi
+  done
+  rm -rf "$tmp"
+  echo "$passed of $((${#checks[@]} + 1)) exit 0 (npm run build, then npm run build:releases, then the rest at once): npm run build, $(IFS=,; echo "${checks[*]}" | sed "s/,/, /g")"
+}
+
+# Unit and integration side by side; each one's summary is printed once both have finished.
+unit_and_integration() {
+  local tmp up ip
+  tmp=$(mktemp -d)
+  (failed=0; suite unit 'npx vitest run --project unit --reporter=verbose' >"$tmp/unit"; exit $failed) &
+  up=$!
+  (failed=0; suite integration 'npx vitest run tests/integration --reporter=verbose' >"$tmp/integration"; exit $failed) &
+  ip=$!
+  wait $up || failed=1
+  wait $ip || failed=1
+  cat "$tmp/unit" "$tmp/integration"
+  rm -rf "$tmp"
+}
+
 browser_task() {
   local file="$out/$label-browser.txt" folders current cmd1 cmd2="" ec1 ec2=0
-  read -ra folders < <(node -p 'const s = require("./package.json").scripts; [s["test:e2e:1"], s["test:e2e:2"], s["test:e2e:3"], s["test:e2e:4"], s["test:e2e:5"]].join(" ").split(/\s+/).filter(t => /^e2e\//.test(t)).join(" ")')
-  (( ${#folders[@]} > 0 )) || { echo "no e2e folders found in the test:e2e:1 to test:e2e:5 scripts" >&2; exit 2; }
+  read -ra folders < <(node -p 'String(require("./package.json").scripts?.["test:e2e"] ?? "").split(/\s+/).filter(t => /^e2e\//.test(t)).join(" ")')
+  (( ${#folders[@]} > 0 )) || { echo "no e2e folders found in the test:e2e script" >&2; exit 2; }
   current=${TJ_E2E_CURRENT:-}
   if [[ -z "$current" ]]; then current=$(current_folder "$dir") || exit 2; fi
   cmd1="npm run build:faults && npm run build:releases && npx playwright test ${folders[*]} --grep @every-task"
@@ -145,44 +188,43 @@ browser_task() {
        END { for (k in t) printf "  %d %s\n", t[k], k }' "$file" | sort -k2
 }
 
+browser_full() { suite browser 'npm run test:e2e'; }
+
+# The tier browser-auto picks for <base>, then that tier's run.
+browser_auto() {
+  local tier
+  tier=$(choose_tier "$1") || exit 2
+  if [[ "$tier" == task ]]; then
+    echo "browser tier: task (no changed path since $1 is on the full-tier list)"
+    browser_task
+  else
+    echo "browser tier: full (first matching path since $1: ${tier#full: })"
+    browser_full
+  fi
+}
+
+checks_failed=0
 case "$stage" in
+  checks) checks_step ;;
+  unit) suite unit 'npx vitest run --project unit --reporter=verbose' ;;
+  integration) suite integration 'npx vitest run tests/integration --reporter=verbose' ;;
+  browser) browser_full ;;
   browser-task) browser_task ;;
-  browser-auto)
-    tier=$(choose_tier "$4") || exit 2
-    if [[ "$tier" == task ]]; then
-      echo "browser tier: task (no changed path since $4 is on the full-tier list)"
-      browser_task
-    else
-      echo "browser tier: full (first matching path since $4: ${tier#full: })"
-      echo "next: run stages browser-1, browser-2, browser-3, browser-4 and browser-5, one after the other (nothing ran here)"
+  browser-auto) browser_auto "$4" ;;
+  *)
+    checks_step
+    if (( checks_failed )); then
+      not_run unit integration
+      [[ "$stage" == lane ]] || not_run browser
+      exit 1
     fi
+    unit_and_integration
+    case "$stage" in
+      '') browser_full ;;
+      task) browser_task ;;
+      auto) browser_auto "$4" ;;
+    esac
     ;;
 esac
-
-suite unit 'npx vitest run --project unit --reporter=verbose'
-suite integration 'npx vitest run tests/integration --reporter=verbose'
-suite browser-1 'npm run test:e2e:1'
-suite browser-2 'npm run test:e2e:2'
-suite browser-3 'npm run test:e2e:3'
-suite browser-4 'npm run test:e2e:4'
-suite browser-5 'npm run test:e2e:5'
-
-want checks || exit $failed
-
-checks=("npm run typecheck" "npx tsc6 --noEmit" "npm run lint" "npm run lint:deps" "npm run build")
-while read -r s; do checks+=("npm run $s"); done < <(node -p 'Object.keys(require("./package.json").scripts).filter(k => k.startsWith("verify:")).join("\n")')
-
-file="$out/$label-checks.txt"
-: >"$file"
-passed=0
-echo "== checks -> $file"
-for c in "${checks[@]}"; do
-  echo "\$ $c" >>"$file"
-  bash -c "$c" >>"$file" 2>&1
-  ec=$?
-  echo "EXIT $ec" >>"$file"
-  if (( ec == 0 )); then passed=$((passed + 1)); else failed=1; echo "FAILED: $c (exit $ec)"; fi
-done
-echo "$passed of ${#checks[@]} exit 0: $(IFS=,; echo "${checks[*]}" | sed "s/,/, /g")"
 
 exit $failed

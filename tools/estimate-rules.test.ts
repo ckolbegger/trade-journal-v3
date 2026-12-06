@@ -129,5 +129,6 @@ describe('the estimates rule (P121)', () => {
     expect(sources.length).toBeGreaterThan(500);
     const found = sources.flatMap((p) => hits(relative(root, p), readFileSync(p, 'utf8')).map((h) => `${relative(root, p)}:${h.line}`));
     expect(found).toEqual([]);
-  }, 10_000);
+    // It reads every source file: about 7 s, and up to about 13 s while integration runs beside it (decision 155).
+  }, 30_000);
 });
