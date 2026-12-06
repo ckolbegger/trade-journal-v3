@@ -2,7 +2,7 @@
 
 Definition: `plan/implementation-plan.md›, "D10 — Multi-leg option Strategies" (decisions 48, 89, 124, 142, 147 to 155). Sources: the user's settled points in `plan/D10-drafting-handoff.md› (section 4), the D10 prefactor's breakdown and final report (tag `claude-opus-5.5-d10p›), the user's review of it (`evidence/D10P/user-review.md›, 2026-12-06), and the proposed spec changes (`plan/D10-spec-changes.md›). Drafted on `claude-opus-5.5› at `de5a6138›, after plan revision 148.
 
-Status: **Draft, not agreed.** Section 11 has nine questions for the user, asked one at a time; Q1 and Q2 are answered. Numbering continues from the D10 prefactor and D11: P197, A375, W188, and decision 156; the next plan revision is 149.
+Status: **Draft, not agreed.** Section 11 has nine questions for the user, asked one at a time; Q1, Q2, Q3 and Q4 are answered. Numbering continues from the D10 prefactor and D11: P197, A375, W188, and decision 156; the next plan revision is 149.
 
 **Checked against all of `specs/›, 2026-12-06.** Read in full by the drafting session: Trade Analysis, Trade Record, Trade Workflows, Trade Views and Reporting, the Reference Catalog, the glossary, Market Data, the UI contract, Daily Review, the overview, the delivery contract, Performance Analysis, the Journal, Workspace, every ADR, and the acceptance scenarios D10 owns. The README, the planning protocol, the traceability index and the kickoff prompt were swept by keyword.
 
@@ -154,6 +154,7 @@ Proposed, each to be approved by the user with the breakdown. Existing words are
 | W194 | Entry form, under the legs | "Net debit $3.00 a share · $300" / "Net credit $1.40 a share · $140" | T10.17 | — |
 | W195 | Any spread figure missing one leg's Mark | "Needs the $110 Call's Mark for Fri Dec 11." | T10.18, T10.20 | — |
 | W196 | The Replay's main line and readout, for a structure | "Spread value" | T10.22 | Q3 |
+| W203 | The Replay of a spread, its switch and the Legs view's line (Q3, answered) | "Show: Spread | Legs"; "Each leg's Mark; BRIX below. The Stop and Target are on the spread's value, so they aren't drawn here." | T10.22 | Q3 |
 | W197 | Trade Detail, one line per Instrument whose price a figure uses | "Dec 18 $110 Call · held · Mark $1.20 · Fri Dec 11 · fetched" | T10.33 | Q6 |
 | W198 | Plan form, criteria fields of an option row | "Days to expiration", "Strike, % below BRIX's price", "Strike, % above BRIX's price" | T10.46 | Q8 |
 | W199 | Entry form, the leg chooser's last choice | "Unplanned hedge" | T10.47 | — |
@@ -497,8 +498,11 @@ Files: `src/ui/cockpit/replay/plot.props.ts› (`:20›, `:21›, `:47›, `:55�
 3. it should show each leg's Mark, change and Estimates in the readout for the chosen session
 4. it should word each session and the since line for the spread ("Spread value up $1.30 since Mon")
 5. it should word the Actions for the spread ("Hold 1 spread")
-6. it should keep every single-leg Replay as it is
-7. Screen states: the Replay saves nothing (in progress, read-only and re-read don't apply); after a closing sale it ends at the sale; the hour before the close is D11's provisional point, unchanged.
+6. it should keep every single-leg Replay as it is, with no "Show" switch
+7. it should offer "Show: Spread | Legs" on a spread, starting on Spread (W203)
+8. it should draw one line per leg under Legs, with no Stop or Target line and the words saying why, and keep the readout's P&L, conditions and sale measure
+9. it should keep the choice when the trader changes Trade or day, for the session only
+10. Screen states: the Replay saves nothing (in progress, read-only and re-read don't apply); after a closing sale it ends at the sale; the hour before the close is D11's provisional point, unchanged.
 
 ### T10.23 — An exit of a spread: the Plan check, the Action form, the sale's measure (Full)
 
@@ -822,6 +826,8 @@ Worked Trade, S-BCS. Mon Dec 7 bought at a $3.00 debit. Marks: Fri Dec 11 $5.50 
 - (a) **The spread's value is the main line** (recommended), named "Spread value" (W196): $3.00, $4.30, $1.40, with BRIX as the second line. The readout lists each leg's Mark, change and Estimates (one IV per leg). The sale is measured at its net $1.40 a share against the $1.50 Stop (A385). A session missing one leg's Mark is a gap, named.
 - (b) One line per leg plus BRIX: three lines whose difference is what matters, left to the eye.
 
+**Answered 2026-12-06: (a)**, the spread's value as the main line, with a "Show: Spread | Legs" switch: Spread is the default, Legs draws one line per leg without the Stop and Target, the readout keeps the P&L, the conditions and the sale's measure either way, the choice lasts for the session only (nothing stored), and the switch is hidden on a single-leg Trade. Mockup: `prototypes/replay/spreads.html`. Recorded by decision 156 with the agreement.
+
 Shapes T10.14, T10.22, T10.23.
 
 ### Q4. Expiration per contract in the Review
@@ -831,6 +837,8 @@ Today the Review knows "a contract expires today" per Trade: it skips "Worth not
 Worked Trade, S-PMCC on Fri Dec 18: the $110 Call (Dec 18) expires; the $80 Call (Jan 21 '28) does not.
 - (a) **Per contract** (recommended): the grid shows W111 under the $110 Call's row only. A $0.00 typed for the $110 Call is taken without a question; a $0.00 typed for the $80 Call still asks "Worth nothing?" (it is worth about $21). The card reads "Expires today · Marks needed".
 - (b) Per Trade, as today: a $0.00 for the $80 Call would pass unasked.
+
+**Answered 2026-12-06: (a)**, per contract; recorded by decision 156 with the agreement.
 
 Shapes T10.34.
 
