@@ -98,7 +98,7 @@ Asked one at a time (decision 113 as amended by decision 115); the others are qu
 
 ## Q7 (T10P.23): remove the new details no screen reads yet?
 
-**Status:** asked 2026-12-05 (queued behind Q6 until then).
+**Status:** answered 2026-12-05: (a), with the user's request "Please add a note for the deferred items into D10 and D20's plan sections" (confirmed: "yes, (a), add the notes"). Recorded as decision 154, revision 147 (tag `claude-opus-5.5-plan-r147`), A374; notes added to D10's and D20's sections of `implementation-plan.md`. No task.
 
 **Raised by:** the gate's unused-code audit (recorded in `structural.md` under T10P.23).
 
