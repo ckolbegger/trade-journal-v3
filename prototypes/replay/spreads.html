@@ -79,14 +79,17 @@ svg { width: 100%; height: auto; display: block; }
 .target { color: var(--target); font-weight: 650; }
 .note { margin-top: 10px; font-size: 0.82rem; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 8px; }
 .look { margin-top: 18px; }
+.card { margin-top: 12px; max-width: 760px; }
+.card-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+main > .note { max-width: 760px; }
 .look h2 { font-size: 1rem; }
 .look li { margin: 4px 0; font-size: 0.9rem; max-width: 95ch; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Replay for a spread: (a) the spread's value as the main line, or (b) one line per leg</h1>
-  <p>D10 breakdown, question Q3. The same three spreads, each with a bullish and a bearish series over the 15 sessions Mon Nov 2 to Fri Nov 20, 2026, as in the round 2 replay mockup (ELIX and FENN are round 2's spreads; GRAN is a new short Iron Condor). Move the slider: each chart shows only the sessions up to it.</p>
+  <h1>Replay for a spread, with a switch between the spread and its legs</h1>
+  <p>D10 breakdown, question Q3: (a) the spread's value as the main line, with a switch to (b) one line per leg. The same three spreads, each with a bullish and a bearish series over the 15 sessions Mon Nov 2 to Fri Nov 20, 2026, as in the round 2 replay mockup (ELIX and FENN are round 2's spreads; GRAN is a new short Iron Condor). Move the slider: each chart shows only the sessions up to it.</p>
   <p class="model-flag"><strong>Model, not Marks.</strong> The stock's Marks are written by hand; every option's Mark is priced from them with Black-Scholes (rate 4%, the stated volatility, the real days to expiration), rounded to cents. In the app every Mark is observed and the figures come from Trade Analysis.</p>
   <div class="controls" role="group" aria-label="Choices">
     <span><span class="seg-label">Trade</span><span class="seg" id="trades"></span></span>
@@ -104,30 +107,23 @@ svg { width: 100%; height: auto; display: block; }
   </div>
   <p class="story" id="story"></p>
   <p class="plan" id="plan"></p>
-  <div class="views">
-    <section class="card" aria-labelledby="ha">
-      <h2 id="ha">(a) Spread value is the main line</h2>
-      <p class="sub">One line for what the spread is worth a share, the Plan's Stop and Target on the same scale; the stock below.</p>
-      <div class="legend" id="lega"></div>
-      <div id="charta"></div>
-      <div class="readout" id="reada" aria-live="polite"></div>
-      <p class="note">Needs from Trade Analysis: the spread's value per session (every leg's Mark that session, or none), each leg's Mark, change and Implied Volatility, the sale's net price per share and its measure against the Plan Exit.</p>
-    </section>
-    <section class="card" aria-labelledby="hb">
-      <h2 id="hb">(b) One line per leg</h2>
-      <p class="sub">One line for each leg's Mark; the stock below. The Stop and Target are on the spread's value, which this chart doesn't draw.</p>
-      <div class="legend" id="legb"></div>
-      <div id="chartb"></div>
-      <div class="readout" id="readb" aria-live="polite"></div>
-      <p class="note">Needs the same figures. What the chart can't show: where the spread stands against its Stop and Target, which is the gap between the lines.</p>
-    </section>
-  </div>
+  <section class="card" aria-labelledby="hr">
+    <div class="card-head">
+      <h2 id="hr">Replay</h2>
+      <span><span class="seg-label">Show</span><span class="seg" id="view"></span></span>
+    </div>
+    <p class="sub" id="viewsub"></p>
+    <div class="legend" id="legend"></div>
+    <div id="chart"></div>
+    <div class="readout" id="readout" aria-live="polite"></div>
+  </section>
+  <p class="note">The switch changes only what is drawn: the Stop and Target status, the P&amp;L and the sale's measure stay in the readout either way. The choice is remembered when the trader moves to another Trade or day. Needs from Trade Analysis: the spread's value per session (none when a leg has no Mark), each leg's Mark, change and Implied Volatility, the sale's net price per share and its measure against the Plan Exit.</p>
   <section class="look">
     <h2>What to look for</h2>
     <ul>
-      <li><strong>ELIX, bearish:</strong> the spread crosses its $1.00 Stop on Mon Nov 9 and is sold Tue Nov 10. In (a) the line meets the red rail; in (b) both legs fall and nothing marks the Stop.</li>
-      <li><strong>ELIX, bullish:</strong> Tue Nov 10 has no Mark for the $125 Call. In (a) the spread's line has a gap there and the readout names the missing leg; in (b) only that leg's line breaks.</li>
-      <li><strong>GRAN (Short Iron Condor), bullish:</strong> a short spread's value is what it costs to buy back, so its Stop sits above the line ($2.25) and its Target below ($0.45). Four legs in (b), two of them near zero.</li>
+      <li><strong>ELIX, bearish:</strong> the spread crosses its $1.00 Stop on Mon Nov 9 and is sold Tue Nov 10. Under "Spread" the line meets the red Stop line; switch to "Legs" and both legs fall with nothing marking the Stop.</li>
+      <li><strong>ELIX, bullish:</strong> Tue Nov 10 has no Mark for the $125 Call. Under "Spread" the line has a gap there and the readout names the missing leg; under "Legs" only that leg's line breaks.</li>
+      <li><strong>GRAN (Short Iron Condor), bullish:</strong> a short spread's value is what it costs to buy back, so its Stop sits above the line ($2.25) and its Target below ($0.45). Under "Legs", four lines, two of them near zero.</li>
       <li><strong>FENN, bearish:</strong> the spread climbs to its $1.90 Target on Thu Nov 12 and is sold there; the sale is measured at its net price.</li>
     </ul>
   </section>
@@ -262,7 +258,7 @@ function build(t, key) {
   return { t, s, entry, entryLegs, oneR, reward, rows, exit, crossedAt, reachedAt };
 }
 
-const state = { trade: 'elix', series: 'bear', i: 14 };
+const state = { trade: 'elix', series: 'bear', i: 14, view: 'spread' };
 const COLORS = ['#163b75', '#8a5200', '#6b3fa0', '#1d6b34'];
 let W = 640; const H = 330, L = 56, R = 16, TOP = 14, PH = 190, GAP = 34, UH = 70;
 const xOf = (i) => L + (i * (W - L - R)) / 14;
@@ -322,7 +318,7 @@ function chartB(b, upto) {
   const last = b.exit ? Math.min(upto, b.exit.i) : upto;
   b.t.legs.forEach((l, k) => {
     const pts = b.rows.map((r) => (r.i <= last && r.marks[k] != null ? [xOf(r.i), sc.y(r.marks[k])] : null));
-    const dash = legSide(l, b.t.dir) === 'Short' ? ' stroke-dasharray="7 4"' : '';
+    const dash = legSide(l) === 'Short' ? ' stroke-dasharray="7 4"' : '';
     g += '<path d="' + path(pts) + '" fill="none" stroke="' + COLORS[k] + '" stroke-width="2.5"' + dash + '/>';
     pts.forEach((p) => { if (p) g += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="3" fill="' + COLORS[k] + '"/>'; });
     if (b.exit && upto >= b.exit.i) { const x = xOf(b.exit.i), y = sc.y(b.exit.legs[k]); g += '<rect x="' + (x - 5) + '" y="' + (y - 5) + '" width="10" height="10" transform="rotate(45 ' + x + ' ' + y + ')" fill="' + COLORS[k] + '"/>'; }
@@ -357,7 +353,7 @@ function legTable(b, r, withIv) {
     const m = r.marks[k]; const pm = before ? before.marks[k] : b.entryLegs[k];
     const ch = m == null || pm == null ? '—' : money(cents(m - pm), true);
     const iv = r.iv[k].vol != null ? (r.iv[k].vol * 100).toFixed(1) + '%' : '—';
-    h += '<tr><td>' + legSide(l, b.t.dir) + ' ' + b.t.qty + ' ' + legName(l) + '</td><td>' + (m == null ? 'No Mark' : money(m)) + '</td><td>' + ch + '</td>' + (withIv ? '<td>' + iv + '</td>' : '') + '</tr>';
+    h += '<tr><td>' + legSide(l) + ' ' + b.t.qty + ' ' + legName(l) + '</td><td>' + (m == null ? 'No Mark' : money(m)) + '</td><td>' + ch + '</td>' + (withIv ? '<td>' + iv + '</td>' : '') + '</tr>';
   });
   return h + '</tbody></table>';
 }
@@ -379,7 +375,7 @@ function readB(b, i) {
   const closed = b.exit && i > b.exit.i;
   if (closed) h += '<p>Closed ' + DAY(SESSIONS[b.exit.i]) + '.</p>'; else h += legTable(b, r, true);
   h += pnlLine(b, r) + status(b, i);
-  if (b.exit && i === b.exit.i) h += '<p class="sale">' + b.t.legs.map((l, k) => (legSide(l, b.t.dir) === 'Long' ? 'Sold ' : 'Bought back ') + legName(l) + ' at ' + money(b.exit.legs[k])).join('; ') + '. ' + measure(b) + '</p>';
+  if (b.exit && i === b.exit.i) h += '<p class="sale">' + b.t.legs.map((l, k) => (legSide(l) === 'Long' ? 'Sold ' : 'Bought back ') + legName(l) + ' at ' + money(b.exit.legs[k])).join('; ') + '. ' + measure(b) + '</p>';
   return h;
 }
 
@@ -389,7 +385,7 @@ function seg(el, items, current, onPick, label) {
   el.querySelectorAll('button').forEach((bt) => bt.addEventListener('click', () => onPick(bt.dataset.v)));
 }
 function render() {
-  W = document.getElementById('charta').clientWidth < 500 ? 380 : 640;
+  W = document.getElementById('chart').clientWidth < 500 ? 380 : 640;
   const t = TRADES.find((x) => x.id === state.trade); const b = build(t, state.series);
   seg(document.getElementById('trades'), TRADES.map((x) => [x.id, x.symbol + (x.dir < 0 ? ' (Iron Condor)' : ' (vertical)')]), state.trade, (v) => { state.trade = v; render(); focusPressed('trades'); }, 'Trade');
   seg(document.getElementById('series'), [['bull', 'Bullish'], ['bear', 'Bearish']], state.series, (v) => { state.series = v; render(); focusPressed('series'); }, 'Series');
@@ -397,19 +393,23 @@ function render() {
   document.getElementById('slider').value = state.i;
   document.getElementById('story').textContent = t.name + '. ' + t.series[state.series].story;
   document.getElementById('plan').innerHTML = 'Plan: entry ' + (t.dir > 0 ? 'debit ' : 'credit ') + money(b.entry) + ' a share · Stop ' + money(t.stop) + ' · Target ' + money(t.target) + ' (on the spread\'s value) · 1R ' + dollars(b.oneR).replace('+', '') + ' · reward ' + dollars(b.reward).replace('+', '');
-  document.getElementById('lega').innerHTML = '<span style="--c:#1c1b19">Spread value</span><span class="dash" style="--c:#a3261b">Stop</span><span class="dash" style="--c:#1d6b34">Target</span><span style="--c:#55524b">' + t.symbol + '</span>';
-  document.getElementById('legb').innerHTML = t.legs.map((l, k) => '<span class="' + (legSide(l, t.dir) === 'Short' ? 'dash' : '') + '" style="--c:' + COLORS[k] + '">' + legSide(l, t.dir) + ' ' + legName(l) + '</span>').join('') + '<span style="--c:#55524b">' + t.symbol + '</span>';
-  document.getElementById('charta').innerHTML = chartA(b, state.i);
-  document.getElementById('chartb').innerHTML = chartB(b, state.i);
-  document.getElementById('reada').innerHTML = readA(b, state.i);
-  document.getElementById('readb').innerHTML = readB(b, state.i);
+  seg(document.getElementById('view'), [['spread', 'Spread'], ['legs', 'Legs']], state.view, (v) => { state.view = v; render(); focusPressed('view'); }, 'Show the spread or its legs');
+  const spread = state.view === 'spread';
+  document.getElementById('viewsub').textContent = spread
+    ? 'What the spread is worth a share, with the Plan\'s Stop and Target on the same scale; ' + t.symbol + ' below.'
+    : 'Each leg\'s Mark; ' + t.symbol + ' below. The Stop and Target are on the spread\'s value, so they aren\'t drawn here.';
+  document.getElementById('legend').innerHTML = spread
+    ? '<span style="--c:#1c1b19">Spread value</span><span class="dash" style="--c:#a3261b">Stop</span><span class="dash" style="--c:#1d6b34">Target</span><span style="--c:#55524b">' + t.symbol + '</span>'
+    : t.legs.map((l, k) => '<span class="' + (legSide(l) === 'Short' ? 'dash' : '') + '" style="--c:' + COLORS[k] + '">' + legSide(l) + ' ' + legName(l) + '</span>').join('') + '<span style="--c:#55524b">' + t.symbol + '</span>';
+  document.getElementById('chart').innerHTML = spread ? chartA(b, state.i) : chartB(b, state.i);
+  document.getElementById('readout').innerHTML = spread ? readA(b, state.i) : readB(b, state.i);
 }
 function focusPressed(id) { document.querySelector('#' + id + ' [aria-pressed="true"]').focus(); }
 document.getElementById('slider').addEventListener('input', (e) => { state.i = +e.target.value; render(); });
 document.getElementById('prev').addEventListener('click', () => { state.i = Math.max(0, state.i - 1); render(); });
 document.getElementById('next').addEventListener('click', () => { state.i = Math.min(14, state.i + 1); render(); });
 render();
-let lastW = W; window.addEventListener('resize', () => { const w = document.getElementById('charta').clientWidth < 500 ? 380 : 640; if (w !== lastW) { lastW = w; render(); } });
+let lastW = W; window.addEventListener('resize', () => { const w = document.getElementById('chart').clientWidth < 500 ? 380 : 640; if (w !== lastW) { lastW = w; render(); } });
 </script>
 </body>
 </html>
