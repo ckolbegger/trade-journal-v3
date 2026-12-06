@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Price lines: Trade Detail only, or the Review card too</title>
+<style>
+
+/* The app's own tokens (src/ui/app.css), as in the other prototypes. */
+:root {
+  --ground: #f7f3ea;
+  --card: #ffffff;
+  --ink: #1c1b19;
+  --muted: #55524b;
+  --line: #d9d3c5;
+  --focus: #1f5fbf;
+  --warning-ground: #fff4dd;
+  --warning-line: #b26b00;
+  --stop: #a3261b;
+  --stop-ground: #f7e3e0;
+  --target: #1d6b34;
+  --target-ground: #e2f0e5;
+  --info-ground: #e4edfa;
+  --info-ink: #163b75;
+  --neutral-ground: #ece7da;
+  --tint: #f3efe6;
+  --time: #8a5200;
+  --vol: #6b3fa0;
+  --radius: 14px;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--ink);
+  background: var(--ground);
+  line-height: 1.45;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.num, td, dd { font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; }
+h1, h2, h3, h4 { margin: 0; line-height: 1.2; }
+p { margin: 0; }
+a { color: var(--info-ink); }
+
+
+header, main { max-width: 1180px; margin: 0 auto; padding: 14px 16px; }
+header h1 { font-size: 1.2rem; }
+header p { color: var(--muted); font-size: 0.92rem; max-width: 92ch; margin-top: 6px; }
+.ctl { position: sticky; top: 0; z-index: 5; background: var(--ground); border-bottom: 1px solid var(--line); padding: 8px 0; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--muted); border-radius: 18px; padding: 2px; background: var(--card); }
+.seg button { border: 0; background: none; border-radius: 999px; padding: 6px 12px; cursor: pointer; font: inherit; font-size: 0.88rem; min-height: 36px; }
+.seg button[aria-pressed='true'] { background: var(--ink); color: #fff; }
+.seg-label { font-size: 0.85rem; color: var(--muted); margin-right: 6px; }
+.scene { margin: 10px 0 0; font-size: 0.93rem; max-width: 92ch; }
+.cols { display: grid; grid-template-columns: 1fr; gap: 18px; margin-top: 12px; }
+@media (min-width: 980px) { .cols { grid-template-columns: 1fr 1fr; } }
+.screen { min-width: 0; }
+.screen > h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 6px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; }
+.card h3 { font-size: 1rem; margin-bottom: 8px; }
+.card h4 { font-size: 0.88rem; margin: 10px 0 4px; }
+.tscroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+.src { color: var(--muted); font-size: 0.82rem; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 8px 0 0; font-size: 0.9rem; }
+dt { color: var(--muted); }
+dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.marksline { font-size: 0.9rem; margin: 4px 0 2px; }
+.marksline .chg { color: var(--muted); }
+.nowhead { font-weight: 650; font-size: 0.9rem; }
+ul.prices { list-style: none; padding: 0; margin: 4px 0 0; font-size: 0.88rem; }
+ul.prices li { overflow-wrap: anywhere; padding: 5px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+ul.prices li:first-child { border-top: 0; }
+.needs { color: var(--warning-ink, #8a4b00); }
+.added { outline: 2px dashed #6a4c9c; outline-offset: 4px; border-radius: 6px; position: relative; margin-top: 14px; }
+.added::before { content: 'Added by (b)'; position: absolute; top: -12px; right: 6px; background: #f3eff9; color: #4b3474; font-size: 0.72rem; padding: 0 6px; border-radius: 6px; }
+.count { margin-top: 8px; font-size: 0.85rem; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 8px; }
+.muted { color: var(--muted); font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Where each price line goes: (a) Trade Detail only, or (b) the Review card too</h1>
+  <p>D10 breakdown, question Q6. A Covered Call on BRIX: bought 100 BRIX at $100.00 on Mon Dec 7 and sold 1 Dec 18 $110 Call at $1.00. BRIX is both held and the call's Underlying. Left: the Daily Review for the evening, with its Marks grid and the Trade's card. Right: Trade Detail's Position drawer. Switch the option and the moment to compare.</p>
+</header>
+<main>
+  <div class="ctl">
+    <span><span class="seg-label" id="ol">Option</span><span class="seg" id="opt" role="group" aria-labelledby="ol"></span></span>
+    <span><span class="seg-label" id="wl">When</span><span class="seg" id="when" role="group" aria-labelledby="wl"></span></span>
+  </div>
+  <p class="scene" id="scene"></p>
+  <div class="cols">
+    <section class="screen" aria-labelledby="h-rev"><h2 id="h-rev">Daily Review</h2><div id="review"></div></section>
+    <section class="screen" aria-labelledby="h-td"><h2 id="h-td">Trade Detail · Position drawer</h2><div id="detail"></div></section>
+  </div>
+</main>
+<script>
+'use strict';
+const CALL = 'Dec 18 $110 Call';
+const WHEN = {
+  both: { label: 'Fri Dec 11, Marks saved', scene: 'Friday evening. BRIX\'s Mark, $104.00, was fetched from the pricing provider; you typed the call\'s, $1.80.',
+    review: 'Fri Dec 11', brix: { kind: 'Mark', price: 104.0, chg: 1.5, date: 'Fri Dec 11', src: 'fetched' }, call: { kind: 'Mark', price: 1.8, chg: 0.25, date: 'Fri Dec 11', src: 'typed' } },
+  missing: { label: 'Fri Dec 11, no Mark for the call', scene: 'Friday evening. The pricing provider gave no price for the call and you haven\'t typed one yet.',
+    review: 'Fri Dec 11', brix: { kind: 'Mark', price: 104.0, chg: 1.5, date: 'Fri Dec 11', src: 'fetched' }, call: { kind: 'None', date: 'Fri Dec 11' } },
+  live: { label: 'Mon Dec 14, 10:12', scene: 'Monday at 10:12, during the session. You asked for the latest prices: Provisional Prices for both. The Review for Monday opens after the close, so the card still shows Friday\'s Marks.',
+    review: 'Fri Dec 11', brix: { kind: 'Prov', price: 105.2, at: '10:12', mark: { price: 104.0, chg: 1.5, date: 'Fri Dec 11', src: 'fetched' } }, call: { kind: 'Prov', price: 1.6, at: '10:12', mark: { price: 1.8, chg: 0.25, date: 'Fri Dec 11', src: 'typed' } } },
+};
+const st = { opt: 'a', when: 'both' };
+const m = (x) => '$' + x.toFixed(2);
+const sg = (x) => (x > 0 ? '+' : x < 0 ? '−' : '') + '$' + Math.abs(x).toFixed(2);
+const sg0 = (x) => (x > 0 ? '+' : x < 0 ? '−' : '') + '$' + Math.abs(Math.round(x)).toLocaleString('en-US');
+// What each Instrument's Review (Mark) and Trade Detail (latest price) shows.
+const reviewMark = (p) => (p.kind === 'Prov' ? { kind: 'Mark', ...p.mark } : p);
+function line(name, role, p) {
+  if (p.kind === 'None') return name + ' · ' + role + ' · <span class="needs">Needs the $110 Call\'s Mark for ' + p.date + '.</span>';
+  if (p.kind === 'Prov') return name + ' · ' + role + ' · Provisional Price ' + m(p.price) + ' at ' + p.at;
+  return name + ' · ' + role + ' · Mark ' + m(p.price) + ' · ' + p.date + ' · ' + p.src;
+}
+function pnl(b, c) { if (b.kind === 'None' || c.kind === 'None') return null; return (b.price - 100) * 100 - (c.price - 1) * 100; }
+function seg(el, items, cur, on) {
+  el.innerHTML = items.map(([v, t]) => '<button type="button" data-v="' + v + '" aria-pressed="' + (v === cur) + '">' + t + '</button>').join('');
+  el.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { on(b.dataset.v); el.querySelector('[data-v="' + b.dataset.v + '"]').focus(); }));
+}
+function render() {
+  const w = WHEN[st.when];
+  seg(document.getElementById('opt'), [['a', '(a) Trade Detail only'], ['b', '(b) Review card too']], st.opt, (v) => { st.opt = v; render(); });
+  seg(document.getElementById('when'), Object.entries(WHEN).map(([k, x]) => [k, x.label]), st.when, (v) => { st.when = v; render(); });
+  document.getElementById('scene').textContent = w.scene;
+  const rb = reviewMark(w.brix), rc = reviewMark(w.call);
+  const lines = (b, c) => '<ul class="prices"><li>' + line('BRIX', 'held and Underlying', b) + '</li><li>' + line(CALL, 'held', c) + '</li></ul>';
+  // Review: the Marks grid and the card.
+  const grid = '<div class="card"><h3>Marks for ' + w.review + '</h3><table><thead><tr><th>Instrument</th><th class="n">Mark</th><th>From</th></tr></thead><tbody>' +
+    '<tr><td>BRIX</td><td class="n">' + m(rb.price) + '</td><td class="src">' + rb.src + '</td></tr>' +
+    '<tr><td>' + CALL + '</td><td class="n">' + (rc.kind === 'None' ? '<span class="needs">—</span>' : m(rc.price)) + '</td><td class="src">' + (rc.kind === 'None' ? 'none from the provider · type one' : rc.src) + '</td></tr></tbody></table></div>';
+  const rp = pnl(rb, rc);
+  const marksLine = '<p class="marksline">BRIX ' + m(rb.price) + ' <span class="chg">' + sg(rb.chg) + '</span> · ' + CALL + ' ' + (rc.kind === 'None' ? 'No Mark' : m(rc.price) + ' <span class="chg">' + sg(rc.chg) + '</span>') + '</p>';
+  const card = '<div class="card"><h3>BRIX · Covered Call · Open</h3><p class="nowhead">Now · ' + w.review + '</p>' + marksLine +
+    '<dl><dt>Open P&amp;L</dt><dd>' + (rp == null ? '<span class="needs">Needs the $110 Call\'s Mark for Fri Dec 11.</span>' : sg0(rp)) + '</dd><dt>Worst case</dt><dd>−$9,900</dd><dt>Max reward</dt><dd>+$1,100</dd></dl>' +
+    (st.opt === 'b' ? '<div class="added"><h4>Prices</h4>' + lines(rb, rc) + '</div>' : '') + '</div>';
+  const shown = st.opt === 'b' ? 3 : 2;
+  document.getElementById('review').innerHTML = grid + card + '<p class="count">On this screen BRIX\'s ' + m(rb.price) + ' appears ' + shown + ' times: ' + (st.opt === 'b' ? 'the grid, the Marks line and the price line' : 'the grid (with where it came from) and the Marks line (with its change)') + '.</p>';
+  // Trade Detail
+  const dp = pnl(w.brix, w.call);
+  document.getElementById('detail').innerHTML = '<div class="card"><h3>Position</h3><p class="muted">Long 100 BRIX · Short 1 ' + CALL + '</p>' +
+    '<dl><dt>Position</dt><dd>Long 100 BRIX</dd><dt>Position</dt><dd>Short 1 ' + CALL + '</dd><dt>Net cost</dt><dd>$9,900.00</dd></dl>' +
+    '<h4>Open Lots</h4><div class="tscroll" role="region" aria-label="Open Lots" tabindex="0"><table><thead><tr><th>Instrument</th><th>Opened</th><th class="n">Quantity</th><th class="n">Price</th></tr></thead><tbody><tr><td>BRIX</td><td>Mon Dec 7</td><td class="n">100</td><td class="n">$100.00</td></tr><tr><td>' + CALL + '</td><td>Mon Dec 7</td><td class="n">−1</td><td class="n">$1.00</td></tr></tbody></table></div>' +
+    '<dl><dt>Open P&amp;L' + (w.brix.kind === 'Prov' ? ' (provisional, 10:12)' : '') + '</dt><dd>' + (dp == null ? '<span class="needs">Needs the $110 Call\'s Mark for Fri Dec 11.</span>' : sg0(dp)) + '</dd><dt>Realized to date</dt><dd>$0.00</dd><dt>Incurred fees</dt><dd>$0.00</dd></dl>' +
+    '<h4>Prices</h4>' + lines(w.brix, w.call) + '</div>' +
+    '<p class="count">Same in (a) and (b): the price lines are always on Trade Detail' + (w.brix.kind === 'Prov' ? ', where a Provisional Price replaces the Mark with its time.' : '.') + '</p>';
+}
+render();
+</script>
+</body>
+</html>
