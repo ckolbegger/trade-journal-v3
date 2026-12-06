@@ -86,12 +86,12 @@ The spec map was retagged when this breakdown was drafted (section 3), and `plan
 
 ### 1.5 Size check and the split
 
-The task graph has 58 tasks. It holds a schema change that reaches every layer (the Catalog and Trade Record modules, persistence, Trade Analysis, the coordinators and the UI), and section 11 has nine questions. All three pass the limits (25 tasks; every layer; five questions), so a split is proposed (P197, question Q7).
+The task graph has 59 tasks. It holds a schema change that reaches every layer (the Catalog and Trade Record modules, persistence, Trade Analysis, the coordinators and the UI), and section 11 has nine questions. All three pass the limits (25 tasks; every layer; five questions), so a split is proposed (P197, question Q7).
 
 | Part | Stories | Tasks | Ends with |
 |---|---|---|---|
-| **A. Spreads on one expiration** | 1, 2 (the verticals and the Iron Condor) | T10.1, T10.2, T10.3, T10.3.1, T10.3.2, T10.4, T10.5, T10.6, T10.7, T10.8, T10.9, T10.10, T10.11, T10.12, T10.13, T10.14, T10.15, T10.16, T10.17, T10.18, T10.19, T10.20, T10.21, T10.22, T10.23, T10.24, T10.25, T10.26, T10.27 (29) | A light gate: the cumulative suites and a browser critic. |
-| **B. Two expirations, and stock with a call** | 1, 2 (the PMCC and the Covered Call) | T10.28, T10.29, T10.30, T10.31, T10.32, T10.33, T10.34, T10.35, T10.36, T10.37, T10.38, T10.39 (12) | A light gate. |
+| **A. Spreads on one expiration** | 1, 2 (the verticals and the Iron Condor) | T10.1, T10.2, T10.3, T10.3.1, T10.3.2, T10.4, T10.5, T10.6, T10.7, T10.8, T10.9, T10.10, T10.11, T10.12, T10.13, T10.14, T10.15, T10.16, T10.17, T10.18, T10.18.1, T10.19, T10.20, T10.21, T10.22, T10.23, T10.24, T10.25, T10.26, T10.27 (29) | A light gate: the cumulative suites and a browser critic. |
+| **B. Two expirations, and stock with a call** | 1, 2 (the PMCC and the Covered Call) | T10.28, T10.28.1, T10.29, T10.30, T10.31, T10.32, T10.33, T10.34, T10.35, T10.36, T10.37, T10.38, T10.39 (12) | A light gate. |
 | **C. Plans by rules, unplanned hedges, and the Deviations** | 3 | T10.40, T10.41, T10.42, T10.43, T10.44, T10.45, T10.46, T10.47, T10.48, T10.49, T10.50, T10.51, T10.52, T10.53, T10.54, T10.55 (16) | The full gate: fixtures frozen, capacity, benchmark, critic. |
 
 **Why these seams.** Each part ends with a set of Strategies the trader can use from Plan to expiration.
@@ -106,7 +106,7 @@ The task graph has 58 tasks. It holds a schema change that reaches every layer (
 **An exception to the light first gate**, as D11's Part A had (T11.6.1, T11.6.2). Two checks in every suite run key on `SCHEMA_VERSION`: `verify:fixtures` wants `workspace-v<SCHEMA_VERSION>` (decision 112) and `verify:capacity` fails at a new schema until the basis is re-measured. So straight after T10.3 moves the schema to 9, T10.3.1 re-measures the capacity basis and T10.3.2 freezes `workspace-v9` and `backup-v9` from the commands that exist then (single-leg Trades). The structures, criteria and Deviations are frozen once more in C's tail as `workspace-v9-structures` and `backup-v9-structures` (T10.51), as D11 froze a second fixture at one schema. The benchmark runs only at the final gate.
 
 **Rejected.**
-- One breakdown with a checkpoint critic: 58 tasks before any gate.
+- One breakdown with a checkpoint critic: 59 tasks before any gate.
 - Two parts (A and B together): 41 tasks before the first gate, and the PMCC's questions (Q4, Q5) would hold up the verticals.
 - Schema 9 growing in each part: three migrations and three fixture freezes at one version number, or three schema versions in one deliverable. Landing the whole stored shape first costs nothing later parts need.
 
@@ -157,6 +157,7 @@ Proposed, each to be approved by the user with the breakdown. Existing words are
 | W195 | Any spread figure missing one leg's Mark | "Needs the $110 Call's Mark for Fri Dec 11." | T10.18, T10.20 | — |
 | W196 | The Replay's main line and readout, for a structure | "Spread value" | T10.22 | Q3 |
 | W203 | The Replay of a spread, its switch and the Legs view's line (Q3, answered) | "Show: Spread | Legs"; "Each leg's Mark; BRIX below. The Stop and Target are on the spread's value, so they aren't drawn here." | T10.22 | Q3 |
+| W204 | Trade Detail's Payoff drawer, a Closed Trade: the flat line's label, the legend, one line per leg | "Final P&L +$350"; "Final P&L, the same at any BRIX price"; "$100 Call: +$400 realized" | T10.18.1 | — |
 | W197 | Trade Detail, one line per Instrument whose price a figure uses; the role is "held" for anything held (a Covered Call's BRIX too) and "underlying" for an Underlying not held | "Dec 18 $110 Call · held · Mark $1.20 · Fri Dec 11 · fetched"; "BRIX · underlying · Mark $104.00 · Fri Dec 11 · fetched" | T10.33 | Q6 |
 | W198 | Plan form, criteria fields of an option row | "Days to expiration", "Strike, % below BRIX's price", "Strike, % above BRIX's price" | T10.46 | Q8 |
 | W199 | Entry form, the leg chooser's last choice | "Unplanned hedge" | T10.47 | — |
@@ -227,6 +228,8 @@ Levels are decision 122's: Full, Standard, Light. "Outside `src/ui/`" says wheth
 | T10.16 | The Plan form for a spread | Full | no | T10.4, T10.7 | Q9 |
 | T10.17 | The entry and exit form for several legs | Full | no | T10.9, T10.16 | — |
 | T10.18 | Trade Detail for a spread | Full | no | T10.15 | Q1, Q2 |
+| T10.18.1 | The Payoff drawer shows a Closed Trade's final result | Standard | no | T10.18 | — |
+| T10.18.1 | The Payoff drawer shows a Closed Trade's final result | Standard | no | T10.18 | — |
 | T10.19 | The Open and Closed lists for a spread | Standard | no | T10.15 | Q1, Q2 |
 | T10.20 | The Review card and Marks step for a spread | Full | no | T10.13, T10.15 | — |
 | T10.21 | The expiration block for several contracts | Full | no | T10.13, T10.20 | Q2 |
@@ -234,7 +237,7 @@ Levels are decision 122's: Full, Standard, Light. "Outside `src/ui/`" says wheth
 | T10.23 | An exit of a spread: the Plan check, the Action form, the sale's measure | Full | yes, and screens | T10.17, T10.20 | Q3 |
 | T10.24 | Capability variants and routes, Part A | Standard | yes | T10.4, T10.9, T10.12 | — |
 | T10.25 | Integration suite, Part A | Standard | yes (`tests/`) | T10.24 | — |
-| T10.26 | Browser suite, Part A, at desktop and 375 wide | Standard | no (`e2e/`) | T10.16, T10.17, T10.18, T10.19, T10.20, T10.21, T10.22, T10.23, T10.24 | — |
+| T10.26 | Browser suite, Part A, at desktop and 375 wide | Standard | no (`e2e/`) | T10.16, T10.17, T10.18, T10.18.1, T10.19, T10.20, T10.21, T10.22, T10.23, T10.24 | — |
 | T10.27 | Part A gate (light) | Gate | — | T10.25, T10.26 | — |
 
 ### Part B. Two expirations, and stock with a call (the PMCC and the Covered Call)
@@ -461,6 +464,16 @@ Files: `src/ui/screens/trade-detail/words.ts` (`:25`, `:44`, `:50` `storedQuanti
 10. it should keep the page as it is in a read-only Workspace (no Record or Edit) and after a failed re-read (screen states)
 11. it should lay out the legs at 375 wide
 
+### T10.18.1 — The Payoff drawer shows a Closed Trade's final result (Standard)
+
+Files: the Payoff drawer (`drawers/payoff.props.ts`, `payoff.tsx`), their tests. Figures: `current.evaluation.realizedToDate` for the final P&L; each Instrument's Lot Matches for its leg's realized result. W204. The user's request, 2026-12-06 (recorded with Q5).
+1. it should draw a Closed Trade's final P&L as a flat line across the Underlying's prices, labelled W204: S-BCS (bought the $100 Call at $5.00, sold the $110 Call at $2.00) sold as one order at $9.00 and $2.50 reads "Final P&L +$350"
+2. it should list each leg's realized result under the chart, adding up to the final P&L: the $100 Call +$400, the $110 Call −$50
+3. it should do the same for S-IC once all four contracts' Expirations are recorded: "Final P&L +$140", each leg's realized result
+4. it should do the same for a single-leg Trade, with one line
+5. it should leave Trade Analysis's Current payoff Not Applicable when flat, as today: the drawer draws the realized result, not a payoff
+6. Screen states: nothing here saves; a correction that reopens the Trade brings back its Current payoff; the hour before the close doesn't change a final result.
+
 ### T10.19 — The Open and Closed lists for a spread (Standard)
 
 Files: `src/ui/screens/TradeList.tsx` (`:190`, `:312`, `:380`), its tests. Figures: from `TradeViews.browseTrades`: `items[].summary`, `items[].entry`, `items[].settlement[]`, the meter and P&L. W189. Questions Q1, Q2.
@@ -580,7 +593,7 @@ Files: the Payoff drawer, `now-box.props.ts`, `NowBox.tsx`, their tests. Figures
 6. it should draw the exact curve, with no estimate note, once the short call's session has ended out of the money
 7. it should still draw S-CC's chart
 8. it should add W188's in-the-money words to the note while the short call's session has ended in the money and nothing is recorded (Q5.1)
-9. Screen states: nothing here saves; after a closing sale the drawer shows no Current payoff, as today; a Provisional Price doesn't change the Estimate, which reads Marks only.
+9. Screen states: nothing here saves; after a closing sale the drawer shows the final result (T10.18.1); a Provisional Price doesn't change the Estimate, which reads Marks only.
 
 ### T10.33 — Each Instrument's price line on Trade Detail (Standard)
 
@@ -873,6 +886,7 @@ Worked Trade, S-PMCC: bought the Jan 21 '28 $80 Call at $25.00, sold the Dec 18 
 **Answered 2026-12-06: the pricing model On, with the chart exact as soon as the short call's session ends** (mockup `prototypes/payoff/diagonal.html`). Recorded by decision 156 with the agreement. ADR 0007 is relaxed for the Current payoff only: spec change items 6, 7 and 8, new task T10.28.1, T10.32 rewritten, W188 reworded.
 - While the legs expire on different dates, the Current payoff is an Estimate at the nearest expiration date: the later leg priced with Black-Scholes at the volatility read back from its own latest Mark. It is labelled, drawn unlike an exact curve, and read by no exact figure (P&L, risk, reward, the meter, conditions, Deviations, reports, stored facts).
 - Once the short call's session has ended out of the money at BRIX's Mark, the chart counts that call at zero before its Expiration is recorded, and is exact.
+- **Added at the user's request, 2026-12-06:** the Payoff drawer no longer goes blank once a Trade is Closed (sold out, or every contract's Expiration recorded). It draws the final P&L as a flat line, with each leg's realized result under it (T10.18.1, W204; mockup date 9). It is drawn from the realized P&L, so Trade Analysis's Current payoff stays Not Applicable when flat and no spec text changes. Left out: the mockup's dashed line of what was held before the sale and the sale's diamond.
 - Defaults recorded with the answer, for the user to confirm at the agreement: the Planned payoff stays Unavailable (a Plan's figures are fixed at confirmation, and an unfilled contract has no Mark to read a volatility from), so A379 and T10.28 case 3 stand; Worst case stays exact (every contract worthless, −$2,400); the Now box's Max reward shows words, not an estimate; with no volatility to read (a missing Mark, or none fits), the chart is Unavailable with that reason.
 
 Shapes T10.28.1, T10.32.
@@ -900,7 +914,7 @@ Shapes T10.33.
 
 ### Q7. The split
 
-Section 1.5: three parts, A (the verticals and the Iron Condor, 29 tasks), B (the PMCC and the Covered Call, 13), C (Plans by rules, hedges and the Deviations, then the full tail, 16), each with a gate; the whole stored shape lands in A.
+Section 1.5: three parts, A (the verticals and the Iron Condor, 30 tasks), B (the PMCC and the Covered Call, 13), C (Plans by rules, hedges and the Deviations, then the full tail, 16), each with a gate; the whole stored shape lands in A.
 - (a) **Three parts** (recommended).
 - (b) Two parts (A and B together, then C): 41 tasks before the first gate.
 - (c) One breakdown with a checkpoint critic after the screens.
@@ -979,6 +993,8 @@ Status, not plan: editing this section is not a plan revision (decision 100, ame
 | T10.16 | Full | Not started | |
 | T10.17 | Full | Not started | |
 | T10.18 | Full | Not started | |
+| T10.18.1 | Standard | Not started | |
+| T10.18.1 | Standard | Not started | |
 | T10.19 | Standard | Not started | |
 | T10.20 | Full | Not started | |
 | T10.21 | Full | Not started | |
