@@ -289,15 +289,16 @@ function noMarksTextOf(view: OpenTradeDetail, timeZone: string): string | undefi
 }
 
 // Under the table (W29): an acknowledged Mark as the trader's acknowledgment, not a price, and the older Stale context. Each only where it applies.
+// An acknowledgment is dated by its session, the Expected Mark Date, which Provisional Prices leave behind the valuation date.
 function notesOf({ timeZone }: TodayInput, view: OpenTradeDetail): TodayDrawerProps['notes'] {
-  const { markResolution, evaluation } = view.current;
+  const { markResolution, evaluation, expectedMarkDate } = view.current;
   const held = heldEntryOf(evaluation);
   const stale = held?.price.kind === 'None' ? held.price.olderMark : undefined;
   const heldInstrument = heldInstrumentOf(view);
   const underlyingStock: Instrument = { kind: 'Stock', symbol: view.plan.underlying };
   // The same words for each Mark, the Underlying's (the table's first row) before the contract's.
   const acknowledgmentOf = (instrument: Instrument): string =>
-    `${text(unavailableWords({ reason: 'AcknowledgedUnavailable', instrument, date: evaluation.valuationDate }, 'sentence', timeZone), timeZone)}: your acknowledgment, not a price`;
+    `${text(unavailableWords({ reason: 'AcknowledgedUnavailable', instrument, date: expectedMarkDate ?? evaluation.valuationDate }, 'sentence', timeZone), timeZone)}: your acknowledgment, not a price`;
   const acknowledged = [
     ...(view.current.underlyingAcknowledged ? [acknowledgmentOf(underlyingStock)] : []),
     ...(markResolution?.kind === 'AcknowledgedUnavailable' && heldInstrument ? [acknowledgmentOf(heldInstrument)] : []),

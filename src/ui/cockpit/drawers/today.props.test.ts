@@ -312,6 +312,13 @@ describe('Today drawer: the Marks table (W29)', () => {
       expect(noteTexts()).toEqual([UNDERLYING_NOTE]);
     });
 
+    // D10P review, critic-1's note 1: while Provisional Prices value Monday, the acknowledged Marks are Friday's, the Expected Mark Date's.
+    it("should date each acknowledged Mark by the session acknowledged, not by a provisional valuation's date", () => {
+      const view = fridayView({ markResolution: acknowledged, underlyingAcknowledged: true });
+      drawer({ ...view, current: { ...view.current, expectedMarkDate: '2026-10-16', evaluation: { ...view.current.evaluation, valuationDate: '2026-10-19' } } });
+      expect(noteTexts()).toEqual([UNDERLYING_NOTE, CONTRACT_NOTE]);
+    });
+
     it('should note both acknowledged Marks in the table order, the Underlying first', () => {
       drawer(fridayView({ markResolution: acknowledged, underlyingAcknowledged: true }));
       expect(noteTexts()).toEqual([UNDERLYING_NOTE, CONTRACT_NOTE]);
