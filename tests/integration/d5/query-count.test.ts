@@ -36,21 +36,29 @@ function sessionDates(count: number): string[] {
   return dates;
 }
 
+// A Trade's planned leg and its current fact revision, kept from the last write so a fill needs no Trade Detail read
+// (reading the Detail before each of 2,000 fills took about 20 s).
+type PlannedLeg = Extract<Awaited<ReturnType<Application['TradeViewsAndReporting']['getTradeDetail']>>, { kind: 'Ready' }>['view']['holdings']['plannedLegs'][number];
+interface HeldTrade {
+  readonly tradeId: string;
+  readonly leg: PlannedLeg;
+  factRevision: number;
+}
+
 // Defers one fill on the Trade, then settles it by answering the Debt (the Debt leaves byOutstandingDue).
 // With `settle` false the Debt stays Outstanding.
-async function deferFill(app: Application, tradeId: string, economicTime: string, settle: boolean) {
-  const detail = await app.TradeViewsAndReporting.getTradeDetail({ tradeId });
-  if (detail.kind !== 'Ready') throw new Error(`detail: ${detail.kind}`);
-  const leg = detail.view.holdings.plannedLegs[0]!;
+async function deferFill(app: Application, trade: HeldTrade, economicTime: string, settle: boolean) {
+  const { tradeId, leg } = trade;
   const recorded = await app.TradeWorkflows.recordPositionChange({
     originTradeId: tradeId,
-    trades: [{ tradeId, expectedFactRevision: detail.view.factRevision }],
+    trades: [{ tradeId, expectedFactRevision: trade.factRevision }],
     members: [
       { kind: 'Execution', tradeId, action: 'Buy', instrument: leg.instrument, intent: { kind: 'ServesPlannedLeg', plannedLegId: leg.plannedLegId }, quantity: '1', price: '50.20', fee: '0.01', economicTime },
     ],
     reflection: { kind: 'Defer' },
   });
   if (recorded.kind !== 'Recorded') throw new Error(`defer: ${JSON.stringify(recorded)}`);
+  trade.factRevision = recorded.receipt.factRevision;
   if (!settle) return;
   const page = await app.Journal.query({ scope: 'OutstandingDebt' });
   if (!('debts' in page)) throw new Error(`query: ${page.kind}`);
@@ -85,7 +93,7 @@ async function setup(settled: number) {
   const first = dates.at(-1)!;
   const planTime = `${first}T13:30:00Z`;
   const fillTime = `${first}T14:00:00Z`;
-  const tradeIds: string[] = [];
+  const trades: HeldTrade[] = [];
   for (const symbol of TRADES) {
     const confirmed = await app.TradeWorkflows.confirmPlan(await planCommand(app, { underlying: symbol, economicTime: planTime }));
     if (confirmed.kind !== 'Confirmed') throw new Error(`plan ${symbol}: ${confirmed.kind}`);
@@ -101,7 +109,7 @@ async function setup(settled: number) {
       reflection: { kind: 'Decline', definitionId: await reflectionDefinitionId(app) },
     });
     if (recorded.kind !== 'Recorded') throw new Error(`open ${symbol}: ${JSON.stringify(recorded)}`);
-    tradeIds.push(confirmed.receipt.tradeId);
+    trades.push({ tradeId: confirmed.receipt.tradeId, leg, factRevision: recorded.receipt.factRevision });
   }
 
   // Marks written directly (a bulk seed), as D4's query-count test does.
@@ -123,9 +131,9 @@ async function setup(settled: number) {
   const committed = await app.persistence.commit({ checks: [], writes: records.map((value) => ({ op: 'put' as const, store: 'observations' as const, value })) });
   if (committed.kind !== 'Committed') throw new Error('seed failed');
 
-  for (let n = 0; n < settled; n++) await deferFill(app, tradeIds[n % tradeIds.length]!, fillTime, true);
-  await deferFill(app, tradeIds[1]!, fillTime, false);
-  return { app, outstandingTrade: tradeIds[1]! };
+  for (let n = 0; n < settled; n++) await deferFill(app, trades[n % trades.length]!, fillTime, true);
+  await deferFill(app, trades[1]!, fillTime, false);
+  return { app, outstandingTrade: trades[1]!.tradeId };
 }
 
 const on = (requests: readonly CountedRequest[], ...stores: string[]) => requests.filter((r) => stores.includes(r.store));
