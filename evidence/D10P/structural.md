@@ -654,3 +654,11 @@ Main session's rulings:
 Q6 answered (a) on 2026-12-05: decision 153, revision 146, A373; no task. The gate now waits on Q7 only.
 
 Q7 answered (a) on 2026-12-05: decision 154, revision 147, A374; audit rows 1 to 7 stay as agreed details for D10, noted in D10's and D20's sections; no T10P.23-F follow-on. The audit leaves nothing to remove before the gate's full run.
+
+### Full tier before critic-1
+
+**Suite run `t10p-23-full`** (at `14fe58b7`, full tier): unit 294 files / 3587 tests pass; integration 185 / 483 pass; browser-1 129 pass (6.0 m), browser-2 79 pass (4.7 m), browser-3 55 pass (3.5 m), browser-4 193 pass, 4 skipped (6.1 m), browser-5 80 pass (2.4 m); checks 14 of 14 exit 0; `acceptance-commands.sh plan/D10-prefactor-trade-analysis-and-valuation.md` exit 0 ("15 commands checked, 0 failed, 0 rows are procedures, not checked"). No flaky retries. Ports free before and after. `run-complete.sh`: run complete.
+
+### Browser critics
+
+Brief: `critic-brief.md` (2026-10-24 helpers rule) with D10P's flows (section 5, item 3), helpers and not-defects list, saved as `test-results/critic-d10p-<n>/brief.md`.

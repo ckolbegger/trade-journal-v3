@@ -1,0 +1,16 @@
+AC-PERF-001 | npm run test:integration -- d7/query-count | 3 tests
+AC-PERF-001 | npm run test:integration -- d10p/held-reading-query-count | 2 tests
+AC-PERF-001 | npm run bench:run | script present
+AC-MARK-007 | npm run test:integration -- d11/provisional | 6 tests
+AC-MARK-007 | npx playwright test e2e/d11/provisional.spec.ts | 16 tests
+AC-MARK-007 | npx playwright test e2e/d10p/open-order.spec.ts | 3 tests
+AC-SET-003 | npm run test:integration -- d7/settlement | 1 tests
+AC-SET-003 | npx playwright test e2e/d95/expiration.spec.ts | 10 tests
+AC-SET-003 | npx playwright test e2e/d10p/held-reading.spec.ts | 3 tests
+AC-CALC-002 | npm run test:integration -- d7/missing-mark | 3 tests
+AC-CALC-003 | npm run test:integration -- d7s/conditions | 3 tests
+AC-POS-005 | npm run test:integration -- d2/scale-in | 1 tests
+AC-POS-005 | npm run test:integration -- d6/shortfall | 2 tests
+AC-REV-002 | npm run test:integration -- d95/open-order | 6 tests
+AC-UI-002 | npx playwright test e2e/d10p/meter-due.spec.ts | 4 tests
+summary: 15 commands checked, 0 failed, 0 rows are procedures, not checked
