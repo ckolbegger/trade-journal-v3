@@ -920,7 +920,7 @@ Shapes T10.33.
 
 Section 1.5: three parts, A (the verticals and the Iron Condor, 30 tasks), B (the PMCC and the Covered Call, 13), C (Plans by rules, hedges and the Deviations, then the full tail, 16), each with a gate; the whole stored shape lands in A.
 - (a) **Three parts** (recommended).
-- (b) Two parts (A and B together, then C): 41 tasks before the first gate.
+- (b) Two parts (A and B together, then C): 43 tasks before the first gate.
 - (c) One breakdown with a checkpoint critic after the screens.
 
 ### Q8. What "objective selection criteria" are (spec change items 1 to 3)
