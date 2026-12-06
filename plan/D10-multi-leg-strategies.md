@@ -157,7 +157,7 @@ Proposed, each to be approved by the user with the breakdown. Existing words are
 | W195 | Any spread figure missing one leg's Mark | "Needs the $110 Call's Mark for Fri Dec 11." | T10.18, T10.20 | — |
 | W196 | The Replay's main line and readout, for a structure | "Spread value" | T10.22 | Q3 |
 | W203 | The Replay of a spread, its switch and the Legs view's line (Q3, answered) | "Show: Spread | Legs"; "Each leg's Mark; BRIX below. The Stop and Target are on the spread's value, so they aren't drawn here." | T10.22 | Q3 |
-| W197 | Trade Detail, one line per Instrument whose price a figure uses | "Dec 18 $110 Call · held · Mark $1.20 · Fri Dec 11 · fetched" | T10.33 | Q6 |
+| W197 | Trade Detail, one line per Instrument whose price a figure uses; the role is "held" for anything held (a Covered Call's BRIX too) and "underlying" for an Underlying not held | "Dec 18 $110 Call · held · Mark $1.20 · Fri Dec 11 · fetched"; "BRIX · underlying · Mark $104.00 · Fri Dec 11 · fetched" | T10.33 | Q6 |
 | W198 | Plan form, criteria fields of an option row | "Days to expiration", "Strike, % below BRIX's price", "Strike, % above BRIX's price" | T10.46 | Q8 |
 | W199 | Entry form, the leg chooser's last choice | "Unplanned hedge" | T10.47 | — |
 | W200 | Trade Detail and the Review card, a Planned Leg's fulfillment | "Filled as planned", "Partly filled", "Filled, not as planned", "Not entered", "Can't check: no BRIX Mark for Mon Dec 7" | T10.48 | Q8 |
@@ -587,7 +587,7 @@ Files: the Payoff drawer, `now-box.props.ts`, `NowBox.tsx`, their tests. Figures
 Files: the Position drawer (`drawers/position.props.ts`), its tests. Figures: `current.evaluation.instruments[]`'s price, source, session and `observedAt` (decision 154). W197. Question Q6.
 1. it should list one line per Instrument a figure uses: "Dec 18 $110 Call · held · Mark $1.20 · Fri Dec 11 · fetched" (W197)
 2. it should say "typed" for a Manual Mark and give a Provisional Price's time ("Provisional Price $1.60 at 10:12")
-3. it should list S-CC's BRIX once, "held and Underlying"
+3. it should list S-CC's BRIX once, as "held" (it is also the call's Underlying), and S-PMCC's BRIX as "underlying", beside each call's own "held" line (the user, 2026-12-06)
 4. it should say W195's words on a line with no price
 5. Screen states: nothing here saves; after a closing sale only the Underlying's line stays while settlement is due, otherwise none; the hour before the close shows Provisional Prices with their time (case 2).
 

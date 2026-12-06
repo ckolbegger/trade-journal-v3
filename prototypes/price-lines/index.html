@@ -82,10 +82,11 @@ ul.prices li:first-child { border-top: 0; }
 <body>
 <header>
   <h1>Where each price line goes: (a) Trade Detail only, or (b) the Review card too</h1>
-  <p>D10 breakdown, question Q6. A Covered Call on BRIX: bought 100 BRIX at $100.00 on Mon Dec 7 and sold 1 Dec 18 $110 Call at $1.00. BRIX is both held and the call's Underlying. Left: the Daily Review for the evening, with its Marks grid and the Trade's card. Right: Trade Detail's Position drawer. Switch the option and the moment to compare.</p>
+  <p>D10 breakdown, question Q6. Two Trades on BRIX: a Covered Call, where BRIX is held, and a PMCC, where BRIX is only the Underlying. Left: the Daily Review for the evening, with its Marks grid and the Trade's card. Right: Trade Detail's Position drawer. Switch the Trade, the option and the moment to compare.</p>
 </header>
 <main>
   <div class="ctl">
+    <span><span class="seg-label" id="tl">Trade</span><span class="seg" id="trade" role="group" aria-labelledby="tl"></span></span>
     <span><span class="seg-label" id="ol">Option</span><span class="seg" id="opt" role="group" aria-labelledby="ol"></span></span>
     <span><span class="seg-label" id="wl">When</span><span class="seg" id="when" role="group" aria-labelledby="wl"></span></span>
   </div>
@@ -97,57 +98,69 @@ ul.prices li:first-child { border-top: 0; }
 </main>
 <script>
 'use strict';
-const CALL = 'Dec 18 $110 Call';
-const WHEN = {
-  both: { label: 'Fri Dec 11, Marks saved', scene: 'Friday evening. BRIX\'s Mark, $104.00, was fetched from the pricing provider; you typed the call\'s, $1.80.',
-    review: 'Fri Dec 11', brix: { kind: 'Mark', price: 104.0, chg: 1.5, date: 'Fri Dec 11', src: 'fetched' }, call: { kind: 'Mark', price: 1.8, chg: 0.25, date: 'Fri Dec 11', src: 'typed' } },
-  missing: { label: 'Fri Dec 11, no Mark for the call', scene: 'Friday evening. The pricing provider gave no price for the call and you haven\'t typed one yet.',
-    review: 'Fri Dec 11', brix: { kind: 'Mark', price: 104.0, chg: 1.5, date: 'Fri Dec 11', src: 'fetched' }, call: { kind: 'None', date: 'Fri Dec 11' } },
-  live: { label: 'Mon Dec 14, 10:12', scene: 'Monday at 10:12, during the session. You asked for the latest prices: Provisional Prices for both. The Review for Monday opens after the close, so the card still shows Friday\'s Marks.',
-    review: 'Fri Dec 11', brix: { kind: 'Prov', price: 105.2, at: '10:12', mark: { price: 104.0, chg: 1.5, date: 'Fri Dec 11', src: 'fetched' } }, call: { kind: 'Prov', price: 1.6, at: '10:12', mark: { price: 1.8, chg: 0.25, date: 'Fri Dec 11', src: 'typed' } } },
+const TRADES = {
+  cc: { label: 'Covered Call', title: 'BRIX · Covered Call · Open', summary: 'Long 100 BRIX · Short 1 Dec 18 $110 Call', netCost: '$9,900.00', worst: '−$9,900', max: '+$1,100',
+    intro: 'Bought 100 BRIX at $100.00 on Mon Dec 7 and sold 1 Dec 18 $110 Call at $1.00. BRIX is held, and it is also the call\'s Underlying: one line, "held".',
+    legs: [ { name: 'BRIX', role: 'held', qty: 100, mult: 1, open: 100.0, short: false }, { name: 'Dec 18 $110 Call', role: 'held', qty: -1, mult: 100, open: 1.0, short: true } ] },
+  pmcc: { label: 'PMCC', title: 'BRIX · PMCC · Open', summary: 'Long 1 Jan 21 \'28 $80 Call · Short 1 Dec 18 $110 Call', netCost: '$2,400.00', worst: '−$2,400', max: 'Estimated in the payoff chart',
+    intro: 'Bought 1 Jan 21 \'28 $80 Call at $25.00 and sold 1 Dec 18 $110 Call at $1.00 on Mon Dec 7. BRIX isn\'t held: its line says "underlying", and each call has its own line.',
+    legs: [ { name: 'BRIX', role: 'underlying', qty: 0 }, { name: 'Jan 21 \'28 $80 Call', role: 'held', qty: 1, mult: 100, open: 25.0 }, { name: 'Dec 18 $110 Call', role: 'held', qty: -1, mult: 100, open: 1.0, short: true } ] },
 };
-const st = { opt: 'a', when: 'both' };
+// Prices per moment, per Instrument name: Mark {price, chg, src} or none, and the Provisional Price at 10:12.
+const PRICES = {
+  both: { 'BRIX': { price: 104.0, chg: 1.5, src: 'fetched' }, 'Dec 18 $110 Call': { price: 1.8, chg: 0.25, src: 'typed' }, 'Jan 21 \'28 $80 Call': { price: 27.4, chg: 1.1, src: 'fetched' } },
+  missing: { 'BRIX': { price: 104.0, chg: 1.5, src: 'fetched' }, 'Dec 18 $110 Call': null, 'Jan 21 \'28 $80 Call': { price: 27.4, chg: 1.1, src: 'fetched' } },
+  live: { 'BRIX': 105.2, 'Dec 18 $110 Call': 1.6, 'Jan 21 \'28 $80 Call': 28.3 },
+};
+const WHEN = {
+  both: { label: 'Fri Dec 11, Marks saved', scene: 'Friday evening. The Marks are saved: some fetched from the pricing provider, the $110 Call\'s typed.' },
+  missing: { label: 'Fri Dec 11, no Mark for the $110 Call', scene: 'Friday evening. The pricing provider gave no price for the $110 Call and you haven\'t typed one yet.' },
+  live: { label: 'Mon Dec 14, 10:12', scene: 'Monday at 10:12, during the session. You asked for the latest prices: Provisional Prices. The Review for Monday opens after the close, so the card still shows Friday\'s Marks.' },
+};
+const st = { opt: 'a', when: 'both', trade: 'cc' };
 const m = (x) => '$' + x.toFixed(2);
 const sg = (x) => (x > 0 ? '+' : x < 0 ? '−' : '') + '$' + Math.abs(x).toFixed(2);
 const sg0 = (x) => (x > 0 ? '+' : x < 0 ? '−' : '') + '$' + Math.abs(Math.round(x)).toLocaleString('en-US');
-// What each Instrument's Review (Mark) and Trade Detail (latest price) shows.
-const reviewMark = (p) => (p.kind === 'Prov' ? { kind: 'Mark', ...p.mark } : p);
-function line(name, role, p) {
-  if (p.kind === 'None') return name + ' · ' + role + ' · <span class="needs">Needs the $110 Call\'s Mark for ' + p.date + '.</span>';
-  if (p.kind === 'Prov') return name + ' · ' + role + ' · Provisional Price ' + m(p.price) + ' at ' + p.at;
-  return name + ' · ' + role + ' · Mark ' + m(p.price) + ' · ' + p.date + ' · ' + p.src;
+const NEEDS = 'Needs the $110 Call\'s Mark for Fri Dec 11.';
+const markFor = (when, name) => (when === 'live' ? PRICES.both[name] : PRICES[when][name]);
+function line(leg, when, detail) {
+  const head = leg.name + ' · ' + leg.role + ' · ';
+  if (detail && when === 'live') return head + 'Provisional Price ' + m(PRICES.live[leg.name]) + ' at 10:12';
+  const k = markFor(when, leg.name);
+  if (!k) return head + '<span class="needs">' + NEEDS + '</span>';
+  return head + 'Mark ' + m(k.price) + ' · Fri Dec 11 · ' + k.src;
 }
-function pnl(b, c) { if (b.kind === 'None' || c.kind === 'None') return null; return (b.price - 100) * 100 - (c.price - 1) * 100; }
+function pnl(t, price) { let s = 0; for (const l of t.legs) { if (!l.qty) continue; const p = price(l.name); if (p == null) return null; s += (p - l.open) * l.qty * l.mult; } return s; }
 function seg(el, items, cur, on) {
   el.innerHTML = items.map(([v, t]) => '<button type="button" data-v="' + v + '" aria-pressed="' + (v === cur) + '">' + t + '</button>').join('');
   el.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { on(b.dataset.v); el.querySelector('[data-v="' + b.dataset.v + '"]').focus(); }));
 }
 function render() {
-  const w = WHEN[st.when];
+  const t = TRADES[st.trade], w = WHEN[st.when];
+  seg(document.getElementById('trade'), Object.entries(TRADES).map(([k, x]) => [k, x.label]), st.trade, (v) => { st.trade = v; render(); });
   seg(document.getElementById('opt'), [['a', '(a) Trade Detail only'], ['b', '(b) Review card too']], st.opt, (v) => { st.opt = v; render(); });
   seg(document.getElementById('when'), Object.entries(WHEN).map(([k, x]) => [k, x.label]), st.when, (v) => { st.when = v; render(); });
-  document.getElementById('scene').textContent = w.scene;
-  const rb = reviewMark(w.brix), rc = reviewMark(w.call);
-  const lines = (b, c) => '<ul class="prices"><li>' + line('BRIX', 'held and Underlying', b) + '</li><li>' + line(CALL, 'held', c) + '</li></ul>';
-  // Review: the Marks grid and the card.
-  const grid = '<div class="card"><h3>Marks for ' + w.review + '</h3><table><thead><tr><th>Instrument</th><th class="n">Mark</th><th>From</th></tr></thead><tbody>' +
-    '<tr><td>BRIX</td><td class="n">' + m(rb.price) + '</td><td class="src">' + rb.src + '</td></tr>' +
-    '<tr><td>' + CALL + '</td><td class="n">' + (rc.kind === 'None' ? '<span class="needs">—</span>' : m(rc.price)) + '</td><td class="src">' + (rc.kind === 'None' ? 'none from the provider · type one' : rc.src) + '</td></tr></tbody></table></div>';
-  const rp = pnl(rb, rc);
-  const marksLine = '<p class="marksline">BRIX ' + m(rb.price) + ' <span class="chg">' + sg(rb.chg) + '</span> · ' + CALL + ' ' + (rc.kind === 'None' ? 'No Mark' : m(rc.price) + ' <span class="chg">' + sg(rc.chg) + '</span>') + '</p>';
-  const card = '<div class="card"><h3>BRIX · Covered Call · Open</h3><p class="nowhead">Now · ' + w.review + '</p>' + marksLine +
-    '<dl><dt>Open P&amp;L</dt><dd>' + (rp == null ? '<span class="needs">Needs the $110 Call\'s Mark for Fri Dec 11.</span>' : sg0(rp)) + '</dd><dt>Worst case</dt><dd>−$9,900</dd><dt>Max reward</dt><dd>+$1,100</dd></dl>' +
-    (st.opt === 'b' ? '<div class="added"><h4>Prices</h4>' + lines(rb, rc) + '</div>' : '') + '</div>';
-  const shown = st.opt === 'b' ? 3 : 2;
-  document.getElementById('review').innerHTML = grid + card + '<p class="count">On this screen BRIX\'s ' + m(rb.price) + ' appears ' + shown + ' times: ' + (st.opt === 'b' ? 'the grid, the Marks line and the price line' : 'the grid (with where it came from) and the Marks line (with its change)') + '.</p>';
-  // Trade Detail
-  const dp = pnl(w.brix, w.call);
-  document.getElementById('detail').innerHTML = '<div class="card"><h3>Position</h3><p class="muted">Long 100 BRIX · Short 1 ' + CALL + '</p>' +
-    '<dl><dt>Position</dt><dd>Long 100 BRIX</dd><dt>Position</dt><dd>Short 1 ' + CALL + '</dd><dt>Net cost</dt><dd>$9,900.00</dd></dl>' +
-    '<h4>Open Lots</h4><div class="tscroll" role="region" aria-label="Open Lots" tabindex="0"><table><thead><tr><th>Instrument</th><th>Opened</th><th class="n">Quantity</th><th class="n">Price</th></tr></thead><tbody><tr><td>BRIX</td><td>Mon Dec 7</td><td class="n">100</td><td class="n">$100.00</td></tr><tr><td>' + CALL + '</td><td>Mon Dec 7</td><td class="n">−1</td><td class="n">$1.00</td></tr></tbody></table></div>' +
-    '<dl><dt>Open P&amp;L' + (w.brix.kind === 'Prov' ? ' (provisional, 10:12)' : '') + '</dt><dd>' + (dp == null ? '<span class="needs">Needs the $110 Call\'s Mark for Fri Dec 11.</span>' : sg0(dp)) + '</dd><dt>Realized to date</dt><dd>$0.00</dd><dt>Incurred fees</dt><dd>$0.00</dd></dl>' +
-    '<h4>Prices</h4>' + lines(w.brix, w.call) + '</div>' +
-    '<p class="count">Same in (a) and (b): the price lines are always on Trade Detail' + (w.brix.kind === 'Prov' ? ', where a Provisional Price replaces the Mark with its time.' : '.') + '</p>';
+  document.getElementById('scene').textContent = t.intro + ' ' + w.scene;
+  const lines = (detail) => '<ul class="prices">' + t.legs.map((l) => '<li>' + line(l, st.when, detail) + '</li>').join('') + '</ul>';
+  const grid = '<div class="card"><h3>Marks for Fri Dec 11</h3><table><thead><tr><th>Instrument</th><th class="n">Mark</th><th>From</th></tr></thead><tbody>' +
+    t.legs.map((l) => { const k = markFor(st.when, l.name); return '<tr><td>' + l.name + '</td><td class="n">' + (k ? m(k.price) : '<span class="needs">—</span>') + '</td><td class="src">' + (k ? k.src : 'none from the provider · type one') + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  const rp = pnl(t, (n) => (markFor(st.when, n) || {}).price ?? null);
+  const marksLine = '<p class="marksline">' + t.legs.map((l) => { const k = markFor(st.when, l.name); return l.name + ' ' + (k ? m(k.price) + ' <span class="chg">' + sg(k.chg) + '</span>' : 'No Mark'); }).join(' · ') + '</p>';
+  const card = '<div class="card"><h3>' + t.title + '</h3><p class="nowhead">Now · Fri Dec 11</p>' + marksLine +
+    '<dl><dt>Open P&amp;L</dt><dd>' + (rp == null ? '<span class="needs">' + NEEDS + '</span>' : sg0(rp)) + '</dd><dt>Worst case</dt><dd>' + t.worst + '</dd><dt>Max reward</dt><dd>' + t.max + '</dd></dl>' +
+    (st.opt === 'b' ? '<div class="added"><h4>Prices</h4>' + lines(false) + '</div>' : '') + '</div>';
+  const bm = markFor(st.when, 'BRIX');
+  document.getElementById('review').innerHTML = grid + card + '<p class="count">On this screen BRIX\'s ' + m(bm.price) + ' appears ' + (st.opt === 'b' ? 3 : 2) + ' times: ' + (st.opt === 'b' ? 'the grid, the Marks line and the price line' : 'the grid (with where it came from) and the Marks line (with its change)') + '.</p>';
+  const live = st.when === 'live';
+  const dp = pnl(t, (n) => (live ? PRICES.live[n] : (markFor(st.when, n) || {}).price ?? null));
+  const held = t.legs.filter((l) => l.qty);
+  document.getElementById('detail').innerHTML = '<div class="card"><h3>Position</h3><p class="muted">' + t.summary + '</p>' +
+    '<dl>' + held.map((l) => '<dt>Position</dt><dd>' + (l.qty > 0 ? 'Long ' : 'Short ') + Math.abs(l.qty) + ' ' + l.name + '</dd>').join('') + '<dt>Net cost</dt><dd>' + t.netCost + '</dd></dl>' +
+    '<h4>Open Lots</h4><div class="tscroll" role="region" aria-label="Open Lots" tabindex="0"><table><thead><tr><th>Instrument</th><th>Opened</th><th class="n">Quantity</th><th class="n">Price</th></tr></thead><tbody>' +
+    held.map((l) => '<tr><td>' + l.name + '</td><td>Mon Dec 7</td><td class="n">' + (l.qty < 0 ? '−' : '') + Math.abs(l.qty) + '</td><td class="n">' + m(l.open) + '</td></tr>').join('') + '</tbody></table></div>' +
+    '<dl><dt>Open P&amp;L' + (live ? ' (provisional, 10:12)' : '') + '</dt><dd>' + (dp == null ? '<span class="needs">' + NEEDS + '</span>' : sg0(dp)) + '</dd><dt>Realized to date</dt><dd>$0.00</dd><dt>Incurred fees</dt><dd>$0.00</dd></dl>' +
+    '<h4>Prices</h4>' + lines(true) + '</div>' +
+    '<p class="count">Same in (a) and (b): the price lines are always on Trade Detail' + (live ? ', where a Provisional Price replaces the Mark with its time.' : '.') + '</p>';
 }
 render();
 </script>
