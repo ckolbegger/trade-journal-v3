@@ -50,8 +50,11 @@ async function surfaces(page: Page, bren: TradeRef, size: (typeof SIZES)[number]
       .poll(() =>
         table.locator('tbody tr').evaluateAll((trs) =>
           trs.map((tr) => {
-            const shown = (selector: string) => [...tr.querySelectorAll(selector)].find((el) => (el as HTMLElement).offsetParent !== null)!.getBoundingClientRect();
-            return shown('.meter').top >= shown('.trade-line').bottom - 1;
+            // Until the new width's layout is done neither may be shown yet: read that as not yet, so the poll tries again.
+            const shown = (selector: string) => [...tr.querySelectorAll(selector)].find((el) => (el as HTMLElement).offsetParent !== null)?.getBoundingClientRect();
+            const meter = shown('.meter');
+            const line = shown('.trade-line');
+            return meter !== undefined && line !== undefined && meter.top >= line.bottom - 1;
           })), { message: `${where}: each meter is under its figures line` })
       .toEqual([true, true, true, true]);
   }
