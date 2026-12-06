@@ -4,6 +4,11 @@ Definition: `plan/implementation-plan.md`, "D10 — Multi-leg option Strategies"
 
 Status: **Draft, not agreed.** Section 11 has nine questions for the user, and Q5.1 that follows from Q5's answer, asked one at a time; Q1, Q2, Q3, Q4, Q5, Q5.1 and Q6 are answered. Numbering continues from the D10 prefactor and D11: P197, A375, W188, and decision 156; the next plan revision is 149.
 
+**The user's scope decisions, 2026-12-06** (to be recorded by decision 156; the breakdown is to be redrafted for them, and until then the sections below still show the old scope):
+- **Plans by selection criteria are out of scope** for the product. They were never discussed when the scope was settled and aren't needed; every Planned Leg names its exact contract. Spec change items 1, 2, 3, 9, 10, 11 and 12 remove them, with `Not Verifiable`; story 3's criteria and AC-PLAN-001's "objective selection criteria complete it in D10" leave the plan.
+- **Unplanned hedges and the two Deviation kinds (Planned-Leg Terms, Unplanned Exposure) move to a new deliverable, D10.5**, after D10, with story 3's hedge and AC-POS-005.
+- **D10's parts are re-cut:** A, the verticals and the Iron Condor from Plan to Replay; B, the payoff chart for a single expiration date, on and after that date; C, spreads whose legs expire on different dates. Still to settle: the payoff calculation stays in A (the Plan's Worst case, Max reward and an Underlying-price 1R need it), and where the Covered Call goes.
+
 **Checked against all of `specs/`, 2026-12-06.** Read in full by the drafting session: Trade Analysis, Trade Record, Trade Workflows, Trade Views and Reporting, the Reference Catalog, the glossary, Market Data, the UI contract, Daily Review, the overview, the delivery contract, Performance Analysis, the Journal, Workspace, every ADR, and the acceptance scenarios D10 owns. The README, the planning protocol, the traceability index and the kickoff prompt were swept by keyword.
 
 Four results of the read:

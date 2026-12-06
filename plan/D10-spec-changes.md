@@ -4,30 +4,33 @@
 
 ## Why there are spec changes
 
-- **Objective selection criteria are required but never defined** (items 1 to 3). Trade Analysis's `assessPlan` accepts "exact contracts or complete objective criteria" and returns "retained conformance-evidence requirements"; the glossary's Planned Leg has "complete objective selection criteria"; AC-POS-005 needs "one objective selector whose required observation evidence is absent". No spec says what a criterion is or what evidence it needs. The proposal is the breakdown's question Q8, option (a): two ranges per option leg, with the Underlying's Mark for the fill's session as the only evidence. No new stored field on an Execution is needed, and a mismatch keeps that Mark's identity as Trade Record already requires of a Deviation's evidence.
-- **An Underlying-price condition can't always be measured** (item 4). Decision 31 measures one at the Planned Expiration Payoff. With two expirations there is no Planned payoff (ADR 0007, kept by item 6); with a leg chosen by criteria there is no strike; with an Iron Condor the payoff falls on both sides. Question Q9, option (a).
+- **Plans by selection criteria are out of scope** (items 1, 2, 3, 9, 10, 11 and 12; the user's decision, 2026-12-06). The specs allow a Planned Leg by "complete objective selection criteria" but never define one; the user never asked for it and rules it out. Every Planned Leg names its exact contract, so `Not Verifiable`, a fill that can't be checked for missing evidence, goes too.
+- **An Underlying-price condition can't always be measured** (item 4). Decision 31 measures one at the Planned Expiration Payoff. With two expirations there is no Planned payoff (ADR 0007, kept by item 6); with an Iron Condor the payoff falls on both sides. Question Q9, option (a).
 - **A structure-value condition is "worked from the contract"** (item 5), which reads as one contract. For a structure it is every leg's, at one session (Market Data already requires synchronized same-date Marks for multi-Instrument structures).
 
 - **A PMCC's payoff chart is an estimate** (items 6, 7 and 8). The user chose, in question Q5, to relax ADR 0007 for the Current payoff only. While the legs expire on different dates, the later leg is priced with Black-Scholes at the volatility read back from its own Mark. The result is labelled an Estimate and no exact figure reads it. The chart is exact again once the short call's session ends out of the money; a call that ends in the money keeps the estimate until its outcome is recorded (question Q5.1).
 
-There are 8 items: the glossary (item 1), Trade Analysis (items 2, 3, 4, 5 and 7), ADR 0007 (item 6) and the acceptance contract (item 8).
+There are 12 items: the glossary (item 1), Trade Analysis (items 2, 3, 4, 5 and 7), ADR 0007 (item 6), the acceptance contract (items 8, 9 and 10), the spec index (item 11) and the Reference Catalog (item 12).
 
-### Item 1. `specs/glossary.md`: a new row after Planned Leg
+### Item 1. `specs/glossary.md`: Planned Leg and Planned Leg Fulfillment
 
-Names what "complete objective selection criteria" are (question Q8).
+A Planned Leg names its exact contract; with no criteria there is no missing selection evidence, so `Not Verifiable` goes (the user's decision, 2026-12-06).
 
 **Now:**
 
 > | **Planned Leg** | One intended instrument role, signed quantity, and exact contract or complete objective selection criteria within a Plan. | Actual Leg, TBD leg |
+> …
+> | **Planned Leg Fulfillment** | The derived per-leg result `Unfilled`, `Partially Filled`, `Filled as Planned`, `Filled with Deviation`, `Not Entered`, or `Not Verifiable` under the frozen Plan evidence. | Position state, guessed conformance |
 
 **Proposed:**
 
-> | **Planned Leg** | One intended instrument role, signed quantity, and exact contract or complete objective selection criteria within a Plan. | Actual Leg, TBD leg |
-> | **Selection Criteria** | A Planned Leg's objective rules for its option contract, checked against each fill: a range of days to expiration, and a range of strike distance in percent from the Underlying's Mark for the fill's session. | Target strike, contract guess |
+> | **Planned Leg** | One intended instrument role, signed quantity, and exact contract within a Plan. | Actual Leg, TBD leg, selection criteria |
+> …
+> | **Planned Leg Fulfillment** | The derived per-leg result `Unfilled`, `Partially Filled`, `Filled as Planned`, `Filled with Deviation`, or `Not Entered` under the frozen Plan. | Position state, guessed conformance |
 
-### Item 2. `specs/trade-analysis.md`: `assessPlan`, first paragraph
+### Item 2. `specs/design/trade-analysis.md`: `assessPlan`, first paragraph
 
-What a complete criterion is, and what evidence it needs (question Q8).
+Exact contracts only; no conformance evidence to retain.
 
 **Now:**
 
@@ -35,11 +38,11 @@ What a complete criterion is, and what evidence it needs (question Q8).
 
 **Proposed:**
 
-> Accepts proposed Plan facts and the immutable Strategy shape. It validates leg coherence, exact contracts or complete objective criteria, management coverage, and a calculable numeric Plan Baseline. Acceptance returns normalized Plan semantics, the positive dollar value of 1R, independently available Planned Expiration Payoff, and retained conformance-evidence requirements. Confirmation time—not the strategy label—freezes these values. Complete objective criteria for an option leg are a days-to-expiration range, counted from the fill's trading date, and a strike range as a percentage below or above the Underlying's Mark for the fill's session; that Mark is the leg's retained conformance-evidence requirement. A Stock leg always names its exact Instrument.
+> Accepts proposed Plan facts and the immutable Strategy shape. It validates leg coherence, exact contracts, management coverage, and a calculable numeric Plan Baseline. Acceptance returns normalized Plan semantics, the positive dollar value of 1R, and independently available Planned Expiration Payoff. Confirmation time—not the strategy label—freezes these values.
 
-### Item 3. `specs/trade-analysis.md`: `derive`, Planned Leg fulfillment
+### Item 3. `specs/design/trade-analysis.md`: `derive`, Planned Leg fulfillment
 
-Which evidence each criterion needs, so AC-POS-005's Not Verifiable case is exact (question Q8).
+No selection evidence, so no `NotVerifiable`.
 
 **Now:**
 
@@ -47,7 +50,7 @@ Which evidence each criterion needs, so AC-POS-005's Not Verifiable case is exac
 
 **Proposed:**
 
-> Planned Leg fulfillment is independently `Unfilled`, `PartiallyFilled`, `FilledAsPlanned`, `FilledWithDeviation`, `NotEntered`, or `NotVerifiable`. Not Entered applies to an untouched leg when a partially executed Trade ends. A mismatch is deterministic only when retained selection evidence can reproduce it; absent evidence yields Not Verifiable rather than assumed conformance or Deviation. A days-to-expiration range is checked from the Execution alone. A strike range is checked against the Underlying's Mark for the Execution's session, given as historical evidence; while that Mark is missing or acknowledged unavailable the strike range is Not Verifiable, and a mismatch keeps the Mark's identity.
+> Planned Leg fulfillment is independently `Unfilled`, `PartiallyFilled`, `FilledAsPlanned`, `FilledWithDeviation`, or `NotEntered`. Not Entered applies to an untouched leg when a partially executed Trade ends.
 
 ### Item 4. `specs/trade-analysis.md`: `assessPlan`, the Plan Baseline paragraph
 
@@ -59,7 +62,7 @@ One rule for which Strategies take an Underlying-price Stop or Target (question 
 
 **Proposed:**
 
-> The Plan Baseline evaluates intended entry against every original Stop and Target using the same independent-OR and nearest nonnegative monetary-boundary policy used by current headlines. It contains Original Planned Risk, Original Planned Reward, planned reward/risk ratio, and per-condition basis; Original Planned Risk must be positive and is exactly 1R. An underlying-price option Stop must also contain a frozen monetary loss boundary for measurement, without being mislabeled as a structure-value trigger. An Underlying-price condition is valid only where the Planned Expiration Payoff is available and never rises, or never falls, as the Underlying's price rises; its side is the side on which the payoff falls. A Plan with multiple expirations, a payoff that falls on both sides, or a leg chosen by criteria uses structure-value conditions only.
+> The Plan Baseline evaluates intended entry against every original Stop and Target using the same independent-OR and nearest nonnegative monetary-boundary policy used by current headlines. It contains Original Planned Risk, Original Planned Reward, planned reward/risk ratio, and per-condition basis; Original Planned Risk must be positive and is exactly 1R. An underlying-price option Stop must also contain a frozen monetary loss boundary for measurement, without being mislabeled as a structure-value trigger. An Underlying-price condition is valid only where the Planned Expiration Payoff is available and never rises, or never falls, as the Underlying's price rises; its side is the side on which the payoff falls. A Plan with multiple expirations, or a payoff that falls on both sides, uses structure-value conditions only.
 
 ### Item 5. `specs/trade-analysis.md`: `evaluate`, first paragraph
 
@@ -104,3 +107,54 @@ Relaxes ADR 0007 for the Current payoff only (questions Q5 and Q5.1).
 **Proposed:**
 
 > - **Then:** Planned and Current payoff curves are independent and contain all zero crossings/touches/ranges, signed extrema, and attainment sets; current includes realized offset while open. No theoretical option price is produced, except the labelled Estimate of a Current payoff whose open legs expire on different dates, which every exact figure ignores (ADR 0007, plan revision 149). Flat current exposure is Not Applicable; a Planned payoff with multiple expirations is Unavailable; stock-only without option anchor is Not Applicable.
+
+### Item 9. `specs/acceptance/acceptance-contract.md`: AC-PLAN-001, its Given line
+
+**Now:**
+
+> - **Given:** a selectable Account and Strategy; complete Planned Legs using exact contracts or complete objective criteria; original Stop/Target management; one completed Plan Reflection with required Thesis/Invalidation; and a calculable positive numeric Plan Baseline.
+
+**Proposed:**
+
+> - **Given:** a selectable Account and Strategy; complete Planned Legs using exact contracts; original Stop/Target management; one completed Plan Reflection with required Thesis/Invalidation; and a calculable positive numeric Plan Baseline.
+
+### Item 10. `specs/acceptance/acceptance-contract.md`: AC-POS-005, its Given, Then and Evidence lines
+
+The scenario's other results (Planned-Leg Terms, Unplanned Exposure) stay; they move with D10.5.
+
+**Now:**
+
+> - **Given:** partial fills serving one Planned Leg, a mismatched exact contract, an explicitly Unplanned hedge, an untouched leg when the entered Trade closes, and one objective selector whose required observation evidence is absent.
+> - **Then:** results distinguish Partially Filled, Filled With Deviation, Unplanned Exposure, Not Entered, and Not Verifiable; all mismatched terms for one served leg form one Planned-Leg Terms occurrence; mismatched terms alone never infer Unplanned intent; missing evidence creates neither assumed conformance nor Deviation.
+> - **Evidence:** frozen selectors/provenance, intent associations, per-leg results, and occurrence fingerprints.
+
+**Proposed:**
+
+> - **Given:** partial fills serving one Planned Leg, a mismatched exact contract, an explicitly Unplanned hedge, and an untouched leg when the entered Trade closes.
+> - **Then:** results distinguish Partially Filled, Filled With Deviation, Unplanned Exposure, and Not Entered; all mismatched terms for one served leg form one Planned-Leg Terms occurrence; mismatched terms alone never infer Unplanned intent.
+> - **Evidence:** frozen Planned Legs, intent associations, per-leg results, and occurrence fingerprints.
+
+### Item 11. `specs/README.md`: Product boundaries, "Explicitly outside the MVP"
+
+Names both of this breakdown's boundary changes: criteria out, and the payoff Estimate in (item 6).
+
+**Now:**
+
+> - Live or streaming trading, intraday valuation replay, and theoretical option pricing as valuation or projection (ADR 0007 allows labelled Estimates that explain an observed Mark; during the session, at the trader's request, the Open list and Open Trade Detail may be valued from Provisional Prices, labelled provisional, which are never replayed, recorded, or saved).
+> - International instruments, non-USD accounting, brokerage cash reconciliation, Account Snapshots, and an account-equity curve.
+
+**Proposed:**
+
+> - Live or streaming trading, intraday valuation replay, and theoretical option pricing as valuation or projection (ADR 0007 allows labelled Estimates that explain an observed Mark, and a labelled Estimate of the Current payoff while open option legs expire on different dates; during the session, at the trader's request, the Open list and Open Trade Detail may be valued from Provisional Prices, labelled provisional, which are never replayed, recorded, or saved).
+> - Planned Legs chosen by selection criteria, such as a strike range or days to expiration: every Planned Leg names its exact contract.
+> - International instruments, non-USD accounting, brokerage cash reconciliation, Account Snapshots, and an account-equity curve.
+
+### Item 12. `specs/design/reference-catalog.md`: the Iron Condor's note
+
+**Now:**
+
+> For Iron Condor, put/call wing widths may differ. Zero days to expiration is a per-Plan criterion, never Strategy identity.
+
+**Proposed:**
+
+> For Iron Condor, put/call wing widths may differ. Zero days to expiration is never Strategy identity.
