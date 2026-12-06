@@ -650,3 +650,5 @@ Main session's rulings:
 - The auditor's attempt to download knip was refused by the permission check; it used the TypeScript language service instead.
 
 **The gate waits** on Q6 (an answer of (b) or (c) adds T10P.16-D1) and on Q7 (an answer of (b) adds T10P.23-F1). Both come before the gate's full run and the critic.
+
+Q6 answered (a) on 2026-12-05: decision 153, revision 146, A373; no task. The gate now waits on Q7 only.

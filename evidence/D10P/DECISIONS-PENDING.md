@@ -79,7 +79,7 @@ Asked one at a time (decision 113 as amended by decision 115); the others are qu
 
 ## Q6 (T10P.16): Trade Detail's meter needs its own valuation of the Trade
 
-**Status:** asked 2026-12-05 (queued behind Q5 until then).
+**Status:** answered 2026-12-05: (a). Recorded as decision 153, revision 146 (tag `claude-opus-5.5-plan-r146`), A373. No task: `replayTrade`'s `meterOf` keeps its own `valueTrade`, and T10P.16's grep prints `function meterOf`.
 
 **Raised by:** T10P.16's subagent, which stopped before any edit; its two cases came from a throwaway test of the current code, deleted.
 
@@ -98,7 +98,7 @@ Asked one at a time (decision 113 as amended by decision 115); the others are qu
 
 ## Q7 (T10P.23): remove the new details no screen reads yet?
 
-**Status:** queued 2026-12-05 (behind Q6).
+**Status:** asked 2026-12-05 (queued behind Q6 until then).
 
 **Raised by:** the gate's unused-code audit (recorded in `structural.md` under T10P.23).
 
