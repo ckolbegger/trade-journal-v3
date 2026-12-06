@@ -63,13 +63,13 @@ export function ExpirationForm({ facade, tradeId, timeZone, onDirtyChange, onDon
   useEffect(() => {
     if (conflict) conflictRef.current?.focus();
   }, [conflict]);
-  // A card's form replaces the button that opened it (A327): once it has loaded, focus goes to its heading.
+  // Once the form has loaded, focus goes to its heading: a card's form replaces the button that opened it (A327), and the page from
+  // Trade Detail replaces the link that opened it, so focus would otherwise fall to the page.
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const inCard = card !== undefined;
   const loaded = view !== undefined && definition !== undefined;
   useEffect(() => {
-    if (inCard && loaded) titleRef.current?.focus();
-  }, [inCard, loaded]);
+    if (loaded) titleRef.current?.focus();
+  }, [loaded]);
   const [recorded, setRecorded] = useState<Extract<PositionChangeResult, { kind: 'Recorded' }> | undefined>();
   const [failed, setFailed] = useState(false);
   // The reason is asked once the card says so, or once the workflow has required it.

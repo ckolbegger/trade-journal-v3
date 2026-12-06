@@ -234,6 +234,12 @@ describe('the form placed in a Review card (T95.52)', () => {
 });
 
 describe('the same form from Trade Detail (T95.52)', () => {
+  it('should move focus to the Expiration heading once the page has loaded, so it does not fall to the page', async () => {
+    renderForm();
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Expiration' });
+    await vi.waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
   it('should leave the two workflow prompts out of today expiration form', async () => {
     const facade = exitFormFacade(dueDetail);
     vi.mocked(facade.Journal.getDefinitions).mockImplementation((request) =>
