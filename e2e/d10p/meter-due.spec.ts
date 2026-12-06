@@ -90,5 +90,7 @@ test('should read the meter from the latest prices, labelled provisional, during
   await expect(meter).toHaveCount(1);
   await expect(meter).toHaveAccessibleName(/^P&L \+\$238\.70/);
   await expect(page.getByText(/· provisional/).first()).toBeVisible();
+  // Not due before Friday's completion (D10P review, T10P.21's ocr finding).
+  await expect(detail.settlementDueHeading(page)).toHaveCount(0);
   await context.close();
 });

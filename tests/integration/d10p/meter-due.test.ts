@@ -97,6 +97,8 @@ describe('I10P.21 the meter on Detail while settlement is due (Q17)', () => {
     if (pressed.kind !== 'Recovered') throw new Error(`recover: ${pressed.kind}`);
     const { current, row } = await readings(app, w.tradeId);
 
+    // Not due before Friday's completion (D10P review, T10P.21's ocr finding).
+    expect(row.settlement).toHaveLength(0);
     expect(current.provisionalLabel).toBeDefined();
     expect(current.meter).toBeDefined();
     expect(current.meter!.now).toMatchObject({ kind: 'Value', value: { pnl: dollars('238.70') } });
