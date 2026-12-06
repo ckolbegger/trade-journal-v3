@@ -2,20 +2,20 @@
 
 Definition: `plan/implementation-plan.md`, "D10 — Multi-leg option Strategies" (decisions 48, 89, 124, 142, 147 to 155). Sources: the user's settled points in `plan/D10-drafting-handoff.md` (section 4), the D10 prefactor's breakdown and final report (tag `claude-opus-5.5-d10p`), the user's review of it (`evidence/D10P/user-review.md`, 2026-12-06), and the proposed spec changes (`plan/D10-spec-changes.md`). Drafted on `claude-opus-5.5` at `de5a6138`, after plan revision 148.
 
-Status: **Draft, not agreed.** Section 11 has nine questions for the user, and Q5.1 that follows from Q5's answer, asked one at a time; Q1, Q2, Q3, Q4, Q5, Q5.1 and Q6 are answered. Numbering continues from the D10 prefactor and D11: P197, A375, W188, and decision 156; the next plan revision is 149.
+Status: **Draft, not agreed.** Section 11's questions are asked one at a time: Q1, Q2, Q3, Q4, Q5, Q5.1 and Q6 are answered; Q8 is settled by the user's scope decision; Q7 (the user's re-cut, to confirm), Q9 and Q10 are open. Numbering continues from the D10 prefactor and D11: P197, A375, W188, and decision 156; the next plan revision is 149.
 
-**The user's scope decisions, 2026-12-06** (to be recorded by decision 156; the breakdown is to be redrafted for them, and until then the sections below still show the old scope):
+**The user's scope decisions, 2026-12-06** (to be recorded by decision 156; this breakdown is drafted to them):
 - **Plans by selection criteria are out of scope** for the product. They were never discussed when the scope was settled and aren't needed; every Planned Leg names its exact contract. Spec change items 1, 2, 3, 9, 10, 11 and 12 remove them, with `Not Verifiable`; story 3's criteria and AC-PLAN-001's "objective selection criteria complete it in D10" leave the plan.
-- **Unplanned hedges and the two Deviation kinds (Planned-Leg Terms, Unplanned Exposure) move to a new deliverable, D10.5**, after D10, with story 3's hedge and AC-POS-005.
-- **D10's parts are re-cut:** A, the verticals and the Iron Condor from Plan to Replay; B, the payoff chart for a single expiration date, on and after that date; C, spreads whose legs expire on different dates. Still to settle: the payoff calculation stays in A (the Plan's Worst case, Max reward and an Underlying-price 1R need it), and where the Covered Call goes.
+- **Unplanned hedges and the two Deviation kinds (Planned-Leg Terms, Unplanned Exposure) move to a new deliverable, D10.5**, after D10, with story 3's hedge and the rest of AC-POS-005. Entry Size, a Deviation since D6, stays as it is, and D10 keeps Not Entered (question Q10).
+- **D10's parts are re-cut:** A, the verticals and the Iron Condor from Plan to Replay, with the payoff calculation (the Plan's Worst case, Max reward and an Underlying-price 1R need it); B, the payoff chart for a single expiration date, on and after that date; C, spreads whose legs expire on different dates (the PMCC), with the Covered Call beside it.
 
 **Checked against all of `specs/`, 2026-12-06.** Read in full by the drafting session: Trade Analysis, Trade Record, Trade Workflows, Trade Views and Reporting, the Reference Catalog, the glossary, Market Data, the UI contract, Daily Review, the overview, the delivery contract, Performance Analysis, the Journal, Workspace, every ADR, and the acceptance scenarios D10 owns. The README, the planning protocol, the traceability index and the kickoff prompt were swept by keyword.
 
 Four results of the read:
-- **"Objective selection criteria" are never defined.** Trade Analysis's `assessPlan` validates "exact contracts or complete objective criteria" and returns "retained conformance-evidence requirements"; the glossary's Planned Leg has "exact contract or complete objective selection criteria"; AC-POS-005 needs "one objective selector whose required observation evidence is absent". No spec names a criterion, its fields, or the evidence it needs. The Catalog says only what a shape may not hold (DTE, delta, price and so on) and that zero days to expiration "is a per-Plan criterion". Spec change items 1 to 3 propose a definition (question Q8).
-- **A Planned Leg chosen by criteria has no strike at confirmation**, so the Plan has no Planned Expiration Payoff and an Underlying-price Stop can't be measured (decision 31 measures one at the expiration payoff). Such a Plan's 1R must come from a structure-value Stop. The same is true of a PMCC (two expirations: its Planned payoff stays Unavailable by ADR 0007; only its Current payoff is estimated, Q5) and of an Iron Condor (it loses on both sides, so one Underlying-price Stop can't say which way). One rule covers all three: an Underlying-price condition needs a Planned payoff that only rises or only falls with the Underlying. Spec change item 4 (question Q9).
+- **"Objective selection criteria" are never defined.** Trade Analysis's `assessPlan` validates "exact contracts or complete objective criteria"; the glossary's Planned Leg has "exact contract or complete objective selection criteria"; AC-POS-005 needs "one objective selector whose required observation evidence is absent". No spec names a criterion, its fields, or the evidence it needs. By the user's decision they are out of scope: spec change items 1, 2, 3, 9, 10, 11 and 12 remove them.
+- **Some Plans have no Planned payoff that only rises or only falls with the Underlying**, so an Underlying-price Stop can't be measured on it (decision 31 measures one at the expiration payoff). A PMCC has two expirations (its Planned payoff stays Unavailable by ADR 0007; only its Current payoff is estimated, Q5), and an Iron Condor loses on both sides, so one Underlying-price Stop can't say which way. Such a Plan's 1R comes from a structure-value Stop. Spec change item 4 (question Q9).
 - **A structure-value condition is "worked from the contract"** (Trade Analysis, `evaluate`). For a structure it is worked from every leg's contract, at one session's Marks (Market Data already says multi-Instrument structures use synchronized same-date Marks). Spec change item 5.
-- **Every other rule D10 needs is already in `specs/`**: the shape vocabulary and the seven seeds (Reference Catalog), the Deviation taxonomy and Planned Leg Fulfillment (Trade Analysis), the `ExplicitlyUnplanned` intent (Trade Record), Settlement Due per option (Daily Review).
+- **Every other rule D10 needs is already in `specs/`**: the shape vocabulary and the seven seeds (Reference Catalog), the Deviation taxonomy and Planned Leg Fulfillment (Trade Analysis), Settlement Due per option (Daily Review).
 
 **One rule changes by the user's choice (Q5).** ADR 0007 makes a payoff with two expirations Unavailable. While a PMCC's legs expire on different dates, its Current payoff becomes a labelled Estimate (Black-Scholes at the volatility read back from the later leg's Mark) that no exact figure reads. Spec change items 6, 7 and 8.
 
@@ -26,8 +26,7 @@ The spec map was retagged when this breakdown was drafted (section 3), and `plan
 - **Record the order as you placed it.** One Position Change holds every leg you filled together, and asks one reflection. Legging in over two days is two Position Changes on the same Trade.
 - **See the spread as a whole.** Risk, reward, P&L, the meter and the payoff chart are for the whole spread. Each leg's Mark is still asked and shown. While a PMCC's legs expire on different dates its payoff chart is an estimate and says so; once the short call's session ends, the chart is exact.
 - **Expiration of several contracts at once** is one block on the Review card and one record.
-- **Plan by rules instead of contracts** ("sell a put 4 to 6% below the price, 10 to 20 days out"), and the app checks each fill against them at that day's Mark of the stock, saying "can't check" when that Mark couldn't be had.
-- **Mark a fill as an unplanned hedge**, and it counts as Unplanned Exposure, not as a mistake in a planned leg.
+- **The payoff chart through expiration.** On the expiration date the chart stays, with the day's BRIX Mark marked on it; once the Trade is Closed it shows the final result, with each leg's realized result.
 
 ---
 
@@ -39,8 +38,8 @@ The spec map was retagged when this breakdown was drafted (section 3), and `plan
 |---|---|---|
 | 142 | D10 runs after D11 and before D12; its legs get fetched Marks from the start. | Every Review and Marks task: a structure's legs are fetched by `recover` like any Instrument (no D10 provider work). |
 | 147, 148 | The prefactor's design: `derive`'s Planned Legs and linked Instrument Positions, `evaluate` with one observation per required Instrument, Valuation's `current` and `marks`, the lint rule on `.legs` reads. D10 builds on it and does not redesign it. | Sections 4 to 6. |
-| 149 | Every case uses only Trades the app can record once the task that adds them is done. | Section 1.8 names, for each reference Trade, the task from which it is recordable. No case uses a Trade that no D10 task makes recordable. Within a part, the domain tasks that build a capability (T10.2, T10.5, T10.6, T10.7, T10.8 in A; T10.28 in B; T10.40 in C) test it on the Trades it makes recordable, which become recordable at T10.7 (the Plan) and T10.9 (the fills), T10.28 and T10.29, and T10.41. This reading is for the user to confirm with the breakdown. |
-| 154 | `PlannedLeg.role`, `InstrumentPosition.expiration`, `holdsStock`, `DerivedHoldings.positions`, and each price's session, source, revision or `observedAt` stay for D10 to read. | T10.12 and T10.34 (`expiration` per contract), T10.29 (`holdsStock`), T10.15 and T10.33 (`positions`, the price line), T10.16 (`role`). |
+| 149 | Every case uses only Trades the app can record once the task that adds them is done. | Section 1.8 names, for each reference Trade, the task from which it is recordable. No case uses a Trade that no D10 task makes recordable. Within a part, the domain tasks that build a capability (T10.2, T10.5, T10.6, T10.7, T10.8 in A; T10.32 in C) test it on the Trades it makes recordable, which become recordable at T10.7 (the Plan) and T10.9 (the fills), and at T10.32 and T10.33. This reading is for the user to confirm with the breakdown. |
+| 154 | `PlannedLeg.role`, `InstrumentPosition.expiration`, `holdsStock`, `DerivedHoldings.positions`, and each price's session, source, revision or `observedAt` stay for D10 to read. | T10.12 and T10.38 (`expiration` per contract), T10.33 (`holdsStock`), T10.15 and T10.37 (`positions`, the price line), T10.16 (`role`). |
 | Prefactor review, 2026-12-06 | The short-quantity sign is D10's to settle: Trade Views supplies the shown quantity and the UI copy `storedQuantity` goes (ADR 0001). | T10.15 and T10.18; question Q1. |
 | Prefactor review, 2026-12-06 | A condition's `evidence` (Instrument and date) stays. | No task. |
 | Prefactor review, 2026-12-06 | Tech debt kept, not D10's unless a D10 task changes the line anyway: the nested ternaries in `derive.ts` `contractStatusAt` and `execution-line.ts`, the Open row's repeated figure and "close" for a Mark, tied journal cards' order. | A task that edits one of those lines fixes it and says so in its summary. |
@@ -48,9 +47,9 @@ The spec map was retagged when this breakdown was drafted (section 3), and `plan
 
 ### 1.2 Decisions of this breakdown (to be recorded by decision 156)
 
-- **P197. Three parts** (section 1.5; question Q7). A: the co-expiring option spreads (four verticals, Iron Condor) with exact contracts. B: the PMCC and the Covered Call. C: Plans by criteria, unplanned hedges and the Planned-Leg Deviations, then the full structural tail.
-- **P198. Part A carries the whole durable change.** Schema 9, backup version 9 and Catalog manifest 4 land in T10.3 and T10.4: shape constraints on the Catalog's Strategy records, a Planned Leg's criteria, an Execution's `ExplicitlyUnplanned` intent, a Position Change's list of Expirations, and the Planned-Leg Terms and Unplanned Exposure Deviation records (each keeping the fact and Mark identities that support it). Parts B and C change no stored shape. Fields Part A stores before any command writes them are read by Restore and migration from the start.
-- **P199. All seven seeds in manifest 4; the capability list chooses what is offered.** The Plan form already offers only the Strategies in `capabilities.strategies` (`src/ui/screens/PlanForm.tsx:148`). T10.16 adds the four verticals and the Iron Condor to that list once the form handles them; T10.35 adds the PMCC and the Covered Call.
+- **P197. Three parts, as the user re-cut them** (section 1.5; question Q7 confirms). A: the four verticals and the Iron Condor with exact contracts, Plan to Replay, with the payoff calculation. B: the payoff chart for one expiration date, on and after that date, and a Closed Trade's final result. C: the PMCC and the Covered Call, then the full structural tail.
+- **P198. Part A carries D10's whole durable change.** Schema 9, backup version 9 and Catalog manifest 4 land in T10.3 and T10.4: shape constraints on the Catalog's Strategy records, a Position Change's list of Expirations, and the Entry Size shortfall with nothing entered (A388). Parts B and C change no stored shape. Criteria are out of scope; the `ExplicitlyUnplanned` intent and the Planned-Leg Terms and Unplanned Exposure Deviation records are D10.5's, in its own schema change.
+- **P199. All seven seeds in manifest 4; the capability list chooses what is offered.** The Plan form already offers only the Strategies in `capabilities.strategies` (`src/ui/screens/PlanForm.tsx:148`). T10.16 adds the four verticals and the Iron Condor to that list once the form handles them; T10.39 adds the PMCC and the Covered Call.
 - **P200. A structure's direction is derived.** Long when the Plan's net intended entry is a debit, Short when a credit (decision 31: derive, don't ask). For every seed this gives D02's map (section 2a): the debit verticals, the PMCC and the Covered Call are Long; the credit verticals and the Iron Condor are Short.
 - **P201. One direction rule** (tech debt item 14). Trade Analysis returns the Plan's direction and each condition's side once; `plan.ts` (`bullish`), `evaluate.ts` (`stopBelow`), `derive`, and the UI's `option-words.ts` (`isBullish`, `conditionDirection`) and `plan-issues.ts` read it instead of working it out (T10.5).
 - **P202. A structure's value is per share of one unit.** One unit is each leg's role ratio (one contract per option role; 100 shares per contract for a Covered Call's stock). Its value is each leg's Mark times its ratio, per share (a contract's Mark is already per share), signed by the structure's direction (P200): for a Long structure the long legs less the short legs, for a Short structure the short legs less the long legs, so it is always what the structure is worth to its holder as a positive price, as a single short put's `StructureValue` condition is today (D7S). S-BCS at Marks $4.00 and $1.00 is worth $3.00; S-CC at $100.00 and $1.00 is $99.00; S-IC at $0.50, $1.20, $1.30 and $0.60 costs $1.40 to close. For every seed the sign never flips (a lower-strike or later call is always worth at least the other).
@@ -58,17 +57,26 @@ The spec map was retagged when this breakdown was drafted (section 3), and `plan
 - **P204. One record for one expiration day** (question Q2). Several contracts expiring together are one Position Change with one Expiration member per contract; each member must settle all of its contract still open (`ExpirationMustSettleAllOpen`, per contract).
 - **P205. One earlier-date read per date** (tech debt item 19). A spread's dated line reads every leg and the Underlying in one read per distinct date (T10.13).
 - **P206. AC-CALC-005 covers spreads** (D9 P134, A247). The coverage index maps AC-CALC-005 to D10 but D10's acceptance list leaves it out. This breakdown adds it as partial: each leg's Implied Volatility, Share Equivalent and Mark Change Split in the Replay, with every exact figure unchanged by them (T10.14). The amendment is in section 1.3.
-- **P207. Cases first reachable in D10, each with its task.** An unplanned hedge's Position serves no Planned Leg (A369): T10.42. A Covered Call's stock is both held and the call's Underlying: T10.29. The held contract differs from the planned one (T10P.14, "D10 or D20"): T10.44, D10's. Realized P&L when nothing was held at the earlier close (T10P.19-D1, "D10 or D20"): still not recordable in D10, since a Trade closes when every leg is flat and no D10 fact reopens it (T10P.19's note in `evidence/D10P/structural.md`); it stays D20's. An Open-form Detail whose facts are still Planned words an option Trade like a stock (T10P.10): T10.45.
+- **P207. Cases first reachable in D10, each with its task.** A Covered Call's stock is both held and the call's Underlying: T10.33. Realized P&L when nothing was held at the earlier close (T10P.19-D1, "D10 or D20"): still not recordable in D10, since a Trade closes when every leg is flat and no D10 fact reopens it (T10P.19's note in `evidence/D10P/structural.md`); it stays D20's. Three go to D10.5 with the hedges, since only its facts make them recordable: an unplanned hedge's Position serving no Planned Leg (A369), the held contract that differs from the planned one (T10P.14, "D10 or D20"), and an Open-form Detail whose facts are still Planned (T10P.10).
 - **P208. Exercise Intent is not asked for any multi-leg shape.** `exerciseIntentApplies` already answers only for one long option role; T10.7 keeps it and adds the seven seeds to its cases. Exercising a PMCC's long call is D20's.
-- **P209. Several reads of one Instrument are one.** A363's duplicate observation requirement first happens with a Covered Call (the stock is held and is the call's Underlying). T10.29 de-duplicates `observationRequirements` by Instrument key, which also closes T10P.12's ocr finding on duplicate observations.
+- **P209. Several reads of one Instrument are one.** A363's duplicate observation requirement first happens with a Covered Call (the stock is held and is the call's Underlying). T10.33 de-duplicates `observationRequirements` by Instrument key, which also closes T10P.12's ocr finding on duplicate observations.
 
 ### 1.3 Amendments to other plan sections (made with the agreeing revision)
 
-- D10's section: acceptance gains "AC-CALC-005 — partial (spreads: each leg's Estimates). Completed by D9's single-leg rows and this." (P206). Durable representation adds "shape constraints on the Catalog's Strategy records (manifest 4)" and "Planned-Leg Terms and Unplanned Exposure Deviation records".
-- The coverage index row for AC-CALC-005 names D10 as partial.
-- Tech debt items 14, 16, 19 and 29: "fixed in D10 by T10.5, T10.7, T10.13 and T10.49".
-- The review-queue items for D10 (AC-CALC-002's partial-exit fixture, AC-CALC-003's multi-leg case, Not Entered, decision 31 for structures, D5R P37, D7 queue item 2, AC-LIFE-003's disagreement fixture): each marked "planned in D10's breakdown" with its task.
-- D20's section: the held-contract-differs case is D10's (P207); realized P&L with nothing held at the earlier close stays D20's.
+- D10's section (`plan/implementation-plan.md`):
+  - story 3 (line 1125) moves to D10.5 without its criteria;
+  - the capability lines lose "*Plans:* objective selection criteria …" (line 1130) and "*Deviations:* Planned-Leg Terms and Unplanned Exposure" (line 1132);
+  - "Payoff Unavailable for mixed expirations such as PMCC" (line 1131) and "multi-expiration payoff Unavailable" (line 1138) read "the Planned payoff Unavailable and the Current payoff an Estimate for mixed expirations such as the PMCC (ADR 0007, revision 149)";
+  - "objective-criteria conformance, multi-leg Deviations" leaves the operations line (line 1138);
+  - durable representation (line 1141) becomes "shape constraints on the Catalog's Strategy records (manifest 4), a Position Change's list of Expirations, and the Entry Size shortfall with nothing entered";
+  - acceptance: AC-POS-005 (line 1146) becomes "partial (Not Entered across legs; completed by D10.5)"; AC-CALC-005 is added, "partial (spreads: each leg's Estimates). Completed by D9's single-leg rows and this." (P206).
+- Earlier D-sections' "Declared scope" lines: AC-PLAN-001's (lines 352 and 651) say it is completed in D10 with exact contracts, selection criteria being out of scope; AC-POS-005's (lines 395 and 589) name D10 for Not Entered and D10.5 for Planned-Leg Terms and Unplanned Exposure, Not Verifiable being out of scope.
+- A new section, **D10.5 — Unplanned hedges and the Planned-Leg Deviations**, after D10: story 3 ("mark an Execution as an unplanned hedge"); the `ExplicitlyUnplanned` and `OtherInstrument` variants; the Planned-Leg Terms and Unplanned Exposure Deviations with their own schema change; AC-POS-005 completed; AC-LIFE-003's disagreement fixture for those two kinds; the held contract that differs from the planned one (T10P.14) and the Open-form Detail whose facts are still Planned (T10P.10). Its breakdown is drafted after D10.
+- The coverage index (line 1771): AC-POS-005 names D10 (partial) and D10.5; AC-CALC-005 names D10 as partial.
+- Open question 4 (line 1809): Planned-Leg Terms and Unplanned Exposure are D10.5's.
+- Tech debt items 14, 16, 19 and 29: "fixed in D10 by T10.5, T10.7, T10.13 and T10.41".
+- The review-queue items for D10: AC-CALC-002's partial-exit fixture, AC-CALC-003's multi-leg case, Not Entered, decision 31 for structures (line 1845, which also reads "the Current payoff an Estimate" for multiple expirations) and D5R P37, D7 queue item 2, each marked "planned in D10's breakdown" with its task; AC-LIFE-003's disagreement fixture (line 1876) marked D10.5's.
+- D20's section: the held-contract-differs case is D10.5's (P207); realized P&L with nothing held at the earlier close stays D20's.
 
 ### 1.4 Working assumptions
 
@@ -79,41 +87,44 @@ The spec map was retagged when this breakdown was drafted (section 3), and `plan
 | A377 | A structure's planned unit count is each leg's planned quantity divided by its role ratio, equal for every leg; an unequal one is `QuantityNotInRatio`. | T10.2, T10.7 |
 | A378 | Units entered (question Q1) are the smallest, over the Planned Legs, of the quantity entered divided by the role ratio, rounded down: an Iron Condor of 10 with the put side filled at 10 and the call side at 5 is "5 of 10". | T10.15 |
 | A379 | An Underlying-price condition is accepted only when the Planned payoff exists and never rises, or never falls, as the Underlying rises (question Q9); its side is the side on which the payoff falls. Otherwise `ConditionKindNotApplicable`, an existing code. | T10.5, T10.7 |
-| A380 | Criteria (question Q8) are per option leg: an expiration range in days to expiration counted from the fill's trading date, and a strike range as a percentage away from the Underlying's Mark for the fill's session. An expiration range is checked from the fill alone. A strike range is checked by Trade Analysis from the fill and that Mark, given to it as historical evidence (as `evaluate` takes "required historical condition evidence"); while the Mark is missing, or for good once acknowledged unavailable, the leg is Not Verifiable. A mismatch is a Planned-Leg Terms occurrence keeping the Mark's identity. Nothing is typed by the trader. | T10.40, T10.41 |
 | A381 | One Position Change is one decision. The entry form records every leg filled together; legging in over two sessions is two Position Changes, each with its own reflection. | T10.9, T10.17 |
 | A382 | Settle Later is per Trade and covers each of its contracts due that day (Daily Review's Settle Later is one entry for the Trade on the Review Date). | T10.13 |
-| A383 | An Execution in another Instrument than its served Planned Leg's stays `VariantNotInstalled` (`OtherInstrument`) until T10.41 installs it as a Planned-Leg Terms Deviation. | T10.9, T10.41, T10.42 |
+| A383 | An Execution in another Instrument than its served Planned Leg's, and one marked as an unplanned hedge, stay `VariantNotInstalled` (`OtherInstrument`, `ExplicitlyUnplanned`) in D10; D10.5 installs them. | T10.9 |
 | A384 | The Replay's main line for a structure is its value per share (P202), drawn where every leg has that session's Mark; a session missing one leg's Mark has a gap there, named in the readout. | T10.14, T10.22 |
 | A385 | A sale's measure against the Plan Exit (D9.5 T95.35) uses the closing Position Change's net price per share of one unit when the Plan Exit is a structure-value condition, and the Underlying's Mark when it is an Underlying-price one. | T10.23 |
-| A386 | Once a PMCC's short call has expired or been bought back, the Trade is Open with one leg; its Trade Summary is the `Legs` variant ("Long 1 Jan 21 '28 $80 Call · PMCC"). | T10.31 |
+| A386 | Once a PMCC's short call has expired or been bought back, the Trade is Open with one leg; its Trade Summary is the `Legs` variant ("Long 1 Jan 21 '28 $80 Call · PMCC"). | T10.35 |
 | A387 | The Plan form's legs follow the shape's roles: one row per role, its side and type fixed by the role, contract fields and the intended price per row. | T10.16 |
-| A388 | Not Entered is Entry Size's "untouched-leg zero form" (Trade Analysis): an untouched leg of a Trade that ends gets `NotEntered` and an Entry Size shortfall occurrence with nothing entered, stored as today's Shortfall record. T10.3 checks that record holds a zero entered quantity and widens it if not (P198). | T10.3, T10.10 |
+| A388 | Not Entered is Entry Size's "untouched-leg zero form" (Trade Analysis): an untouched leg of a Trade that ends gets `NotEntered` and an Entry Size shortfall occurrence with nothing entered, stored as today's Shortfall record. T10.3 checks that record holds a zero entered quantity and widens it if not (P198). Question Q10. | T10.3, T10.10 |
 
 ### 1.5 Size check and the split
 
-The task graph has 59 tasks. It holds a schema change that reaches every layer (the Catalog and Trade Record modules, persistence, Trade Analysis, the coordinators and the UI), and section 11 has nine questions. All three pass the limits (25 tasks; every layer; five questions), so a split is proposed (P197, question Q7).
+The task graph has 49 tasks and holds a schema change that reaches every layer (the Catalog and Trade Record modules, persistence, Trade Analysis, the coordinators and the UI). Both pass the limits (25 tasks; every layer), so it is split in three, as the user re-cut it (P197, question Q7).
 
 | Part | Stories | Tasks | Ends with |
 |---|---|---|---|
-| **A. Spreads on one expiration** | 1, 2 (the verticals and the Iron Condor) | T10.1, T10.2, T10.3, T10.3.1, T10.3.2, T10.4, T10.5, T10.6, T10.7, T10.8, T10.9, T10.10, T10.11, T10.12, T10.13, T10.14, T10.15, T10.16, T10.17, T10.18, T10.18.1, T10.19, T10.20, T10.21, T10.22, T10.23, T10.24, T10.25, T10.26, T10.27 (30) | A light gate: the cumulative suites and a browser critic. |
-| **B. Two expirations, and stock with a call** | 1, 2 (the PMCC and the Covered Call) | T10.28, T10.28.1, T10.29, T10.30, T10.31, T10.32, T10.33, T10.34, T10.35, T10.36, T10.37, T10.38, T10.39 (13) | A light gate. |
-| **C. Plans by rules, unplanned hedges, and the Deviations** | 3 | T10.40, T10.41, T10.42, T10.43, T10.44, T10.45, T10.46, T10.47, T10.48, T10.49, T10.50, T10.51, T10.52, T10.53, T10.54, T10.55 (16) | The full gate: fixtures frozen, capacity, benchmark, critic. |
+| **A. Spreads on one expiration** | 1, 2 (the verticals and the Iron Condor) | T10.1, T10.2, T10.3, T10.3.1, T10.3.2, T10.4, T10.5, T10.6, T10.7, T10.8, T10.9, T10.10, T10.11, T10.12, T10.13, T10.14, T10.15, T10.16, T10.17, T10.18, T10.19, T10.20, T10.21, T10.22, T10.23, T10.24, T10.25, T10.26, T10.27 (29) | A light gate: the cumulative suites and a browser critic. |
+| **B. The payoff chart through one expiration date** | 2 (seeing the spread as a whole) | T10.28, T10.29, T10.30, T10.31 (4) | A light gate. |
+| **C. Two expirations, and stock with a call** | 1, 2 (the PMCC and the Covered Call) | T10.32, T10.32.1, T10.33, T10.34, T10.35, T10.36, T10.37, T10.38, T10.39, T10.40, T10.41, T10.42, T10.43, T10.44, T10.45, T10.46 (16) | The full gate: fixtures frozen, capacity, benchmark, critic. |
 
-**Why these seams.** Each part ends with a set of Strategies the trader can use from Plan to expiration.
-- After A, the four verticals and the Iron Condor work end to end: planned with exact contracts, entered in one order or legged in, marked, managed by structure-value or (verticals only) Underlying-price conditions, closed, or settled when every leg expires together. A has the hard shared work: shapes, the payoff of a structure, several members per Position Change, several contracts due at once, the screens.
-- B adds what only two Strategies have: legs that expire on different dates (the PMCC: an estimated payoff chart, one contract due while the other stays open, a Review that knows which contract expires) and stock held beside its own call (the Covered Call: one Instrument both held and the Underlying).
-- C adds what applies to every Strategy but needs a definition first (question Q8): Planned Legs chosen by criteria, the Underlying's price at a fill as evidence, unplanned hedges, and the three new fulfillment and Deviation results.
+**Why these seams.**
+- After A, the four verticals and the Iron Condor work end to end: planned with exact contracts, entered in one order or legged in, marked, managed by structure-value or (verticals only) Underlying-price conditions, closed, or settled when every leg expires together, and replayed. A has the hard shared work: shapes, the payoff of a structure and the figures read from it (Worst case, Max reward, an Underlying-price 1R), several members per Position Change, several contracts due at once, the screens.
+- B makes the payoff chart right for those spreads through their expiration date: the curves while the contracts are Settlement Due, with the day's Mark on them, and the final result once the Trade is Closed (T10.29, for every Trade, single-leg ones too).
+- C adds what only two Strategies have: legs that expire on different dates (the PMCC: an estimated payoff chart, one contract due while the other stays open, a Review that knows which contract expires) and stock held beside its own call (the Covered Call: one Instrument both held and the Underlying). Then the structural tail.
 
-**What A leaves unfinished, and why that is acceptable before a release for real use.** The PMCC and the Covered Call are not offered on the Plan form. Every Planned Leg names its exact contract. A fill in another contract than its leg's, or a fill marked as an unplanned hedge, is refused as not installed (as today). Nothing recorded in this state is wrong or lost, and nothing recorded in it changes meaning later: the stored shape is final from T10.3 (P198), and a Plan with exact contracts stays a Plan with exact contracts.
+**What A leaves unfinished, and why that is acceptable before a release for real use.**
+- The Payoff drawer draws whatever curve Trade Analysis gives it, so once T10.6 and T10.15 land, Trade Detail already shows a spread's Planned and Current curves. A adds no code to hide them and no test of them; B tests them (question Q7).
+- A Closed Trade's drawer reads as it does today (the Planned curve, "nothing held") until T10.29.
+- The PMCC and the Covered Call are not offered on the Plan form. A fill in another contract than its leg's, or a fill marked as an unplanned hedge, is refused as not installed, as today (D10.5).
+- Nothing recorded in this state is wrong or lost, and nothing recorded in it changes meaning later: the stored shape is final from T10.3 (P198).
 
-**What B leaves unfinished.** The same, without the PMCC and Covered Call limits.
+**What B leaves unfinished.** The PMCC and the Covered Call, as after A.
 
-**An exception to the light first gate**, as D11's Part A had (T11.6.1, T11.6.2). Two checks in every suite run key on `SCHEMA_VERSION`: `verify:fixtures` wants `workspace-v<SCHEMA_VERSION>` (decision 112) and `verify:capacity` fails at a new schema until the basis is re-measured. So straight after T10.3 moves the schema to 9, T10.3.1 re-measures the capacity basis and T10.3.2 freezes `workspace-v9` and `backup-v9` from the commands that exist then (single-leg Trades). The structures, criteria and Deviations are frozen once more in C's tail as `workspace-v9-structures` and `backup-v9-structures` (T10.51), as D11 froze a second fixture at one schema. The benchmark runs only at the final gate.
+**An exception to the light first gate**, as D11's Part A had (T11.6.1, T11.6.2). Two checks in every suite run key on `SCHEMA_VERSION`: `verify:fixtures` wants `workspace-v<SCHEMA_VERSION>` (decision 112) and `verify:capacity` fails at a new schema until the basis is re-measured. So straight after T10.3 moves the schema to 9, T10.3.1 re-measures the capacity basis and T10.3.2 freezes `workspace-v9` and `backup-v9` from the commands that exist then (single-leg Trades). The structures are frozen once more in C's tail as `workspace-v9-structures` and `backup-v9-structures` (T10.42), as D11 froze a second fixture at one schema. The benchmark runs only at the final gate.
 
 **Rejected.**
-- One breakdown with a checkpoint critic: 59 tasks before any gate.
-- Two parts (A and B together): 41 tasks before the first gate, and the PMCC's questions (Q4, Q5) would hold up the verticals.
-- Schema 9 growing in each part: three migrations and three fixture freezes at one version number, or three schema versions in one deliverable. Landing the whole stored shape first costs nothing later parts need.
+- One breakdown with a checkpoint critic: 49 tasks before any gate.
+- Parts by Strategy and by rule (verticals and the Iron Condor; then the PMCC and the Covered Call; then Plans by rules, hedges and the Deviations): the first draft, before the user's re-cut and scope decisions.
+- Schema 9 growing in each part: two migrations and two fixture freezes at one version number, or two schema versions in one deliverable. Landing the whole stored shape first costs nothing later parts need.
 
 ### 1.6 Lookups (drafting guide)
 
@@ -126,25 +137,25 @@ The full outputs, with every command, are in `evidence/D10/drafting-lookups/`: `
 | `settlement[0]` (9) | `daily-review.ts:972` T10.13. `TradeList.tsx:380` T10.19. `ReviewCard.tsx:268`, `ExpirationForm.tsx:130`, `ExpirationForm.tsx:161` T10.21. `rail/pnl.props.ts:55`, `rail/needs-you.props.ts:79`, `drawers/position.props.ts:26`, `drawers/plan-risk.props.ts:83` T10.18. (The handoff counted eight sites at the prefactor's tag; `ExpirationForm.tsx` has two.) |
 | One Instrument or one Planned Leg picked (58) | **Stay** (lookups by Instrument key, right for any number of legs): `today.props.ts:88`, `marks-grid.ts:86`, `MarksStep.tsx:368`, `MarksStep.tsx:401`, `MarksStep.tsx:537`, `MarksGrid.tsx:119`, `MarksGrid.tsx:139`, `MarksGrid.tsx:161`, `trade-detail/words.ts:40`, `dated-line.ts:24`, `trade-views.ts:541`, `trade-views.ts:602`, `trade-views.ts:609`. **Change:** `plan.ts:241`, `plan.ts:242`, `plan.ts:245`, `plan.ts:273`, `plan.ts:328` T10.7; `trade-summary.ts:58`, `:60`, `:61`, `:64`, `:67` T10.8; `derive.ts:753` T10.10 (Option Disposition Timing's anchor, D7 queue item 2); `derive.ts:915` T10.10; `evaluate.ts:360`, `attention.ts:88`, `attention.ts:94` T10.11; `replay-strip.ts:15` T10.5; `rail/needs-you.props.ts:87`, `trade-detail/words.ts:25`, `trade-detail/words.ts:44` T10.18; `PositionChangeReceipt.tsx:60` T10.17; `closed-card.ts:14`, `closed-card.ts:37`, `PlanBox.tsx:16` T10.20; `ExpirationReceipt.tsx:34` T10.21; `session-words.props.ts:50`, `:72`, `since-line.props.ts:25`, `:42`, `:46`, `readout.props.ts:147`, `:171`, `:173`, `plot.props.ts:20`, `:21`, `:47`, `:55`, `action-words.ts:15`, `:34`, `:35`, `:45` T10.22; `ActionForm.tsx:355`, `PlanCheck.tsx:53`, `ExitReceipt.tsx:71`, `sale-measure.ts:55`, `sale-measure.ts:65` T10.23. |
 | `plannedLegOf`, `heldInstrumentOf`, `heldEntryOf` (27) | The three helpers go in T10.18; each reader (`needs-you`, `pnl`, `conditions`, `identity`, `plan-risk`, `today` props, `PositionChangeFormBody.tsx:29`, `:314`) reads the view's list in the same task. `derive.ts:958`, `:989`, `:1210`, `:1225` are Trade Analysis's own and stay. |
-| `expiresOnReviewDate` (16) | T10.34 makes it per contract: `daily-review.ts:705`, `types.ts:78`, `MarksStep.tsx:460`, `:461`, `:660`, `review-attention.ts:15`, `:30`, `mark-slip.ts:51`, `:52`, `:60` and their tests. |
+| `expiresOnReviewDate` (16) | T10.38 makes it per contract: `daily-review.ts:705`, `types.ts:78`, `MarksStep.tsx:460`, `:461`, `:660`, `review-attention.ts:15`, `:30`, `mark-slip.ts:51`, `:52`, `:60` and their tests. |
 | `storedQuantity`, `plannedTotalOf` (6) | Both go (prefactor review): `plannedTotalOf` in T10.15, `storedQuantity` and its reader `plan-risk.props.ts:158` in T10.18. |
 | The direction rule's copies (36) | T10.5: `plan.ts:287`, `:289`, `:291`; `evaluate.ts:418`, `:423`; `option-words.ts:23`, `:27`, `:31`; `plan-issues.ts:24`, `:27`, `:46`, `:50`, `:56`; and the readers in `conditions.props.ts`, `session-words.props.ts`, `readout.props.ts`, `plan-risk.props.ts`, `today.props.ts`, `PlanCheck.tsx`, `now-box.props.ts`, `PlanForm.tsx` (lines in `A-names.md`). |
 | Strategy shape functions (55) | `matchesShape` becomes "`matchLegs` finds no issue" in T10.2; `sameShape` compares constraints too; `section.ts:143` (`PlanShapeMismatch`) reads `matchLegs` in T10.2; `exerciseIntentApplies` stays (P208). |
-| `tradeSummaryOf` and its variants (5) | T10.8 adds `Structure`; T10.31 adds `Legs`. |
-| Uninstalled Position Change variants (24) | `MixedActions` and `MixedMembers` installed in T10.9; `OtherInstrument` and `ExplicitlyUnplanned` in T10.41; `MultipleTrades` stays (D10 adds no cross-Trade change). The one screen text (`PriceDataView.tsx:78`) is the provider's and stays. |
+| `tradeSummaryOf` and its variants (5) | T10.8 adds `Structure`; T10.35 adds `Legs`. |
+| Uninstalled Position Change variants (24) | `MixedActions` and `MixedMembers` installed in T10.9; `OtherInstrument` and `ExplicitlyUnplanned` stay (D10.5's); `MultipleTrades` stays (D10 adds no cross-Trade change). The one screen text (`PriceDataView.tsx:78`) is the provider's and stays. |
 | Catalog manifest and installed Strategies (118) | T10.4: the manifest constant, its seeds and the `strategies` capability list; tests that pin the current manifest version move to 4, those pinning an earlier one (migration and Restore of a v3 Catalog) stay. |
 | `SCHEMA_VERSION` (87) | T10.3, as D11's T11.6 did: the constant, the migration chain, Restore's range, and every test pinning the current version; tests of earlier versions stay. |
 | One Expiration member (14) | T10.12: `record-position-change.ts:417`, `:435`, `:454`, `:495`, `PositionChangeChange.expiration` in `trade-record/records.ts`, the receipt. |
-| `observationRequirements` (12) | T10.29 de-duplicates; every reader stays. |
-| Second pass over `tools`, `src`, `e2e`, `tests` and `.claude` for each removed or repurposed name (`plannedLegOf`, `heldInstrumentOf`, `heldEntryOf`, `storedQuantity`, `plannedTotalOf`, `isBullish`, `conditionDirection`, `matchesShape`, `expiresOnReviewDate`, `PositionChangeChange`) | No hit outside `src/`. No test names the first eight; `expiresOnReviewDate` is in `MarksStep.test.tsx`, `review-attention.test.ts`, `day.test.ts` and `mark-slip.test.ts` (T10.34); `PositionChangeChange` in `trade-record.ts`, `records.ts`, `index.ts` and four Trade Record tests (T10.12). |
+| `observationRequirements` (12) | T10.33 de-duplicates; every reader stays. |
+| Second pass over `tools`, `src`, `e2e`, `tests` and `.claude` for each removed or repurposed name (`plannedLegOf`, `heldInstrumentOf`, `heldEntryOf`, `storedQuantity`, `plannedTotalOf`, `isBullish`, `conditionDirection`, `matchesShape`, `expiresOnReviewDate`, `PositionChangeChange`) | No hit outside `src/`. No test names the first eight; `expiresOnReviewDate` is in `MarksStep.test.tsx`, `review-attention.test.ts`, `day.test.ts` and `mark-slip.test.ts` (T10.38); `PositionChangeChange` in `trade-record.ts`, `records.ts`, `index.ts` and four Trade Record tests (T10.12). |
 
-**Shapes.** No fixture holds an Execution intent other than `ServesPlannedLeg`, a Deviation other than Entry Size, or a Trade Summary (expected views carry none) (`B-shapes.md`). Ten `dump.json` fixtures hold Strategy shapes with `roles` only; they stay as frozen, and T10.3's migration test reads each (A376). `verify-fixtures.ts` checks provider content only (`:60`, `:65`) and gains the structure checks in T10.51. Restore's strict schemas (`trade-record/restore.ts:66`, `:79`, `:82`, `:85`, `:137`) widen in T10.3. `section.ts:119`, `:129`, `:143`, `:160` read members and shapes and are checked in T10.2 and T10.12.
+**Shapes.** No fixture holds an Execution intent other than `ServesPlannedLeg`, a Deviation other than Entry Size, or a Trade Summary (expected views carry none) (`B-shapes.md`). Ten `dump.json` fixtures hold Strategy shapes with `roles` only; they stay as frozen, and T10.3's migration test reads each (A376). `verify-fixtures.ts` checks provider content only (`:60`, `:65`) and gains the structure checks in T10.42. Restore's strict schemas (`trade-record/restore.ts:66`, `:79`, `:82`, `:85`, `:137`) widen in T10.3. `section.ts:119`, `:129`, `:143`, `:160` read members and shapes and are checked in T10.2 and T10.12.
 
 **Checks.** No new source check is planned: the `.legs` lint rule (`eslint.config.js`) already keeps the Legs inside Trade Analysis, and every D10 read of the Plan's legs is in Trade Analysis or Trade Record. `C-checks.md` lists the suite checks that key on the schema (`verify:fixtures`, `verify:capacity`; section 1.5's exception) and the scripts T10.1 maps.
 
-**Reads.** 44 files pin request counts (`D-reads.md`). Every pin stays: a single-leg Trade's reads don't change, the Strategy label the Review card needs is already resolved with the card's labels (`daily-review.ts:827`), and Trade Views already resolves it (`trade-views.ts:268`). New pins: T10.13 (a spread's dated line, one read per date), T10.29 (a Covered Call asks one observation for its stock), T10.40 (a Trade with a criteria leg reads the Underlying's Mark of each fill session, one read per distinct date).
+**Reads.** 44 files pin request counts (`D-reads.md`). Every pin stays: a single-leg Trade's reads don't change, the Strategy label the Review card needs is already resolved with the card's labels (`daily-review.ts:827`), and Trade Views already resolves it (`trade-views.ts:268`). New pins: T10.13 (a spread's dated line, one read per date) and T10.33 (a Covered Call asks one observation for its stock).
 
-**Texts.** W111's text is quoted only in `MarksStep.test.tsx:334`, `:336`, `:341`; T10.34 changes those. The Open list's Entry cell (`TradeList.tsx:190`, `:312`) is quoted with a negative quantity by no test; T10.19 adds the first. 60 test files quote "Settlement Due" for one contract; they all stay, since one due contract keeps today's words (W189 is for two or more). The expiration block's "Record expiration" (`ReviewSettlement.tsx:166`, `:209`) stays.
+**Texts.** W111's text is quoted only in `MarksStep.test.tsx:334`, `:336`, `:341`; T10.38 changes those. The Open list's Entry cell (`TradeList.tsx:190`, `:312`) is quoted with a negative quantity by no test; T10.19 adds the first. 60 test files quote "Settlement Due" for one contract; they all stay, since one due contract keeps today's words (W189 is for two or more). The expiration block's "Record expiration" (`ReviewSettlement.tsx:166`, `:209`) stays.
 
 ### 1.7 Words
 
@@ -152,7 +163,7 @@ Proposed, each to be approved by the user with the breakdown. Existing words are
 
 | ID | Where | Text | Task | Question |
 |---|---|---|---|---|
-| W188 | Trade Detail's Payoff drawer: the note above an estimated chart, and the Planned view; the Now box's Max reward row | "Estimated: the Jan 21 '28 $80 Call's value on Dec 18 comes from a pricing model, at the 30.0% volatility implied from its Mark."; "No planned payoff chart: the legs expire on different dates."; "Estimated in the payoff chart"; "until you record what happened to the Dec 18 $110 Call" | T10.32 | Q5, Q5.1 |
+| W188 | Trade Detail's Payoff drawer: the note above an estimated chart, and the Planned view; the Now box's Max reward row | "Estimated: the Jan 21 '28 $80 Call's value on Dec 18 comes from a pricing model, at the 30.0% volatility implied from its Mark."; "No planned payoff chart: the legs expire on different dates."; "Estimated in the payoff chart"; "until you record what happened to the Dec 18 $110 Call" | T10.36 | Q5, Q5.1 |
 | W189 | Open list badge, Trade Detail rail heading, for two or more due contracts | "Settlement Due · Fri Dec 18 · 4 contracts" | T10.18, T10.19 | Q2 |
 | W190 | The Review card's expiration block heading, two or more contracts (W136 for one) | "Expired Fri Dec 18 · 4 contracts · no Action needed" | T10.21 | Q2 |
 | W191 | The block, one line per contract (W137's words, per contract) | "$90 Put: BRIX $96.00, $6.00 out of the money, worth $0.00" | T10.21 | Q2 |
@@ -162,13 +173,10 @@ Proposed, each to be approved by the user with the breakdown. Existing words are
 | W195 | Any spread figure missing one leg's Mark | "Needs the $110 Call's Mark for Fri Dec 11." | T10.18, T10.20 | — |
 | W196 | The Replay's main line and readout, for a structure | "Spread value" | T10.22 | Q3 |
 | W203 | The Replay of a spread, its switch and the Legs view's line (Q3, answered) | "Show: Spread | Legs"; "Each leg's Mark; BRIX below. The Stop and Target are on the spread's value, so they aren't drawn here." | T10.22 | Q3 |
-| W204 | Trade Detail's Payoff drawer, a Closed Trade: the flat line's label, the legend, one line per leg | "Final P&L +$350"; "Final P&L, the same at any BRIX price"; "$100 Call: +$400 realized" | T10.18.1 | — |
-| W197 | Trade Detail and the Review card (Q6 (b)), one line per Instrument whose price a figure uses; the role is "held" for anything held (a Covered Call's BRIX too) and "underlying" for an Underlying not held | "Dec 18 $110 Call · held · Mark $1.20 · Fri Dec 11 · fetched"; "BRIX · underlying · Mark $104.00 · Fri Dec 11 · fetched" | T10.33 | Q6 |
-| W198 | Plan form, criteria fields of an option row | "Days to expiration", "Strike, % below BRIX's price", "Strike, % above BRIX's price" | T10.46 | Q8 |
-| W199 | Entry form, the leg chooser's last choice | "Unplanned hedge" | T10.47 | — |
-| W200 | Trade Detail and the Review card, a Planned Leg's fulfillment | "Filled as planned", "Partly filled", "Filled, not as planned", "Not entered", "Can't check: no BRIX Mark for Mon Dec 7" | T10.48 | Q8 |
-| W201 | The same, a Planned-Leg Terms Deviation | "Not as planned: $105 Call, Plan $110 Call" | T10.48 | — |
-| W202 | The same, an Unplanned Exposure Deviation | "Unplanned hedge: Long 1 Dec 18 $95 Put" | T10.48 | — |
+| W204 | Trade Detail's Payoff drawer, a Closed Trade: the flat line's label, the legend, one line per leg | "Final P&L +$350"; "Final P&L, the same at any BRIX price"; "$100 Call: +$400 realized" | T10.29 | — |
+| W197 | Trade Detail and the Review card (Q6 (b)), one line per Instrument whose price a figure uses; the role is "held" for anything held (a Covered Call's BRIX too) and "underlying" for an Underlying not held | "Dec 18 $110 Call · held · Mark $1.20 · Fri Dec 11 · fetched"; "BRIX · underlying · Mark $104.00 · Fri Dec 11 · fetched" | T10.37 | Q6 |
+
+W198, W199, W200, W201 and W202 were the criteria, hedge and Deviation words of the first draft; they are not reused. The hedge and Deviation words return with D10.5.
 
 ### 1.8 Reference Trades
 
@@ -180,12 +188,11 @@ Every case uses one of these, or a single-leg Trade the app records today. BRIX 
 | S-BCS-U | The same, Underlying-price conditions | As S-BCS | Debit $3.00 | BRIX at or below $97 · BRIX at or above $108 | $300 · $500 (at expiration, decision 31) | T10.9 |
 | S-PCS | Vertical Put Credit Spread | Sell 2 Dec 18 $95 Put at $2.00; Buy 2 Dec 18 $90 Put at $0.80 | Credit $1.20 ($240) | BRIX at or below $93 · spread value $0.30 | $160 · $180 | T10.9 |
 | S-IC | Iron Condor | Buy 1 Dec 18 $85 Put at $0.50; Sell 1 $90 Put at $1.20; Sell 1 $110 Call at $1.30; Buy 1 $115 Call at $0.60 | Credit $1.40 ($140) | Spread value $2.80 · spread value $0.40 | $140 · $100 | T10.9 |
-| S-PMCC | PMCC | Buy 1 Jan 21 '28 $80 Call at $25.00; Sell 1 Dec 18 $110 Call at $1.00 | Debit $24.00 ($2,400) | Spread value $19.00 · spread value $29.00 | $500 · $500 | T10.28 |
-| S-CC | Covered Call | Buy 100 BRIX at $100.00; Sell 1 Dec 18 $110 Call at $1.00 | $99.00 a share ($9,900) | BRIX at or below $95 · BRIX at or above $110 | $400 · $1,100 | T10.29 |
-| S-PCS-R | Vertical Put Credit Spread by criteria | Sell 2 Puts, strike 4% to 6% below BRIX's Mark for the fill's session, 10 to 20 days out, at $2.00; Buy 2 Puts, 9% to 11% below, same expiration, at $0.80 | Credit $1.20 | Spread value $2.00 · spread value $0.30 | $160 · $180 | T10.41 |
-| S-TERMS | S-BCS, short leg filled in the Dec 18 $105 Call | As S-BCS | — | As S-BCS | As S-BCS | T10.41 |
-| S-HEDGE | S-BCS, then Buy 1 Dec 18 $95 Put at $1.50 marked "Unplanned hedge" on Wed Dec 9 | As S-BCS | — | As S-BCS | As S-BCS | T10.41 |
+| S-PMCC | PMCC | Buy 1 Jan 21 '28 $80 Call at $25.00; Sell 1 Dec 18 $110 Call at $1.00 | Debit $24.00 ($2,400) | Spread value $19.00 · spread value $29.00 | $500 · $500 | T10.32 |
+| S-CC | Covered Call | Buy 100 BRIX at $100.00; Sell 1 Dec 18 $110 Call at $1.00 | $99.00 a share ($9,900) | BRIX at or below $95 · BRIX at or above $110 | $400 · $1,100 | T10.33 |
 | S-NE | S-IC, put side entered and bought back, call side never entered | As S-IC | — | As S-IC | As S-IC | T10.9 (Not Entered derived from T10.10) |
+
+S-TERMS (a fill in another contract) and S-HEDGE (an unplanned hedge) move to D10.5's breakdown.
 
 Marks used by the cases: S-BCS's legs on Fri Dec 11 at $5.50 and $1.20 (spread $4.30), on Mon Dec 14 at $2.00 and $0.60 (spread $1.40, Stop crossed); BRIX on Fri Dec 18 at $96.00 (S-IC's four contracts all expire out of the money; S-PMCC's short call expires worthless and its long call stays).
 
@@ -215,7 +222,7 @@ Levels are decision 122's: Full, Standard, Light. "Outside `src/ui/`" says wheth
 |---|---|---|---|---|---|
 | T10.1 | Tooling: `status.sh`, `tdd.sh` and `full-suite.sh` map D10; `e2e/d10/` joins `test:e2e` | Light | yes (scripts) | — | — |
 | T10.2 | Strategy shapes with constraints; `matchLegs` with typed issues | Full | yes | — | — |
-| T10.3 | Schema 9 and backup version 9: shape constraints, criteria, intent, evidence, the new Deviation records | Full | yes | T10.2 | Q8 |
+| T10.3 | Schema 9 and backup version 9: shape constraints, a list of Expirations, the shortfall with nothing entered | Full | yes | T10.2 | Q10 |
 | T10.3.1 | Capacity basis re-measured at schema 9 | Standard | yes (`tools/`) | T10.3 | — |
 | T10.3.2 | Fixtures frozen for schema 9 (single-leg content) | Full | yes (`tests/`, `tools/`) | T10.3.1 | — |
 | T10.4 | Catalog manifest 4: the seven seeds, delivered to an existing Workspace | Full | yes | T10.3 | — |
@@ -224,7 +231,7 @@ Levels are decision 122's: Full, Standard, Light. "Outside `src/ui/`" says wheth
 | T10.7 | Multi-leg `assessPlan`: legs, 1R, worst case and maximum, conditions by shape | Full | yes | T10.2, T10.5, T10.6 | Q9 |
 | T10.8 | Trade Summary's `Structure` variant | Standard | yes | T10.7 | — |
 | T10.9 | `recordPositionChange`: several legs bought and sold in one Position Change | Full | yes | T10.7 | — |
-| T10.10 | `derive`: each Planned Leg's fulfillment and Entry Size across legs | Full | yes | T10.9 | — |
+| T10.10 | `derive`: each Planned Leg's fulfillment and Entry Size across legs | Full | yes | T10.9 | Q10 |
 | T10.11 | `evaluate`: a structure's value, its conditions, risk and reward | Full | yes | T10.10 | — |
 | T10.12 | Several contracts expire in one Position Change | Full | yes | T10.10 | Q2 |
 | T10.13 | Daily Review: several due contracts, Settle Later for all, the dated line in one read per date | Full | yes | T10.11, T10.12 | Q2 |
@@ -233,8 +240,6 @@ Levels are decision 122's: Full, Standard, Light. "Outside `src/ui/`" says wheth
 | T10.16 | The Plan form for a spread | Full | no | T10.4, T10.7 | Q9 |
 | T10.17 | The entry and exit form for several legs | Full | no | T10.9, T10.16 | — |
 | T10.18 | Trade Detail for a spread | Full | no | T10.15 | Q1, Q2 |
-| T10.18.1 | The Payoff drawer shows a Closed Trade's final result | Standard | no | T10.18 | — |
-| T10.18.1 | The Payoff drawer shows a Closed Trade's final result | Standard | no | T10.18 | — |
 | T10.19 | The Open and Closed lists for a spread | Standard | no | T10.15 | Q1, Q2 |
 | T10.20 | The Review card and Marks step for a spread | Full | no | T10.13, T10.15 | — |
 | T10.21 | The expiration block for several contracts | Full | no | T10.13, T10.20 | Q2 |
@@ -242,47 +247,38 @@ Levels are decision 122's: Full, Standard, Light. "Outside `src/ui/`" says wheth
 | T10.23 | An exit of a spread: the Plan check, the Action form, the sale's measure | Full | yes, and screens | T10.17, T10.20 | Q3 |
 | T10.24 | Capability variants and routes, Part A | Standard | yes | T10.4, T10.9, T10.12 | — |
 | T10.25 | Integration suite, Part A | Standard | yes (`tests/`) | T10.24 | — |
-| T10.26 | Browser suite, Part A, at desktop and 375 wide | Standard | no (`e2e/`) | T10.16, T10.17, T10.18, T10.18.1, T10.19, T10.20, T10.21, T10.22, T10.23, T10.24 | — |
+| T10.26 | Browser suite, Part A, at desktop and 375 wide | Standard | no (`e2e/`) | T10.16, T10.17, T10.18, T10.19, T10.20, T10.21, T10.22, T10.23, T10.24 | — |
 | T10.27 | Part A gate (light) | Gate | — | T10.25, T10.26 | — |
 
-### Part B. Two expirations, and stock with a call (the PMCC and the Covered Call)
+### Part B. The payoff chart through one expiration date
 
 | Task | What | Level | Outside `src/ui/` | Blocked by | Question |
 |---|---|---|---|---|---|
-| T10.28 | `assessPlan` and payoff for the PMCC and the Covered Call | Full | yes | T10.27 | Q9 |
-| T10.28.1 | Estimated Current payoff while legs expire on different dates | Full | yes | T10.28 | Q5 |
-| T10.29 | Stock held beside its own call: Watched both ways, one observation | Full | yes | T10.28 | — |
-| T10.30 | A PMCC's short call expires; the Trade stays open | Full | yes | T10.28 | Q2 |
-| T10.31 | Trade Summary: two expirations, shares with a call, and the `Legs` variant | Standard | yes | T10.28 | — |
-| T10.32 | A PMCC's payoff chart: an estimate while the legs expire on different dates | Full | no | T10.28.1 | Q5 |
-| T10.33 | Each Instrument's price line on Trade Detail and the Review card | Standard | no | T10.29 | Q6 |
-| T10.34 | Expiration per contract in the Review: the Marks grid and the slip check | Full | yes, and screens | T10.30 | Q4 |
-| T10.35 | The Plan form, entry form and Trade Detail for a PMCC and a Covered Call | Full | no | T10.29, T10.30, T10.31 | — |
-| T10.36 | Capability variants and routes, Part B | Standard | yes | T10.28, T10.29, T10.30 | — |
-| T10.37 | Integration suite, Part B | Standard | yes (`tests/`) | T10.36 | — |
-| T10.38 | Browser suite, Part B, at desktop and 375 wide | Standard | no (`e2e/`) | T10.32, T10.33, T10.34, T10.35, T10.36 | — |
-| T10.39 | Part B gate (light) | Gate | — | T10.37, T10.38 | — |
+| T10.28 | The Payoff drawer for a spread, through its expiration date | Standard | no | T10.27 | Q7 |
+| T10.29 | The Payoff drawer shows a Closed Trade's final result | Standard | no | T10.28 | — |
+| T10.30 | Integration and browser suites, Part B | Standard | no (`tests/`, `e2e/`) | T10.29 | — |
+| T10.31 | Part B gate (light) | Gate | — | T10.30 | — |
 
-### Part C. Plans by rules, unplanned hedges, and the Deviations
+### Part C. Two expirations, and stock with a call (the PMCC and the Covered Call)
 
 | Task | What | Level | Outside `src/ui/` | Blocked by | Question |
 |---|---|---|---|---|---|
-| T10.40 | Trade Analysis: Planned Legs by criteria; a fill's conformance | Full | yes | T10.39 | Q8 |
-| T10.41 | Trade Workflows: fills for legs chosen by criteria; unplanned hedges and other contracts installed | Full | yes | T10.40 | Q8 |
-| T10.42 | `derive`: Planned-Leg Terms, Unplanned Exposure, Not Entered, Not Verifiable | Full | yes | T10.41 | — |
-| T10.43 | Stored Deviations that disagree with the facts (AC-LIFE-003) | Full | yes | T10.42 | — |
-| T10.44 | A held contract other than the planned one | Standard | yes | T10.42 | — |
-| T10.45 | The `Legs` summary after an unplanned hedge; the Open form whose facts are still Planned | Standard | yes, and screens | T10.42 | — |
-| T10.46 | The Plan form by criteria | Full | no | T10.40 | Q8 |
-| T10.47 | The entry form: legs chosen by criteria, and "Unplanned hedge" | Full | no | T10.41 | Q8 |
-| T10.48 | Fulfillment and Deviations on Trade Detail and the Review card | Full | no | T10.42 | — |
-| T10.49 | Accessible names read from the accessibility tree (tech debt item 29) | Standard | no (`e2e/`) | T10.48 | — |
-| T10.50 | Capability variants and routes, Part C | Standard | yes | T10.41, T10.42 | — |
-| T10.51 | Fixtures frozen with structures (`workspace-v9-structures`, `backup-v9-structures`) | Full | yes (`tests/`, `tools/`) | T10.50 | — |
-| T10.52 | Benchmark generator and capacity with structures | Standard | yes (`tools/`) | T10.51 | — |
-| T10.53 | Integration suite, Part C | Standard | yes (`tests/`) | T10.50, T10.51 | — |
-| T10.54 | Browser suite, Part C, at desktop and 375 wide | Standard | no (`e2e/`) | T10.45, T10.46, T10.47, T10.48, T10.49, T10.50 | — |
-| T10.55 | Final gate | Gate | — | T10.51, T10.52, T10.53, T10.54 | — |
+| T10.32 | `assessPlan` and payoff for the PMCC and the Covered Call | Full | yes | T10.31 | Q9 |
+| T10.32.1 | Estimated Current payoff while legs expire on different dates | Full | yes | T10.32 | Q5 |
+| T10.33 | Stock held beside its own call: Watched both ways, one observation | Full | yes | T10.32 | — |
+| T10.34 | A PMCC's short call expires; the Trade stays open | Full | yes | T10.32 | Q2 |
+| T10.35 | Trade Summary: two expirations, shares with a call, and the `Legs` variant | Standard | yes | T10.32 | — |
+| T10.36 | A PMCC's payoff chart: an estimate while the legs expire on different dates | Full | no | T10.32.1 | Q5 |
+| T10.37 | Each Instrument's price line on Trade Detail and the Review card | Standard | no | T10.33 | Q6 |
+| T10.38 | Expiration per contract in the Review: the Marks grid and the slip check | Full | yes, and screens | T10.34 | Q4 |
+| T10.39 | The Plan form, entry form and Trade Detail for a PMCC and a Covered Call | Full | no | T10.33, T10.34, T10.35 | — |
+| T10.40 | Capability variants and routes, Part C | Standard | yes | T10.32, T10.33, T10.34 | — |
+| T10.41 | Accessible names read from the accessibility tree (tech debt item 29) | Standard | no (`e2e/`) | T10.39 | — |
+| T10.42 | Fixtures frozen with structures (`workspace-v9-structures`, `backup-v9-structures`) | Full | yes (`tests/`, `tools/`) | T10.40 | — |
+| T10.43 | Benchmark generator and capacity with structures | Standard | yes (`tools/`) | T10.42 | — |
+| T10.44 | Integration suite, Part C | Standard | yes (`tests/`) | T10.40, T10.42 | — |
+| T10.45 | Browser suite, Part C, at desktop and 375 wide | Standard | no (`e2e/`) | T10.36, T10.37, T10.38, T10.39, T10.40, T10.41 | — |
+| T10.46 | Final gate | Gate | — | T10.42, T10.43, T10.44, T10.45 | — |
 
 ## 5. Behavioral tasks
 
@@ -322,7 +318,7 @@ Files: `src/domain/trade-analysis/payoff.ts` (`expirationPayoff`, `currentExpira
 1. it should give S-BCS's Planned payoff: −$300 at or below $100, zero at $103, +$700 at or above $110
 2. it should give S-IC's: −$360 below $85 and above $115, +$140 from $90 to $110, zero at $88.60 and $111.40
 3. it should give the zero crossings, signed extrema and attainment ranges of each (AC-CALC-004)
-4. it should give a Planned payoff Unavailable (`MultipleExpirations`) for legs with two expiration dates (ADR 0007); the Current one is T10.28.1's
+4. it should give a Planned payoff Unavailable (`MultipleExpirations`) for legs with two expiration dates (ADR 0007); the Current one is T10.32.1's
 5. it should be Not Applicable for a stock-only Trade, as today
 6. it should give the Current payoff of what is still held, with the realized offset: S-BCS after selling the $110 Call back alone
 7. it should be Not Applicable when nothing is held (flat), as today
@@ -358,7 +354,7 @@ Files: `src/coordinators/trade-workflows/record-position-change.ts` (`uninstalle
 2. it should keep the members' submitted order and give each Execution its own identity on the Trade
 3. it should record S-IC's four fills in one Position Change
 4. it should record S-IC legged in: the put side Monday, the call side Tuesday, two Position Changes with a reflection each
-5. it should still refuse a fill in another contract than its leg's as `VariantNotInstalled` (`OtherInstrument`), until T10.41
+5. it should still refuse a fill in another contract than its leg's as `VariantNotInstalled` (`OtherInstrument`), as today (D10.5 installs it)
 6. it should refuse a fill naming no Planned Leg of this Trade with a typed issue, writing nothing
 7. it should refuse a Position Change that mixes a fill and an expiration as today (`MixedMembers` stays refused for that mix)
 8. it should close S-BCS in one Position Change selling the $100 Call and buying back the $110 Call
@@ -456,28 +452,17 @@ Files: `src/ui/screens/PositionChangeFormBody.tsx` (`:29`, `:314`, `:500`, `:501
 
 ### T10.18 — Trade Detail for a spread (Full)
 
-Files: `src/ui/screens/trade-detail/words.ts` (`:25`, `:44`, `:50` `storedQuantity` removed), `src/ui/cockpit/rail/needs-you.props.ts` (`:79`, `:87`), `rail/pnl.props.ts` (`:31`-`:34`, `:55`), `rail/conditions.props.ts`, `rail/identity.props.ts`, `drawers/plan-risk.props.ts` (`:83`, `:157`, `:158`), `drawers/position.props.ts:26`, `drawers/today.props.ts`, the Payoff drawer, their tests. Figures: from `TradeViews.getTradeDetail`: `holdings.plannedLegs[]`, `holdings.positions[]`, `current.evaluation`, `settlement[]`, `entry` (T10.15), `plannedPayoff`, `currentPayoff`. W189, W195. Questions Q1, Q2.
+Files: `src/ui/screens/trade-detail/words.ts` (`:25`, `:44`, `:50` `storedQuantity` removed), `src/ui/cockpit/rail/needs-you.props.ts` (`:79`, `:87`), `rail/pnl.props.ts` (`:31`-`:34`, `:55`), `rail/conditions.props.ts`, `rail/identity.props.ts`, `drawers/plan-risk.props.ts` (`:83`, `:157`, `:158`), `drawers/position.props.ts:26`, `drawers/today.props.ts`, their tests. Figures: from `TradeViews.getTradeDetail`: `holdings.plannedLegs[]`, `holdings.positions[]`, `current.evaluation`, `settlement[]`, `entry` (T10.15). W189, W195. The Payoff drawer is T10.28's. Questions Q1, Q2.
 1. it should head the page with the `Structure` summary
 2. it should show each leg in the Position drawer with its contracts held, its Mark and its change
 3. it should show the Entry Quality note in units, unsigned ("Entry not yet resolved: 0 of 1 entered") (Q1)
 4. it should show the spread's P&L, risk and reward once, and both conditions with their own status
-5. it should draw the Planned and Current payoff of S-BCS and S-IC
-6. it should say W195 where the spread's value needs a missing leg Mark, and keep the legs' own figures
-7. it should head the rail "Settlement Due · Fri Dec 18 · 4 contracts" for S-IC (W189)
-8. it should keep no open-position figure after S-BCS is sold out (screen state: after a closing sale)
-9. it should show the provisional figures for the spread when "Get latest prices" gives every leg a price, and the last Marks' figures when one leg has none (screen state: the hour before the close)
-10. it should keep the page as it is in a read-only Workspace (no Record or Edit) and after a failed re-read (screen states)
-11. it should lay out the legs at 375 wide
-
-### T10.18.1 — The Payoff drawer shows a Closed Trade's final result (Standard)
-
-Files: the Payoff drawer (`drawers/payoff.props.ts`, `payoff.tsx`), their tests. Figures: `current.evaluation.realizedToDate` for the final P&L; each Instrument's Lot Matches for its leg's realized result. W204. The user's request, 2026-12-06 (recorded with Q5).
-1. it should draw a Closed Trade's final P&L as a flat line across the Underlying's prices, labelled W204: S-BCS (bought the $100 Call at $5.00, sold the $110 Call at $2.00) sold as one order at $9.00 and $2.50 reads "Final P&L +$350"
-2. it should list each leg's realized result under the chart, adding up to the final P&L: the $100 Call +$400, the $110 Call −$50
-3. it should do the same for S-IC once all four contracts' Expirations are recorded: "Final P&L +$140", each leg's realized result
-4. it should do the same for a single-leg Trade, with one line
-5. it should leave Trade Analysis's Current payoff Not Applicable when flat, as today: the drawer draws the realized result, not a payoff
-6. Screen states: nothing here saves; a correction that reopens the Trade brings back its Current payoff; the hour before the close doesn't change a final result.
+5. it should say W195 where the spread's value needs a missing leg Mark, and keep the legs' own figures
+6. it should head the rail "Settlement Due · Fri Dec 18 · 4 contracts" for S-IC (W189)
+7. it should keep no open-position figure after S-BCS is sold out (screen state: after a closing sale)
+8. it should show the provisional figures for the spread when "Get latest prices" gives every leg a price, and the last Marks' figures when one leg has none (screen state: the hour before the close)
+9. it should keep the page as it is in a read-only Workspace (no Record or Edit) and after a failed re-read (screen states)
+10. it should lay out the legs at 375 wide
 
 ### T10.19 — The Open and Closed lists for a spread (Standard)
 
@@ -537,18 +522,41 @@ Files: `src/ui/screens/PlanCheck.tsx:53`, `ActionForm.tsx:355`, `ExitReceipt.tsx
 
 ### Part B
 
-### T10.28 — `assessPlan` and payoff for the PMCC and the Covered Call (Full)
+### T10.28 — The Payoff drawer for a spread, through its expiration date (Standard)
+
+Files: the Payoff drawer (`drawers/payoff.props.ts`, `payoff.tsx`), their tests. Figures: `plannedPayoff` and `currentPayoff` from `TradeViews.getTradeDetail` (T10.6, T10.15). The user's re-cut, 2026-12-06.
+1. it should draw the Planned and Current payoff of S-BCS and S-IC, with BRIX's latest Mark marked on the Current curve and the result it gives there
+2. it should draw the Current payoff with the realized offset after S-BCS's $110 Call is bought back alone
+3. it should keep S-IC's curves on Fri Dec 18 after the session, while its four contracts are Settlement Due, with BRIX's $96.00 marked: +$140
+4. it should keep the curves when a leg ends in the money (BRIX's Mark $89.00, the $90 Put $1.00 in the money) until the outcome is recorded, with $89.00 marked: +$40
+5. Screen states: nothing here saves; a read-only Workspace shows the same; once every contract's Expiration is recorded, T10.29's final result takes the curves' place.
+
+The drawer draws whatever curve Trade Analysis gives it, so these cases may pass on their first run once Part A is done. Each that does gets a mutation check (an assertion or runtime failure, not a compile error) and is flagged in the task's summary. Question Q7.
+
+### T10.29 — The Payoff drawer shows a Closed Trade's final result (Standard)
+
+Files: the Payoff drawer (`drawers/payoff.props.ts`, `payoff.tsx`), their tests. Figures: `current.evaluation.realizedToDate` for the final P&L; each Instrument's Lot Matches for its leg's realized result. W204. The user's request, 2026-12-06 (recorded with Q5).
+1. it should draw a Closed Trade's final P&L as a flat line across the Underlying's prices, labelled W204: S-BCS (bought the $100 Call at $5.00, sold the $110 Call at $2.00) sold as one order at $9.00 and $2.50 reads "Final P&L +$350"
+2. it should list each leg's realized result under the chart, adding up to the final P&L: the $100 Call +$400, the $110 Call −$50
+3. it should do the same for S-IC once all four contracts' Expirations are recorded: "Final P&L +$140", each leg's realized result
+4. it should do the same for a single-leg Trade, with one line
+5. it should leave Trade Analysis's Current payoff Not Applicable when flat, as today: the drawer draws the realized result, not a payoff
+6. Screen states: nothing here saves; a correction that reopens the Trade brings back its Current payoff; the hour before the close doesn't change a final result.
+
+### Part C
+
+### T10.32 — `assessPlan` and payoff for the PMCC and the Covered Call (Full)
 
 Files: `plan.ts`, `payoff.ts`, `direction.ts`, their tests. A379. Question Q9.
 1. it should accept S-PMCC with 1R $500 and reward $500 from its structure-value Stop and Target
-2. it should give S-PMCC's Planned payoff Unavailable (`MultipleExpirations`) and its Worst case as the net debit, −$2,400 (ADR 0007 as amended: only the Current payoff is estimated, T10.28.1)
+2. it should give S-PMCC's Planned payoff Unavailable (`MultipleExpirations`) and its Worst case as the net debit, −$2,400 (ADR 0007 as amended: only the Current payoff is estimated, T10.32.1)
 3. it should reject an Underlying-price condition on S-PMCC as `ConditionKindNotApplicable` (no Planned payoff)
 4. it should reject S-PMCC with its short call expiring after its long call (`ExpirationOrder`)
 5. it should accept S-CC with 1R $400 and reward $1,100 from its Underlying-price Stop and Target, measured on the payoff at the call's expiration with the stock at that anchor
 6. it should give S-CC's Planned payoff: −$9,900 at zero, zero at $99, +$1,100 from $110 up
 7. it should reject S-CC with 50 shares for one contract (`SharesDoNotCover`)
 
-### T10.28.1 — Estimated Current payoff while legs expire on different dates (Full)
+### T10.32.1 — Estimated Current payoff while legs expire on different dates (Full)
 
 Files: `src/domain/trade-analysis/payoff.ts` (`currentExpirationView`), the Implied Volatility read-back the replay uses (decision 117), their tests. Spec change items 6, 7 and 8. Question Q5 (and Q5.1, the in-the-money case).
 1. it should give S-PMCC's Current payoff, while both calls are held, as an Estimate at Dec 18: the $110 Call at its exercise value, the $80 Call priced with Black-Scholes at the Implied Volatility read back from its latest Mark, with that session's BRIX Mark, the stated rate and the days from Dec 18 to Jan 21 '28; the test works each point out from those inputs
@@ -557,10 +565,10 @@ Files: `src/domain/trade-analysis/payoff.ts` (`currentExpirationView`), the Impl
 4. it should leave P&L, risk, reward, condition status and the Plan Baseline the same with or without the Estimate (AC-CALC-005)
 5. it should count the $110 Call at zero once Dec 18's session has ended with BRIX's Mark below $110, before its Expiration is recorded, and give the exact curve: −$2,400 at or below $80, zero at $104, no cap
 6. it should give the same curve after the Expiration is recorded, with the +$100 as the realized offset
-7. it should keep S-PMCC's Planned payoff Unavailable (T10.28)
+7. it should keep S-PMCC's Planned payoff Unavailable (T10.32)
 8. it should keep the Estimate, the $110 Call at its $3.00 exercise value, once Dec 18's session has ended with BRIX's Mark at $113.00, until its Assignment or a buy-back is recorded (Q5.1)
 
-### T10.29 — Stock held beside its own call (Full)
+### T10.33 — Stock held beside its own call (Full)
 
 Files: `src/domain/trade-analysis/derive.ts` (Watched Instruments, `holdsStock`), `evaluate.ts` (`observationRequirements`), `src/coordinators/valuation/`, their tests; a pin in `tests/integration/d10/query-count.test.ts`. P209, decision 154 (`holdsStock`).
 1. it should watch S-CC's BRIX as held and as the call's Underlying, one Watched Instrument with both standings
@@ -571,7 +579,7 @@ Files: `src/domain/trade-analysis/derive.ts` (Watched Instruments, `holdsStock`)
 6. it should read one BRIX observation for S-CC in the Review and the Open list
 7. it should give S-CC's Option Disposition Timing from its call, though its stock is the first Position
 
-### T10.30 — A PMCC's short call expires; the Trade stays open (Full)
+### T10.34 — A PMCC's short call expires; the Trade stays open (Full)
 
 Files: `record-position-change.ts`, `derive.ts` (`contractStatusAt`, `nextExpiration`), `daily-review.ts`, their tests. Question Q2.
 1. it should report S-PMCC Settlement Due on Dec 18 for the $110 Call only
@@ -580,16 +588,16 @@ Files: `record-position-change.ts`, `derive.ts` (`contractStatusAt`, `nextExpira
 4. it should owe a reflection but no Close Review for that expiration (the Trade isn't closed)
 5. it should value the remaining leg from its Mark the next session
 
-### T10.31 — Trade Summary: two expirations, shares with a call, the `Legs` variant (Standard)
+### T10.35 — Trade Summary: two expirations, shares with a call, the `Legs` variant (Standard)
 
 Files: `trade-summary.ts`, `src/ui/format.ts`, their tests. A386. D02 section 2a.
 1. it should give S-PMCC "Long 1 Jan 21 '28 $80 / Short 1 Dec 18 $110 PMCC"
 2. it should give S-CC "Long 100 shares + Short 1 Dec 18 $110 Covered Call"
 3. it should give S-PMCC after its short call expired the `Legs` variant "Long 1 Jan 21 '28 $80 Call · PMCC" (A386)
 
-### T10.32 — A PMCC's payoff chart on Trade Detail and the Review card (Full)
+### T10.36 — A PMCC's payoff chart on Trade Detail and the Review card (Full)
 
-Files: the Payoff drawer, `now-box.props.ts`, `NowBox.tsx`, their tests. Figures: `plannedPayoff`'s `Unavailable` reason (T10.28); `currentPayoff`, its Estimate and the Estimate's inputs (T10.28.1). W188. Question Q5.
+Files: the Payoff drawer, `now-box.props.ts`, `NowBox.tsx`, their tests. Figures: `plannedPayoff`'s `Unavailable` reason (T10.32); `currentPayoff`, its Estimate and the Estimate's inputs (T10.32.1). W188. Question Q5.
 1. it should draw S-PMCC's Current payoff as an Estimate, unlike an exact curve, under W188's note naming the later leg, the date and the volatility used
 2. it should show the drawer's break-even and greatest gain as estimates ("about"), and the lowest point, −$2,400, as an exact figure
 3. it should show the Now box's Worst case for S-PMCC as −$2,400 and Max reward as W188's words, with no figure
@@ -598,9 +606,9 @@ Files: the Payoff drawer, `now-box.props.ts`, `NowBox.tsx`, their tests. Figures
 6. it should draw the exact curve, with no estimate note, once the short call's session has ended out of the money
 7. it should still draw S-CC's chart
 8. it should add W188's in-the-money words to the note while the short call's session has ended in the money and nothing is recorded (Q5.1)
-9. Screen states: nothing here saves; after a closing sale the drawer shows the final result (T10.18.1); a Provisional Price doesn't change the Estimate, which reads Marks only.
+9. Screen states: nothing here saves; after a closing sale the drawer shows the final result (T10.29); a Provisional Price doesn't change the Estimate, which reads Marks only.
 
-### T10.33 — Each Instrument's price line on Trade Detail and the Review card (Standard)
+### T10.37 — Each Instrument's price line on Trade Detail and the Review card (Standard)
 
 Files: the Position drawer (`drawers/position.props.ts`), `now-box.props.ts`, `NowBox.tsx`, their tests. Figures: `current.evaluation.instruments[]`'s price, source, session and `observedAt` (decision 154). W197. Question Q6.
 1. it should list one line per Instrument a figure uses: "Dec 18 $110 Call · held · Mark $1.20 · Fri Dec 11 · fetched" (W197)
@@ -611,7 +619,7 @@ Files: the Position drawer (`drawers/position.props.ts`), `now-box.props.ts`, `N
 6. it should show only Marks on the Review card: before the Review Date's Marks are saved, the last Marks' lines, never a Provisional Price
 7. Screen states: nothing here saves; after a closing sale only the Underlying's line stays while settlement is due, otherwise none; the hour before the close shows Provisional Prices with their time (case 2).
 
-### T10.34 — Expiration per contract in the Review (Full)
+### T10.38 — Expiration per contract in the Review (Full)
 
 Files: `src/coordinators/daily-review/daily-review.ts:705`, `types.ts:78`, `src/ui/screens/MarksStep.tsx` (`:460`, `:461`, `:660`), `review-attention.ts` (`:15`, `:30`), `src/domain/mark-slip/mark-slip.ts` (`:51`, `:52`, `:60`), their tests; `MarksStep.test.tsx:334`, `:336`, `:341`. The plan's "To do in D10" (revision 119). Question Q4.
 1. it should mark the expiring contract, not the Trade: S-PMCC's $110 Call on Dec 18, not its Jan 21 '28 Call
@@ -621,7 +629,7 @@ Files: `src/coordinators/daily-review/daily-review.ts:705`, `types.ts:78`, `src/
 5. it should keep a single-option Trade's grid as today
 6. Screen states: Save Marks in progress, read-only and a failed re-read are the Marks step's existing cases, run with S-PMCC; after a closing sale and the hour after the close are unchanged.
 
-### T10.35 — The Plan form, entry form and Trade Detail for a PMCC and a Covered Call (Full)
+### T10.39 — The Plan form, entry form and Trade Detail for a PMCC and a Covered Call (Full)
 
 Files: `PlanForm.tsx`, `PositionChangeFormBody.tsx`, the Detail drawers, their tests. Figures as T10.16, T10.17 and T10.18.
 1. it should offer the PMCC and the Covered Call in the Strategy picker (added to `capabilities.strategies`)
@@ -632,90 +640,6 @@ Files: `PlanForm.tsx`, `PositionChangeFormBody.tsx`, the Detail drawers, their t
 6. it should show S-PMCC's legs on Trade Detail with their two expirations, and its Settlement Due for the short call only
 7. Screen states: as T10.16 and T10.17, run with S-CC.
 
-### Part C
-
-### T10.40 — Trade Analysis: Planned Legs by criteria; a fill's conformance (Full)
-
-Files: `plan.ts`, new `criteria.ts` and its test, `derive.ts`, `src/coordinators/valuation/` (the fill session's Underlying Mark as historical evidence), their tests; a pin in `tests/integration/d10/query-count.test.ts`. Spec change items 1 to 4. A380. Question Q8.
-1. it should accept S-PCS-R with complete criteria: each option leg has an expiration range and a strike range
-2. it should reject a criteria leg missing either range, naming it (`CriteriaIncomplete`)
-3. it should reject an Underlying-price condition on a Plan with a criteria leg (`ConditionKindNotApplicable`; no Planned payoff)
-4. it should give 1R $160 from S-PCS-R's structure-value Stop and its intended prices
-5. it should return each criteria leg's evidence requirement: "the Underlying's Mark for the fill's session"
-6. it should find a Dec 18 $95 Put sold on Mon Dec 7, with BRIX's Mark for Dec 7 at $100.00, conforming (11 days; 5% below)
-7. it should find a Dec 18 $97 Put sold that day not conforming on its strike (3% below), naming the term and keeping the Mark's identity
-8. it should find a fill Not Verifiable for its strike range while that Mark is missing, and for good once it is acknowledged unavailable, and check its expiration range anyway
-9. it should read the Underlying's Mark of each distinct fill session once
-
-### T10.41 — Trade Workflows: the Underlying's price at a fill; unplanned hedges and other contracts installed (Full)
-
-Files: `record-position-change.ts` (`uninstalledVariants`, the intent), `src/modules/trade-record/records.ts`, their tests. A383.
-1. it should record a fill in any contract of the leg's type and Underlying serving a criteria leg
-2. it should refuse a fill of another type or Underlying for a criteria leg, naming the leg
-3. it should record S-HEDGE's $95 Put as `ExplicitlyUnplanned` (installed)
-4. it should record S-TERMS's $105 Call serving the $110 Call's leg (`OtherInstrument` installed)
-
-### T10.42 — `derive`: Planned-Leg Terms, Unplanned Exposure, Not Entered, Not Verifiable (Full)
-
-Files: `derive.ts` (fulfillment and Deviations), its tests. AC-POS-005. P207 (A369).
-1. it should give S-TERMS's short leg `FilledWithDeviation` and one Planned-Leg Terms occurrence listing the strike
-2. it should list every mismatched term of one served leg in that one occurrence (strike and expiration)
-3. it should give S-HEDGE's $95 Put one Unplanned Exposure occurrence and a Position serving no Planned Leg
-4. it should never infer Unplanned from mismatched terms alone (S-TERMS has no Unplanned Exposure)
-5. it should give S-PCS-R's leg filled on a day whose BRIX Mark is acknowledged unavailable `NotVerifiable`, with neither conformance nor a Deviation
-6. it should give each occurrence a stable fingerprint across re-derivation
-
-### T10.43 — Stored Deviations that disagree with the facts (AC-LIFE-003) (Full)
-
-Files: `src/coordinators/trade-views/`, `src/coordinators/workspace/restore.ts`, the integrity fixture builder in `tests/support/`, their tests.
-1. it should surface a stored Planned-Leg Terms occurrence the facts no longer give, on a normal read, without repairing it
-2. it should surface a missing Unplanned Exposure occurrence the same way
-3. it should derive a disclosed repair when a mutation is prepared on coherent facts
-4. it should reject the preparation when the facts are incoherent
-5. it should do the same when a Restore is prepared
-
-### T10.44 — A held contract other than the planned one (Standard)
-
-Files: `derive.ts`, `src/coordinators/valuation/`, `src/domain/trade-analysis/replay-series.ts`, their tests. P207 (T10P.14; T10P.14-D1 kept this branch for D10).
-1. it should value S-TERMS from the $105 Call it holds, not the planned $110 Call
-2. it should ask the Mark of the $105 Call, not the $110 Call
-3. it should give the Replay's Estimates from the $105 Call it holds (T10P.14's branch)
-
-### T10.45 — The `Legs` summary after an unplanned hedge; the Open form whose facts are still Planned (Standard)
-
-Files: `trade-summary.ts`, `src/ui/screens/trade-detail/`, their tests. P207 (T10P.10).
-1. it should give S-HEDGE the `Legs` summary "Long 1 Dec 18 $100 Call + Short 1 Dec 18 $110 Call + Long 1 Dec 18 $95 Put"
-2. it should word an option Trade on the Open form whose facts are still Planned by its contracts, not as shares
-
-### T10.46 — The Plan form by criteria (Full)
-
-Files: `PlanForm.tsx`, its tests. Figures: as T10.16; the criteria are the form's own inputs. W198. Question Q8.
-1. it should let each option row choose "Exact contract" or "By rules"
-2. it should take "Days to expiration" from and to, and a strike range in percent from BRIX's price (W198)
-3. it should hide the Underlying-price fields on a Plan with a criteria row and say W192
-4. it should name an incomplete row's missing range
-5. it should confirm S-PCS-R
-6. Screen states: as T10.16.
-
-### T10.47 — The entry form: legs chosen by criteria, and "Unplanned hedge" (Full)
-
-Files: `PositionChangeFormBody.tsx`, its tests. Figures: each leg's criteria from `holdings.plannedLegs[]` (T10.15 carries them). W199.
-1. it should show a criteria leg's row with its rules beside empty contract fields
-2. it should add a row for another contract with "Unplanned hedge" as its leg (W199)
-3. it should let a row serve a leg in another contract than the planned one
-4. it should record S-PCS-R, S-HEDGE and S-TERMS
-5. Screen states: as T10.17.
-
-### T10.48 — Fulfillment and Deviations on Trade Detail and the Review card (Full)
-
-Files: the Plan-risk drawer, `ReviewCard.tsx`, `closed-card.ts`, their tests. Figures: `holdings.plannedLegs[].fulfillment`, `recordedDeviations[]`. W200, W201, W202.
-1. it should show each Planned Leg's fulfillment in words (W200)
-2. it should show S-TERMS's Planned-Leg Terms occurrence (W201)
-3. it should show S-HEDGE's Unplanned Exposure (W202)
-4. it should show "Can't check: no BRIX Mark for Mon Dec 7" for a Not Verifiable leg
-5. it should show S-NE's call legs as "Not entered" on the closed card
-6. Screen states: nothing here saves; after a closing sale the closed card shows the result; the hour around the close changes no fulfillment.
-
 ## 6. Structural tasks
 
 ### T10.1 — Tooling (Light)
@@ -724,11 +648,11 @@ Files: the Plan-risk drawer, `ReviewCard.tsx`, `closed-card.ts`, their tests. Fi
 
 ### T10.3 — Schema 9 and backup version 9 (Full)
 
-Files: `src/persistence/schema.ts` (`SCHEMA_VERSION` 9, the v8-to-v9 migration), `src/modules/reference-catalog/records.ts` and `restore.ts` (a Strategy record's `constraints`), `src/modules/trade-record/records.ts` and `restore.ts` (a Planned Leg's `criteria`; an Execution's `intent` with `ExplicitlyUnplanned`; a Position Change's list of Expirations; the Planned-Leg Terms and Unplanned Exposure Deviation versions with their supporting fact and Mark identities; the Entry Size Shortfall with nothing entered, A388), `src/coordinators/workspace/capabilities.ts` (Restore's range 3 to 9), the hits of "`SCHEMA_VERSION`" in `A-names.md`. P198, A376. Question Q8 (the criteria's stored fields).
+Files: `src/persistence/schema.ts` (`SCHEMA_VERSION` 9, the v8-to-v9 migration), `src/modules/reference-catalog/records.ts` and `restore.ts` (a Strategy record's `constraints`), `src/modules/trade-record/records.ts` and `restore.ts` (a Position Change's list of Expirations; the Entry Size Shortfall with nothing entered, A388), `src/coordinators/workspace/capabilities.ts` (Restore's range 3 to 9), the hits of "`SCHEMA_VERSION`" in `A-names.md`. P198, A376, A388. Question Q10.
 1. it should migrate every frozen Workspace from v1 to v9, leaving each Strategy record's roles and adding no constraints (A376)
 2. it should store and read back each new field
 3. it should restore every earlier backup (v3 to v8) and a v9 backup with each new field
-4. it should refuse a v9 backup with an unknown intent, Deviation type or constraint kind, naming the field
+4. it should refuse a v9 backup with an unknown constraint kind, naming the field
 5. it should keep every existing Restore and migration test passing with only the current-version pins moved
 
 ### T10.3.1 — Capacity basis at schema 9 (Standard)
@@ -745,35 +669,35 @@ Files: `src/modules/reference-catalog/manifest.ts` (the seven seeds, with roles 
 1. it should seed the seven Strategies in a new Workspace, each with its roles and constraints
 2. it should deliver them to a v8 Workspace on its first launch at v9, once, keeping the trader's own records
 3. it should keep seeds 1 to 4 unchanged (`sameShape` equal)
-4. it should leave `capabilities.strategies` as it is, so the Plan form offers no new Strategy yet (T10.16 and T10.35 add them)
+4. it should leave `capabilities.strategies` as it is, so the Plan form offers no new Strategy yet (T10.16 and T10.39 add them)
 
-### T10.24, T10.36, T10.50 — Capability variants and routes (Standard, one per part)
+### T10.24, T10.40 — Capability variants and routes (Standard, Parts A and C)
 
-`src/coordinators/workspace/capabilities.ts`: Part A adds `confirmPlan` variants `VerticalSpread` and `IronCondor`, `recordPositionChange` variants `SeveralLegs` and `SeveralExpirations`; Part B adds `PMCC` and `CoveredCall`; Part C adds `ByCriteria`, `UnplannedHedge` and `OtherContract`. Verification: `npm run verify:capabilities` exits 0, the capability manifest test lists each, and each route's installed check (AC-CAP-001) passes.
+`src/coordinators/workspace/capabilities.ts`: Part A adds `confirmPlan` variants `VerticalSpread` and `IronCondor`, `recordPositionChange` variants `SeveralLegs` and `SeveralExpirations`; Part C adds `PMCC` and `CoveredCall`. Part B adds none. Verification: `npm run verify:capabilities` exits 0, the capability manifest test lists each, and each route's installed check (AC-CAP-001) passes.
 
-### T10.25, T10.37, T10.53 — Integration suites; T10.26, T10.38, T10.54 — Browser suites (Standard, one per part)
+### T10.25, T10.44 — Integration suites; T10.26, T10.45 — Browser suites (Standard, Parts A and C); T10.30 — Part B's suites (Standard)
 
-Section 7's files for the part, each through the facade or the browser at 5175 (desktop and 375 wide). Verification: each file passes; `.claude/scripts/acceptance-commands.sh plan/D10-multi-leg-strategies.md` exits 0 for the rows the part covers.
+Section 7's files for the part (T10.30: I10.5's Part B cases and B10.6), each through the facade or the browser at 5175 (desktop and 375 wide). Verification: each file passes; `.claude/scripts/acceptance-commands.sh plan/D10-multi-leg-strategies.md` exits 0 for the rows the part covers.
 
-### T10.49 — Accessible names from the accessibility tree (Standard)
+### T10.41 — Accessible names from the accessibility tree (Standard)
 
 `e2e/d8r/names.spec.ts` reads computed names through Playwright's accessibility snapshot instead of the DOM text (tech debt item 29), and the new D10 controls (legs rows, the expiration block's buttons, the leg chooser) are added to it. Verification: the spec passes; a mutation that empties one control's label fails it.
 
-### T10.51 — Fixtures frozen with structures (Full)
+### T10.42 — Fixtures frozen with structures (Full)
 
-`workspace-v9-structures` and `backup-v9-structures`: S-BCS closed, S-IC expired, S-PMCC with its short call expired, S-CC open, S-PCS-R with one Not Verifiable leg, S-TERMS and S-HEDGE. `tools/verify-fixtures.ts` gains checks that the fixture holds each (a structure, two Expirations in one Position Change, a criteria leg, an `ExplicitlyUnplanned` Execution, a Planned-Leg Terms occurrence). Verification: `npm run verify:fixtures` exits 0; a fixture missing any one fails it.
+`workspace-v9-structures` and `backup-v9-structures`: S-BCS closed, S-IC expired, S-NE closed with its call legs Not Entered, S-PMCC with its short call expired, S-CC open. `tools/verify-fixtures.ts` gains checks that the fixture holds each (a structure, four Expirations in one Position Change, an Entry Size shortfall with nothing entered). Verification: `npm run verify:fixtures` exits 0; a fixture missing any one fails it.
 
-### T10.52 — Benchmark generator and capacity with structures (Standard)
+### T10.43 — Benchmark generator and capacity with structures (Standard)
 
 The benchmark generator and the capacity sample include spreads in the same totals of Trades and Marks (each leg a Mark). Verification: `npm run bench:generate` gives a Workspace with spreads; `npm run verify:capacity` exits 0.
 
-### T10.27, T10.39 — Light gates; T10.55 — Final gate
+### T10.27, T10.31 — Light gates; T10.46 — Final gate
 
 Each gate, in order:
-1. The unused-code audit (`.claude/docs/implementing.md`, "Unused-code audit") over the part's changes; T10.55 over all of D10.
+1. The unused-code audit (`.claude/docs/implementing.md`, "Unused-code audit") over the part's changes; T10.46 over all of D10.
 2. One complete run through `suite-runner` (`full-suite.sh`, full tier).
 3. A browser critic on the part's flows (section 8).
-4. T10.55 only: the benchmark (`npm run bench:run -- --out evidence/D10/bench-run.md`), and the acceptance matrix rows marked `covered`.
+4. T10.46 only: the benchmark (`npm run bench:run -- --out evidence/D10/bench-run.md`), and the acceptance matrix rows marked `covered`.
 
 ## 7. Integration and browser tests
 
@@ -787,13 +711,12 @@ Mock-free, through the facade on a seeded Workspace.
 | I10.2 | `confirm-rejected.test.ts` | A | AC-PLAN-002: an incoherent shape, a missing contract, no numeric baseline and a missing reflection answer each return every issue and write nothing (Trade Record, Journal and Catalog revisions unchanged). |
 | I10.3 | `one-decision.test.ts` | A | AC-POS-002: S-IC's four fills as one Position Change, members in order, one reflection outcome, each Execution its own identity. |
 | I10.4 | `structure-valuation.test.ts` | A | AC-CALC-002 and AC-CALC-003 (multi-leg): S-BCS after a partial exit with one leg Missing; one crossed Stop and one reached Target. |
-| I10.5 | `payoff.test.ts` | A, B | AC-CALC-004: S-BCS and S-IC curves; flat Not Applicable; S-PMCC Unavailable; current with realized offset. |
-| I10.6 | `expiration.test.ts` | A, B | S-IC's four contracts expire in one record; S-PMCC's short call expires and the Trade stays open. |
-| I10.7 | `query-count.test.ts` | A, B | A spread's dated line in one read per date; S-CC asks one observation for BRIX. |
+| I10.5 | `payoff.test.ts` | A, B, C | AC-CALC-004: S-BCS and S-IC curves; flat Not Applicable; current with realized offset (A). S-IC's curves on Fri Dec 18 before its Expirations are recorded (B). S-PMCC's Planned payoff Unavailable and its Current payoff an Estimate, exact once the short call's session ends out of the money (C). |
+| I10.6 | `expiration.test.ts` | A, C | S-IC's four contracts expire in one record; S-PMCC's short call expires and the Trade stays open. |
+| I10.7 | `query-count.test.ts` | A, C | A spread's dated line in one read per date; S-CC asks one observation for BRIX. |
 | I10.8 | `replay.test.ts` | A | AC-CALC-005 (partial): S-BCS's replay with each leg's Estimates and exact figures unchanged by them. |
-| I10.9 | `fulfillment.test.ts` | C | AC-POS-005: Partially Filled, Filled With Deviation, Unplanned Exposure, Not Entered and Not Verifiable together. |
-| I10.10 | `disagreement.test.ts` | C | AC-LIFE-003 (partial): stored Planned-Leg Terms and Unplanned Exposure disagree with the facts; reads surface it, mutation and Restore preparations repair or reject. |
-| I10.11 | `restore-v9.test.ts` | C | AC-BACK-001 and AC-REST-001 (cumulative): `backup-v9-structures` restores to its expected views; every earlier backup restores. |
+| I10.9 | `fulfillment.test.ts` | A | AC-POS-005 (partial): S-PCS Partially Filled; S-NE's untouched call legs Not Entered with an Entry Size shortfall each. |
+| I10.10 | `restore-v9.test.ts` | C | AC-BACK-001 and AC-REST-001 (cumulative): `backup-v9-structures` restores to its expected views; every earlier backup restores. |
 
 ### 7.2 Browser (`e2e/d10/`)
 
@@ -801,11 +724,11 @@ Mock-free, through the facade on a seeded Workspace.
 |---|---|---|---|
 | B10.1 | `plan-spread.spec.ts` | A | Plan S-BCS and S-IC on the form, with W192 for S-IC's Underlying fields. |
 | B10.2 | `enter-spread.spec.ts` | A | Enter S-IC in one order, then S-BCS legged in over two days. |
-| B10.3 | `spread-detail.spec.ts` | A | Trade Detail and the Open list for S-BCS and S-IC: summary, units, payoff, a missing leg Mark. |
+| B10.3 | `spread-detail.spec.ts` | A | Trade Detail and the Open list for S-BCS and S-IC: summary, units, a missing leg Mark. |
 | B10.4 | `review-spread.spec.ts` | A | The Review: Marks per leg, the card, an exit, and S-IC's four contracts expiring. |
 | B10.5 | `replay-spread.spec.ts` | A | The Replay for S-BCS. |
-| B10.6 | `pmcc-covered-call.spec.ts` | B | Plan, enter and review S-PMCC and S-CC; the estimated payoff chart; the price lines; the expiring row's W111. |
-| B10.7 | `criteria-hedge.spec.ts` | C | Plan S-PCS-R, enter it, acknowledge BRIX's Mark unavailable for one fill session, add S-HEDGE's hedge, and read the fulfillment and Deviations. |
+| B10.6 | `payoff-spread.spec.ts` | B | S-IC's Payoff drawer on Fri Dec 18 while its contracts are Settlement Due, then its final result once their Expiration is recorded; S-BCS's final result after its sale. |
+| B10.7 | `pmcc-covered-call.spec.ts` | C | Plan, enter and review S-PMCC and S-CC; the estimated payoff chart; the price lines; the expiring row's W111. |
 
 ## 8. Critic flows
 
@@ -813,8 +736,8 @@ Mock-free, through the facade on a seeded Workspace.
 |---|---|---|
 | C10.1 | A | Plan, enter, mark and close a Vertical Call Debit Spread across a week, with one leg's Mark missing one day. |
 | C10.2 | A | Plan and enter an Iron Condor legged in, then let all four contracts expire in the Review. |
-| C10.3 | B | A PMCC through its short call's expiration, and a Covered Call through a Review, at 375 wide and with a screen reader. |
-| C10.4 | C | Plan a put credit spread by rules, enter it on a day whose BRIX Mark can't be had, add an unplanned hedge, and read what the app says about each leg. |
+| C10.3 | B | Follow an Iron Condor's payoff chart through its expiration day and after its contracts' Expiration is recorded, and a Vertical Call Debit Spread's after its sale. |
+| C10.4 | C | A PMCC through its short call's expiration, and a Covered Call through a Review, at 375 wide and with a screen reader. |
 
 ## 9. Process
 
@@ -825,7 +748,7 @@ Mock-free, through the facade on a seeded Workspace.
 
 ## 10. Follow-ons and tech debt
 
-Tech debt items 14, 16, 19 and 29 are fixed by T10.5, T10.7, T10.13 and T10.49. No other follow-on is planned.
+Tech debt items 14, 16, 19 and 29 are fixed by T10.5, T10.7, T10.13 and T10.41. D10.5 (section 1.3) takes the unplanned hedges, the Planned-Leg Terms and Unplanned Exposure Deviations, the held contract that differs from the planned one, and the Open-form Detail whose facts are still Planned. No other follow-on is planned.
 
 ## 11. Open questions for the user
 
@@ -856,7 +779,7 @@ Worked Trade, S-IC on Fri Dec 18, BRIX's Mark $96.00. All four contracts expire,
 
 **Answered 2026-12-06: (a)**, one block and one record for every contract due that day; recorded by decision 156 with the agreement.
 
-Shapes T10.12, T10.13, T10.15, T10.18, T10.19, T10.21, T10.30.
+Shapes T10.12, T10.13, T10.15, T10.18, T10.19, T10.21, T10.34.
 
 ### Q3. The Replay, charts and the sale's measure for several Instruments
 
@@ -880,7 +803,7 @@ Worked Trade, S-PMCC on Fri Dec 18: the $110 Call (Dec 18) expires; the $80 Call
 
 **Answered 2026-12-06: (a)**, per contract; recorded by decision 156 with the agreement.
 
-Shapes T10.34.
+Shapes T10.38.
 
 ### Q5. Words and placement when the payoff can't be drawn
 
@@ -890,13 +813,13 @@ Worked Trade, S-PMCC: bought the Jan 21 '28 $80 Call at $25.00, sold the Dec 18 
 - (a) **Say it once, where the chart would be** (recommended): the Payoff drawer reads "No payoff chart: the legs expire on different dates." (W188). The Now box's Worst case reads −$2,400 (all the money in it) and its Max reward row carries the same words, not a number. P&L, risk to the Stop and the meter work from Marks as for any Trade.
 - (b) Hide the Payoff drawer for a PMCC: the trader isn't told why it's gone.
 
-**Answered 2026-12-06: the pricing model On, with the chart exact as soon as the short call's session ends** (mockup `prototypes/payoff/diagonal.html`). Recorded by decision 156 with the agreement. ADR 0007 is relaxed for the Current payoff only: spec change items 6, 7 and 8, new task T10.28.1, T10.32 rewritten, W188 reworded.
+**Answered 2026-12-06: the pricing model On, with the chart exact as soon as the short call's session ends** (mockup `prototypes/payoff/diagonal.html`). Recorded by decision 156 with the agreement. ADR 0007 is relaxed for the Current payoff only: spec change items 6, 7 and 8, new task T10.32.1, T10.36 rewritten, W188 reworded.
 - While the legs expire on different dates, the Current payoff is an Estimate at the nearest expiration date: the later leg priced with Black-Scholes at the volatility read back from its own latest Mark. It is labelled, drawn unlike an exact curve, and read by no exact figure (P&L, risk, reward, the meter, conditions, Deviations, reports, stored facts).
 - Once the short call's session has ended out of the money at BRIX's Mark, the chart counts that call at zero before its Expiration is recorded, and is exact.
-- **Added at the user's request, 2026-12-06:** the Payoff drawer no longer goes blank once a Trade is Closed (sold out, or every contract's Expiration recorded). It draws the final P&L as a flat line, with each leg's realized result under it (T10.18.1, W204; mockup date 9). It is drawn from the realized P&L, so Trade Analysis's Current payoff stays Not Applicable when flat and no spec text changes. Left out: the mockup's dashed line of what was held before the sale and the sale's diamond.
-- Defaults recorded with the answer, for the user to confirm at the agreement: the Planned payoff stays Unavailable (a Plan's figures are fixed at confirmation, and an unfilled contract has no Mark to read a volatility from), so A379 and T10.28 case 3 stand; Worst case stays exact (every contract worthless, −$2,400); the Now box's Max reward shows words, not an estimate; with no volatility to read (a missing Mark, or none fits), the chart is Unavailable with that reason.
+- **Added at the user's request, 2026-12-06:** the Payoff drawer no longer goes blank once a Trade is Closed (sold out, or every contract's Expiration recorded). It draws the final P&L as a flat line, with each leg's realized result under it (T10.29, W204; mockup date 9). It is drawn from the realized P&L, so Trade Analysis's Current payoff stays Not Applicable when flat and no spec text changes. Left out: the mockup's dashed line of what was held before the sale and the sale's diamond.
+- Defaults recorded with the answer, for the user to confirm at the agreement: the Planned payoff stays Unavailable (a Plan's figures are fixed at confirmation, and an unfilled contract has no Mark to read a volatility from), so A379 and T10.32 case 3 stand; Worst case stays exact (every contract worthless, −$2,400); the Now box's Max reward shows words, not an estimate; with no volatility to read (a missing Mark, or none fits), the chart is Unavailable with that reason.
 
-Shapes T10.28.1, T10.32.
+Shapes T10.32.1, T10.36.
 
 ### Q5.1. A short call in the money when its session ends
 
@@ -905,9 +828,9 @@ Follows from Q5's answer. Worked Trade, S-PMCC: bought the Jan 21 '28 $80 Call a
 - (b) Assume assignment: draw the exact curve with short 100 BRIX at $110 beside the long call. Wrong if the call was bought back.
 - (c) No chart until the outcome is recorded.
 
-**Answered 2026-12-06: (a)**, keep the estimate until the outcome is recorded; recorded by decision 156 with the agreement. Added to spec change items 6 and 7, T10.28.1 case 8, T10.32 case 9 and W188.
+**Answered 2026-12-06: (a)**, keep the estimate until the outcome is recorded; recorded by decision 156 with the agreement. Added to spec change items 6 and 7, T10.32.1 case 8, T10.36 case 9 and W188.
 
-Shapes T10.28.1, T10.32.
+Shapes T10.32.1, T10.36.
 
 ### Q6. Where each Instrument's price line goes
 
@@ -919,26 +842,24 @@ Worked Trade, S-CC on Fri Dec 11: BRIX's Mark $104.00 (fetched), the $110 Call's
 
 **Answered 2026-12-06: (b)**, on Trade Detail and the Review card too (mockup `prototypes/price-lines/index.html`). The role words are the user's: "held" for anything held (a Covered Call's BRIX too), "underlying" for an Underlying not held. Recorded by decision 156 with the agreement.
 
-Shapes T10.33.
+Shapes T10.37.
 
-### Q7. The split
+### Q7. The split, after the user's re-cut
 
-Section 1.5: three parts, A (the verticals and the Iron Condor, 30 tasks), B (the PMCC and the Covered Call, 13), C (Plans by rules, hedges and the Deviations, then the full tail, 16), each with a gate; the whole stored shape lands in A.
-- (a) **Three parts** (recommended).
-- (b) Two parts (A and B together, then C): 43 tasks before the first gate.
-- (c) One breakdown with a checkpoint critic after the screens.
+The user re-cut the parts on 2026-12-06 (section 1.5): A, the verticals and the Iron Condor (29 tasks); B, the payoff chart through one expiration date (4); C, the PMCC and the Covered Call, then the tail (16). One thing found since: the Payoff drawer draws whatever curve Trade Analysis gives it. So once Part A's payoff calculation (T10.6) and Trade Views (T10.15) are in, Trade Detail already shows a spread's chart, with no Part B code.
 
-### Q8. What "objective selection criteria" are (spec change items 1 to 3)
+Worked Trade, S-IC at the end of Part A: Trade Detail's Payoff drawer draws the Planned curve (−$360 below $85 and above $115, +$140 from $90 to $110) and the Current one, with BRIX's latest Mark on it. On Fri Dec 18, with BRIX's Mark at $96.00, it still draws them, $96.00 marked at +$140. Once the four Expirations are recorded, the drawer shows the Planned curve and "nothing held", as a Closed single-leg Trade does today.
+- (a) **Keep B as its own part** (as drafted): B tests the chart through the expiration date (T10.28, whose cases may pass on their first run, each then checked by mutation) and adds the final result (T10.29), then its own light gate (a full suite run and a browser critic).
+- (b) Fold B's two tasks into A, just before A's suites: one gate fewer, and A ends with the chart right through expiration and after. 31 tasks before A's gate.
+- (c) Move the chart's tests (T10.28) into A's Trade Detail task and keep only the final result as B.
 
-The specs require them (AC-PLAN-001, AC-POS-005) but never say what they are, nor what "observation evidence" a criterion needs.
+Recommended: (b). B's only new code is the final result, and a gate for two screen tasks costs a full run and a critic for little. Either way nothing else changes.
 
-Worked Trade, S-PCS-R: "Sell 2 Puts 4% to 6% below BRIX's price, 10 to 20 days out, buy 2 Puts 9% to 11% below, same expiration; credit about $1.20; Stop if the spread is worth $2.00." On Mon Dec 7 you sell the Dec 18 $95 Put and buy the Dec 18 $90 Put. Monday's Review fetches BRIX's Mark, $100.00.
-- (a) **Two ranges per option leg, checked against the Underlying's Mark for the fill's session** (recommended): days to expiration is checked from the fill alone (Dec 7 to Dec 18 is 11, inside 10 to 20). The strike is checked against Monday's BRIX Mark: the $95 Put is 5% below $100.00, "Filled as planned"; the $90 Put 10% below, "Filled as planned". Before Monday's Review the legs read "Can't check" for a few hours; had the provider failed and you pressed "Can't get a price" for BRIX on Monday, they stay "Can't check: no BRIX Mark for Mon Dec 7" (Not Verifiable: no Deviation and no assumed conformance). Had you sold the $97 Put, "Not as planned: 3% below, Plan 4% to 6%". Nothing is typed: the evidence is a Mark the Review already asks for (decision 31), and the Deviation keeps that Mark's identity (Trade Record). Because a leg chosen by rules has no strike until it fills, the Plan's Stop and Target must be on the spread's value (Q9).
-- (b) The same ranges, against the Underlying's price at the fill, typed by you on the fill (optional): closer to the moment you chose the contract, but a typed value the app can't check, and a field on every criteria fill.
-- (c) Add delta as a criterion: needs a delta at the fill, which the pricing provider gives only for a fetched quote, and decision 31 prefers derived values over typed estimates.
-- (d) Leave criteria out of D10: story 3 and AC-POS-005's Not Verifiable case wait.
+Shapes T10.28, T10.29, T10.30, T10.31.
 
-Shapes T10.3, T10.40, T10.41, T10.46, T10.47.
+### Q8. What "objective selection criteria" are
+
+**Settled by the user's decision, 2026-12-06:** Plans by selection criteria are out of scope for the product (decision 156; spec change items 1, 2, 3, 9, 10, 11 and 12). The question as first drafted is in git history (commit 9ac7f7df).
 
 ### Q9. Which conditions each Strategy takes (spec change item 4)
 
@@ -948,11 +869,21 @@ Worked Trades:
 - S-BCS-U: Stop "BRIX at or below $97". At expiration at $97 the spread is worth $0: 1R $300. Works.
 - S-IC: it loses if BRIX falls below $88.60 **or** rises above $111.40. A Stop "BRIX at or below $86" says nothing about the upside.
 - S-PMCC: no payoff (Q5), so "BRIX at or below $90" has no measurable loss.
-- (a) **One rule** (recommended): an Underlying-price condition is offered only where the Planned payoff exists and only rises, or only falls, with the Underlying: the four verticals and the Covered Call. The Iron Condor, the PMCC and any Plan with a leg chosen by rules use the spread's value ("Stop if the spread is worth $2.80"); the form says "Set by the spread's value for this Strategy." (W192). The side of each condition is derived from the payoff, not asked.
+- (a) **One rule** (recommended): an Underlying-price condition is offered only where the Planned payoff exists and only rises, or only falls, with the Underlying: the four verticals and the Covered Call. The Iron Condor and the PMCC use the spread's value ("Stop if the spread is worth $2.80"); the form says "Set by the spread's value for this Strategy." (W192). The side of each condition is derived from the payoff, not asked.
 - (b) Allow two Underlying-price Stops on an Iron Condor, one each side: a new condition shape (P90 allows one of each kind per role) and a spec change.
 - (c) Allow Underlying-price conditions on a PMCC as triggers only, with 1R from a required spread-value Stop: two Stops of different meaning on one Plan.
 
-Shapes T10.5, T10.7, T10.16, T10.28, T10.40.
+Shapes T10.5, T10.7, T10.16, T10.32.
+
+### Q10. An untouched leg when the Trade ends (Not Entered)
+
+Entry Size has been a Deviation since D6: a leg filled above its plan is Entry Size excess, one filled below it when the entry window closes is a shortfall. A spread adds a leg that was never filled at all. The specs call that leg Not Entered, with an Entry Size shortfall of the whole planned quantity. The user's decision moves the Planned-Leg Terms and Unplanned Exposure Deviations to D10.5; this asks whether Not Entered goes with them.
+
+Worked Trade, S-NE: you plan S-IC (Buy 1 $85 Put, Sell 1 $90 Put, Sell 1 $110 Call, Buy 1 $115 Call, all Dec 18). Mon Dec 7 you sell the put side for $0.70. Wed Dec 9 BRIX has fallen; you buy the put side back for $1.50 and never sell the call side. The Trade is Closed.
+- (a) **Keep it in D10** (recommended): the two call legs read "Not entered", each with an Entry Size shortfall of 1, as a single leg filled short reads today. It needs one small stored change (a shortfall with nothing entered, A388) inside schema 9, and T10.10 case 9.
+- (b) Move it to D10.5: in D10 the call legs read "Unfilled" on a Closed Trade, with no Deviation, until D10.5. A Closed Trade saying a leg is still waiting to be filled is wrong, so D10 would need a stopgap to hide it.
+
+Shapes T10.3, T10.10.
 
 ## 12. Acceptance matrix rows
 
@@ -960,16 +891,15 @@ Status values: `planned`, `covered`, `intentionally not advertised`. All are `pl
 
 | Scenario | Deliverable | Tasks | Integration / browser | Critic | Command or procedure | Expected | Status |
 |---|---|---|---|---|---|---|---|
-| AC-PLAN-001 (full: structures with exact contracts or complete criteria) | D10 | T10.7, T10.40 | I10.1; B10.1, B10.7 | C10.1, C10.4 | `npm run test:integration -- d10/confirm-structure`<br>`npx playwright test e2e/d10/plan-spread.spec.ts` | One Trade, frozen Plan, legs and management, 1R equal to the baseline, one Plan Reflection | planned |
-| AC-PLAN-002 (full) | D10 | T10.7, T10.40 | I10.2; — | — | `npm run test:integration -- d10/confirm-rejected` | Every issue typed; nothing written; revisions unchanged | planned |
+| AC-PLAN-001 (full: structures with exact contracts) | D10 | T10.7 | I10.1; B10.1 | C10.1 | `npm run test:integration -- d10/confirm-structure`<br>`npx playwright test e2e/d10/plan-spread.spec.ts` | One Trade, frozen Plan, legs and management, 1R equal to the baseline, one Plan Reflection | planned |
+| AC-PLAN-002 (full) | D10 | T10.7 | I10.2; — | — | `npm run test:integration -- d10/confirm-rejected` | Every issue typed; nothing written; revisions unchanged | planned |
 | AC-POS-002 (full) | D10 | T10.9 | I10.3; B10.2 | C10.2 | `npm run test:integration -- d10/one-decision`<br>`npx playwright test e2e/d10/enter-spread.spec.ts` | One Position Change, ordered members, one reflection outcome | planned |
-| AC-POS-005 (full) | D10 | T10.10, T10.40, T10.41, T10.42 | I10.9; B10.7 | C10.4 | `npm run test:integration -- d10/fulfillment`<br>`npx playwright test e2e/d10/criteria-hedge.spec.ts` | Partially Filled, Filled With Deviation, Unplanned Exposure, Not Entered and Not Verifiable distinguished | planned |
+| AC-POS-005 (partial: Not Entered across legs; completed in D10.5) | D10 | T10.10 | I10.9; — | — | `npm run test:integration -- d10/fulfillment` | Partially Filled and Not Entered distinguished; an Entry Size shortfall for each untouched leg | planned |
 | AC-CALC-002 (full) | D10 | T10.11 | I10.4; B10.3 | C10.1 | `npm run test:integration -- d10/structure-valuation`<br>`npx playwright test e2e/d10/spread-detail.spec.ts` | Realized stays a Value; affected results Unavailable with Instrument and date; no substitution | planned |
 | AC-CALC-003 (partial: multi-leg; completed in D17) | D10 | T10.11 | I10.4; — | — | `npm run test:integration -- d10/structure-valuation` | Each condition its own status; Overrun on the crossed Stop; no Deviation | planned |
-| AC-CALC-004 (full) | D10 | T10.6, T10.28 | I10.5; B10.3, B10.6 | C10.3 | `npm run test:integration -- d10/payoff` | Independent curves; flat Not Applicable; two expirations Unavailable | planned |
+| AC-CALC-004 (full) | D10 | T10.6, T10.28, T10.32, T10.32.1 | I10.5; B10.6, B10.7 | C10.3, C10.4 | `npm run test:integration -- d10/payoff`<br>`npx playwright test e2e/d10/payoff-spread.spec.ts` | Independent curves; flat Not Applicable; two expirations: the Planned payoff Unavailable, the Current one a labelled Estimate | planned |
 | AC-CALC-005 (partial: each leg's Estimates; P206) | D10 | T10.14 | I10.8; B10.5 | C10.1 | `npm run test:integration -- d10/replay`<br>`npx playwright test e2e/d10/replay-spread.spec.ts` | One IV per leg; exact figures unchanged by Estimates | planned |
-| AC-LIFE-003 (partial: Planned-Leg Terms and Unplanned Exposure disagreement) | D10 | T10.43 | I10.10; — | — | `npm run test:integration -- d10/disagreement` | Reads surface it; no read repairs; preparation repairs or rejects | planned |
-| AC-BACK-001, AC-REST-001 (cumulative: schema 9 and structures round-trip) | D10 | T10.3, T10.3.2, T10.51 | I10.11; — | — | `npm run test:integration -- d10/restore-v9`<br>`npm run verify:fixtures` | Every earlier backup restores; v9 structures to their expected views | planned |
+| AC-BACK-001, AC-REST-001 (cumulative: schema 9 and structures round-trip) | D10 | T10.3, T10.3.2, T10.42 | I10.10; — | — | `npm run test:integration -- d10/restore-v9`<br>`npm run verify:fixtures` | Every earlier backup restores; v9 structures to their expected views | planned |
 
 ## 13. Evidence recording
 
@@ -981,7 +911,6 @@ Status, not plan: editing this section is not a plan revision (decision 100, ame
 
 | Task | Level | Status | Commits |
 |---|---|---|---|
-
 | T10.1 | Light | Not started | |
 | T10.2 | Full | Not started | |
 | T10.3 | Full | Not started | |
@@ -1002,8 +931,6 @@ Status, not plan: editing this section is not a plan revision (decision 100, ame
 | T10.16 | Full | Not started | |
 | T10.17 | Full | Not started | |
 | T10.18 | Full | Not started | |
-| T10.18.1 | Standard | Not started | |
-| T10.18.1 | Standard | Not started | |
 | T10.19 | Standard | Not started | |
 | T10.20 | Full | Not started | |
 | T10.21 | Full | Not started | |
@@ -1013,35 +940,26 @@ Status, not plan: editing this section is not a plan revision (decision 100, ame
 | T10.25 | Standard | Not started | |
 | T10.26 | Standard | Not started | |
 | T10.27 | Gate | Not started | |
-| T10.28 | Full | Not started | |
-| T10.28.1 | Full | Not started | |
-| T10.29 | Full | Not started | |
-| T10.30 | Full | Not started | |
-| T10.31 | Standard | Not started | |
+| T10.28 | Standard | Not started | |
+| T10.29 | Standard | Not started | |
+| T10.30 | Standard | Not started | |
+| T10.31 | Gate | Not started | |
 | T10.32 | Full | Not started | |
-| T10.33 | Standard | Not started | |
+| T10.32.1 | Full | Not started | |
+| T10.33 | Full | Not started | |
 | T10.34 | Full | Not started | |
-| T10.35 | Full | Not started | |
-| T10.36 | Standard | Not started | |
+| T10.35 | Standard | Not started | |
+| T10.36 | Full | Not started | |
 | T10.37 | Standard | Not started | |
-| T10.38 | Standard | Not started | |
-| T10.39 | Gate | Not started | |
-| T10.40 | Full | Not started | |
-| T10.41 | Full | Not started | |
+| T10.38 | Full | Not started | |
+| T10.39 | Full | Not started | |
+| T10.40 | Standard | Not started | |
+| T10.41 | Standard | Not started | |
 | T10.42 | Full | Not started | |
-| T10.43 | Full | Not started | |
+| T10.43 | Standard | Not started | |
 | T10.44 | Standard | Not started | |
 | T10.45 | Standard | Not started | |
-| T10.46 | Full | Not started | |
-| T10.47 | Full | Not started | |
-| T10.48 | Full | Not started | |
-| T10.49 | Standard | Not started | |
-| T10.50 | Standard | Not started | |
-| T10.51 | Full | Not started | |
-| T10.52 | Standard | Not started | |
-| T10.53 | Standard | Not started | |
-| T10.54 | Standard | Not started | |
-| T10.55 | Gate | Not started | |
+| T10.46 | Gate | Not started | |
 
 ## Appendix: lookup commands and output
 
