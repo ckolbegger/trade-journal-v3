@@ -2,7 +2,7 @@
 
 Definition: `plan/implementation-plan.md`, "D10 — Multi-leg option Strategies" (decisions 48, 89, 124, 142, 147 to 155). Sources: the user's settled points in `plan/D10-drafting-handoff.md` (section 4), the D10 prefactor's breakdown and final report (tag `claude-opus-5.5-d10p`), the user's review of it (`evidence/D10P/user-review.md`, 2026-12-06), and the proposed spec changes (`plan/D10-spec-changes.md`). Drafted on `claude-opus-5.5` at `de5a6138`, after plan revision 148.
 
-Status: **Draft, not agreed.** Section 11's questions are asked one at a time: Q1, Q2, Q3, Q4, Q5, Q5.1, Q6, Q7, Q7.1 and Q9 are answered; Q8 is settled by the user's scope decision; Q9.1 and Q10 are open. Numbering continues from the D10 prefactor and D11: P197, A375, W188, and decision 156; the next plan revision is 149.
+Status: **Draft, not agreed.** Section 11's questions are asked one at a time: Q1, Q2, Q3, Q4, Q5, Q5.1, Q6, Q7, Q7.1, Q9 and Q9.1 are answered; Q8 is settled by the user's scope decision; Q10 is open. Numbering continues from the D10 prefactor and D11: P197, A375, W188, and decision 156; the next plan revision is 149.
 
 **The user's scope decisions, 2026-12-06** (to be recorded by decision 156; this breakdown is drafted to them):
 - **Plans by selection criteria are out of scope** for the product. They were never discussed when the scope was settled and aren't needed; every Planned Leg names its exact contract. Spec change items 1, 2, 3, 9, 10, 11 and 12 remove them, with `Not Verifiable`; story 3's criteria and AC-PLAN-001's "objective selection criteria complete it in D10" leave the plan.
@@ -97,7 +97,7 @@ The spec map was retagged when this breakdown was drafted (section 3), and `plan
 | A386 | Once a PMCC's short call has expired or been bought back, the Trade is Open with one leg; its Trade Summary is the `Legs` variant ("Long 1 Jan 21 '28 $80 Call · PMCC"). | T10.33 |
 | A387 | The Plan form's legs follow the shape's roles: one row per role, its side and type fixed by the role, contract fields and the intended price per row. | T10.16 |
 | A388 | Not Entered is Entry Size's "untouched-leg zero form" (Trade Analysis): an untouched leg of a Trade that ends gets `NotEntered` and an Entry Size shortfall occurrence with nothing entered, stored as today's Shortfall record. T10.3 checks that record holds a zero entered quantity and widens it if not (P198). Question Q10. | T10.3, T10.10 |
-| A389 | With an Underlying-price Stop on each side (P210), each side's loss is measured on the Planned payoff at its trigger (decision 31), together with a structure-value Stop if one is set, which applies on both sides; that side's loss is the nearer of its Stops. 1R is the larger of the two sides' losses, and a side with no Stop is refused (question Q9.1). Ongoing Risk reads the two sides the same way. | T10.7, T10.11 |
+| A389 | With an Underlying-price Stop on each side (P210), each side's loss is measured on the Planned payoff at its trigger (decision 31), together with a structure-value Stop if one is set, which applies on both sides; that side's loss is the nearer of its Stops. 1R is the larger of the two sides' losses, and a side with no Stop is refused (question Q9.1, answered (a)). Ongoing Risk reads the two sides the same way. | T10.7, T10.11 |
 
 ### 1.5 Size check and the split
 
@@ -897,6 +897,8 @@ Worked Trade, S-IC (Buy $85 Put, Sell $90 Put, Sell $110 Call, Buy $115 Call, De
 - (a) **1R is the larger side's loss, $260** (recommended): following either Stop never loses more than 1R; the upper Stop reads −1.0R, the lower −0.6R. A Plan with a BRIX Stop on one side only must also have a spread-value Stop (which applies on both sides), or the form says "Add a Stop for a rise in BRIX, or a Stop on the spread's value." (W207), since the other side would have no Stop.
 - (b) **1R is the nearer side's loss, $160**, today's rule unchanged: the planned exit at $114 reads −1.6R, as if the Stop had been overrun.
 - (c) As (a), but a side may have no Stop: its loss is the Condor's worst case there (−$360 at $115 or above), so 1R would be $360 with only the lower Stop.
+
+**Answered 2026-12-06: (a)**, 1R is the larger side's loss and every side needs a Stop (A389, W207); recorded by decision 156 with the agreement. Spec change item 4 says so.
 
 Shapes T10.7, T10.11, T10.16.
 
