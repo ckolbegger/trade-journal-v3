@@ -2,9 +2,9 @@
 
 Generated from [plan/spec-map.md](../spec-map.md) by `.claude/scripts/spec-reading-lists.py`; do not edit by hand.
 
-Read each range in full with the Read tool (`offset` = first line, `limit` = last − first + 1). 122 entries, 163,814 characters (≈68K tokens).
+Read each range in full with the Read tool (`offset` = first line, `limit` = last − first + 1). 122 entries, 165,371 characters (≈69K tokens).
 
-- `specs/README.md`: 1–100
+- `specs/README.md`: 1–101
 - `specs/acceptance/acceptance-contract.md`: 3–31, 180–186, 439–452, 467–555
 - `specs/adr/0001-domain-facts-pure-analysis-and-coordinators.md`: whole file
 - `specs/adr/0002-semantic-command-atomicity.md`: whole file

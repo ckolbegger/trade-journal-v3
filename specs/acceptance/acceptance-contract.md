@@ -33,7 +33,7 @@ A workflow scenario needs evidence at its public boundary and durable after-stat
 
 ### AC-PLAN-001 — confirmation freezes one complete Plan
 
-- **Given:** a selectable Account and Strategy; complete Planned Legs using exact contracts or complete objective criteria; original Stop/Target management; one completed Plan Reflection with required Thesis/Invalidation; and a calculable positive numeric Plan Baseline.
+- **Given:** a selectable Account and Strategy; complete Planned Legs using exact contracts; original Stop/Target management; one completed Plan Reflection with required Thesis/Invalidation; and a calculable positive numeric Plan Baseline.
 - **When:** the trader confirms the Plan once.
 - **Then:** one Trade, frozen Plan, frozen Planned Legs, frozen original management, stored `Planned` Lifecycle State, positive 1R equal to the Plan Baseline, and one completed immutable Plan Reflection are committed atomically. The Entry snapshots the exact definition shown and shares its semantic Thesis/Invalidation values with the Plan without a second entry.
 - **Evidence:** mutation receipt, Trade/Entry identities, Plan and definition snapshots, lifecycle binding, and post-restart query.
@@ -119,10 +119,10 @@ A workflow scenario needs evidence at its public boundary and durable after-stat
 
 ### AC-POS-005 — Planned-Leg fulfillment is evidence-bound
 
-- **Given:** partial fills serving one Planned Leg, a mismatched exact contract, an explicitly Unplanned hedge, an untouched leg when the entered Trade closes, and one objective selector whose required observation evidence is absent.
+- **Given:** partial fills serving one Planned Leg, a mismatched exact contract, an explicitly Unplanned hedge, and an untouched leg when the entered Trade closes.
 - **When:** fulfillment and Deviations are derived.
-- **Then:** results distinguish Partially Filled, Filled With Deviation, Unplanned Exposure, Not Entered, and Not Verifiable; all mismatched terms for one served leg form one Planned-Leg Terms occurrence; mismatched terms alone never infer Unplanned intent; missing evidence creates neither assumed conformance nor Deviation.
-- **Evidence:** frozen selectors/provenance, intent associations, per-leg results, and occurrence fingerprints.
+- **Then:** results distinguish Partially Filled, Filled With Deviation, Unplanned Exposure, and Not Entered; all mismatched terms for one served leg form one Planned-Leg Terms occurrence; mismatched terms alone never infer Unplanned intent.
+- **Evidence:** frozen Planned Legs, intent associations, per-leg results, and occurrence fingerprints.
 
 ### AC-SET-004 — settlement planning and later management are distinct
 
@@ -362,7 +362,7 @@ A workflow scenario needs evidence at its public boundary and durable after-stat
 
 - **Given:** a planned option Trade and then remaining current option exposure with realized-to-date offset.
 - **When:** payoff and current Mark-to-Market are requested.
-- **Then:** Planned and Current payoff curves are independent and contain all zero crossings/touches/ranges, signed extrema, and attainment sets; current includes realized offset while open. No theoretical option price is produced. Flat current exposure is Not Applicable; multiple expirations are Unavailable; stock-only without option anchor is Not Applicable.
+- **Then:** Planned and Current payoff curves are independent and contain all zero crossings/touches/ranges, signed extrema, and attainment sets; current includes realized offset while open. No theoretical option price is produced, except the labelled Estimate of a Current payoff whose open legs expire on different dates, which every exact figure ignores (ADR 0007, plan revision 149). Flat current exposure is Not Applicable; a Planned payoff with multiple expirations is Unavailable; stock-only without option anchor is Not Applicable.
 - **Evidence:** curves/results and separately sourced current valuation.
 
 ### AC-CALC-005 — Estimates explain and never value

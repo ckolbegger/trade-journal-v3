@@ -44,7 +44,7 @@ Facts with equal Economic Time are ordered by Recorded Sequence. Correcting an e
 |---|---|---|
 | **Trade** | The positions and lifecycle governed by one confirmed Plan. | Position, order, campaign |
 | **Plan** | The forward-looking decision artifact confirmed before deliberate entry and frozen at confirmation. | Draft after confirmation, position |
-| **Planned Leg** | One intended instrument role, signed quantity, and exact contract or complete objective selection criteria within a Plan. | Actual Leg, TBD leg |
+| **Planned Leg** | One intended instrument role, signed quantity, and exact contract within a Plan. | Actual Leg, TBD leg, selection criteria |
 | **Position Change** | One deliberate decision or one settlement occurrence grouping one or more position-changing facts, possibly across Trades. | Fill, transaction batch, workflow session |
 | **Execution** | One actual fill fact with exact Instrument, buy/sell action, quantity, price, economic time, and actual fee. | Position, holding, Actual Leg |
 | **Settlement Fact** | An explicit Assignment, Exercise, Expiration, or cash-settlement fact that disposes of option quantity. | Zero-price Execution, inferred expiration |
@@ -62,7 +62,7 @@ Facts with equal Economic Time are ordered by Recorded Sequence. Correcting an e
 | **Management Revision** | An immutable fact that prospectively changes effective Stops, Targets, structure, thesis, or related management from an economic time. | Plan overwrite, journal edit |
 | **Deviation** | A recorded deterministic occurrence showing departure from an explicit trader commitment. | Judgment, target hit, any revision |
 | **Entry Resolution Point** | The one derived endpoint at which a Trade's initial entry window becomes complete or is cut off by the first exposure reduction. | Entry event series, Accepted Position view |
-| **Planned Leg Fulfillment** | The derived per-leg result `Unfilled`, `Partially Filled`, `Filled as Planned`, `Filled with Deviation`, `Not Entered`, or `Not Verifiable` under the frozen Plan evidence. | Position state, guessed conformance |
+| **Planned Leg Fulfillment** | The derived per-leg result `Unfilled`, `Partially Filled`, `Filled as Planned`, `Filled with Deviation`, or `Not Entered` under the frozen Plan. | Position state, guessed conformance |
 | **Lifecycle State** | The authoritative stored and indexed state `Planned`, `Open`, `Closed`, or `Abandoned`, guarded by its effective facts. | User status, derived-only status |
 | **Terminal Disposition** | The derived complete set of mechanisms and quantities by which a Closed Trade's exposure ended. | Close Reason, editable outcome |
 | **Correction Footprint** | Structured disclosure of a corrected fact, its economic effect date, correction save time, affected calculation domains, and affected replay interval. | Alternate as-known history |

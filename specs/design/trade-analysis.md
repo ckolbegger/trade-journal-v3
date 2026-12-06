@@ -55,11 +55,11 @@ Each independently useful calculation has its own `CalculationResult`. A valid d
 
 ### `assessPlan`
 
-Accepts proposed Plan facts and the immutable Strategy shape. It validates leg coherence, exact contracts or complete objective criteria, management coverage, and a calculable numeric Plan Baseline. Acceptance returns normalized Plan semantics, the positive dollar value of 1R, independently available Planned Expiration Payoff, and retained conformance-evidence requirements. Confirmation time—not the strategy label—freezes these values.
+Accepts proposed Plan facts and the immutable Strategy shape. It validates leg coherence, exact contracts, management coverage, and a calculable numeric Plan Baseline. Acceptance returns normalized Plan semantics, the positive dollar value of 1R, and independently available Planned Expiration Payoff. Confirmation time—not the strategy label—freezes these values.
 
 A Plan can be complete before any entry occurs. Rejection is typed and identifies every missing or incoherent field; it writes nothing.
 
-The Plan Baseline evaluates intended entry against every original Stop and Target using the same independent-OR and nearest nonnegative monetary-boundary policy used by current headlines. It contains Original Planned Risk, Original Planned Reward, planned reward/risk ratio, and per-condition basis; Original Planned Risk must be positive and is exactly 1R. An underlying-price option Stop must also contain a frozen monetary loss boundary for measurement, without being mislabeled as a structure-value trigger.
+The Plan Baseline evaluates intended entry against every original Stop and Target using the same independent-OR and nearest nonnegative monetary-boundary policy used by current headlines. It contains Original Planned Risk, Original Planned Reward, planned reward/risk ratio, and per-condition basis; Original Planned Risk must be positive and is exactly 1R. An underlying-price option Stop must also contain a frozen monetary loss boundary for measurement, without being mislabeled as a structure-value trigger. An Underlying-price condition is valid only where the Planned Expiration Payoff is available; its side is the side on which the payoff falls. Where the payoff falls on both sides of the intended entry, a Plan may hold one Underlying-price Stop on each side and no Underlying-price Target; each side's loss is measured at its trigger, and 1R is the larger of the two sides' losses, each side needing a Stop. A Plan with multiple expirations uses structure-value conditions only.
 
 ### `derive`
 
@@ -71,7 +71,7 @@ Given a valuation date, it gives each open option position's contract status at 
 
 Each answer that depends on the lifecycle is read the same way: a Planned Trade from its Planned Legs, an Open Trade from what it holds now, a Closed Trade from what it held. This gives the nearest expiration, when there is one (for a Closed Trade, the last date an Expiration disposed of contracts; none when Executions alone closed it), whether the Trade holds a stock position and an option position, and the Trade Summary. Later expiration dates stay on each option Position. Days or sessions left are counted by the caller. When the facts can't be replayed, the result still carries the Planned Legs (plan decision 147).
 
-Planned Leg fulfillment is independently `Unfilled`, `PartiallyFilled`, `FilledAsPlanned`, `FilledWithDeviation`, `NotEntered`, or `NotVerifiable`. Not Entered applies to an untouched leg when a partially executed Trade ends. A mismatch is deterministic only when retained selection evidence can reproduce it; absent evidence yields Not Verifiable rather than assumed conformance or Deviation.
+Planned Leg fulfillment is independently `Unfilled`, `PartiallyFilled`, `FilledAsPlanned`, `FilledWithDeviation`, or `NotEntered`. Not Entered applies to an untouched leg when a partially executed Trade ends.
 
 The Entry window begins with the first Position Change that establishes exposure. It ends when every Planned Leg/quantity is entered or explicitly Not Entered, or immediately before the first exposure-reducing Position Change, whichever occurs first. Entry Quality aggregates opening Executions and allocated fees only inside that window.
 
@@ -79,7 +79,7 @@ For a Closed Trade, Entry/Exit Scaling counts decision-level Position Changes—
 
 ### `evaluate`
 
-Accepts one `DerivedTradeState`, one observation for each Instrument in its exact observation requirements, and any required historical condition evidence. Each observation is a Mark, a missing Mark, an acknowledged unavailability, or outside session-policy coverage. Each figure is worked from its own Instrument's observation: a Position's value from its Instrument, a structure-value condition from the contract, an Underlying-price condition from the Underlying. There is no primary Instrument. A call that gives no observation at all for a required Instrument is refused; observations beyond the requirements are ignored (plan decision 147). It returns:
+Accepts one `DerivedTradeState`, one observation for each Instrument in its exact observation requirements, and any required historical condition evidence. Each observation is a Mark, a missing Mark, an acknowledged unavailability, or outside session-policy coverage. Each figure is worked from its own Instrument's observation: a Position's value from its Instrument, a structure-value condition from the contract, or for a structure from every leg's contract at the same session, an Underlying-price condition from the Underlying. There is no primary Instrument. A call that gives no observation at all for a required Instrument is refused; observations beyond the requirements are ignored (plan decision 147). It returns:
 
 - dated Mark-to-Market Valuation with per-Instrument coverage;
 - Ongoing Risk to each effective Stop, Worst-Case Ongoing Risk, Incremental Reward, and Plan-R conversions;
@@ -97,7 +97,7 @@ Realized-to-date P&L, each remaining Instrument component, the remaining-open to
 
 Produces independent Planned and Current views over nonnegative Underlying price through positive infinity. Planned uses frozen confirmed Plan facts. Current uses realized-to-date net P&L as a constant offset plus remaining open Lots and unconsumed opening fees, with no hypothetical closing fee. Each available curve includes normalized piecewise-linear segments, all zero crossings/touches/ranges, signed extrema, and the complete attainment set for each extremum.
 
-The operation performs no theoretical pricing. Co-expiring option structures of any Strategy are supported and Stock Legs may participate at that one expiration anchor. Current is Not Applicable when flat. Stock-only exposure without an option expiration anchor is Not Applicable. Multiple expirations are Unavailable rather than combined into a misleading one-date curve.
+The operation performs no theoretical pricing, except the labelled Current Estimate below. Co-expiring option structures of any Strategy are supported and Stock Legs may participate at that one expiration anchor. Current is Not Applicable when flat. Stock-only exposure without an option expiration anchor is Not Applicable. Planned with multiple expirations is Unavailable. Current with multiple expirations is an Estimate at the nearest expiration date (ADR 0007, plan revision 149): it needs each later leg's latest Mark and the Underlying's Mark for the same session, and is otherwise Unavailable with the Implied Volatility's reason. No other result reads it. While open legs expire on different dates, a contract of the nearest date whose expiration session has ended out of the money at the Underlying's Mark for that session counts at zero before its Expiration is recorded, so the curve is exact once one expiration date is left; one whose session has ended in the money keeps the Estimate, at its exercise value, until its Assignment, Exercise or closing Execution is recorded. Open legs that all expire on one date keep their exact payoff until their Expirations are recorded.
 
 ### `replay`
 

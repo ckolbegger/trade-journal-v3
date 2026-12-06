@@ -1,6 +1,6 @@
 # D10: proposed spec text changes
 
-**Draft, not agreed.** Drafted 2026-12-06 on `claude-opus-5.5` at `de5a6138`, with the D10 breakdown draft (`plan/D10-multi-leg-strategies.md`). Each item gives the text as it stands ("Now") and the proposed text ("Proposed"). Nothing here is made in `specs/` until the user agrees the exact text; it is made with the plan revision that agrees the breakdown.
+**Agreed by the user on 2026-12-06 and made in `specs/` by plan revision 149 (decision 156).** Drafted 2026-12-06 on `claude-opus-5.5` at `de5a6138`, with the D10 breakdown draft (`plan/D10-multi-leg-strategies.md`). Each item gives the text as it stands ("Now") and the proposed text ("Proposed"). Nothing here is made in `specs/` until the user agrees the exact text; it is made with the plan revision that agrees the breakdown.
 
 ## Why there are spec changes
 
@@ -52,7 +52,7 @@ No selection evidence, so no `NotVerifiable`.
 
 > Planned Leg fulfillment is independently `Unfilled`, `PartiallyFilled`, `FilledAsPlanned`, `FilledWithDeviation`, or `NotEntered`. Not Entered applies to an untouched leg when a partially executed Trade ends.
 
-### Item 4. `specs/trade-analysis.md`: `assessPlan`, the Plan Baseline paragraph
+### Item 4. `specs/design/trade-analysis.md`: `assessPlan`, the Plan Baseline paragraph
 
 One rule for which Strategies take an Underlying-price Stop or Target (question Q9).
 
@@ -64,7 +64,7 @@ One rule for which Strategies take an Underlying-price Stop or Target (question 
 
 > The Plan Baseline evaluates intended entry against every original Stop and Target using the same independent-OR and nearest nonnegative monetary-boundary policy used by current headlines. It contains Original Planned Risk, Original Planned Reward, planned reward/risk ratio, and per-condition basis; Original Planned Risk must be positive and is exactly 1R. An underlying-price option Stop must also contain a frozen monetary loss boundary for measurement, without being mislabeled as a structure-value trigger. An Underlying-price condition is valid only where the Planned Expiration Payoff is available; its side is the side on which the payoff falls. Where the payoff falls on both sides of the intended entry, a Plan may hold one Underlying-price Stop on each side and no Underlying-price Target; each side's loss is measured at its trigger, and 1R is the larger of the two sides' losses, each side needing a Stop. A Plan with multiple expirations uses structure-value conditions only.
 
-### Item 5. `specs/trade-analysis.md`: `evaluate`, first paragraph
+### Item 5. `specs/design/trade-analysis.md`: `evaluate`, first paragraph
 
 A structure's value needs every leg's Mark for one session (P202, P203).
 

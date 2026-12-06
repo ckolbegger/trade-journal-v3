@@ -33,7 +33,8 @@ Required now:
 
 Explicitly outside the MVP:
 
-- Live or streaming trading, intraday valuation replay, and theoretical option pricing as valuation or projection (ADR 0007 allows labelled Estimates that explain an observed Mark; during the session, at the trader's request, the Open list and Open Trade Detail may be valued from Provisional Prices, labelled provisional, which are never replayed, recorded, or saved).
+- Live or streaming trading, intraday valuation replay, and theoretical option pricing as valuation or projection (ADR 0007 allows labelled Estimates that explain an observed Mark, and a labelled Estimate of the Current payoff while open option legs expire on different dates; during the session, at the trader's request, the Open list and Open Trade Detail may be valued from Provisional Prices, labelled provisional, which are never replayed, recorded, or saved).
+- Planned Legs chosen by selection criteria, such as a strike range or days to expiration: every Planned Leg names its exact contract.
 - International instruments, non-USD accounting, brokerage cash reconciliation, Account Snapshots, and an account-equity curve.
 - Application login, hosted journal-data storage, automatic synchronization, and merge Restore.
 - Campaign or lineage aggregation, provider-performance analytics, arbitrary Boolean queries, custom date ranges, nested grouping, and a general report builder.

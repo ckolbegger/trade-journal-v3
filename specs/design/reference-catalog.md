@@ -93,7 +93,7 @@ The exact initial Strategy seeds are:
 10. **PMCC** — long later-expiration lower-strike Call and short nearer-expiration higher-strike Call on the same Underlying, equal contract ratio.
 11. **Iron Condor** — long Put, short Put, short Call, and long Call in ascending strike order, with one Underlying, one expiration, and equal absolute contract quantities.
 
-For Iron Condor, put/call wing widths may differ. Zero days to expiration is a per-Plan criterion, never Strategy identity.
+For Iron Condor, put/call wing widths may differ. Zero days to expiration is never Strategy identity.
 
 Cash-Secured Put names trader intent; without cash/equity snapshots the product does not claim to prove cash coverage. There is no generic Custom seed; traders may create a typed shape when needed.
 
