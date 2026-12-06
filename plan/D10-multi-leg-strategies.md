@@ -2,7 +2,7 @@
 
 Definition: `plan/implementation-plan.md`, "D10 — Multi-leg option Strategies" (decisions 48, 89, 124, 142, 147 to 155). Sources: the user's settled points in `plan/D10-drafting-handoff.md` (section 4), the D10 prefactor's breakdown and final report (tag `claude-opus-5.5-d10p`), the user's review of it (`evidence/D10P/user-review.md`, 2026-12-06), and the proposed spec changes (`plan/D10-spec-changes.md`). Drafted on `claude-opus-5.5` at `de5a6138`, after plan revision 148.
 
-Status: **Draft, not agreed.** Section 11's questions are asked one at a time: Q1, Q2, Q3, Q4, Q5, Q5.1, Q6, Q7, Q7.1, Q9 and Q9.1 are answered; Q8 is settled by the user's scope decision; Q10 is open. Numbering continues from the D10 prefactor and D11: P197, A375, W188, and decision 156; the next plan revision is 149.
+Status: **Draft, not agreed.** Section 11's questions are asked one at a time: Q1, Q2, Q3, Q4, Q5, Q5.1, Q6, Q7, Q7.1, Q9, Q9.1 and Q10 are answered; Q8 is settled by the user's scope decision. Awaiting the user's agreement to the whole breakdown. Numbering continues from the D10 prefactor and D11: P197, A375, W188, and decision 156; the next plan revision is 149.
 
 **The user's scope decisions, 2026-12-06** (to be recorded by decision 156; this breakdown is drafted to them):
 - **Plans by selection criteria are out of scope** for the product. They were never discussed when the scope was settled and aren't needed; every Planned Leg names its exact contract. Spec change items 1, 2, 3, 9, 10, 11 and 12 remove them, with `Not Verifiable`; story 3's criteria and AC-PLAN-001's "objective selection criteria complete it in D10" leave the plan.
@@ -909,6 +909,8 @@ Entry Size is a Deviation the app records today: a leg filled above its plan is 
 Worked Trade, S-NE: you plan S-IC (Buy 1 $85 Put, Sell 1 $90 Put, Sell 1 $110 Call, Buy 1 $115 Call, all Dec 18). Mon Dec 7 you sell the put side for $0.70. Wed Dec 9 BRIX has fallen; you buy the put side back for $1.50 and never sell the call side. The Trade is Closed.
 - (a) **Keep it in D10** (recommended): the Plan and risk drawer reads "$110 Call: Not entered" and "$115 Call: Not entered" (W205), and lists an Entry Size shortfall of 1 for each under Deviations, as a single leg left short reads today. It needs one small stored change inside schema 9 (a shortfall with nothing entered, A388), T10.10 case 9 and T10.18 case 11.
 - (b) Move it to D10.5: until then the drawer reads "$110 Call: Unfilled" on a Closed Trade, with no Deviation, as if the leg were still waiting to be filled.
+
+**Answered 2026-12-06: (a)**, keep Not Entered in D10; recorded by decision 156 with the agreement.
 
 Shapes T10.3, T10.10, T10.18.
 
