@@ -245,15 +245,13 @@ test.describe('B8.11 Other tab', () => {
   });
 });
 
-const PORT_BEFORE = 9341;
-const PORT_AFTER = 9342;
 
 // B8.13 (faults build, AC-REST-003, AC-DEL-003): a browser killed with SIGKILL while a preparation is held, and again right after the summary renders.
 test.describe('B8.13 Kill during Restore', () => {
   test('should keep the live journal and leave no candidate after a kill during preparation, and open the restored journal Ready with the old database gone after a kill right after the summary', async ({ profile }) => {
     test.setTimeout(240_000);
     let before: Record<string, ProbedDatabase>;
-    const first = await spawnedBrowser(profile.dir, PORT_BEFORE);
+    const first = await spawnedBrowser(profile.dir);
     try {
       await pinClock(first.context, MONDAY_1005);
       const page = await onboardedPage(first.context);
@@ -272,7 +270,7 @@ test.describe('B8.13 Kill during Restore', () => {
       await first.kill();
     }
 
-    const second = await spawnedBrowser(profile.dir, PORT_AFTER);
+    const second = await spawnedBrowser(profile.dir);
     try {
       await pinClock(second.context, MONDAY_1005);
       const page = await firstPage(second.context);
@@ -291,7 +289,7 @@ test.describe('B8.13 Kill during Restore', () => {
       await second.kill();
     }
 
-    const third = await spawnedBrowser(profile.dir, PORT_BEFORE);
+    const third = await spawnedBrowser(profile.dir);
     try {
       await pinClock(third.context, MONDAY_1005);
       const page = await firstPage(third.context);

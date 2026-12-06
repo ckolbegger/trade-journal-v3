@@ -4,6 +4,9 @@ import {
   fillOptionPlan, firstPage, FRIDAY_NOV_1700, launchAt, MONDAY_NOV_1700, onboardedAt, openDrawer, openEntryForm, openReview, openExpiration, receiptResult, LAUNCH, test, tabTo, TUESDAY_1030, valueOf,
 } from './support.ts';
 
+// Walks focus with Tab: see the fullChromium option (e2e/d1/support.ts).
+test.use({ fullChromium: true });
+
 test.use({ actionTimeout: 15_000 });
 
 const nav = (page: Page): Locator => page.getByRole('navigation', { name: 'Primary' });

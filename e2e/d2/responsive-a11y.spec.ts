@@ -32,6 +32,9 @@ import {
   type Row,
 } from './support.ts';
 
+// Walks focus with Tab: see the fullChromium option (e2e/d1/support.ts).
+test.use({ fullChromium: true });
+
 // The text of the focused element when it is an h1, else the element's tag.
 const activeHeading = (page: Page) =>
   page.evaluate(() => (document.activeElement?.tagName === 'H1' ? document.activeElement.textContent : document.activeElement?.tagName));

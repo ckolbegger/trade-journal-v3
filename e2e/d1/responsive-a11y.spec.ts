@@ -2,6 +2,9 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 import { BASE_URL, detail, expect, firstPage, onboard, onboardedPage, openDrawer, openPlanned, PLAN, profileAt, LAUNCH, startJournal, test } from './support.ts';
 
+// Walks focus with Tab: see the fullChromium option (e2e/d1/support.ts).
+test.use({ fullChromium: true });
+
 async function expectAccessible(page: Page, state: string): Promise<void> {
   // @axe-core/playwright types its page against its own playwright-core copy; the object is the same.
   const results = await new AxeBuilder({ page } as unknown as ConstructorParameters<typeof AxeBuilder>[0]).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();

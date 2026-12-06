@@ -7,7 +7,7 @@ test.use({ actionTimeout: 15_000 });
 test.describe('B7.8 Kill after commit', () => {
   test('should keep the Closed lifecycle, the Expiration, and its reflection and put-off Close Review after the browser is killed once an Expiration result renders', async ({ profile }) => {
     test.setTimeout(300_000);
-    const killed = await spawnedBrowser(profile.dir, 9341);
+    const killed = await spawnedBrowser(profile.dir);
     try {
       await pinClock(killed.context, FRIDAY_NOV_1700);
       const page = await onboardedPage(killed.context);
@@ -20,7 +20,7 @@ test.describe('B7.8 Kill after commit', () => {
       await killed.kill();
     }
 
-    const relaunched = await spawnedBrowser(profile.dir, 9342);
+    const relaunched = await spawnedBrowser(profile.dir);
     try {
       await pinClock(relaunched.context, FRIDAY_NOV_1700);
       const page = await firstPage(relaunched.context);

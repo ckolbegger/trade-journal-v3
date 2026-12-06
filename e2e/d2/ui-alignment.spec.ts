@@ -35,6 +35,9 @@ import {
 } from './support.ts';
 import { leftEdges } from '../support/detail/layout.ts';
 
+// Walks focus with Tab: see the fullChromium option (e2e/d1/support.ts).
+test.use({ fullChromium: true });
+
 // AppShell switches its data-layout at WIDE_LAYOUT_MIN_WIDTH (src/ui/AppShell.tsx); importing that
 // module would pull React into the e2e runner, so the value is repeated here.
 const WIDE_LAYOUT_MIN_WIDTH = 960;

@@ -3,6 +3,9 @@ import { expectNoSidewaysScroll, setWidth } from '../d7p/support.ts';
 import type { DrawerName } from '../support/detail/index.ts';
 import { copyOc3ThursdayHold, detail, expect, expectAccessible, openDetailAt, openDrawer, LAUNCH, tabTo, test, THURSDAY_1800 } from './support.ts';
 
+// Walks focus with Tab: see the fullChromium option (e2e/d1/support.ts).
+test.use({ fullChromium: true });
+
 test.use({ actionTimeout: 15_000 });
 
 // B8P.5 (plan section 7.2, AC-UI-001 and AC-UI-002): O-C3 as in B8P.1, every drawer at 1280, 375 and 320 px, axe (WCAG 2.1 A and AA tags, as the earlier

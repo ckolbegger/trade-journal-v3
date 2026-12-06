@@ -2,6 +2,9 @@ import type { Locator } from '@playwright/test';
 import { expectNoSidewaysScroll } from '../d7p/support.ts';
 import { BREN, detailReplayButton, expect, expectAccessible, expectFitsOneScreen, openStandardDetail, replay, setViewport, test } from '../d9ar/support.ts';
 
+// Walks focus with Tab: see the fullChromium option (e2e/d1/support.ts).
+test.use({ fullChromium: true });
+
 test.use({ actionTimeout: 15_000 });
 
 // B9.7 (plan section 7.2, AC-UI-001, AC-UI-002, D9A-R): R-BREN-U to Mon 11-16 in the Detail's Replay overlay at 375 and 320 px wide (667 high). The implied volatility chip's small chart is opened by keyboard and

@@ -4,6 +4,9 @@ import { actionEntriesOf, completion, expect, marksStepOf, observationsOf, probe
 import { setWidth } from '../d7p/support.ts';
 import { openAbcDef, WIDTHS } from './support.ts';
 
+// Walks focus with Tab: see the fullChromium option (e2e/d1/support.ts).
+test.use({ fullChromium: true });
+
 test.use({ actionTimeout: 15_000 });
 
 const header = (page: Page, symbol: string): Locator => page.getByRole('button', { name: new RegExp(`^Review ${symbol}\\b`) });

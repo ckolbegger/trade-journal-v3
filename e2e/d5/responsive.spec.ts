@@ -4,6 +4,9 @@ import {
   reflectionSection, reflectionsOf, setClock, tabTo, test, TUESDAY, TUESDAY_1230, TUESDAY_1700, type Row,
 } from './support.ts';
 
+// Walks focus with Tab: see the fullChromium option (e2e/d1/support.ts).
+test.use({ fullChromium: true });
+
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Primary' });
 const at = (time: string, quantity = '10'): Row => ({ quantity, price: '50.00', fee: '1.00', time });
 

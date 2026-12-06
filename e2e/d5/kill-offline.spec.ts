@@ -7,7 +7,7 @@ const NOT_WRITABLE = { name: /Read only/ };
 
 test.describe('B5.7 Kill after commit', () => {
   test('should keep the Entry and the Settled version after the browser is killed once a Debt answer’s result renders, and no longer list the reflection in the Review', async ({ profile }) => {
-    const killed = await spawnedBrowser(profile.dir, 9341);
+    const killed = await spawnedBrowser(profile.dir);
     try {
       await pinClock(killed.context, TUESDAY_1700);
       const page = await onboardedPage(killed.context);
@@ -26,7 +26,7 @@ test.describe('B5.7 Kill after commit', () => {
       await killed.kill();
     }
 
-    const relaunched = await spawnedBrowser(profile.dir, 9342);
+    const relaunched = await spawnedBrowser(profile.dir);
     try {
       await pinClock(relaunched.context, TUESDAY_1700);
       const page = await firstPage(relaunched.context);

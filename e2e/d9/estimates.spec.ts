@@ -1,6 +1,9 @@
 import type { Locator, Page } from '@playwright/test';
 import { BREN, build, closeOf, CORV, detailReplayButton, expect, openStandardDetail, replay, seek, sliderValue, test } from '../d9ar/support.ts';
 
+// Walks focus with Tab: see the fullChromium option (e2e/d1/support.ts).
+test.use({ fullChromium: true });
+
 test.use({ actionTimeout: 15_000 });
 
 // B9.6 (plan section 7.2, AC-CALC-005, D9A-R): R-BREN-U to Mon 11-16 and R-CORV-D to Wed 11-11, the replay opened through the overlay's Replay button. The chips (W47) are opened by keyboard, the line

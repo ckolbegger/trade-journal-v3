@@ -9,7 +9,7 @@ test.describe('B6.7 Kill after commit', () => {
   test('should keep the Closed lifecycle, the Sell Executions, the Close Reason, and the exit’s reflection outcome and owed Close Review after the browser is killed once a terminal exit’s result renders, and derive the same Lot Matches', async ({ profile }) => {
     test.setTimeout(240_000);
     let lotMatchesBefore: string;
-    const killed = await spawnedBrowser(profile.dir, 9341);
+    const killed = await spawnedBrowser(profile.dir);
     try {
       await pinClock(killed.context, TUESDAY_1405);
       const page = await onboardedPage(killed.context);
@@ -30,7 +30,7 @@ test.describe('B6.7 Kill after commit', () => {
       await killed.kill();
     }
 
-    const relaunched = await spawnedBrowser(profile.dir, 9342);
+    const relaunched = await spawnedBrowser(profile.dir);
     try {
       await pinClock(relaunched.context, TUESDAY_1405);
       const page = await firstPage(relaunched.context);

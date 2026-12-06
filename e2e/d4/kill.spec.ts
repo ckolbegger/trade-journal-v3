@@ -2,7 +2,7 @@ import { panelOf, actionEntriesOf, BASE_URL, cardHeader, completion, createTrade
 
 test.describe('B4.8 Kill after commit', () => {
   test('should keep the Action after the browser is killed once its save result renders, and resume the Review from it', async ({ profile }) => {
-    const killed = await spawnedBrowser(profile.dir, 9339);
+    const killed = await spawnedBrowser(profile.dir);
     try {
       await pinClock(killed.context, MONDAY_1700);
       const page = await onboardedPage(killed.context);
@@ -17,7 +17,7 @@ test.describe('B4.8 Kill after commit', () => {
       await killed.kill();
     }
 
-    const relaunched = await spawnedBrowser(profile.dir, 9340);
+    const relaunched = await spawnedBrowser(profile.dir);
     try {
       await pinClock(relaunched.context, MONDAY_1700);
       const page = await firstPage(relaunched.context);

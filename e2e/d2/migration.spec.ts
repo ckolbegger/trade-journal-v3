@@ -175,7 +175,7 @@ test.describe('B2.6 kill during migration (faults build)', () => {
     test.setTimeout(120_000);
     server.use('dist-releases/d1');
     let before: Record<string, ProbedDatabase>;
-    const killed = await spawnedBrowser(profile.dir, 9335);
+    const killed = await spawnedBrowser(profile.dir);
     try {
       const page = await onboardedD1Page(killed.context);
       await confirmD1Plan(page, PLAN);
@@ -193,7 +193,7 @@ test.describe('B2.6 kill during migration (faults build)', () => {
       await killed.kill();
     }
 
-    const relaunched = await spawnedBrowser(profile.dir, 9336);
+    const relaunched = await spawnedBrowser(profile.dir);
     try {
       const page = await firstPage(relaunched.context);
       expect(relaunched.context.pages().map((p) => p.url())).toEqual(['about:blank']);

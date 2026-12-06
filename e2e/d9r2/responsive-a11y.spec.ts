@@ -2,6 +2,9 @@ import type { Locator } from '@playwright/test';
 import { expectNoSidewaysScroll, setWidth } from '../d7p/support.ts';
 import { marksPanelOf, copyGapFixture, openGapFixture, expect, expectMarksSaved, expectAccessible, firstPage, launchTouchAt, MONDAY_1700, observationsOf, OCT_12, OCT_7, OCT_8, OCT_9, openReview, probe, saveMarksButton, tabTo, test, workspaceOf } from './support.ts';
 
+// Walks focus with Tab: see the fullChromium option (e2e/d1/support.ts).
+test.use({ fullChromium: true });
+
 test.use({ actionTimeout: 15_000 });
 
 const grid = (marks: Locator): Locator => marks.getByRole('region', { name: 'Marks by session' });

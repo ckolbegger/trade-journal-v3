@@ -1,11 +1,12 @@
 // Shared support for the D1 browser suite (plan section 6.2): the release harness server on
 // localhost:5175, persistent Chromium profiles, the read-only IndexedDB probe, and UI steps that
 // drive the production screens.
-import { test as base, chromium, expect, type BrowserContext, type Page } from '@playwright/test';
+import { test as base, chromium, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { startReleaseServer, type ReleaseServer } from '../../tools/release-server.ts';
+import { deserialize, serialize } from 'node:v8';
+import { LANE_COOKIE, laneServer, startReleaseServer, type ReleaseServer } from '../../tools/release-server.ts';
 import { detail } from '../support/detail/index.ts';
 
 export { expect };
@@ -13,6 +14,14 @@ export { expect };
 export { detail, eachDrawer, openDrawer } from '../support/detail/index.ts';
 
 export const BASE_URL = 'http://localhost:5175';
+// The worker's lane on the run's shared server (e2e/global-setup.ts): every browser the worker launches carries it, so the release
+// it is served, and a stop, are the worker's own.
+const LANES = process.env['TJ_RELEASE_LANES'];
+const LANE = `w${process.env['TEST_PARALLEL_INDEX'] ?? '0'}`;
+async function joinLane(context: BrowserContext): Promise<BrowserContext> {
+  if (LANES) await context.addCookies([{ name: LANE_COOKIE, value: LANE, domain: 'localhost', path: '/', expires: Math.floor(Date.now() / 1000) + 86_400 }]);
+  return context;
+}
 export const ZONE = 'America/New_York';
 // Two named waits. STEP is for a check in the middle of a test; it matches Playwright's own default of 5 s,
 // so a plain expect needs no option and the name is used only where the default differs (clicks, element states).
@@ -40,11 +49,23 @@ interface SavedSetups {
   saved<T>(setup: Setup<T>, server: ReleaseServer): Promise<{ dir: string; made: T }>;
 }
 
-export const test = base.extend<{ server: ReleaseServer; profile: Profile; copySetup: <T>(setup: Setup<T>) => Promise<T> }, { savedSetups: SavedSetups }>({
+export const test = base.extend<{ server: ReleaseServer; profile: Profile; copySetup: <T>(setup: Setup<T>) => Promise<T>; fullChromium: boolean; chromiumBuild: void }, { savedSetups: SavedSetups }>({
+  // A spec that walks focus with Tab sets this (`test.use({ fullChromium: true })`): its profiles launch the full Chromium build in new
+  // headless mode, where Tab past the page's last control wraps back into the page; in the headless shell it leaves the page.
+  fullChromium: [false, { option: true }],
+  chromiumBuild: [
+    async ({ fullChromium }, provide) => {
+      fullBuild = fullChromium;
+      await provide();
+      fullBuild = false;
+    },
+    { auto: true },
+  ],
   // Routine cases serve the faults build (P2); update cases switch to the harness releases.
   // eslint-disable-next-line no-empty-pattern -- Playwright requires the destructuring form.
   server: async ({}, provide) => {
-    const server = await startReleaseServer({ root: process.cwd(), release: 'dist-faults' });
+    // The worker's lane on the run's shared server when the config started one, else a server of the test's own.
+    const server = LANES ? laneServer(LANES, LANE) : await startReleaseServer({ root: process.cwd(), release: 'dist-faults' });
     await provide(server);
     await server.close();
   },
@@ -69,13 +90,35 @@ export const test = base.extend<{ server: ReleaseServer; profile: Profile; copyS
     }
   },
   // A test asks for a setup by name and gets a copy of its folder as its own profile, plus what the build returned. A test that asks for nothing keeps an empty profile.
+  // Each setup is built once for the whole run (TJ_SAVED_SETUPS, e2e/global-setup.ts): the first worker to ask builds it, and the others wait for its result file.
   savedSetups: [
     // eslint-disable-next-line no-empty-pattern -- Playwright requires the destructuring form.
     async ({}, provide, workerInfo) => {
-      const root = path.join(workerInfo.project.outputDir, `saved-setups-${workerInfo.workerIndex}`);
-      rmSync(root, { recursive: true, force: true });
+      const shared = process.env['TJ_SAVED_SETUPS'];
+      const root = shared ?? path.join(workerInfo.project.outputDir, `saved-setups-${workerInfo.workerIndex}`);
+      if (!shared) rmSync(root, { recursive: true, force: true });
       // Keyed by setup and release: a copy is only handed to a test serving the release it was built on.
       const built = new Map<string, Promise<{ dir: string; made: unknown; release: string }>>();
+      const build = async <T>(setup: Setup<T>, server: ReleaseServer, dir: string) => {
+        mkdirSync(dir, { recursive: true });
+        // Every context the builder's profile launches is closed when the build ends, failed or not.
+        const plain = profileAt(dir);
+        const launched: BrowserContext[] = [];
+        try {
+          const { context, made } = await setup.build({
+            dir,
+            launch: async (options) => {
+              const opened = await plain.launch(options);
+              launched.push(opened);
+              return opened;
+            },
+          });
+          await context.close();
+          return { dir, made, release: server.current() };
+        } finally {
+          await Promise.all(launched.map((opened) => opened.close().catch(() => undefined)));
+        }
+      };
       await provide({
         saved: async <T>(setup: Setup<T>, server: ReleaseServer) => {
           const release = server.current();
@@ -84,26 +127,28 @@ export const test = base.extend<{ server: ReleaseServer; profile: Profile; copyS
             built.set(key, (async () => {
               // Built through the asking test's own server, on the release it serves now (the server is not switched).
               const dir = path.join(root, release.replace(/\W+/g, '_'), setup.name);
-              mkdirSync(dir, { recursive: true });
-              // Every context the builder's profile launches is closed when the build ends, failed or not.
-              const plain = profileAt(dir);
-              const launched: BrowserContext[] = [];
+              const result = `${dir}.result`;
               try {
-                const { context, made } = await setup.build({
-                  dir,
-                  launch: async (options) => {
-                    const opened = await plain.launch(options);
-                    launched.push(opened);
-                    return opened;
-                  },
-                });
-                await context.close();
-                return { dir, made, release: server.current() };
+                if (!shared) return await build(setup, server, dir);
+                mkdirSync(path.dirname(dir), { recursive: true });
+                let mine = true;
+                try {
+                  mkdirSync(`${dir}.lock`);
+                } catch {
+                  mine = false;
+                }
+                if (mine) {
+                  const done = await build(setup, server, dir).catch((cause: unknown) => ({ failed: cause instanceof Error ? cause.message : String(cause) }));
+                  writeFileSync(`${result}.tmp`, serialize(done));
+                  renameSync(`${result}.tmp`, result);
+                }
+                while (!existsSync(result)) await new Promise((resolve) => setTimeout(resolve, 100));
+                const done = deserialize(readFileSync(result)) as { dir: string; made: unknown; release: string } | { failed: string };
+                if ('failed' in done) throw new Error(done.failed);
+                return done;
               } catch (cause) {
                 // The failure is kept, not retried: each asking test fails at once naming the setup, where a retry would repeat a long build that already failed.
                 throw new Error(`Saved setup "${setup.name}" failed to build: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
-              } finally {
-                await Promise.all(launched.map((opened) => opened.close().catch(() => undefined)));
               }
             })());
           }
@@ -112,7 +157,7 @@ export const test = base.extend<{ server: ReleaseServer; profile: Profile; copyS
           return { dir, made: made as T };
         },
       });
-      rmSync(root, { recursive: true, force: true });
+      if (!shared) rmSync(root, { recursive: true, force: true });
     },
     { scope: 'worker', timeout: 120_000 },
   ],
@@ -128,21 +173,40 @@ export const test = base.extend<{ server: ReleaseServer; profile: Profile; copyS
   },
 });
 
+// Whether the running test's profiles launch the full Chromium build (the `fullChromium` option); a worker runs one test at a time.
+let fullBuild = false;
+
 export function profileAt(dir: string): Profile {
   return {
     dir,
-    launch: (options = {}) =>
-      // The full Chromium build in new headless mode, the same binary a killed browser used.
-      chromium.launchPersistentContext(path.resolve(dir), {
-        channel: 'chromium',
+    launch: async (options = {}) =>
+      // The headless shell, which starts in a fraction of the full build's time and work; a test that asks for it gets the full
+      // Chromium build in new headless mode. A killed browser is relaunched with its own spawn (spawnedBrowser), never through here.
+      joinLane(await chromium.launchPersistentContext(path.resolve(dir), {
+        ...(fullBuild ? { channel: 'chromium' } : {}),
         baseURL: BASE_URL,
         timezoneId: ZONE,
         viewport: { width: options.width ?? 1280, height: 900 },
         offline: options.offline ?? false,
         ...(options.userAgent ? { userAgent: options.userAgent } : {}),
         ...(options.touch ? { hasTouch: true } : {}),
-      }),
+      })),
   };
+}
+
+// Connects to a browser spawned with --remote-debugging-port=0 on the profile folder, by the port it wrote to DevToolsActivePort.
+export async function connectSpawned(dir: string): Promise<Browser> {
+  const portFile = path.resolve(dir, 'DevToolsActivePort');
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const port = existsSync(portFile) ? readFileSync(portFile, 'utf8').split('\n')[0] : undefined;
+    const browser = port ? await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => undefined) : undefined;
+    if (browser) {
+      await joinLane(browser.contexts()[0]!);
+      return browser;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw new Error('could not connect to the browser');
 }
 
 export async function firstPage(context: BrowserContext): Promise<Page> {

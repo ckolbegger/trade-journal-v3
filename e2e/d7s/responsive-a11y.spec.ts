@@ -4,6 +4,9 @@ import {
   TUESDAY_1030, TUESDAY_1700, OS2,
 } from './support.ts';
 
+// Walks focus with Tab: see the fullChromium option (e2e/d1/support.ts).
+test.use({ fullChromium: true });
+
 test.use({ actionTimeout: 15_000 });
 
 const nav = (page: Page): Locator => page.getByRole('navigation', { name: 'Primary' });

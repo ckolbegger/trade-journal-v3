@@ -5,6 +5,9 @@ import {
   primaryNav, profileAt, LAUNCH, replaceEntire, restoreComplete, restoreSection, safetyBackup, scratch, seedJournal, tabTo, test, understood, verifyWith, WARNING, writeFlipped, writeTruncated,
 } from './support.ts';
 
+// Walks focus with Tab: see the fullChromium option (e2e/d1/support.ts).
+test.use({ fullChromium: true });
+
 test.use({ actionTimeout: 15_000 });
 
 const FIXTURE_V6_BLOCKED = 'tests/fixtures/backup-v6-blocked/backup.tjbackup';

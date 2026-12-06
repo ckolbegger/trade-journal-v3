@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { OfflineReleaseInventory } from '../../src/delivery/inventory.ts';
-import { BASE_URL, detail, expect, fillPlan, firstPage, PLAN, STEP, LAUNCH, startJournal, ZONE, type PlanValues, type ProbedDatabase } from '../d1/support.ts';
+import { BASE_URL, connectSpawned, detail, expect, fillPlan, firstPage, PLAN, STEP, LAUNCH, startJournal, ZONE, type PlanValues, type ProbedDatabase } from '../d1/support.ts';
 
 export * from '../d1/support.ts';
 
@@ -213,7 +213,7 @@ export interface KillableBrowser {
 // A Chromium process this test owns (default features, new headless mode), so it can be killed
 // outright rather than closed. A killed profile is relaunched the same way, since a browser
 // spawned with default features uses a different IndexedDB backend from a Playwright launch.
-export async function spawnedBrowser(dir: string, port: number): Promise<KillableBrowser> {
+export async function spawnedBrowser(dir: string): Promise<KillableBrowser> {
   // A killed browser restores its last tabs on the next start, which would rerun the killed tab's
   // URL (and its faults) beside the case's own page. Removing the browser's saved session and
   // marking the last exit clean prevents that; only the browser's own profile files change, never
@@ -225,12 +225,13 @@ export async function spawnedBrowser(dir: string, port: number): Promise<Killabl
     prefs.profile = { ...prefs.profile, exit_type: 'Normal', exited_cleanly: true };
     writeFileSync(preferences, JSON.stringify(prefs));
   }
+  rmSync(path.resolve(dir, 'DevToolsActivePort'), { force: true });
   const child = spawn(
     chromium.executablePath(),
     [
       '--headless=new',
       `--user-data-dir=${path.resolve(dir)}`,
-      `--remote-debugging-port=${port}`,
+      '--remote-debugging-port=0',
       '--window-size=1280,900',
       '--no-first-run',
       '--no-default-browser-check',
@@ -238,12 +239,7 @@ export async function spawnedBrowser(dir: string, port: number): Promise<Killabl
     ],
     { stdio: 'ignore', env: { ...process.env, TZ: ZONE } },
   );
-  let browser;
-  for (let attempt = 0; !browser && attempt < 50; attempt++) {
-    browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => undefined);
-    if (!browser) await new Promise((resolve) => setTimeout(resolve, 200));
-  }
-  if (!browser) throw new Error('could not connect to the browser');
+  const browser = await connectSpawned(dir);
   return {
     context: browser.contexts()[0]!,
     kill: async () => {

@@ -8,7 +8,7 @@ const READ_ONLY = "Read only: this browser can't save right now";
 test.describe('B5R.9 Kill after Save Marks', () => {
   test('should keep the Marks after the browser is killed once the rows render from the result, and show the card with them saved', async ({ profile }) => {
     test.setTimeout(240_000);
-    const killed = await spawnedBrowser(profile.dir, 9341);
+    const killed = await spawnedBrowser(profile.dir);
     // The Trade's id comes from the app in the first launch; it is stored data, so the relaunch reaches the same card with it.
     let tA!: TradeRef;
     try {
@@ -23,7 +23,7 @@ test.describe('B5R.9 Kill after Save Marks', () => {
       await killed.kill();
     }
 
-    const relaunched = await spawnedBrowser(profile.dir, 9342);
+    const relaunched = await spawnedBrowser(profile.dir);
     try {
       await pinClock(relaunched.context, MONDAY_1700);
       const page = await firstPage(relaunched.context);

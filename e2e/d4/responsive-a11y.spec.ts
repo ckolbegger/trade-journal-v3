@@ -4,6 +4,9 @@ import {
   openDrawer, openReview, panelHeader, openTradeFromOpenList, reachCard, LAUNCH, recordEntry, releaseTradesStore, reloadReview, saveAction, setClock, status, tabTo, test, tradeCard, TUESDAY_NOON, writeIntegrityFixture,
 } from './support.ts';
 
+// Walks focus with Tab: see the fullChromium option (e2e/d1/support.ts).
+test.use({ fullChromium: true });
+
 const DATE = 'Mon Oct 12';
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Primary' });
 const XYZ = FOUR_TRADES[0]!.plan;

@@ -24,7 +24,7 @@ test.describe('B2.7 kill after commit', () => {
     profile,
   }) => {
     void server;
-    const killed = await spawnedBrowser(profile.dir, 9337);
+    const killed = await spawnedBrowser(profile.dir);
     try {
       const page = await onboardedPage(killed.context);
       await confirmReference(page);
@@ -34,7 +34,7 @@ test.describe('B2.7 kill after commit', () => {
       await killed.kill();
     }
 
-    const relaunched = await spawnedBrowser(profile.dir, 9338);
+    const relaunched = await spawnedBrowser(profile.dir);
     try {
       const page = await firstPage(relaunched.context);
       await page.goto(`${BASE_URL}/`);
