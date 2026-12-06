@@ -2,7 +2,7 @@
 
 Definition: `plan/implementation-plan.md`, "D10 — Multi-leg option Strategies" (decisions 48, 89, 124, 142, 147 to 155). Sources: the user's settled points in `plan/D10-drafting-handoff.md` (section 4), the D10 prefactor's breakdown and final report (tag `claude-opus-5.5-d10p`), the user's review of it (`evidence/D10P/user-review.md`, 2026-12-06), and the proposed spec changes (`plan/D10-spec-changes.md`). Drafted on `claude-opus-5.5` at `de5a6138`, after plan revision 148.
 
-Status: **Draft, not agreed.** Section 11's questions are asked one at a time: Q1, Q2, Q3, Q4, Q5, Q5.1, Q6, Q7 and Q7.1 are answered; Q8 is settled by the user's scope decision; Q9 and Q10 are open. Numbering continues from the D10 prefactor and D11: P197, A375, W188, and decision 156; the next plan revision is 149.
+Status: **Draft, not agreed.** Section 11's questions are asked one at a time: Q1, Q2, Q3, Q4, Q5, Q5.1, Q6, Q7, Q7.1 and Q9 are answered; Q8 is settled by the user's scope decision; Q9.1 and Q10 are open. Numbering continues from the D10 prefactor and D11: P197, A375, W188, and decision 156; the next plan revision is 149.
 
 **The user's scope decisions, 2026-12-06** (to be recorded by decision 156; this breakdown is drafted to them):
 - **Plans by selection criteria are out of scope** for the product. They were never discussed when the scope was settled and aren't needed; every Planned Leg names its exact contract. Spec change items 1, 2, 3, 9, 10, 11 and 12 remove them, with `Not Verifiable`; story 3's criteria and AC-PLAN-001's "objective selection criteria complete it in D10" leave the plan.
@@ -13,7 +13,7 @@ Status: **Draft, not agreed.** Section 11's questions are asked one at a time: Q
 
 Four results of the read:
 - **"Objective selection criteria" are never defined.** Trade Analysis's `assessPlan` validates "exact contracts or complete objective criteria"; the glossary's Planned Leg has "exact contract or complete objective selection criteria"; AC-POS-005 needs "one objective selector whose required observation evidence is absent". No spec names a criterion, its fields, or the evidence it needs. By the user's decision they are out of scope: spec change items 1, 2, 3, 9, 10, 11 and 12 remove them.
-- **Some Plans have no Planned payoff that only rises or only falls with the Underlying**, so an Underlying-price Stop can't be measured on it (decision 31 measures one at the expiration payoff). A PMCC has two expirations (its Planned payoff stays Unavailable by ADR 0007; only its Current payoff is estimated, Q5), and an Iron Condor loses on both sides, so one Underlying-price Stop can't say which way. Such a Plan's 1R comes from a structure-value Stop. Spec change item 4 (question Q9).
+- **Some Plans have no Planned payoff that only rises or only falls with the Underlying**, so an Underlying-price Stop can't be measured on it (decision 31 measures one at the expiration payoff). A PMCC has two expirations (its Planned payoff stays Unavailable by ADR 0007; only its Current payoff is estimated, Q5), and an Iron Condor loses on both sides, so one Underlying-price Stop can't say which way. By the user's answer to Q9, an Iron Condor takes one Underlying-price Stop on each side; a PMCC's 1R comes from a structure-value Stop. Spec change item 4.
 - **A structure-value condition is "worked from the contract"** (Trade Analysis, `evaluate`). For a structure it is worked from every leg's contract, at one session's Marks (Market Data already says multi-Instrument structures use synchronized same-date Marks). Spec change item 5.
 - **Every other rule D10 needs is already in `specs/`**: the shape vocabulary and the seven seeds (Reference Catalog), the Deviation taxonomy and Planned Leg Fulfillment (Trade Analysis), Settlement Due per option (Daily Review).
 
@@ -59,6 +59,7 @@ The spec map was retagged when this breakdown was drafted (section 3), and `plan
 - **P206. AC-CALC-005 covers spreads** (D9 P134, A247). The coverage index maps AC-CALC-005 to D10 but D10's acceptance list leaves it out. This breakdown adds it as partial: each leg's Implied Volatility, Share Equivalent and Mark Change Split in the Replay, with every exact figure unchanged by them (T10.14). The amendment is in section 1.3.
 - **P207. Cases first reachable in D10, each with its task.** A Covered Call's stock is both held and the call's Underlying: T10.31. Realized P&L when nothing was held at the earlier close (T10P.19-D1, "D10 or D20"): still not recordable in D10, since a Trade closes when every leg is flat and no D10 fact reopens it (T10P.19's note in `evidence/D10P/structural.md`); it stays D20's. Three go to D10.5 with the hedges, since only its facts make them recordable: an unplanned hedge's Position serving no Planned Leg (A369), the held contract that differs from the planned one (T10P.14, "D10 or D20"), and an Open-form Detail whose facts are still Planned (T10P.10).
 - **P208. Exercise Intent is not asked for any multi-leg shape.** `exerciseIntentApplies` already answers only for one long option role; T10.7 keeps it and adds the seven seeds to its cases. Exercising a PMCC's long call is D20's.
+- **P210. An Iron Condor may hold one Underlying-price Stop on each side** (question Q9 (b)). It amends decision 107 (D7S P90, "at most one condition of each kind per role") for a Strategy whose Planned payoff falls on both sides: two Underlying-price Stops, one below and one above, beside an optional structure-value Stop; two on one side are `ConditionKindRepeated` as today. An Iron Condor's Targets stay structure-value (its gain is greatest between the short strikes, so no BRIX price is a Target). Stored conditions are already lists (`trade-record/records.ts` `stops`, `targets`), so no stored shape changes. How 1R reads two sides is question Q9.1 (A389).
 - **P209. Several reads of one Instrument are one.** A363's duplicate observation requirement first happens with a Covered Call (the stock is held and is the call's Underlying). T10.31 de-duplicates `observationRequirements` by Instrument key, which also closes T10P.12's ocr finding on duplicate observations.
 
 ### 1.3 Amendments to other plan sections (made with the agreeing revision)
@@ -74,6 +75,7 @@ The spec map was retagged when this breakdown was drafted (section 3), and `plan
 - A new section, **D10.5 — Unplanned hedges and the Planned-Leg Deviations**, after D10: story 3 ("mark an Execution as an unplanned hedge"); the `ExplicitlyUnplanned` and `OtherInstrument` variants; the Planned-Leg Terms and Unplanned Exposure Deviations with their own schema change; AC-POS-005 completed; AC-LIFE-003's disagreement fixture for those two kinds; the held contract that differs from the planned one (T10P.14) and the Open-form Detail whose facts are still Planned (T10P.10). Its breakdown is drafted after D10.
 - The coverage index (line 1771): AC-POS-005 names D10 (partial) and D10.5; AC-CALC-005 names D10 as partial.
 - Open question 4 (line 1809): Planned-Leg Terms and Unplanned Exposure are D10.5's.
+- Decision 107's row (D7S P90): "amended by decision 156: an Iron Condor may hold one Underlying-price Stop on each side (P210)".
 - Tech debt items 14, 16, 19 and 29: "fixed in D10 by T10.5, T10.7, T10.13 and T10.39".
 - The review-queue items for D10: AC-CALC-002's partial-exit fixture, AC-CALC-003's multi-leg case, Not Entered, decision 31 for structures (line 1845, which also reads "the Current payoff an Estimate" for multiple expirations) and D5R P37, D7 queue item 2, each marked "planned in D10's breakdown" with its task; AC-LIFE-003's disagreement fixture (line 1876) marked D10.5's.
 - D20's section: the held-contract-differs case is D10.5's (P207); realized P&L with nothing held at the earlier close stays D20's.
@@ -86,7 +88,7 @@ The spec map was retagged when this breakdown was drafted (section 3), and `plan
 | A376 | A shape's constraints are a typed list on the stored Strategy record; a record without the list has none, so seeds 1 to 4 still compare equal under `sameShape` and a v8 Workspace migrates by adding nothing to them. | T10.2, T10.3 |
 | A377 | A structure's planned unit count is each leg's planned quantity divided by its role ratio, equal for every leg; an unequal one is `QuantityNotInRatio`. | T10.2, T10.7 |
 | A378 | Units entered (question Q1) are the smallest, over the Planned Legs, of the quantity entered divided by the role ratio, rounded down: an Iron Condor of 10 with the put side filled at 10 and the call side at 5 is "5 of 10". | T10.15 |
-| A379 | An Underlying-price condition is accepted only when the Planned payoff exists and never rises, or never falls, as the Underlying rises (question Q9); its side is the side on which the payoff falls. Otherwise `ConditionKindNotApplicable`, an existing code. | T10.5, T10.7 |
+| A379 | An Underlying-price condition is accepted only when the Planned payoff exists (question Q9); its side is the side on which the payoff falls. Where the payoff falls on both sides (the Iron Condor), a Stop may be on either side, at most one per side, and a Target is not accepted (P210). A Plan with two expirations takes none. Otherwise `ConditionKindNotApplicable`, an existing code. | T10.5, T10.7 |
 | A381 | One Position Change is one decision. The entry form records every leg filled together; legging in over two sessions is two Position Changes, each with its own reflection. | T10.9, T10.17 |
 | A382 | Settle Later is per Trade and covers each of its contracts due that day (Daily Review's Settle Later is one entry for the Trade on the Review Date). | T10.13 |
 | A383 | An Execution in another Instrument than its served Planned Leg's, and one marked as an unplanned hedge, stay `VariantNotInstalled` (`OtherInstrument`, `ExplicitlyUnplanned`) in D10; D10.5 installs them. | T10.9 |
@@ -95,6 +97,7 @@ The spec map was retagged when this breakdown was drafted (section 3), and `plan
 | A386 | Once a PMCC's short call has expired or been bought back, the Trade is Open with one leg; its Trade Summary is the `Legs` variant ("Long 1 Jan 21 '28 $80 Call · PMCC"). | T10.33 |
 | A387 | The Plan form's legs follow the shape's roles: one row per role, its side and type fixed by the role, contract fields and the intended price per row. | T10.16 |
 | A388 | Not Entered is Entry Size's "untouched-leg zero form" (Trade Analysis): an untouched leg of a Trade that ends gets `NotEntered` and an Entry Size shortfall occurrence with nothing entered, stored as today's Shortfall record. T10.3 checks that record holds a zero entered quantity and widens it if not (P198). Question Q10. | T10.3, T10.10 |
+| A389 | With an Underlying-price Stop on each side (P210), each side's loss is measured on the Planned payoff at its trigger (decision 31), together with a structure-value Stop if one is set, which applies on both sides; that side's loss is the nearer of its Stops. 1R is the larger of the two sides' losses, and a side with no Stop is refused (question Q9.1). Ongoing Risk reads the two sides the same way. | T10.7, T10.11 |
 
 ### 1.5 Size check and the split
 
@@ -162,7 +165,9 @@ Proposed, each to be approved by the user with the breakdown. Existing words are
 | W189 | Open list badge, Trade Detail rail heading, for two or more due contracts | "Settlement Due · Fri Dec 18 · 4 contracts" | T10.18, T10.19 | Q2 |
 | W190 | The Review card's expiration block heading, two or more contracts (W136 for one) | "Expired Fri Dec 18 · 4 contracts · no Action needed" | T10.21 | Q2 |
 | W191 | The block, one line per contract (W137's words, per contract) | "$90 Put: BRIX $96.00, $6.00 out of the money, worth $0.00" | T10.21 | Q2 |
-| W192 | Plan form, an Underlying-price field this Strategy can't take | "Set by the spread's value for this Strategy." | T10.16 | Q9 |
+| W192 | Plan form, an Underlying-price field this Strategy can't take (an Iron Condor's Target, a PMCC's Stop and Target) | "Set by the spread's value for this Strategy." | T10.16, T10.33 | Q9 |
+| W206 | Plan form, an Iron Condor's two Underlying-price Stop fields (today's field label, one per side) | "Stop (BRIX at or below)"; "Stop (BRIX at or above)" | T10.16 | Q9 |
+| W207 | Plan form, an Iron Condor with an Underlying-price Stop on one side only and no spread-value Stop | "Add a Stop for a rise in BRIX, or a Stop on the spread's value." (the side named as it applies) | T10.16 | Q9.1 |
 | W193 | Plan form, one row per role | "Buy Call", "Sell Call", "Buy Put", "Sell Put", "Buy shares" | T10.16 | — |
 | W194 | Entry form, under the legs | "Net debit $3.00 a share · $300" / "Net credit $1.40 a share · $140" | T10.17 | — |
 | W195 | Any spread figure missing one leg's Mark | "Needs the $110 Call's Mark for Fri Dec 11." | T10.18, T10.20 | — |
@@ -184,6 +189,7 @@ Every case uses one of these, or a single-leg Trade the app records today. BRIX 
 | S-BCS-U | The same, Underlying-price conditions | As S-BCS | Debit $3.00 | BRIX at or below $97 · BRIX at or above $108 | $300 · $500 (at expiration, decision 31) | T10.9 |
 | S-PCS | Vertical Put Credit Spread | Sell 2 Dec 18 $95 Put at $2.00; Buy 2 Dec 18 $90 Put at $0.80 | Credit $1.20 ($240) | BRIX at or below $93 · spread value $0.30 | $160 · $180 | T10.9 |
 | S-IC | Iron Condor | Buy 1 Dec 18 $85 Put at $0.50; Sell 1 $90 Put at $1.20; Sell 1 $110 Call at $1.30; Buy 1 $115 Call at $0.60 | Credit $1.40 ($140) | Spread value $2.80 · spread value $0.40 | $140 · $100 | T10.9 |
+| S-IC-U | The same, BRIX-price Stops (P210) | As S-IC | Credit $1.40 | BRIX at or below $87 and BRIX at or above $113 · spread value $0.40 | $160 (−$160 at either Stop on the Planned payoff) · $100 | T10.9 |
 | S-PMCC | PMCC | Buy 1 Jan 21 '28 $80 Call at $25.00; Sell 1 Dec 18 $110 Call at $1.00 | Debit $24.00 ($2,400) | Spread value $19.00 · spread value $29.00 | $500 · $500 | T10.30 |
 | S-CC | Covered Call | Buy 100 BRIX at $100.00; Sell 1 Dec 18 $110 Call at $1.00 | $99.00 a share ($9,900) | BRIX at or below $95 · BRIX at or above $110 | $400 · $1,100 | T10.31 |
 | S-NE | S-IC, put side entered and bought back, call side never entered | As S-IC | — | As S-IC | As S-IC | T10.9 (Not Entered derived from T10.10) |
@@ -299,7 +305,7 @@ Files: `src/domain/trade-analysis/plan.ts:287`, `:289`, `:291`, `evaluate.ts:418
 2. it should give a structure the direction of its net intended entry: S-BCS Long, S-PCS and S-IC Short (P200)
 3. it should give each Underlying-price condition its side from the Planned payoff: S-BCS-U's Stop below, Target above; S-PCS's Stop below
 4. it should give each structure-value condition its side from the direction: S-BCS's Stop below its entry, S-IC's Stop above
-5. it should give no side, and `ConditionKindNotApplicable`, to an Underlying-price condition on S-IC (the payoff rises then falls)
+5. it should give each of S-IC-U's Underlying-price Stops its own side from the payoff, $87 below and $113 above (the payoff falls on both sides), and give a BRIX-price Target on S-IC `ConditionKindNotApplicable` (P210)
 6. it should be the only rule: `assessPlan`, `evaluate`, `derive` and the replay strip read it, and the copies in `plan.ts`, `evaluate.ts`, `option-words.ts` and `plan-issues.ts` are gone with their tests
 7. it should leave every single-leg screen's words as they are (the existing screen tests pass unchanged)
 
@@ -322,7 +328,7 @@ Files: `src/domain/trade-analysis/plan.ts` (`:241`, `:242`, `:245`, `:273`, `:32
 3. it should accept S-PCS with 1R $160 from its Underlying-price Stop and reward $180 from its structure-value Target
 4. it should accept S-IC with 1R $140 and reward $100
 5. it should give each Plan's Worst case and Max reward from the Planned payoff: S-BCS −$300 and +$700, S-IC −$360 and +$140
-6. it should reject S-IC with an Underlying-price Stop as `ConditionKindNotApplicable`
+6. it should accept S-IC-U with 1R $160 from its two BRIX Stops (−$160 at $87 and at $113 on the Planned payoff) and reward $100 (P210); give 1R $260 when the upper Stop is $114 instead, the larger side's loss (A389, Q9.1); reject two BRIX Stops on one side (`ConditionKindRepeated`), a BRIX Target (`ConditionKindNotApplicable`), and one BRIX Stop alone with no spread-value Stop, naming the side with no Stop (Q9.1)
 7. it should reject a Plan whose legs don't match its Strategy with each `matchLegs` issue, and accept no fallback to Long Stock (tech debt item 16)
 8. it should reject a structure-value Stop on the wrong side of the net entry (`StopTargetOrder`), and one giving no positive risk (`NoPositiveRisk`)
 9. it should reject a leg with a missing contract (`MissingInstrument`) or an expired one (`ContractAlreadyExpired`), naming the leg
@@ -377,6 +383,7 @@ Files: `src/domain/trade-analysis/evaluate.ts` (`:360`, conditions, headline), `
 8. it should never put a fill price, a zero or an older Mark in place of a Missing leg Mark
 9. it should give the attention inputs from every held Instrument, not the first one
 10. it should give the value at expiration at the Underlying's Mark (`expirationValueAtUnderlyingClose`) from every held contract: S-IC +$140 at BRIX $96.00 and +$40 at $89.00 (the Payoff drawer's marker, T10.24)
+11. it should give each of S-IC-U's BRIX Stops its own status: with BRIX's Mark at $113.50, the upper Stop crossed and the lower not, and Ongoing Risk read from both sides (A389)
 
 ### T10.12 — Several contracts expire in one Position Change (Full)
 
@@ -420,11 +427,11 @@ Files: `src/coordinators/trade-views/trade-views.ts` (`:449` `plannedTotalOf` re
 
 ### T10.16 — The Plan form for a spread (Full)
 
-Files: `src/ui/screens/PlanForm.tsx` (`:148`-`:153`, the legs, the condition fields `:193`-`:250`, `:405`-`:408`), `plan-issues.ts`, `PlanCheck.tsx`, their tests. Figures: only the net line, from the form's own inputs; 1R and the payoff show on Trade Detail after confirming, as today. `capabilities.ts` `strategies`. A387, W192, W193. Question Q9.
+Files: `src/ui/screens/PlanForm.tsx` (`:148`-`:153`, the legs, the condition fields `:193`-`:250`, `:405`-`:408`), `plan-issues.ts`, `PlanCheck.tsx`, their tests. Figures: only the net line, from the form's own inputs; 1R and the payoff show on Trade Detail after confirming, as today. `capabilities.ts` `strategies`. A387, W192, W193, W206, W207. Questions Q9, Q9.1.
 1. it should offer the four verticals and the Iron Condor in the Strategy picker (added to `capabilities.strategies`), and not the PMCC or the Covered Call (P199)
 2. it should show one row per role, its side and type fixed ("Buy Call", "Sell Call"), with the contract and intended price fields (W193)
 3. it should show the net debit or credit as the rows are filled
-4. it should offer a structure-value Stop and Target, and the Underlying-price fields only where the Strategy takes them; S-IC's say W192
+4. it should offer a structure-value Stop and Target, and the Underlying-price fields only where the Strategy takes them: S-IC gets two BRIX Stop fields, one each side (W206), and W192 on its BRIX Target field; one BRIX Stop alone with no spread-value Stop shows W207 (Q9.1)
 5. it should show each `matchLegs` issue on its row, in words
 6. it should confirm S-BCS and open its Trade, whose Detail shows 1R $150 and reward $300
 7. it should hold the confirm button while saving and send once; offer no confirm in a read-only Workspace; show the failed re-read's message (screen states; after a closing sale and the hour around the close don't apply to a Plan)
@@ -698,7 +705,7 @@ Mock-free, through the facade on a seeded Workspace.
 
 | ID | File | Part | What it proves |
 |---|---|---|---|
-| I10.1 | `confirm-structure.test.ts` | A | AC-PLAN-001 for structures: S-BCS, S-PCS and S-IC confirm atomically with 1R equal to the baseline, the Plan, legs and management frozen, one Plan Reflection. |
+| I10.1 | `confirm-structure.test.ts` | A | AC-PLAN-001 for structures: S-BCS, S-PCS, S-IC and S-IC-U confirm atomically with 1R equal to the baseline, the Plan, legs and management frozen, one Plan Reflection. |
 | I10.2 | `confirm-rejected.test.ts` | A | AC-PLAN-002: an incoherent shape, a missing contract, no numeric baseline and a missing reflection answer each return every issue and write nothing (Trade Record, Journal and Catalog revisions unchanged). |
 | I10.3 | `one-decision.test.ts` | A | AC-POS-002: S-IC's four fills as one Position Change, members in order, one reflection outcome, each Execution its own identity. |
 | I10.4 | `structure-valuation.test.ts` | A | AC-CALC-002 and AC-CALC-003 (multi-leg): S-BCS after a partial exit with one leg Missing; one crossed Stop and one reached Target. |
@@ -713,7 +720,7 @@ Mock-free, through the facade on a seeded Workspace.
 
 | ID | File | Part | What it proves |
 |---|---|---|---|
-| B10.1 | `plan-spread.spec.ts` | A | Plan S-BCS and S-IC on the form, with W192 for S-IC's Underlying fields. |
+| B10.1 | `plan-spread.spec.ts` | A | Plan S-BCS, and S-IC-U with a BRIX Stop on each side (W206) and W192 on its BRIX Target field. |
 | B10.2 | `enter-spread.spec.ts` | A | Enter S-IC in one order, then S-BCS legged in over two days. |
 | B10.3 | `spread-detail.spec.ts` | A | Trade Detail and the Open list for S-BCS and S-IC: summary, units, a missing leg Mark. |
 | B10.4 | `review-spread.spec.ts` | A | The Review: Marks per leg, the card, an exit, and S-IC's four contracts expiring. |
@@ -875,7 +882,23 @@ Worked Trades:
 - (b) Allow two Underlying-price Stops on an Iron Condor, one each side: a new condition shape (P90 allows one of each kind per role) and a spec change.
 - (c) Allow Underlying-price conditions on a PMCC as triggers only, with 1R from a required spread-value Stop: two Stops of different meaning on one Plan.
 
-Shapes T10.5, T10.7, T10.16, T10.30.
+**Answered 2026-12-06: (b)**, an Iron Condor may hold one BRIX-price Stop on each side (P210). No new stored shape is needed: a Plan's Stops are already a list, so this amends decision 107's "at most one of each kind" for the Iron Condor. The rest of (a) stands: the verticals and the Covered Call take one-sided BRIX conditions; an Iron Condor's Targets and a PMCC's Stops and Targets are on the spread's value (W192). Recorded by decision 156 with the agreement; spec change item 4.
+
+Shapes T10.5, T10.7, T10.11, T10.16, T10.30.
+
+### Q9.1. 1R with a BRIX Stop on each side
+
+Follows from Q9. Today, when a Plan has two Stops (one on BRIX, one on the option's price), 1R is the nearer one's loss, since the nearer is always crossed first. With one Stop below and one above, either can be crossed first.
+
+Worked Trade, S-IC (Buy $85 Put, Sell $90 Put, Sell $110 Call, Buy $115 Call, Dec 18, $140 credit), Stops "BRIX at or below $87" and "BRIX at or above $114".
+- At $87 on Dec 18 the $90 Put is $3.00 in the money: −$300 + $140 = **−$160**.
+- At $114 the $110 Call is $4.00 in the money: −$400 + $140 = **−$260**.
+- Suppose BRIX rises and you buy the Condor back at the $114 Stop, losing $260, exactly as planned.
+- (a) **1R is the larger side's loss, $260** (recommended): following either Stop never loses more than 1R; the upper Stop reads −1.0R, the lower −0.6R. A Plan with a BRIX Stop on one side only must also have a spread-value Stop (which applies on both sides), or the form says "Add a Stop for a rise in BRIX, or a Stop on the spread's value." (W207), since the other side would have no Stop.
+- (b) **1R is the nearer side's loss, $160**, today's rule unchanged: the planned exit at $114 reads −1.6R, as if the Stop had been overrun.
+- (c) As (a), but a side may have no Stop: its loss is the Condor's worst case there (−$360 at $115 or above), so 1R would be $360 with only the lower Stop.
+
+Shapes T10.7, T10.11, T10.16.
 
 ### Q10. An untouched leg when the Trade ends (Not Entered)
 
