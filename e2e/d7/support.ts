@@ -129,8 +129,9 @@ export async function saveMarkPrice(page: Page, card: CardRef, row: Locator, pri
 // After Save Marks succeeded the card clears its drafts and moves on to its next panel (A157); this waits for that, then
 // opens the Marks panel again and returns the saved option row.
 export async function savedOptionMarkRow(page: Page, card: CardRef, label: string, date: string): Promise<Locator> {
+  // 10 s, not the default 5 s: with the browser workers side by side, B7S.3's save took longer (decision 155).
   await savedUnlessRefused('savedOptionMarkRow', marksStepOf(page), () =>
-    expectMarksSaved(page),
+    expectMarksSaved(page, LAUNCH),
   );
   return optionMarkRow(page, card, label, date);
 }

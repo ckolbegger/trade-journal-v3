@@ -168,7 +168,10 @@ test.describe('B2.5 old tab during migration', { tag: '@release-history' }, () =
 });
 
 test.describe('B2.6 kill during migration (faults build)', () => {
-  test('should complete the migration on relaunch without faults, with the pre-update data and no candidate database', async ({
+  // Skipped at the user's direction (2026-12-06): on a busy machine the relaunched page crashed about half a second after
+  // it opened, while the migration resumed (about 1 run in 13, at any number of workers; never on a quiet machine). The
+  // user judged a browser killed mid-migration and relaunched under load a real edge case, not worth a failing suite.
+  test.skip('should complete the migration on relaunch without faults, with the pre-update data and no candidate database', async ({
     server,
     profile,
   }) => {
