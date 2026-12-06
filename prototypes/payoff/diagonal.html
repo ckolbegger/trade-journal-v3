@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payoff chart through a PMCC's life</title>
+<style>
+
+/* The app's own tokens (src/ui/app.css), as in the other prototypes. */
+:root {
+  --ground: #f7f3ea;
+  --card: #ffffff;
+  --ink: #1c1b19;
+  --muted: #55524b;
+  --line: #d9d3c5;
+  --focus: #1f5fbf;
+  --warning-ground: #fff4dd;
+  --warning-line: #b26b00;
+  --stop: #a3261b;
+  --stop-ground: #f7e3e0;
+  --target: #1d6b34;
+  --target-ground: #e2f0e5;
+  --info-ground: #e4edfa;
+  --info-ink: #163b75;
+  --neutral-ground: #ece7da;
+  --tint: #f3efe6;
+  --time: #8a5200;
+  --vol: #6b3fa0;
+  --radius: 14px;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--ink);
+  background: var(--ground);
+  line-height: 1.45;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.num, td, dd { font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; }
+h1, h2, h3, h4 { margin: 0; line-height: 1.2; }
+p { margin: 0; }
+a { color: var(--info-ink); }
+
+
+header, main { max-width: 1100px; margin: 0 auto; padding: 14px 16px; }
+header h1 { font-size: 1.2rem; }
+header p { color: var(--muted); font-size: 0.92rem; max-width: 88ch; margin-top: 6px; }
+.model-flag { margin-top: 10px; padding: 8px 12px; border-left: 4px solid var(--warning-line); background: var(--warning-ground); font-size: 0.88rem; max-width: 90ch; }
+.ctl { position: sticky; top: 0; z-index: 5; background: var(--ground); border-bottom: 1px solid var(--line); padding: 8px 0; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.step { min-width: 40px; height: 40px; border-radius: 20px; border: 1px solid var(--ink); background: var(--card); cursor: pointer; padding: 0 12px; font: inherit; }
+.step:disabled { opacity: 0.4; cursor: default; }
+#where { font-weight: 650; }
+.dots { display: flex; gap: 6px; flex-wrap: wrap; }
+.dots button { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--muted); background: var(--card); cursor: pointer; font-size: 0.8rem; }
+.dots button[aria-current='step'] { background: var(--ink); color: #fff; border-color: var(--ink); }
+label.model { font-size: 0.88rem; display: inline-flex; gap: 6px; align-items: center; }
+.event { margin: 12px 0 4px; font-size: 0.95rem; max-width: 90ch; }
+.grid { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 10px; }
+@media (min-width: 960px) { .grid { grid-template-columns: 1.6fr 1fr; } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; min-width: 0; }
+.card h2 { font-size: 1.02rem; margin-bottom: 6px; }
+svg { width: 100%; height: auto; display: block; }
+.none { border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; margin: 6px 0 8px; background: var(--tint); font-size: 0.92rem; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.8rem; color: var(--muted); margin: 6px 0 0; }
+.legend span::before { content: ''; display: inline-block; width: 18px; height: 0; border-top: 3px solid var(--c); margin-right: 5px; vertical-align: middle; }
+.legend span.dash::before { border-top-style: dashed; }
+.legend span.dot::before { width: 10px; height: 10px; border: 0; border-radius: 50%; background: var(--c); }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 0.9rem; }
+dt { color: var(--muted); }
+dd { margin: 0; text-align: right; }
+table { border-collapse: collapse; width: 100%; font-size: 0.86rem; margin-top: 10px; }
+th, td { text-align: right; padding: 3px 6px; border-bottom: 1px solid var(--line); }
+th:first-child, td:first-child { text-align: left; }
+.note { margin-top: 10px; font-size: 0.82rem; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 8px; }
+.later { display: inline-block; font-size: 0.75rem; background: var(--info-ground); color: var(--info-ink); border-radius: 6px; padding: 1px 6px; margin-left: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>The payoff chart through a PMCC's life</h1>
+  <p>D10 breakdown, question Q5. A Poor Man's Covered Call (a diagonal spread) on BRIX: a long call that expires in January 2028 and a short call that expires in two weeks. Step through its life to see what Trade Detail's Payoff drawer would show on each date. The chart shows profit or loss at the open legs' expiration, by BRIX's price then; the dot is today's P&amp;L from the Marks.</p>
+  <p class="model-flag"><strong>Model, not Marks.</strong> BRIX's Marks are written by hand; each option's Mark is priced from them with Black-Scholes (rate 4%, volatility 30%, the real days to expiration), rounded to cents. In the app every Mark is observed. The app never draws a model's estimate; the dashed curve behind the switch below is only to show what other tools draw.</p>
+</header>
+<main>
+  <div class="ctl">
+    <button class="step" id="prev">&#8249; Previous</button>
+    <button class="step" id="next">Next &#8250;</button>
+    <span id="where" aria-live="polite"></span>
+    <span class="dots" id="dots" role="group" aria-label="Dates in the Trade's life"></span>
+    <label class="model"><input type="checkbox" id="model"> Show what model-based tools draw</label>
+  </div>
+  <p class="event" id="event"></p>
+  <div class="grid">
+    <section class="card" aria-labelledby="hp">
+      <h2 id="hp">Payoff</h2>
+      <div id="none"></div>
+      <div id="chart"></div>
+      <div class="legend" id="legend"></div>
+    </section>
+    <section class="card" aria-labelledby="hf">
+      <h2 id="hf">Figures on this date</h2>
+      <dl id="figs"></dl>
+      <table id="legs"></table>
+      <p class="note" id="why"></p>
+    </section>
+  </div>
+</main>
+<script>
+'use strict';
+
+'use strict';
+/* ====================================================================================================
+   THE MODEL. Everything in this block is a demonstration model: sessions, pricing, the six trades,
+   and the per-session figures. In the app, Marks are observed and nothing is generated; the figures
+   would come from Trade Analysis and Trade Views (the UI calculates nothing, ADR 0001).
+   ==================================================================================================== */
+
+const SESSIONS = ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20'];
+const EXPIRATION = '2026-11-20';
+const RATE = 0.04; // the short-term rate; every option here expires in 18 days. (Long-term options would use 5.25%.)
+const dayNumber = (iso) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86400000;
+const daysLeft = (i) => dayNumber(EXPIRATION) - dayNumber(SESSIONS[i]);
+const cents = (x) => Math.round((x + (x >= 0 ? 1e-9 : -1e-9)) * 100) / 100;
+
+// Standard normal distribution (Abramowitz and Stegun 26.2.17, error below 7.5e-8).
+function normCdf(x) {
+  const t = 1 / (1 + 0.2316419 * Math.abs(x));
+  const d = 0.3989422804014327 * Math.exp((-x * x) / 2);
+  const p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  return x >= 0 ? 1 - p : p;
+}
+
+// Black-Scholes price of a European option with no dividends. type 'C' or 'P'; calendar days to expiration; vol as a fraction.
+function blackScholes(type, S, K, days, vol, r = RATE) {
+  if (days <= 0) return Math.max(type === 'C' ? S - K : K - S, 0);
+  const T = days / 365;
+  const sd = vol * Math.sqrt(T);
+  const d1 = (Math.log(S / K) + (r + (vol * vol) / 2) * T) / sd;
+  const d2 = d1 - sd;
+  const df = Math.exp(-r * T);
+  return type === 'C' ? S * normCdf(d1) - K * df * normCdf(d2) : K * df * normCdf(-d2) - S * normCdf(-d1);
+}
+
+// The option's price change per $1 of the Underlying, from the same formula (used for the share equivalent).
+function bsDelta(type, S, K, days, vol, r = RATE) {
+  if (days <= 0) return type === 'C' ? (S > K ? 1 : 0) : (S < K ? -1 : 0);
+  const T = days / 365;
+  const sd = vol * Math.sqrt(T);
+  const d1 = (Math.log(S / K) + (r + (vol * vol) / 2) * T) / sd;
+  return type === 'C' ? normCdf(d1) : normCdf(d1) - 1;
+}
+
+/* Implied volatility: the volatility at which Black-Scholes returns the observed Mark. It explains a price that was
+   observed and predicts nothing. Unavailable (na) when no volatility fits or when the answer would mean little;
+   "fit" is then the volatility that reproduces the Mark, kept only so a move can still be split. */
+function impliedVol(type, mark, S, K, days, r = RATE) {
+  if (mark == null || S == null) return { na: 'a Mark is missing' };
+  if (days <= 0) return { na: 'on the expiration session the price no longer depends on volatility' };
+  const floor = blackScholes(type, S, K, days, 0.0001, r);
+  if (mark <= floor + 0.005) return { na: 'the Mark is at or below the option’s exercise value, so no volatility fits' };
+  let lo = 0.0001;
+  let hi = 5;
+  if (blackScholes(type, S, K, days, hi, r) < mark) return { na: 'no volatility fits this Mark' };
+  for (let n = 0; n < 60; n += 1) {
+    const mid = (lo + hi) / 2;
+    if (blackScholes(type, S, K, days, mid, r) < mark) lo = mid; else hi = mid;
+  }
+  const vol = (lo + hi) / 2;
+  // What one volatility point is worth. Under half a cent, a one-cent step in the Mark swings the answer.
+  const perPoint = blackScholes(type, S, K, days, vol + 0.01, r) - blackScholes(type, S, K, days, vol, r);
+  if (perPoint < 0.005) return { na: 'this far from the strike, or this close to expiration, the price barely depends on volatility', fit: vol };
+  return { vol };
+}
+
+
+const VOL = 0.30;
+const days = (from, to) => dayNumber(to) - dayNumber(from);
+const DAYW = (iso) => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: iso.startsWith('2026') ? undefined : '2-digit', timeZone: 'UTC' }).replace(/, (\d\d)$/, " '$1");
+const money = (x, sign) => (sign && x > 0 ? '+' : x < 0 ? '−' : '') + '$' + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const dollars = (x) => (x > 0 ? '+' : x < 0 ? '−' : '') + '$' + Math.abs(Math.round(x)).toLocaleString('en-US');
+
+// The legs. Each fill is priced from the model at its date, so every figure follows from BRIX's Marks.
+const LONG = { id: 'L', name: 'Jan 21 \'28 $80 Call', type: 'C', strike: 80, exp: '2028-01-21', side: 1 };
+const SHORT1 = { id: 'S1', name: 'Dec 18 $105 Call', type: 'C', strike: 105, exp: '2026-12-18', side: -1 };
+const SHORT2 = { id: 'S2', name: 'Jan 15 \'27 $110 Call', type: 'C', strike: 110, exp: '2027-01-15', side: -1 };
+const markOf = (leg, S, date) => cents(blackScholes(leg.type, S, leg.strike, Math.max(0, days(date, leg.exp)), VOL));
+const intrinsic = (leg, S) => Math.max(leg.type === 'C' ? S - leg.strike : leg.strike - S, 0);
+
+const BRIX = { '2026-12-07': 100.0, '2026-12-11': 104.0, '2026-12-18': 99.0, '2027-01-04': 102.0, '2027-01-15': 106.0, '2027-03-01': 112.0 };
+const fill = (leg, date) => markOf(leg, BRIX[date], date);
+const F = { L: fill(LONG, '2026-12-07'), S1: fill(SHORT1, '2026-12-07'), S2: fill(SHORT2, '2027-01-04'), Lout: fill(LONG, '2027-03-01') };
+
+/* The points in the Trade's life. open: legs held after the event; realized: P&L banked so far;
+   due: a contract past its expiration not yet recorded (Settlement Due). */
+const POINTS = [
+  { date: '2026-12-07', title: 'Plan confirmed', event: 'You plan the PMCC: buy the ' + LONG.name + ' and sell the ' + SHORT1.name + ', on BRIX at $100.00. Nothing is held yet.', planned: true, open: [LONG, SHORT1], realized: 0 },
+  { date: '2026-12-07', title: 'Both legs filled', event: 'You buy 1 ' + LONG.name + ' at ' + money(F.L) + ' and sell 1 ' + SHORT1.name + ' at ' + money(F.S1) + ' in one order.', open: [LONG, SHORT1], realized: 0 },
+  { date: '2026-12-11', title: 'BRIX at $104.00', event: 'BRIX rises to $104.00, near the short call\'s $105 strike.', open: [LONG, SHORT1], realized: 0 },
+  { date: '2026-12-18', title: 'Expiration session', event: 'The ' + SHORT1.name + ' expires today with BRIX at $99.00, out of the money. Until you record its expiration, it is Settlement Due.', open: [LONG, SHORT1], due: SHORT1, realized: 0 },
+  { date: '2026-12-18', title: 'Expiration recorded', event: 'You record that the ' + SHORT1.name + ' expired worthless. Its ' + money(F.S1) + ' is now realized; one leg is left, with one expiration.', open: [LONG], realized: cents(F.S1 * 100) },
+  { date: '2027-01-04', title: 'BRIX at $102.00', event: 'Two weeks later, BRIX is $102.00. The chart is the same; the dot moves with the long call\'s Mark.', open: [LONG], realized: cents(F.S1 * 100) },
+  { date: '2027-01-04', title: 'A new short call', later: true, event: 'You sell 1 ' + SHORT2.name + ' at ' + money(F.S2) + ' against the long call. The legs expire on different dates again.', open: [LONG, SHORT2], realized: cents(F.S1 * 100) },
+  { date: '2027-01-15', title: 'Second expiration recorded', later: true, event: 'The ' + SHORT2.name + ' expires worthless with BRIX at $106.00 and you record it. Both premiums are realized.', open: [LONG], realized: cents((F.S1 + F.S2) * 100) },
+  { date: '2027-03-01', title: 'Long call sold', event: 'You sell the ' + LONG.name + ' at ' + money(F.Lout) + ' with BRIX at $112.00. The Trade is Closed.', open: [], realized: cents((F.S1 + F.S2 + F.Lout - F.L) * 100) },
+];
+const entryOf = (leg) => (leg === LONG ? F.L : leg === SHORT1 ? F.S1 : F.S2);
+
+function state(p) {
+  const S = BRIX[p.date];
+  const marks = p.open.map((leg) => ({ leg, mark: p.planned ? null : leg === p.due ? 0 : markOf(leg, S, p.date) }));
+  const openPnl = p.planned ? 0 : marks.reduce((s, m) => s + m.leg.side * (m.mark - entryOf(m.leg)) * 100, 0);
+  const exps = [...new Set(p.open.map((l) => l.exp))];
+  return { S, marks, today: p.planned ? null : cents(p.realized + openPnl), oneExpiration: exps.length === 1 && !p.due, exps };
+}
+const payoffAt = (p, S) => p.realized + p.open.reduce((s, leg) => s + leg.side * (intrinsic(leg, S) - entryOf(leg)) * 100, 0);
+// What model-based tools draw while both legs are open: P&L at the short call's expiration, the long call valued by Black-Scholes then.
+function modelAt(p, S) {
+  const near = p.open.filter((l) => l.side < 0)[0];
+  return p.realized + p.open.reduce((s, leg) => s + leg.side * ((leg === near ? intrinsic(leg, S) : blackScholes(leg.type, S, leg.strike, days(near.exp, leg.exp), VOL)) - entryOf(leg)) * 100, 0);
+}
+function breakEven(f) { let prev = null; const out = []; for (let S = 40; S <= 160; S += 0.05) { const v = f(S); if (prev != null && Math.sign(v) !== Math.sign(prev.v)) out.push(prev.S); prev = { S, v }; } return out; }
+
+let W = 640; const H = 340, L = 64, R = 16, T = 16, B = 40;
+function chart(p, st, showModel) {
+  const lo = 60, hi = 140; const xs = (S) => L + ((S - lo) * (W - L - R)) / (hi - lo);
+  const curve = st.oneExpiration && p.open.length > 0;
+  const model = showModel && !curve && p.open.length === 2 && !p.planned;
+  const pts = []; for (let S = lo; S <= hi; S += 0.5) pts.push(S);
+  const ys = [0, st.today ?? 0, p.realized];
+  if (curve) pts.forEach((S) => ys.push(payoffAt(p, S)));
+  if (model) pts.forEach((S) => ys.push(modelAt(p, S)));
+  let yl = Math.min(...ys), yh = Math.max(...ys); const pad = (yh - yl) * 0.12 || 500; yl -= pad; yh += pad;
+  const y = (v) => T + ((yh - v) * (H - T - B)) / (yh - yl);
+  let g = '';
+  const step = [100, 200, 250, 500, 1000, 2000, 2500, 5000].find((s) => (yh - yl) / s <= 6) || 10000;
+  for (let v = Math.ceil(yl / step) * step; v <= yh; v += step) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + (v === 0 ? '#55524b' : '#ece7da') + '"' + (v === 0 ? ' stroke-width="1.5"' : '') + '/><text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end" font-size="11" fill="#55524b">' + dollars(v).replace('+', '') + '</text>';
+  for (let S = lo; S <= hi; S += W < 500 ? 20 : 10) g += '<text x="' + xs(S) + '" y="' + (H - B + 18) + '" text-anchor="middle" font-size="11" fill="#55524b">$' + S + '</text>';
+  g += '<text x="' + ((L + W - R) / 2) + '" y="' + (H - 4) + '" text-anchor="middle" font-size="11" fill="#55524b">BRIX at ' + (curve ? DAYW(st.exps[0]) : 'expiration') + '</text>';
+  p.open.forEach((leg) => { g += '<line x1="' + xs(leg.strike) + '" x2="' + xs(leg.strike) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#d9d3c5" stroke-dasharray="3 3"/><text x="' + (xs(leg.strike) + 3) + '" y="' + (T + 10) + '" font-size="10.5" fill="#55524b">' + '$' + leg.strike + '</text>'; });
+  if (p.realized !== 0 && curve) g += '<text x="' + (W - R - 4) + '" y="' + (T + 12) + '" text-anchor="end" font-size="11" fill="#163b75">includes ' + dollars(p.realized) + ' realized</text>';
+  if (model) { const d = pts.map((S, k) => (k ? 'L' : 'M') + xs(S).toFixed(1) + ' ' + y(modelAt(p, S)).toFixed(1)).join(' '); g += '<path d="' + d + '" fill="none" stroke="#8a8478" stroke-width="2" stroke-dasharray="6 5"/>'; }
+  if (curve) {
+    const d = pts.map((S, k) => (k ? 'L' : 'M') + xs(S).toFixed(1) + ' ' + y(payoffAt(p, S)).toFixed(1)).join(' ');
+    g += '<path d="' + d + '" fill="none" stroke="#1c1b19" stroke-width="3"/>';
+    breakEven((S) => payoffAt(p, S)).forEach((b) => { g += '<circle cx="' + xs(b) + '" cy="' + y(0) + '" r="4" fill="#fff" stroke="#1c1b19" stroke-width="2"/><text x="' + xs(b) + '" y="' + (y(0) + 18) + '" text-anchor="middle" font-size="11" fill="#1c1b19">$' + b.toFixed(2) + '</text>'; });
+  }
+  if (st.today != null && p.open.length) { g += '<line x1="' + xs(st.S) + '" x2="' + xs(st.S) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#1f5fbf" stroke-opacity="0.35" stroke-width="2"/><circle cx="' + xs(st.S) + '" cy="' + y(st.today) + '" r="6" fill="#1f5fbf"/><text x="' + (xs(st.S) - 9) + '" y="' + (y(st.today) - 8) + '" text-anchor="end" font-size="11.5" font-weight="650" fill="#163b75">Today ' + dollars(st.today) + '</text>'; }
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Payoff chart on ' + DAYW(p.date) + '. The figures are in the panel beside it.">' + g + '</svg>';
+}
+
+let at = 0;
+function render() {
+  W = document.getElementById('chart').clientWidth < 500 ? 380 : 640;
+  const p = POINTS[at]; const st = state(p); const showModel = document.getElementById('model').checked;
+  document.getElementById('where').textContent = DAYW(p.date) + ' · ' + p.title;
+  document.getElementById('event').innerHTML = p.event + (p.later ? '<span class="later">Selling a new short call is a Roll, recorded from a later deliverable</span>' : '');
+  document.getElementById('dots').innerHTML = POINTS.map((q, k) => '<button type="button" data-k="' + k + '"' + (k === at ? ' aria-current="step"' : '') + ' aria-label="' + DAYW(q.date) + ', ' + q.title + '">' + (k + 1) + '</button>').join('');
+  document.querySelectorAll('#dots button').forEach((b) => b.addEventListener('click', () => { at = +b.dataset.k; render(); document.querySelector('#dots [aria-current]').focus(); }));
+  document.getElementById('prev').disabled = at === 0; document.getElementById('next').disabled = at === POINTS.length - 1;
+  const curve = st.oneExpiration && p.open.length > 0;
+  let none = '';
+  if (p.planned) none = 'No payoff chart: the legs expire on different dates (Dec 18 and Jan 21 \'28). A chart appears once only one expiration date is left.';
+  else if (!p.open.length) none = 'Nothing is held: the Trade is Closed with ' + dollars(p.realized) + ' realized. No payoff chart.';
+  else if (p.due) none = 'No payoff chart until the ' + p.due.name + '\'s expiration is recorded.';
+  else if (!curve) { const near = p.open.filter((l) => l.side < 0)[0]; none = 'No payoff chart until the ' + near.name + ' settles: the legs expire on different dates. The dot is today\'s P&amp;L from the Marks.'; }
+  document.getElementById('none').innerHTML = none ? '<p class="none">' + none + '</p>' : '';
+  const model = showModel && !curve && p.open.length === 2 && !p.planned;
+  document.getElementById('chart').innerHTML = p.planned || !p.open.length ? '' : chart(p, st, showModel);
+  document.getElementById('legend').innerHTML = p.planned || !p.open.length ? '' : (curve ? '<span style="--c:#1c1b19">P&amp;L at ' + DAYW(st.exps[0]) + ', by BRIX\'s price then</span>' : '') + '<span class="dot" style="--c:#1f5fbf">Today\'s P&amp;L at BRIX ' + money(st.S) + '</span>' + (model ? '<span class="dash" style="--c:#8a8478">A model\'s estimate at ' + DAYW(p.open.find((l) => l.side < 0).exp) + ' (not in the app)</span>' : '');
+  // Figures
+  const worst = curve ? Math.min(...[40, 60, 80, 100, 120, 140, 160].map((S) => payoffAt(p, S))) : null;
+  const be = curve ? breakEven((S) => payoffAt(p, S)) : [];
+  const rows = [
+    ['BRIX', p.planned ? '$100.00 (at planning)' : money(st.S)],
+    ['Realized', p.planned ? '—' : dollars(p.realized)],
+    ['Today\'s P&amp;L', st.today == null ? '—' : dollars(st.today)],
+    ['Worst case', curve ? dollars(worst) : !p.open.length ? '—' : 'Not available: legs expire on different dates'],
+    ['Max reward', curve ? 'No cap' : !p.open.length ? '—' : 'Not available: legs expire on different dates'],
+    ['Break-even at expiration', curve ? be.map((b) => '$' + b.toFixed(2)).join(', ') : '—'],
+  ];
+  document.getElementById('figs').innerHTML = rows.map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('');
+  document.getElementById('legs').innerHTML = p.open.length ? '<thead><tr><th scope="col">Held</th><th scope="col">Filled</th><th scope="col">Mark</th></tr></thead><tbody>' + st.marks.map((m) => '<tr><td>' + (m.leg.side > 0 ? 'Long 1 ' : 'Short 1 ') + m.leg.name + (m.leg === p.due ? ' (Settlement Due)' : '') + '</td><td>' + (p.planned ? 'planned' : money(entryOf(m.leg))) + '</td><td>' + (m.mark == null ? '—' : money(m.mark)) + '</td></tr>').join('') + '</tbody>' : '';
+  document.getElementById('why').innerHTML = curve
+    ? 'One expiration date is left, so the chart is exact: the realized amount plus each open leg\'s value at its expiration. Nothing is estimated.'
+    : !p.open.length ? 'A Closed Trade has no current payoff (AC-CALC-004: flat exposure is Not Applicable).'
+    : 'With two expiration dates, a chart at the nearer one needs the later leg\'s value on that day, which only a model could estimate (ADR 0007: no theoretical price). Today\'s P&amp;L is exact, from the Marks.';
+}
+document.getElementById('prev').addEventListener('click', () => { at = Math.max(0, at - 1); render(); });
+document.getElementById('next').addEventListener('click', () => { at = Math.min(POINTS.length - 1, at + 1); render(); });
+document.getElementById('model').addEventListener('change', render);
+let lastW2 = null; window.addEventListener('resize', () => { const w = document.getElementById('chart').clientWidth < 500 ? 380 : 640; if (w !== lastW2) { lastW2 = w; render(); } });
+render();
+</script>
+</body>
+</html>
