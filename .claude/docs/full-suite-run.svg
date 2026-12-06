@@ -8,7 +8,7 @@
 </style>
 <rect width="1400" height="860" fill="#f6f8fa"/>
 <text x="60" y="50" class="h1">The new full suite run: one call, three steps</text>
-<text x="60" y="76" class="p">full-suite.sh &lt;evidence&gt; &lt;label&gt; · measured 2026-12-05: 4 min 51 s in all (was 6 min 20 s with five browser stages, about 25 min originally).</text>
+<text x="60" y="76" class="p">full-suite.sh &lt;evidence&gt; &lt;label&gt; · measured 2026-12-05: about 5 min in all (285 to 306 s) (was 6 min 20 s with five browser stages, about 25 min originally).</text>
 <text x="60" y="114" class="h2">Timeline</text>
 <rect x="60.0" y="128" width="111.4" height="56" rx="8" fill="#B279A2"/><text x="117.2" y="154" class="bl">Checks</text><text x="117.2" y="171" class="bs">~26 s</text>
 <rect x="174.4" y="128" width="186.1" height="26" rx="6" fill="#4C78A8"/>
@@ -36,16 +36,16 @@
 <rect x="490" y="350" width="330" height="96" rx="8" fill="#EAF1F8"/>
 <text x="504" y="374" class="wt">Unit · Vitest · 294 files, 3,588 tests</text>
 <text x="504" y="396" class="small">Domain, coordinators and screens (jsdom),</text>
-<text x="504" y="414" class="small">plus the tools' own tests. Files spread</text>
-<text x="504" y="432" class="small">across worker threads.</text>
+<text x="504" y="414" class="small">plus the tools' own tests. 8 workers.</text>
+<text x="504" y="432" class="small"></text>
 <rect x="490" y="458" width="330" height="116" rx="8" fill="#E6F4F3"/>
 <text x="504" y="482" class="wt">Integration · Vitest · 185 files, 483 tests</text>
 <text x="504" y="504" class="small">The real application on an in-memory</text>
 <text x="504" y="522" class="small">IndexedDB, driven through its operations.</text>
 <text x="504" y="540" class="small">Longest file: the 2,000-Debt query count,</text>
 <text x="504" y="558" class="small">now 31 s (was 60 s).</text>
-<text x="490" y="604" class="small">Both start together and the step ends when</text>
-<text x="490" y="622" class="small">the later one does (about 56 s).</text>
+<text x="490" y="604" class="small">Both start together, with 8 and 6 workers so the</text>
+<text x="490" y="622" class="small">machine is not overloaded; about 50 to 65 s.</text>
 
 <rect x="860" y="300" width="480" height="530" rx="12" class="box"/>
 <text x="880" y="330" class="h2">3 · Browser · one Playwright run</text>
