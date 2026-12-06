@@ -241,7 +241,7 @@ describe('Mark-to-Market Valuation (P77, P78, P80)', () => {
 
     // Source: daily-review/daily-review.test.ts, 'should return a Trade whose facts cannot be replayed with both as Unavailable
     // FactsIncoherent carrying its findings'.
-    expect(valuation).toEqual({ kind: 'Unavailable', reason: 'FactsIncoherent', findings: [expect.objectContaining({ reason: 'UnknownPlannedLeg', kind: 'Execution', instrument: { kind: 'Stock', symbol: 'XYZ' } })], plannedLegs: expect.any(Array) as unknown });
+    expect(valuation).toEqual({ kind: 'Unavailable', findings: [expect.objectContaining({ reason: 'UnknownPlannedLeg', kind: 'Execution', instrument: { kind: 'Stock', symbol: 'XYZ' } })], plannedLegs: expect.any(Array) as unknown });
     expect(requests).toEqual([]);
   });
 

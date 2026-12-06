@@ -38,7 +38,7 @@ export type TradeValuation =
       readonly datedLine?: DatedLine;
     }
   // The facts cannot be replayed: no figure exists, and nothing was read (P80).
-  | { readonly kind: 'Unavailable'; readonly reason: 'FactsIncoherent'; readonly findings: readonly IncoherentFact[]; readonly plannedLegs: readonly PlannedLeg[] };
+  | { readonly kind: 'Unavailable'; readonly findings: readonly IncoherentFact[]; readonly plannedLegs: readonly PlannedLeg[] };
 
 type Observation = InstrumentObservation;
 
@@ -85,10 +85,10 @@ export async function valueTrade(session: MarketDataReadSession, analysis: Trade
   // A Review's facts end at the session's close; without one, deriving over every fact would count facts after the Review date.
   if (options.factsAtClose && !session.closeInstant) throw new Error('valueTrade: factsAtClose needs a session with a close');
   const open = derive({ record: analysis, ...(options.factsAtClose && { cutoff: session.closeInstant }), valuationDate: session.tradingDate });
-  if (open.kind !== 'Derived') return { kind: 'Unavailable', reason: 'FactsIncoherent', findings: open.findings, plannedLegs: open.plannedLegs };
+  if (open.kind !== 'Derived') return { kind: 'Unavailable', findings: open.findings, plannedLegs: open.plannedLegs };
   if (analysis.storedLifecycle === 'Closed' && open.expectedLifecycle === 'Closed') {
     const state = derive({ record: analysis, valuationDate: open.terminalTime!.slice(0, 10) });
-    if (state.kind !== 'Derived') return { kind: 'Unavailable', reason: 'FactsIncoherent', findings: state.findings, plannedLegs: state.plannedLegs };
+    if (state.kind !== 'Derived') return { kind: 'Unavailable', findings: state.findings, plannedLegs: state.plannedLegs };
     // A Closed Trade is valued at its terminal date, with no session read and no observation (A92, P80, A354).
     const marks = evaluate({ state, observations: [] });
     return { kind: 'Valued', state, current: marks, marks, settlement: [], gaps: [] };

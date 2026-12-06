@@ -68,5 +68,3 @@ export const measureText = (measure: { readonly dollars: Rational; readonly plan
 export function changeTime(view: OpenTradeDetail, positionChangeId: string, timeZone: string): string {
   return localTime(view.positionChanges.find((c) => c.factId === positionChangeId)?.economicTime ?? '', timeZone);
 }
-
-export type Evaluation = OpenTradeDetail['current']['evaluation'];

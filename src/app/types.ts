@@ -1,6 +1,5 @@
 // The data types of the application facade: the single type module the UI imports, since it may
 // reach domain code only through src/app (D1 section 2). Fixed for D2 by T2.11.
-import type { WorkspaceStatus } from '../coordinators/workspace/index.ts';
 
 // Journal Debt: when an Outstanding Debt falls due against the Review's closes (D5R2 A166).
 export type { DueClassification } from '../domain/journal-debt/index.ts';
@@ -56,12 +55,6 @@ export type {
 } from '../coordinators/workspace/index.ts';
 // The host seams the Backup page and Restore flow use: the file selection port (D8 T8.23).
 export type { DownloadPort, FileSelectionPort, OfferedFile } from '../delivery/host.ts';
-// The status a failed migration leaves: the old database unchanged and nothing Ready (D2 P6).
-export type MigrationBlockedStatus = Extract<WorkspaceStatus, { readonly kind: 'MigrationBlocked' }>;
-// An existing root this release cannot open now, including AwaitingMigration (readiness must be
-// Writable before the release converts it) and UnsupportedNewerSchema.
-export type IntegrityBlockedStatus = Extract<WorkspaceStatus, { readonly kind: 'IntegrityBlocked' }>;
-export type IntegrityBlockedReason = NonNullable<IntegrityBlockedStatus['reason']>;
 
 // Reference Catalog: the Close Reason family the exit form lists (D6).
 export type { CloseReasonRecord } from '../modules/reference-catalog/index.ts';
@@ -111,8 +104,6 @@ export type {
   TradeReplayView,
   ViewBinding,
 } from '../coordinators/trade-views/index.ts';
-// The lifecycles this release lists and details.
-export type TradeLifecycle = 'Planned' | 'Open' | 'Closed';
 
 // Journal: definitions, answers, dispositions, and the Trade narrative with declines.
 export type {
