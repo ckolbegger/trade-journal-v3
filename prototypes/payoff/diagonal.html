@@ -53,7 +53,11 @@ header p { color: var(--muted); font-size: 0.92rem; max-width: 88ch; margin-top:
 .dots { display: flex; gap: 6px; flex-wrap: wrap; }
 .dots button { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--muted); background: var(--card); cursor: pointer; font-size: 0.8rem; }
 .dots button[aria-current='step'] { background: var(--ink); color: #fff; border-color: var(--ink); }
-label.model { font-size: 0.88rem; display: inline-flex; gap: 6px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--muted); border-radius: 18px; padding: 2px; background: var(--card); }
+.seg button { border: 0; background: none; border-radius: 999px; padding: 6px 14px; cursor: pointer; font: inherit; font-size: 0.88rem; min-height: 36px; }
+.seg button[aria-pressed='true'] { background: var(--ink); color: #fff; }
+.seg-label { font-size: 0.85rem; color: var(--muted); margin-right: 6px; }
+.none.est { border-style: solid; border-color: #c9bde0; background: #f3eff9; }
 .event { margin: 12px 0 4px; font-size: 0.95rem; max-width: 90ch; }
 .grid { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 10px; }
 @media (min-width: 960px) { .grid { grid-template-columns: 1.6fr 1fr; } }
@@ -78,8 +82,8 @@ th:first-child, td:first-child { text-align: left; }
 <body>
 <header>
   <h1>The payoff chart through a PMCC's life</h1>
-  <p>D10 breakdown, question Q5. A Poor Man's Covered Call (a diagonal spread) on BRIX: a long call that expires in January 2028 and a short call that expires in two weeks. Step through its life to see what Trade Detail's Payoff drawer would show on each date. The chart shows profit or loss at the open legs' expiration, by BRIX's price then; the dot is today's P&amp;L from the Marks.</p>
-  <p class="model-flag"><strong>Model, not Marks.</strong> BRIX's Marks are written by hand; each option's Mark is priced from them with Black-Scholes (rate 4%, volatility 30%, the real days to expiration), rounded to cents. In the app every Mark is observed. The app never draws a model's estimate; the dashed curve behind the switch below is only to show what other tools draw.</p>
+  <p>D10 breakdown, question Q5. A Poor Man's Covered Call (a diagonal spread) on BRIX: a long call that expires in January 2028 and a short call that expires in two weeks. Step through its life to see what Trade Detail's Payoff drawer would show on each date. The chart shows profit or loss at the open legs' expiration, by BRIX's price then; the dot is today's P&amp;L from the Marks. The <strong>Pricing model</strong> switch compares two rules. <strong>Off</strong> is ADR 0007 as it stands: nothing is estimated, so there is no chart while the legs expire on different dates. <strong>On</strong> relaxes ADR 0007 for the payoff curve only: the later leg is valued on the nearer expiration date with Black-Scholes, at the volatility implied from its own Mark.</p>
+  <p class="model-flag"><strong>Model, not Marks.</strong> BRIX's Marks are written by hand; each option's Mark is priced from them with Black-Scholes (rate 4%, volatility 30%, the real days to expiration), rounded to cents. In the app every Mark is observed.</p>
 </header>
 <main>
   <div class="ctl">
@@ -87,7 +91,7 @@ th:first-child, td:first-child { text-align: left; }
     <button class="step" id="next">Next &#8250;</button>
     <span id="where" aria-live="polite"></span>
     <span class="dots" id="dots" role="group" aria-label="Dates in the Trade's life"></span>
-    <label class="model"><input type="checkbox" id="model"> Show what model-based tools draw</label>
+    <span><span class="seg-label" id="pml">Pricing model</span><span class="seg" id="pm" role="group" aria-labelledby="pml"><button type="button" data-v="off" aria-pressed="true">Off</button><button type="button" data-v="on" aria-pressed="false">On</button></span></span>
   </div>
   <p class="event" id="event"></p>
   <div class="grid">
@@ -213,81 +217,101 @@ function state(p) {
   return { S, marks, today: p.planned ? null : cents(p.realized + openPnl), oneExpiration: exps.length === 1 && !p.due, exps };
 }
 const payoffAt = (p, S) => p.realized + p.open.reduce((s, leg) => s + leg.side * (intrinsic(leg, S) - entryOf(leg)) * 100, 0);
-// What model-based tools draw while both legs are open: P&L at the short call's expiration, the long call valued by Black-Scholes then.
-function modelAt(p, S) {
-  const near = p.open.filter((l) => l.side < 0)[0];
-  return p.realized + p.open.reduce((s, leg) => s + leg.side * ((leg === near ? intrinsic(leg, S) : blackScholes(leg.type, S, leg.strike, days(near.exp, leg.exp), VOL)) - entryOf(leg)) * 100, 0);
+// The pricing model (switch On): an open leg that expires after the nearest expiration is valued on that date by
+// Black-Scholes, at the volatility implied from its own Mark today (the 4% rate, the days it will have left).
+// A leg that expires on that date is worth its intrinsic value. Off: nothing is estimated.
+const nearExp = (p) => p.open.map((l) => l.exp).sort()[0];
+const farLeg = (p) => p.open.find((l) => l.exp !== nearExp(p));
+const pct = (v) => (v * 100).toFixed(1) + '%';
+function ivOf(p, st) {
+  const far = farLeg(p);
+  const m = p.planned ? entryOf(far) : st.marks.find((x) => x.leg === far).mark;
+  const iv = impliedVol(far.type, m, st.S, far.strike, days(p.date, far.exp));
+  return iv.vol ?? iv.fit;
+}
+function modelAt(p, S, vol) {
+  const ne = nearExp(p);
+  return p.realized + p.open.reduce((s, leg) => s + leg.side * ((leg.exp === ne ? intrinsic(leg, S) : blackScholes(leg.type, S, leg.strike, days(ne, leg.exp), vol)) - entryOf(leg)) * 100, 0);
 }
 function breakEven(f) { let prev = null; const out = []; for (let S = 40; S <= 160; S += 0.05) { const v = f(S); if (prev != null && Math.sign(v) !== Math.sign(prev.v)) out.push(prev.S); prev = { S, v }; } return out; }
+function views(p, st, on) {
+  const curve = st.oneExpiration && p.open.length > 0;
+  const model = on && !curve && p.open.length > 0;
+  const vol = model ? ivOf(p, st) : null;
+  const f = curve ? (S) => payoffAt(p, S) : model ? (S) => modelAt(p, S, vol) : null;
+  return { curve, model, vol, f };
+}
 
 let W = 640; const H = 340, L = 64, R = 16, T = 16, B = 40;
-function chart(p, st, showModel) {
+const EST = '#6a4c9c';
+function chart(p, st, v) {
   const lo = 60, hi = 140; const xs = (S) => L + ((S - lo) * (W - L - R)) / (hi - lo);
-  const curve = st.oneExpiration && p.open.length > 0;
-  const model = showModel && !curve && p.open.length === 2 && !p.planned;
   const pts = []; for (let S = lo; S <= hi; S += 0.5) pts.push(S);
   const ys = [0, st.today ?? 0, p.realized];
-  if (curve) pts.forEach((S) => ys.push(payoffAt(p, S)));
-  if (model) pts.forEach((S) => ys.push(modelAt(p, S)));
+  if (v.f) pts.forEach((S) => ys.push(v.f(S)));
   let yl = Math.min(...ys), yh = Math.max(...ys); const pad = (yh - yl) * 0.12 || 500; yl -= pad; yh += pad;
-  const y = (v) => T + ((yh - v) * (H - T - B)) / (yh - yl);
+  const y = (val) => T + ((yh - val) * (H - T - B)) / (yh - yl);
   let g = '';
   const step = [100, 200, 250, 500, 1000, 2000, 2500, 5000].find((s) => (yh - yl) / s <= 6) || 10000;
-  for (let v = Math.ceil(yl / step) * step; v <= yh; v += step) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + (v === 0 ? '#55524b' : '#ece7da') + '"' + (v === 0 ? ' stroke-width="1.5"' : '') + '/><text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end" font-size="11" fill="#55524b">' + dollars(v).replace('+', '') + '</text>';
+  for (let val = Math.ceil(yl / step) * step; val <= yh; val += step) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(val) + '" y2="' + y(val) + '" stroke="' + (val === 0 ? '#55524b' : '#ece7da') + '"' + (val === 0 ? ' stroke-width="1.5"' : '') + '/><text x="' + (L - 6) + '" y="' + (y(val) + 4) + '" text-anchor="end" font-size="11" fill="#55524b">' + dollars(val).replace('+', '') + '</text>';
   for (let S = lo; S <= hi; S += W < 500 ? 20 : 10) g += '<text x="' + xs(S) + '" y="' + (H - B + 18) + '" text-anchor="middle" font-size="11" fill="#55524b">$' + S + '</text>';
-  g += '<text x="' + ((L + W - R) / 2) + '" y="' + (H - 4) + '" text-anchor="middle" font-size="11" fill="#55524b">BRIX at ' + (curve ? DAYW(st.exps[0]) : 'expiration') + '</text>';
-  p.open.forEach((leg) => { g += '<line x1="' + xs(leg.strike) + '" x2="' + xs(leg.strike) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#d9d3c5" stroke-dasharray="3 3"/><text x="' + (xs(leg.strike) + 3) + '" y="' + (T + 10) + '" font-size="10.5" fill="#55524b">' + '$' + leg.strike + '</text>'; });
-  if (p.realized !== 0 && curve) g += '<text x="' + (W - R - 4) + '" y="' + (T + 12) + '" text-anchor="end" font-size="11" fill="#163b75">includes ' + dollars(p.realized) + ' realized</text>';
-  if (model) { const d = pts.map((S, k) => (k ? 'L' : 'M') + xs(S).toFixed(1) + ' ' + y(modelAt(p, S)).toFixed(1)).join(' '); g += '<path d="' + d + '" fill="none" stroke="#8a8478" stroke-width="2" stroke-dasharray="6 5"/>'; }
-  if (curve) {
-    const d = pts.map((S, k) => (k ? 'L' : 'M') + xs(S).toFixed(1) + ' ' + y(payoffAt(p, S)).toFixed(1)).join(' ');
-    g += '<path d="' + d + '" fill="none" stroke="#1c1b19" stroke-width="3"/>';
-    breakEven((S) => payoffAt(p, S)).forEach((b) => { g += '<circle cx="' + xs(b) + '" cy="' + y(0) + '" r="4" fill="#fff" stroke="#1c1b19" stroke-width="2"/><text x="' + xs(b) + '" y="' + (y(0) + 18) + '" text-anchor="middle" font-size="11" fill="#1c1b19">$' + b.toFixed(2) + '</text>'; });
+  g += '<text x="' + ((L + W - R) / 2) + '" y="' + (H - 4) + '" text-anchor="middle" font-size="11" fill="#55524b">BRIX at ' + (v.curve ? DAYW(st.exps[0]) : v.model ? DAYW(nearExp(p)) : 'expiration') + '</text>';
+  p.open.forEach((leg) => { g += '<line x1="' + xs(leg.strike) + '" x2="' + xs(leg.strike) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#d9d3c5" stroke-dasharray="3 3"/><text x="' + (xs(leg.strike) + 3) + '" y="' + (T + 10) + '" font-size="10.5" fill="#55524b">$' + leg.strike + '</text>'; });
+  if (p.realized !== 0 && v.f) g += '<text x="' + (W - R - 4) + '" y="' + (H - B - 8) + '" text-anchor="end" font-size="11" fill="#163b75">includes ' + dollars(p.realized) + ' realized</text>';
+  if (v.f) {
+    const col = v.curve ? '#1c1b19' : EST;
+    g += '<path d="' + pts.map((S, k) => (k ? 'L' : 'M') + xs(S).toFixed(1) + ' ' + y(v.f(S)).toFixed(1)).join(' ') + '" fill="none" stroke="' + col + '" stroke-width="3"/>';
+    breakEven(v.f).forEach((b) => { g += '<circle cx="' + xs(b) + '" cy="' + y(0) + '" r="4" fill="#fff" stroke="' + col + '" stroke-width="2"/><text x="' + xs(b) + '" y="' + (y(0) + 18) + '" text-anchor="middle" font-size="11" fill="' + col + '">' + (v.model ? '~' : '') + '$' + b.toFixed(2) + '</text>'; });
   }
-  if (st.today != null && p.open.length) { g += '<line x1="' + xs(st.S) + '" x2="' + xs(st.S) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#1f5fbf" stroke-opacity="0.35" stroke-width="2"/><circle cx="' + xs(st.S) + '" cy="' + y(st.today) + '" r="6" fill="#1f5fbf"/><text x="' + (xs(st.S) - 9) + '" y="' + (y(st.today) - 8) + '" text-anchor="end" font-size="11.5" font-weight="650" fill="#163b75">Today ' + dollars(st.today) + '</text>'; }
+  if (st.today != null && p.open.length) g += '<line x1="' + xs(st.S) + '" x2="' + xs(st.S) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#1f5fbf" stroke-opacity="0.35" stroke-width="2"/><circle cx="' + xs(st.S) + '" cy="' + y(st.today) + '" r="6" fill="#1f5fbf"/><text x="' + (xs(st.S) - 9) + '" y="' + (y(st.today) - 8) + '" text-anchor="end" font-size="11.5" font-weight="650" fill="#163b75">Today ' + dollars(st.today) + '</text>';
   return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Payoff chart on ' + DAYW(p.date) + '. The figures are in the panel beside it.">' + g + '</svg>';
 }
 
-let at = 0;
+let at = 0, pm = 'off';
 function render() {
   W = document.getElementById('chart').clientWidth < 500 ? 380 : 640;
-  const p = POINTS[at]; const st = state(p); const showModel = document.getElementById('model').checked;
+  const p = POINTS[at]; const st = state(p); const v = views(p, st, pm === 'on');
   document.getElementById('where').textContent = DAYW(p.date) + ' · ' + p.title;
   document.getElementById('event').innerHTML = p.event + (p.later ? '<span class="later">Selling a new short call is a Roll, recorded from a later deliverable</span>' : '');
   document.getElementById('dots').innerHTML = POINTS.map((q, k) => '<button type="button" data-k="' + k + '"' + (k === at ? ' aria-current="step"' : '') + ' aria-label="' + DAYW(q.date) + ', ' + q.title + '">' + (k + 1) + '</button>').join('');
   document.querySelectorAll('#dots button').forEach((b) => b.addEventListener('click', () => { at = +b.dataset.k; render(); document.querySelector('#dots [aria-current]').focus(); }));
+  document.querySelectorAll('#pm button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === pm)));
   document.getElementById('prev').disabled = at === 0; document.getElementById('next').disabled = at === POINTS.length - 1;
-  const curve = st.oneExpiration && p.open.length > 0;
-  let none = '';
-  if (p.planned) none = 'No payoff chart: the legs expire on different dates (Dec 18 and Jan 21 \'28). A chart appears once only one expiration date is left.';
-  else if (!p.open.length) none = 'Nothing is held: the Trade is Closed with ' + dollars(p.realized) + ' realized. No payoff chart.';
-  else if (p.due) none = 'No payoff chart until the ' + p.due.name + '\'s expiration is recorded.';
-  else if (!curve) { const near = p.open.filter((l) => l.side < 0)[0]; none = 'No payoff chart until the ' + near.name + ' settles: the legs expire on different dates. The dot is today\'s P&amp;L from the Marks.'; }
-  document.getElementById('none').innerHTML = none ? '<p class="none">' + none + '</p>' : '';
-  const model = showModel && !curve && p.open.length === 2 && !p.planned;
-  document.getElementById('chart').innerHTML = p.planned || !p.open.length ? '' : chart(p, st, showModel);
-  document.getElementById('legend').innerHTML = p.planned || !p.open.length ? '' : (curve ? '<span style="--c:#1c1b19">P&amp;L at ' + DAYW(st.exps[0]) + ', by BRIX\'s price then</span>' : '') + '<span class="dot" style="--c:#1f5fbf">Today\'s P&amp;L at BRIX ' + money(st.S) + '</span>' + (model ? '<span class="dash" style="--c:#8a8478">A model\'s estimate at ' + DAYW(p.open.find((l) => l.side < 0).exp) + ' (not in the app)</span>' : '');
-  // Figures
-  const worst = curve ? Math.min(...[40, 60, 80, 100, 120, 140, 160].map((S) => payoffAt(p, S))) : null;
-  const be = curve ? breakEven((S) => payoffAt(p, S)) : [];
+  const far = v.model ? farLeg(p) : null;
+  let none = '', est = false;
+  if (!p.open.length) none = 'Nothing is held: the Trade is Closed with ' + dollars(p.realized) + ' realized. No payoff chart.';
+  else if (v.model) { est = true; none = 'Estimated: the ' + far.name + "'s value on " + DAYW(nearExp(p)) + ' comes from a pricing model, at the ' + pct(v.vol) + ' volatility implied from its ' + (p.planned ? 'planned price' : 'Mark') + '.'; }
+  else if (p.planned) none = "No payoff chart: the legs expire on different dates (Dec 18 and Jan 21 '28). A chart appears once only one expiration date is left.";
+  else if (p.due) none = 'No payoff chart until the ' + p.due.name + "'s expiration is recorded.";
+  else if (!v.curve) none = 'No payoff chart until the ' + p.open.find((l) => l.side < 0).name + " settles: the legs expire on different dates. The dot is today's P&amp;L from the Marks.";
+  document.getElementById('none').innerHTML = none ? '<p class="none' + (est ? ' est' : '') + '">' + none + '</p>' : '';
+  const drawn = p.open.length && (v.f || !p.planned);
+  document.getElementById('chart').innerHTML = drawn ? chart(p, st, v) : '';
+  document.getElementById('legend').innerHTML = !drawn ? '' : (v.curve ? '<span style="--c:#1c1b19">P&amp;L at ' + DAYW(st.exps[0]) + ", by BRIX's price then</span>" : '') + (v.model ? '<span style="--c:' + EST + '">Estimated P&amp;L at ' + DAYW(nearExp(p)) + ", by BRIX's price then</span>" : '') + (st.today != null ? '<span class="dot" style="--c:#1f5fbf">Today\'s P&amp;L at BRIX ' + money(st.S) + '</span>' : '');
+  const grid = []; if (v.f) for (let S = 0.5; S <= 200; S += 0.5) grid.push([S, v.f(S)]);
+  const lowest = v.f ? grid.reduce((a, b) => (b[1] < a[1] ? b : a)) : null, highest = v.f ? grid.reduce((a, b) => (b[1] > a[1] ? b : a)) : null;
+  const be = v.f ? breakEven(v.f) : [];
+  const na = !p.open.length ? '—' : 'Not available: legs expire on different dates';
   const rows = [
     ['BRIX', p.planned ? '$100.00 (at planning)' : money(st.S)],
     ['Realized', p.planned ? '—' : dollars(p.realized)],
-    ['Today\'s P&amp;L', st.today == null ? '—' : dollars(st.today)],
-    ['Worst case', curve ? dollars(worst) : !p.open.length ? '—' : 'Not available: legs expire on different dates'],
-    ['Max reward', curve ? 'No cap' : !p.open.length ? '—' : 'Not available: legs expire on different dates'],
-    ['Break-even at expiration', curve ? be.map((b) => '$' + b.toFixed(2)).join(', ') : '—'],
+    ["Today's P&amp;L", st.today == null ? '—' : dollars(st.today)],
+    ['Worst case', v.curve ? dollars(lowest[1]) : v.model ? 'about ' + dollars(lowest[1]) : na],
+    ['Max reward', v.curve ? 'No cap' : v.model ? 'about ' + dollars(highest[1]) + ' at BRIX $' + highest[0].toFixed(0) : na],
+    ['Break-even at expiration', v.curve ? be.map((b) => '$' + b.toFixed(2)).join(', ') : v.model ? be.map((b) => 'about $' + b.toFixed(2)).join(', ') : '—'],
   ];
-  document.getElementById('figs').innerHTML = rows.map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('');
+  if (v.model) rows.push(['Volatility used', pct(v.vol) + ' (implied from the ' + far.name.replace(/ Call$/, '') + ' Call)']);
+  document.getElementById('figs').innerHTML = rows.map(([k, val]) => '<dt>' + k + '</dt><dd>' + val + '</dd>').join('');
   document.getElementById('legs').innerHTML = p.open.length ? '<thead><tr><th scope="col">Held</th><th scope="col">Filled</th><th scope="col">Mark</th></tr></thead><tbody>' + st.marks.map((m) => '<tr><td>' + (m.leg.side > 0 ? 'Long 1 ' : 'Short 1 ') + m.leg.name + (m.leg === p.due ? ' (Settlement Due)' : '') + '</td><td>' + (p.planned ? 'planned' : money(entryOf(m.leg))) + '</td><td>' + (m.mark == null ? '—' : money(m.mark)) + '</td></tr>').join('') + '</tbody>' : '';
-  document.getElementById('why').innerHTML = curve
-    ? 'One expiration date is left, so the chart is exact: the realized amount plus each open leg\'s value at its expiration. Nothing is estimated.'
+  document.getElementById('why').innerHTML = v.curve
+    ? 'One expiration date is left, so the chart is exact either way: the realized amount plus each open leg\'s value at its expiration. Nothing is estimated.'
     : !p.open.length ? 'A Closed Trade has no current payoff (AC-CALC-004: flat exposure is Not Applicable).'
-    : 'With two expiration dates, a chart at the nearer one needs the later leg\'s value on that day, which only a model could estimate (ADR 0007: no theoretical price). Today\'s P&amp;L is exact, from the Marks.';
+    : v.model ? 'Pricing model On: the ' + far.name + ' is valued on ' + DAYW(nearExp(p)) + ' with Black-Scholes, at today\'s implied volatility (' + pct(v.vol) + '), a 4% rate and the days it will have left then. If its volatility changes, the curve moves; that is why Worst case, Max reward and break-even say "about". Today\'s P&amp;L is still exact, from the Marks.'
+    : 'Pricing model Off: with two expiration dates, a chart at the nearer one needs the later leg\'s value on that day, which only a model could estimate (ADR 0007: no theoretical price). Today\'s P&amp;L is exact, from the Marks.';
 }
 document.getElementById('prev').addEventListener('click', () => { at = Math.max(0, at - 1); render(); });
 document.getElementById('next').addEventListener('click', () => { at = Math.min(POINTS.length - 1, at + 1); render(); });
-document.getElementById('model').addEventListener('change', render);
+document.querySelectorAll('#pm button').forEach((b) => b.addEventListener('click', () => { pm = b.dataset.v; render(); document.querySelector('#pm [aria-pressed="true"]').focus(); }));
 let lastW2 = null; window.addEventListener('resize', () => { const w = document.getElementById('chart').clientWidth < 500 ? 380 : 640; if (w !== lastW2) { lastW2 = w; render(); } });
 render();
 </script>
