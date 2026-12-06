@@ -40,8 +40,12 @@ export async function downloadBackup(page: Page, saveTo: string, scope: Locator 
 
 // Runs the action that opens the browser's file chooser (a click or a key press) and supplies the file.
 export async function chooseFile(page: Page, act: () => Promise<void>, file: string): Promise<void> {
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), act()]);
-  await chooser.setFiles(file);
+  const chooser = page.waitForEvent('filechooser');
+  // Playwright starts intercepting choosers without waiting for the browser; one round trip makes sure it has, since a chooser that
+  // opens first is cancelled at once (seen on a page acted on about 200 ms after it loaded).
+  await page.evaluate(() => undefined);
+  await act();
+  await (await chooser).setFiles(file);
 }
 
 // Verify backup (or Choose another file) with the saved file.
