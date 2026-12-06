@@ -28,7 +28,7 @@ type ChannelMessage =
 
 export interface ReleaseUpdateControllerDeps {
   readonly registration: RegistrationPort;
-  readonly container: EventTarget;
+  readonly container: EventTarget & { readonly controller: unknown };
   readonly channel: EventTarget & { postMessage(data: unknown): void };
   readonly reload: () => void;
 }
@@ -54,7 +54,13 @@ export function createReleaseUpdateController(deps: ReleaseUpdateControllerDeps)
   const tabId = crypto.randomUUID();
   let reloading = false;
   let applying = false;
+  // A first visit opens with no controller; the first release then claims the page it already serves, so that claim needs no reload.
+  let controlled = deps.container.controller !== null;
   deps.container.addEventListener('controllerchange', () => {
+    if (!controlled) {
+      controlled = true;
+      return;
+    }
     if (reloading) return;
     // Another tab activated the update: a tab with nothing unsaved follows it at once, while a
     // tab with unsaved values keeps them on screen until the trader reloads.

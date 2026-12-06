@@ -40,6 +40,14 @@ describe('activation', () => {
     container.controllerChange();
     expect(reload).toHaveBeenCalledTimes(1);
   });
+
+  it('should not reload a first visit when the first release claims the page, and reload on a later activation', () => {
+    const { container, reload } = tab(undefined, undefined, new FakeContainer(false));
+    container.controllerChange();
+    expect(reload).not.toHaveBeenCalled();
+    container.controllerChange();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('asking the other tabs', () => {

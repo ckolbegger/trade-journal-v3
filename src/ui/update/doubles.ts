@@ -23,7 +23,14 @@ export class FakeRegistration extends EventTarget {
 }
 
 export class FakeContainer extends EventTarget {
+  // The page's controlling release; null for a first visit, before the first release claims the page.
+  controller: object | null;
+  constructor(controlled = true) {
+    super();
+    this.controller = controlled ? {} : null;
+  }
   controllerChange() {
+    this.controller = {};
     this.dispatchEvent(new Event('controllerchange'));
   }
 }
