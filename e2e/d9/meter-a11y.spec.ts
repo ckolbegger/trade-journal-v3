@@ -15,14 +15,15 @@ const SIZES = [
 
 // Every shown meter lies inside the viewport's width.
 async function expectInside(meters: Locator, width: number, where: string): Promise<void> {
-  // Read in one step and repeated until there are meters: a list that re-renders leaves none for a moment.
+  // Read in one step and repeated until there are meters, each laid out: a list that re-renders leaves none, or one not yet laid out
+  // (0 px wide), for a moment. A meter that stays 0 px wide fails here.
   let boxes: { x: number; width: number }[] = [];
   await expect
     .poll(async () => {
       boxes = await meters.evaluateAll((els) => els.map((el) => ({ x: el.getBoundingClientRect().x, width: el.getBoundingClientRect().width })));
-      return boxes.length;
-    }, { message: `${where}: meters` })
-    .toBeGreaterThan(0);
+      return boxes.length > 0 && boxes.every((box) => box.width > 0);
+    }, { message: `${where}: meters, laid out` })
+    .toBe(true);
   for (const [index, box] of boxes.entries()) {
     expect(box.x, `${where}: meter ${index + 1} left edge`).toBeGreaterThanOrEqual(-0.5);
     expect(box.x + box.width, `${where}: meter ${index + 1} right edge`).toBeLessThanOrEqual(width + 0.5);
