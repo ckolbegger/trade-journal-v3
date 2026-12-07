@@ -34,6 +34,8 @@ export interface PriceTrackMarkerGeometry {
   readonly leftPct: number;
   readonly label: string;
   readonly placeBelow?: boolean;
+  readonly staggerBelow?: boolean;
+  readonly staggerAbove?: boolean;
 }
 
 export interface PriceTrackGeometry {
@@ -141,6 +143,11 @@ export function buildPriceTrackGeometry(
   const placeEntryBelow =
     entryNearNow &&
     (prevPct === null || Math.abs(entryPct - prevPct) >= Math.abs(nowPct - entryPct));
+  const staggerEntryBelow =
+    placeEntryBelow &&
+    prevPct !== null &&
+    Math.abs(entryPct - prevPct) < ENTRY_BELOW_THRESHOLD_PCT;
+  const staggerEntryAbove = !placeEntryBelow && entryNearNow;
 
   const labeledItems: { readonly price: number; readonly text: string }[] = [
     ...zones.map((z) => ({
@@ -174,6 +181,8 @@ export function buildPriceTrackGeometry(
             leftPct: entryPct,
             label: `Avg ${toMoneyString(entryPrice)}`,
             placeBelow: placeEntryBelow,
+            staggerBelow: staggerEntryBelow,
+            staggerAbove: staggerEntryAbove,
           }
         : null,
     priorMarker:

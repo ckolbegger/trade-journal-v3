@@ -59,8 +59,9 @@ test.describe('D2 Trade Planning — Long Stock & C. Cockpit Planned', () => {
 
     // Switch to Journal drawer -> verify immutable Plan Reflection
     await page.getByRole('tab', { name: /Journal/ }).click();
-    await expect(page.getByText('PlanConfirmation')).toBeVisible();
-    await expect(page.getByText('Closes below 178 support.')).toBeVisible();
+    const journalPanel = page.getByRole('tabpanel', { name: 'Journal' });
+    await expect(journalPanel.getByText('Plan Confirmation')).toBeVisible();
+    await expect(journalPanel.getByText('Closes below 178 support.')).toBeVisible();
 
     const cockpitAxe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
     expect(cockpitAxe.violations).toEqual([]);

@@ -6,10 +6,26 @@ import {
 
 export function PriceTrack(props: PriceTrackGeometryParams) {
   const geom = buildPriceTrackGeometry(props);
+  const staggerAbove = Boolean(geom.entryMarker?.staggerAbove);
+  const staggerBelow = Boolean(geom.entryMarker?.staggerBelow);
+  const entryLabelClasses = [
+    cockpitStyles.mkLab,
+    geom.entryMarker?.placeBelow ? cockpitStyles.mkEntryBelow : '',
+    staggerBelow ? cockpitStyles.mkEntryStaggerBelow : '',
+    staggerAbove ? cockpitStyles.mkEntryStaggerAbove : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <div className={cockpitStyles.trackBlock} aria-label={geom.ariaLabel}>
-      <h4 className={cockpitStyles.trackTitle}>{geom.title}</h4>
+      <h4
+        className={`${cockpitStyles.trackTitle} ${
+          staggerAbove ? cockpitStyles.trackTitleStaggerAbove : ''
+        }`}
+      >
+        {geom.title}
+      </h4>
       <div className={cockpitStyles.track}>
         {geom.zones.map((zone, idx) => (
           <span
@@ -49,12 +65,7 @@ export function PriceTrack(props: PriceTrackGeometryParams) {
             style={{ left: `${geom.entryMarker.leftPct}%` }}
           >
             <span className={cockpitStyles.mkDot} />
-            <span
-              className={cockpitStyles.mkLab}
-              style={geom.entryMarker.placeBelow ? { bottom: 'auto', top: '14px' } : undefined}
-            >
-              {geom.entryMarker.label}
-            </span>
+            <span className={entryLabelClasses}>{geom.entryMarker.label}</span>
           </span>
         )}
 
@@ -76,7 +87,11 @@ export function PriceTrack(props: PriceTrackGeometryParams) {
           <span className={cockpitStyles.mkLab}>{geom.currentMarker.label}</span>
         </span>
       </div>
-      <div className={cockpitStyles.trackEnds}>
+      <div
+        className={`${cockpitStyles.trackEnds} ${
+          staggerBelow ? cockpitStyles.trackEndsStaggerBelow : ''
+        }`}
+      >
         {geom.endLabels.map((lbl, idx) => (
           <span key={`end-${idx}`}>{lbl}</span>
         ))}

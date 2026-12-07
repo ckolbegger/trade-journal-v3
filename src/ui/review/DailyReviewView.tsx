@@ -804,27 +804,29 @@ export function DailyReviewView({
     );
   }
 
+  const getMarksStepClass = (): string => {
+    if (!model.progress.hasReviewWork) return '';
+    return (missingMarksCount > 0 ? drStyles.stepNow : drStyles.stepOk) ?? '';
+  };
+
+  const getTradesStepClass = (): string => {
+    if (!model.progress.hasReviewWork || missingMarksCount > 0) return '';
+    return (
+      (remainingActionsCount + settlementDueCount + dueDebtCount > 0
+        ? drStyles.stepNow
+        : drStyles.stepOk) ?? ''
+    );
+  };
+
   const renderProgressPills = () => (
     <div className={drStyles.steps} aria-label="Daily Review steps">
+      <span className={`${drStyles.stepPill} ${getMarksStepClass()}`}>1 Marks</span>
+      <span className={`${drStyles.stepPill} ${getTradesStepClass()}`}>2 Trades</span>
       <span
         className={`${drStyles.stepPill} ${
-          missingMarksCount > 0 ? drStyles.stepNow : drStyles.stepOk
+          model.progress.hasReviewWork && isComplete ? drStyles.stepOk : ''
         }`}
       >
-        1 Marks
-      </span>
-      <span
-        className={`${drStyles.stepPill} ${
-          missingMarksCount > 0
-            ? ''
-            : remainingActionsCount + settlementDueCount + dueDebtCount > 0
-              ? drStyles.stepNow
-              : drStyles.stepOk
-        }`}
-      >
-        2 Trades
-      </span>
-      <span className={`${drStyles.stepPill} ${isComplete ? drStyles.stepOk : ''}`}>
         3 The day
       </span>
     </div>

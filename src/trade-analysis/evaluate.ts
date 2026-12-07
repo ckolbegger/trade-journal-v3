@@ -472,6 +472,15 @@ function resolveStopsAndTargetsWithNearest(
   };
 }
 
+export type EvaluateCalendar = Pick<
+  TradeAnalysisCalendar,
+  'countTradingSessionsBetween' | 'calendarDaysBetween' | 'formatSessionDateShort'
+>;
+
+function formatSessionDate(ymd: string, calendar?: EvaluateCalendar): string {
+  return calendar ? calendar.formatSessionDateShort(ymd) : ymd;
+}
+
 function evaluateAtExactMarks(params: {
   readonly derived: DerivedTradeState;
   readonly plan: EvaluatePlanInput;
@@ -480,10 +489,7 @@ function evaluateAtExactMarks(params: {
   readonly priorUnderlyingMark: MarkPointInput | null;
   readonly optionMark: MarkPointInput | null;
   readonly priorOptionMark: MarkPointInput | null;
-  readonly calendar?: Pick<
-    TradeAnalysisCalendar,
-    'countTradingSessionsBetween' | 'calendarDaysBetween'
-  >;
+  readonly calendar?: EvaluateCalendar;
   readonly expirationSessionsLeft?: number | null;
   readonly expirationCalendarDaysLeft?: number | null;
   readonly priorTotalPnl?: Rational | null;
@@ -496,6 +502,7 @@ function evaluateAtExactMarks(params: {
     priorUnderlyingMark,
     optionMark,
     priorOptionMark,
+    calendar,
     priorTotalPnl = null,
   } = params;
   const isOption = derived.instrumentKind === 'Option';
@@ -553,7 +560,7 @@ function evaluateAtExactMarks(params: {
       currentTotalPnl: combinedPnl,
       underlyingMark: uPrice,
       optionMark: oPrice,
-      sessionDateLabel: underlyingMark.sessionDate,
+      sessionDateLabel: formatSessionDate(underlyingMark.sessionDate, calendar),
     }),
   );
 
@@ -708,10 +715,7 @@ export function evaluateTrade(input: {
   readonly todayUnavailableAcknowledged: boolean;
   readonly todayOptionUnavailableAcknowledged?: boolean;
   readonly priorDerived?: DerivedTradeState | null;
-  readonly calendar?: Pick<
-    TradeAnalysisCalendar,
-    'countTradingSessionsBetween' | 'calendarDaysBetween'
-  >;
+  readonly calendar?: EvaluateCalendar;
   readonly expirationSessionsLeft?: number | null;
   readonly expirationCalendarDaysLeft?: number | null;
 }): TradeEvaluation {
@@ -814,7 +818,7 @@ export function evaluateTrade(input: {
         currentTotalPnl: null,
         underlyingMark: null,
         optionMark: null,
-        sessionDateLabel: expectedSessionDate,
+        sessionDateLabel: formatSessionDate(expectedSessionDate, calendar),
       }),
     );
     return {
@@ -884,7 +888,7 @@ export function evaluateTrade(input: {
       currentTotalPnl,
       underlyingMark: uTodayRat,
       optionMark: oTodayRat,
-      sessionDateLabel: expectedSessionDate,
+      sessionDateLabel: formatSessionDate(expectedSessionDate, calendar),
     }),
   );
 

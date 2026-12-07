@@ -11,6 +11,7 @@ import type {
 } from '../../trade-analysis/replay';
 import type { TradeReplayView } from '../../trade-views/trade-views';
 import { CHART_COLORS } from '../charts/chart-tokens';
+import { formatDeviationKind } from '../format-labels';
 import styles from '../shell/AppShell.module.css';
 import { CorridorChart } from './CorridorChart';
 import rpStyles from './Replay.module.css';
@@ -778,7 +779,7 @@ export function ReplayOverlay({
 
             {matchingEpisode && (
               <div className={`${styles.alertError} ${rpStyles.episodeAlert}`}>
-                <strong>StopDiscipline:</strong> {matchingEpisode.message}
+                <strong>{formatDeviationKind('StopDiscipline')}:</strong> {matchingEpisode.message}
               </div>
             )}
 

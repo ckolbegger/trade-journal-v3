@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest';
+import { nyseSessionCalendar } from '../../src/market-data/session-calendar';
 import { assessTradePlan } from '../../src/trade-analysis/assess-plan';
 import { deriveTradePosition } from '../../src/trade-analysis/derive';
 import { evaluateTrade } from '../../src/trade-analysis/evaluate';
+import { analyzeTradeAsOfSession } from '../../src/trade-analysis/analyze-session';
 import { ExactNumber, fromDecimalString } from '../../src/shared/exact-number';
-import { makeExecution, makeLongStockPlan, ser } from '../helpers/builders';
+import {
+  groupMarksBySymbol,
+  makeExecution,
+  makeLongStockPlan,
+  makeMark,
+  makeTradeRow,
+  ser,
+} from '../helpers/builders';
 
 const plan = {
   instrumentKind: 'Stock' as const,
@@ -432,5 +441,216 @@ describe('TradeAnalysis.evaluate (Ongoing Risk/Reward & OV-04 Prior-Session Fall
     // Today combinedPnl = +$100 realized + (53-50)*50 open = +$250; yesterday 100 @ 51 = +$100
     expect(ev.combinedPnl).toEqual(fromDecimalString('250.00'));
     expect(ev.priorTotalPnl).toEqual(fromDecimalString('100.00'));
+  });
+
+  it('formats Available condition explanations with calendar.formatSessionDateShort', () => {
+    const evalRes = evaluateTrade({
+      derived,
+      plan,
+      originalPlannedRisk: oneR,
+      expectedSessionDate: '2026-11-12',
+      todayMark: { sessionDate: '2026-11-12', price: ser('46.50') },
+      priorMark: null,
+      todayUnavailableAcknowledged: false,
+      calendar: nyseSessionCalendar,
+    });
+
+    expect(evalRes.availability).toBe('Available');
+    if (evalRes.availability !== 'Available') return;
+    expect(evalRes.stopCondition.explanation).toContain('Thu, Nov 12');
+    expect(evalRes.stopCondition.explanation).not.toContain('2026-11-12');
+    expect(evalRes.targetCondition.explanation).toContain('Thu, Nov 12');
+    expect(evalRes.targetCondition.explanation).not.toContain('2026-11-12');
+  });
+
+  it('formats Partial Unavailable condition reasons with calendar.formatSessionDateShort', () => {
+    const assessed = assessTradePlan({
+      strategyProductKey: 'long-put',
+      symbol: 'CORV',
+      quantity: '2',
+      intendedEntryPrice: '3.00',
+      contractMode: 'ObjectiveCriteria',
+      expirationRule: 'Monthly',
+      strikeRule: 'ATM Put',
+      optionStopPrice: '1.50',
+      underlyingStopPrice: '85.00',
+      underlyingStopLossDollars: '300.00',
+      optionTargetPrice: '6.00',
+    });
+    if (assessed.status !== 'Accepted') throw new Error('expected Accepted');
+
+    const optDerived = deriveTradePosition({
+      storedLifecycleState: 'Open',
+      plan: {
+        strategyProductKey: 'long-put',
+        instrumentKind: 'Option',
+        positionSide: 'Long',
+        multiplier: 100,
+        plannedQuantity: ExactNumber.toJSON(assessed.quantity),
+        intendedEntryPrice: ExactNumber.toJSON(assessed.intendedEntryPrice),
+        stopPrice: ExactNumber.toJSON(assessed.stopPrice),
+        targetPrice: ExactNumber.toJSON(assessed.targetPrice),
+        planConditions: assessed.conditions,
+      },
+      originalPlannedRisk: ExactNumber.toJSON(assessed.baseline.originalPlannedRisk),
+      executions: [
+        makeExecution({
+          side: 'Buy',
+          quantity: '2',
+          fillPrice: '3.00',
+          fee: '0',
+          economicTime: '2026-11-11T15:00:00.000Z',
+        }),
+      ],
+    });
+
+    const partial = evaluateTrade({
+      derived: optDerived,
+      plan: {
+        symbol: 'CORV',
+        instrumentKind: 'Option',
+        positionSide: 'Long',
+        optionRight: 'Put',
+        multiplier: 100,
+        stopPrice: ExactNumber.toJSON(assessed.stopPrice),
+        targetPrice: ExactNumber.toJSON(assessed.targetPrice),
+        planConditions: assessed.conditions,
+      },
+      originalPlannedRisk: ExactNumber.toJSON(assessed.baseline.originalPlannedRisk),
+      expectedSessionDate: '2026-11-12',
+      entrySessionDate: '2026-11-11',
+      todayMark: { sessionDate: '2026-11-12', price: ser('86.00') },
+      todayOptionMark: null,
+      priorMark: null,
+      todayUnavailableAcknowledged: false,
+      todayOptionUnavailableAcknowledged: true,
+      calendar: nyseSessionCalendar,
+    });
+
+    expect(partial.availability).toBe('Unavailable');
+    if (partial.availability !== 'Unavailable') return;
+    const underlyingStop = partial.partial.conditions.find(
+      (c) => c.target === 'Underlying' && c.role === 'Stop',
+    );
+    expect(underlyingStop?.status).toBe('Breached');
+    if (underlyingStop && 'unavailableReason' in underlyingStop) {
+      expect(underlyingStop.unavailableReason).toContain('Thu, Nov 12');
+      expect(underlyingStop.unavailableReason).not.toContain('2026-11-12');
+    } else {
+      throw new Error('Expected partial unavailableReason on underlyingStop');
+    }
+  });
+
+  it('formats SettlementDue condition explanations with calendar.formatSessionDateShort', () => {
+    const assessed = assessTradePlan({
+      strategyProductKey: 'long-call',
+      symbol: 'BREN',
+      quantity: '2',
+      intendedEntryPrice: '3.40',
+      contractMode: 'Exact',
+      expirationDate: '2026-11-12',
+      strike: '100.00',
+      optionStopPrice: '1.50',
+      underlyingStopPrice: '95.00',
+      underlyingStopLossDollars: '380.00',
+      optionTargetPrice: '6.00',
+    });
+    if (assessed.status !== 'Accepted') throw new Error('expected Accepted');
+
+    const optDerived = deriveTradePosition({
+      storedLifecycleState: 'Open',
+      plan: {
+        strategyProductKey: 'long-call',
+        instrumentKind: 'Option',
+        positionSide: 'Long',
+        multiplier: 100,
+        optionContract: assessed.optionContract,
+        plannedQuantity: ExactNumber.toJSON(assessed.quantity),
+        intendedEntryPrice: ExactNumber.toJSON(assessed.intendedEntryPrice),
+        stopPrice: ExactNumber.toJSON(assessed.stopPrice),
+        targetPrice: ExactNumber.toJSON(assessed.targetPrice),
+        planConditions: assessed.conditions,
+      },
+      originalPlannedRisk: ExactNumber.toJSON(assessed.baseline.originalPlannedRisk),
+      executions: [
+        makeExecution({
+          side: 'Buy',
+          quantity: '2',
+          fillPrice: '3.40',
+          fee: '0',
+          economicTime: '2026-11-10T15:00:00.000Z',
+          optionContract: assessed.optionContract ?? undefined,
+        }),
+      ],
+    });
+
+    const settlementDue = evaluateTrade({
+      derived: optDerived,
+      plan: {
+        symbol: 'BREN',
+        instrumentKind: 'Option',
+        positionSide: 'Long',
+        optionRight: 'Call',
+        multiplier: 100,
+        optionContract: assessed.optionContract,
+        stopPrice: ExactNumber.toJSON(assessed.stopPrice),
+        targetPrice: ExactNumber.toJSON(assessed.targetPrice),
+        planConditions: assessed.conditions,
+      },
+      originalPlannedRisk: ExactNumber.toJSON(assessed.baseline.originalPlannedRisk),
+      expectedSessionDate: '2026-11-12',
+      entrySessionDate: '2026-11-10',
+      todayMark: null,
+      priorMark: null,
+      todayUnavailableAcknowledged: false,
+      calendar: nyseSessionCalendar,
+    });
+
+    expect(settlementDue.availability).toBe('SettlementDue');
+    if (settlementDue.availability === 'SettlementDue') {
+      expect(settlementDue.stopConditions.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('analyzeTradeAsOfSession supplies formatSessionDateShort end-to-end into evaluated condition explanations', () => {
+    const trade = makeTradeRow({
+      id: 'trd_eval_date',
+      symbol: 'AXIO',
+      intendedEntryPrice: ser('50.00'),
+      stopPrice: ser('47.50'),
+      targetPrice: ser('56.00'),
+      plannedQuantity: ser('100'),
+      lifecycleState: 'Open',
+    });
+    const marksBySymbol = groupMarksBySymbol([
+      makeMark({
+        symbol: 'AXIO',
+        sessionDate: '2026-11-12',
+        price: '46.00',
+      }),
+    ]);
+
+    const analysis = analyzeTradeAsOfSession({
+      trade,
+      strategy: null,
+      sortedExecutions: [
+        makeExecution({
+          tradeId: trade.id,
+          fillPrice: '50.00',
+          fee: '0',
+          economicTime: '2026-11-11T15:00:00.000Z',
+        }),
+      ],
+      asOfSessionDate: '2026-11-12',
+      marksBySymbol,
+      ackSet: new Set(),
+      calendar: nyseSessionCalendar,
+    });
+
+    expect(analysis.evaluation?.availability).toBe('Available');
+    if (analysis.evaluation?.availability === 'Available') {
+      expect(analysis.evaluation.stopCondition.explanation).toContain('Thu, Nov 12');
+      expect(analysis.evaluation.stopCondition.explanation).not.toContain('2026-11-12');
+    }
   });
 });

@@ -283,6 +283,10 @@
   margin: 0 0 32px;
 }
 
+.trackTitleStaggerAbove {
+  margin-bottom: 50px;
+}
+
 .track {
   position: relative;
   height: 10px;
@@ -382,6 +386,20 @@
   color: var(--muted);
 }
 
+.mkEntry .mkEntryBelow {
+  bottom: auto;
+  top: 14px;
+}
+
+.mkEntry .mkEntryStaggerBelow {
+  bottom: auto;
+  top: 30px;
+}
+
+.mkEntry .mkEntryStaggerAbove {
+  bottom: 36px;
+}
+
 .mkPrev .mkLab {
   top: 14px;
   color: var(--muted);
@@ -393,6 +411,10 @@
   font-size: 0.76rem;
   color: var(--muted);
   margin: 26px 6px 0;
+}
+
+.trackEndsStaggerBelow {
+  margin-top: 44px;
 }
 
 .cSub {

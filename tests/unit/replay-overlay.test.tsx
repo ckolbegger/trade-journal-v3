@@ -130,7 +130,7 @@ describe('ReplayOverlay & ReplayStrip components (jsdom)', () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText(/Still holding/)).toBeInTheDocument();
-    expect(screen.getByText(/StopDiscipline:/)).toBeInTheDocument();
+    expect(screen.getByText(/Stop Discipline:/)).toBeInTheDocument();
   });
 
   it('scrubs via step buttons and range slider with aria-valuetext while disabling ‹ at start and › at end', () => {

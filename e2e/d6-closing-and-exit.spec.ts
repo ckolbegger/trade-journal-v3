@@ -228,7 +228,9 @@ test.describe('D6 Closing & Partial Stock Exits, FIFO Lot Matches, Exit Action, 
       .click();
     await tradesTable.getByRole('button', { name: 'Inspect' }).click();
     await page.getByRole('tab', { name: 'Plan and Risk' }).click();
-    await expect(page.getByText(/StopDiscipline:/)).toBeVisible();
+    await expect(
+      page.getByRole('tabpanel', { name: 'Plan and Risk' }).getByText(/Stop Discipline:/),
+    ).toBeVisible();
 
     // Check Review WCAG AA
     await nav.getByRole('button', { name: 'Review' }).click();
@@ -253,7 +255,9 @@ test.describe('D6 Closing & Partial Stock Exits, FIFO Lot Matches, Exit Action, 
       .click();
     await page.getByRole('table', { name: 'Trades list' }).getByRole('button', { name: 'Inspect' }).click();
     await page.getByRole('tab', { name: 'Plan and Risk' }).click();
-    await expect(page.getByText(/StopDiscipline:/)).toBeVisible();
+    await expect(
+      page.getByRole('tabpanel', { name: 'Plan and Risk' }).getByText(/Stop Discipline:/),
+    ).toBeVisible();
 
     await context.setOffline(false);
     expect(consoleErrors).toEqual([]);

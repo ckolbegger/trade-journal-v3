@@ -310,7 +310,7 @@ export function AccountsView({
           </label>
           <input
             id="new-institution-name"
-            className={styles.input}
+            className={`${styles.input} ${styles.wideInput}`}
             type="text"
             placeholder="e.g., Fidelity, Schwab, IBKR"
             value={newInstLabel}
@@ -371,7 +371,7 @@ export function AccountsView({
                     </label>
                     <input
                       id={`rename-inst-${inst.id}`}
-                      className={styles.input}
+                      className={`${styles.input} ${styles.wideInput}`}
                       value={editingInst.label}
                       disabled={!writable}
                       onChange={(e) =>
@@ -478,7 +478,7 @@ export function AccountsView({
                                   </label>
                                   <input
                                     id={`rename-acct-${acct.id}`}
-                                    className={styles.input}
+                                    className={`${styles.input} ${styles.wideInput}`}
                                     value={editingAcct.label}
                                     disabled={!writable}
                                     onChange={(e) =>
@@ -578,7 +578,7 @@ export function AccountsView({
                     </label>
                     <input
                       id={`new-acct-${inst.id}`}
-                      className={styles.input}
+                      className={`${styles.input} ${styles.wideInput}`}
                       type="text"
                       placeholder={`Add account under ${inst.currentLabel}…`}
                       value={accountDrafts[inst.id] ?? ''}

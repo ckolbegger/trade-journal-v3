@@ -293,6 +293,7 @@ describe('PriceTrack pure geometry', () => {
       priorLabel: null,
     });
     expect(wideGeom.entryMarker?.placeBelow).toBe(false);
+    expect(wideGeom.entryMarker?.staggerAbove).toBe(false);
 
     const priorCloserGeom = buildPriceTrackGeometry({
       symbol: 'AXIO',
@@ -306,5 +307,58 @@ describe('PriceTrack pure geometry', () => {
       priorLabel: 'Prior',
     });
     expect(priorCloserGeom.entryMarker?.placeBelow).toBe(false);
+    expect(priorCloserGeom.entryMarker?.staggerAbove).toBe(true);
+    expect(priorCloserGeom.entryMarker?.staggerBelow).toBe(false);
+  });
+
+  it('staggers Avg to lower below lane when placed below and prior sits within 28% axis cluster', () => {
+    // Axis spans 47..56 -> span=9, min=45.74, max=57.26, scaled=11.52 -> 28% ≈ 3.226
+    // prev=48.00 (~19.6%), entry=50.00 (~37.0%), now=50.50 (~41.3%):
+    // |now - entry| ≈ 4.3% < 28%, |entry - prev| ≈ 17.4% >= 4.3% (so placeBelow=true) AND < 28% (so staggerBelow=true)
+    const clusteredBelow = buildPriceTrackGeometry({
+      symbol: 'AXIO',
+      zones: [
+        { kind: 'stop', boundary: fromDecimalString('47.00'), direction: 'Below' },
+        { kind: 'target', boundary: fromDecimalString('56.00'), direction: 'Above' },
+      ],
+      entryPrice: fromDecimalString('50.00'),
+      currentMark: fromDecimalString('50.50'),
+      priorMark: fromDecimalString('48.00'),
+      priorLabel: 'Nov 3',
+    });
+    expect(clusteredBelow.entryMarker?.placeBelow).toBe(true);
+    expect(clusteredBelow.entryMarker?.staggerBelow).toBe(true);
+    expect(clusteredBelow.entryMarker?.staggerAbove).toBe(false);
+  });
+
+  it('keeps Avg on primary below lane when priorMark is null or separated by at least 28%', () => {
+    const noPrior = buildPriceTrackGeometry({
+      symbol: 'AXIO',
+      zones: [
+        { kind: 'stop', boundary: fromDecimalString('47.00'), direction: 'Below' },
+        { kind: 'target', boundary: fromDecimalString('56.00'), direction: 'Above' },
+      ],
+      entryPrice: fromDecimalString('50.00'),
+      currentMark: fromDecimalString('50.50'),
+      priorMark: null,
+      priorLabel: null,
+    });
+    expect(noPrior.entryMarker?.placeBelow).toBe(true);
+    expect(noPrior.entryMarker?.staggerBelow).toBe(false);
+
+    // span=14, min=42.04, max=59.96, scaled=17.92 -> |51 - 45|/17.92 = 33.5% >= 28%
+    const unclusteredBelow = buildPriceTrackGeometry({
+      symbol: 'AXIO',
+      zones: [
+        { kind: 'stop', boundary: fromDecimalString('44.00'), direction: 'Below' },
+        { kind: 'target', boundary: fromDecimalString('58.00'), direction: 'Above' },
+      ],
+      entryPrice: fromDecimalString('51.00'),
+      currentMark: fromDecimalString('52.00'),
+      priorMark: fromDecimalString('45.00'),
+      priorLabel: 'Nov 3',
+    });
+    expect(unclusteredBelow.entryMarker?.placeBelow).toBe(true);
+    expect(unclusteredBelow.entryMarker?.staggerBelow).toBe(false);
   });
 });

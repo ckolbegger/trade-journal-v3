@@ -44,10 +44,12 @@ test.describe('D3 Opening Execution — Long Stock Open Lots, Entry Quality, & D
     await entryPanel.getByRole('button', { name: 'Save Opening Entry' }).click();
 
     // Verify Planned -> Open transition, Position drawer, Open Lots, and Deferred Debt badge
-    await expect(page.getByText('60 of 100 shares open')).toBeVisible();
-    await expect(page.getByText(/Needs you · 1 reflection deferred/)).toBeVisible();
-    await expect(page.getByText('No Marks yet', { exact: true })).toBeVisible();
-    await expect(page.getByText('PartiallyFilled')).toBeVisible();
+    const rail = page.getByLabel('Trade state of play');
+    const positionPanel = page.getByRole('tabpanel', { name: 'Position' });
+    await expect(rail.getByText('60 of 100 shares open')).toBeVisible();
+    await expect(rail.getByText(/1 reflection deferred/)).toBeVisible();
+    await expect(positionPanel.getByText('No Marks yet', { exact: true })).toBeVisible();
+    await expect(positionPanel.getByText('Partially Filled')).toBeVisible();
 
     // Scale in remaining 40 shares with Complete now (verifies Debt does not block execution)
     await page.getByRole('button', { name: 'Record entry' }).click();
@@ -61,8 +63,8 @@ test.describe('D3 Opening Execution — Long Stock Open Lots, Entry Quality, & D
     await entryPanel.getByLabel(/Note/).fill('Added final tranche on pullback.');
     await entryPanel.getByRole('button', { name: 'Save Opening Entry' }).click();
 
-    await expect(page.getByText('100 of 100 shares open')).toBeVisible();
-    await expect(page.getByText('FilledAsPlanned')).toBeVisible();
+    await expect(rail.getByText('100 of 100 shares open')).toBeVisible();
+    await expect(positionPanel.getByText('Filled as Planned')).toBeVisible();
     await expect(page.getByText('$2.00')).toBeVisible(); // total opening fees
 
     // Check Plan and Risk drawer -> Entry Quality

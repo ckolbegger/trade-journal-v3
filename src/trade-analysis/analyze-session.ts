@@ -185,7 +185,10 @@ export function analyzeTradeAsOfSession(params: {
   readonly ackSet: ReadonlySet<string>;
   readonly calendar: Pick<
     TradeAnalysisCalendar,
-    'getExchangeDateForInstant' | 'countTradingSessionsBetween' | 'calendarDaysBetween'
+    | 'getExchangeDateForInstant'
+    | 'countTradingSessionsBetween'
+    | 'calendarDaysBetween'
+    | 'formatSessionDateShort'
   >;
   readonly storedLifecycleStateOverride?: TradeLifecycleState;
   readonly evaluateOpen?: boolean;

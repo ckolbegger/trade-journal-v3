@@ -719,3 +719,56 @@ describe('TradeViewsAndReporting single-leg options (D9)', () => {
     expect(detail?.activeCloseReasons).toEqual(catalogActive.items);
   });
 });
+
+describe('TradeDetailCockpitViewModel Wave 3 fields (W3-06)', () => {
+  it('sets openedAfterCutoffDateShort to null for an Open trade entered on or before expectedSessionDate', async () => {
+    const h = await createTestJournalHarness('2026-11-12T22:00:00.000Z');
+    const priorDayOpen = await h.openLongStock({
+      symbol: 'PRIOR',
+      entry: '100.00',
+      stop: '95.00',
+      target: '110.00',
+      economicTime: '2026-11-12T15:00:00.000Z',
+    });
+
+    const detail = await h.views.getTradeDetail(priorDayOpen.tradeId);
+    expect(detail?.openedAfterCutoffDateShort).toBeNull();
+    expect(detail?.expectedSessionDateShort).toBe('Thu, Nov 12');
+  });
+
+  it('sets openedAfterCutoffDateShort to the formatted entry session date for an Open trade entered after expectedSessionDate', async () => {
+    const h = await createTestJournalHarness('2026-11-13T16:00:00.000Z');
+    const sameDayOpen = await h.openLongStock({
+      symbol: 'SAME',
+      entry: '100.00',
+      stop: '95.00',
+      target: '110.00',
+      economicTime: '2026-11-13T15:00:00.000Z',
+    });
+
+    const detail = await h.views.getTradeDetail(sameDayOpen.tradeId);
+    expect(detail?.openedAfterCutoffDateShort).toBe('Fri, Nov 13');
+    expect(detail?.expectedSessionDateShort).toBe('Thu, Nov 12');
+  });
+
+  it('keeps openedAfterCutoffDateShort null when a same-day trade was already Closed after cutoff', async () => {
+    const h = await createTestJournalHarness('2026-11-13T16:00:00.000Z');
+    const opened = await h.openLongStock({
+      symbol: 'QUICK',
+      entry: '100.00',
+      stop: '95.00',
+      target: '110.00',
+      economicTime: '2026-11-13T15:00:00.000Z',
+    });
+    await h.closeLongStock({
+      tradeId: opened.tradeId,
+      expectedFactRevision: opened.factRevision,
+      economicTime: '2026-11-13T15:45:00.000Z',
+      fillPrice: '105.00',
+    });
+
+    const detail = await h.views.getTradeDetail(opened.tradeId);
+    expect(detail?.trade.lifecycleState).toBe('Closed');
+    expect(detail?.openedAfterCutoffDateShort).toBeNull();
+  });
+});

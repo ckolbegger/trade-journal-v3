@@ -13,6 +13,12 @@ import type {
   TradeViewsAndReporting,
 } from '../../trade-views/trade-views';
 import type { TradeWorkflows } from '../../trade-workflows/trade-workflows';
+import {
+  formatDeviationKind,
+  formatJournalEntrySource,
+  formatPlannedLegFulfillment,
+  formatPlannedLegIntent,
+} from '../format-labels';
 import styles from '../shell/AppShell.module.css';
 import { useActivationGatedLoad } from '../useActivationGatedLoad';
 import cockpitStyles from './Cockpit.module.css';
@@ -124,8 +130,8 @@ function renderNeedsYouCard(
         ))}
         {pcrDebt.length > 0 && (
           <li className={cockpitStyles.todoDue}>
-            Needs you · {pcrDebt.length} {pcrDebt.length === 1 ? 'reflection' : 'reflections'}{' '}
-            deferred (due in next Review)
+            {pcrDebt.length} {pcrDebt.length === 1 ? 'reflection' : 'reflections'} deferred (due in
+            next Review)
           </li>
         )}
       </ul>
@@ -325,6 +331,250 @@ export function TradeDetailCockpit({
       : null;
   const displayEval = liveEval ?? priorFallback?.evaluation ?? null;
 
+  const renderTodayDrawerContent = () => {
+    if (settlementDueEval) {
+      return (
+        <div>
+          <h2 className={styles.cardTitle}>
+            Settlement Due — {settlementDueEval.contractLabel}
+          </h2>
+          <p className={styles.muted} style={{ marginBottom: 12 }}>
+            This contract reached expiration on{' '}
+            {formatSessionDateShort(settlementDueEval.expirationDate)}. Live Marks are no longer
+            evaluated — record your closing fill, expiration ($0.00), or assignment to close this
+            Trade.
+          </p>
+          {canRecordExit && (
+            <button
+              type="button"
+              className={styles.btnPrimary}
+              onClick={() => {
+                setShowRecordEntry(false);
+                setShowRecordExit(true);
+              }}
+            >
+              Record exit / settlement
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    if (liveEval) {
+      return (
+        <>
+          <h2 className={styles.cardTitle}>
+            Marks: {detail.expectedSessionDateShort}
+            {liveEval.priorSessionDate
+              ? ` against ${formatSessionDateShort(liveEval.priorSessionDate)}`
+              : ''}
+          </h2>
+          <div className={styles.tableScrollCard} tabIndex={0} role="region" aria-label="Today mark comparison table">
+            <table className={styles.table} aria-label="Today mark comparison">
+              <thead>
+                <tr>
+                  <th>Instrument</th>
+                  <th>
+                    {liveEval.priorSessionDate
+                      ? formatSessionDateShort(liveEval.priorSessionDate)
+                      : 'Prior'}
+                  </th>
+                  <th>{detail.expectedSessionDateShort}</th>
+                  <th>Change</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <strong>{trade.symbol} Mark</strong>
+                  </td>
+                  <td className={styles.mono}>{liveEval.priorMarkDisplay ?? '—'}</td>
+                  <td className={styles.mono}>
+                    <strong>{liveEval.currentMarkDisplay}</strong>
+                  </td>
+                  <td className={styles.mono}>{liveEval.markChangeDisplay ?? '—'}</td>
+                </tr>
+                {isOption && liveEval.currentOptionMarkDisplay !== null && (
+                  <tr>
+                    <td>
+                      <strong>
+                        {detail.activeOptionContract?.right ?? 'Option'} Mark
+                      </strong>
+                    </td>
+                    <td className={styles.mono}>{liveEval.priorOptionMarkDisplay ?? '—'}</td>
+                    <td className={styles.mono}>
+                      <strong>{liveEval.currentOptionMarkDisplay}</strong>
+                    </td>
+                    <td className={styles.mono}>{liveEval.optionMarkChangeDisplay ?? '—'}</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {derived.averageEntryPrice && (
+            <div style={{ marginTop: 20 }}>
+              <h3 className={styles.cardTitle}>Where the price sits</h3>
+              {isOption ? (
+                <>
+                  {(underlyingStopCond ||
+                    underlyingTargetCond ||
+                    detail.activeOptionContract) && (
+                    <PriceTrack
+                      symbol={trade.symbol}
+                      zones={[
+                        ...(underlyingStopCond ? [conditionToZone(underlyingStopCond)] : []),
+                        ...(underlyingTargetCond
+                          ? [conditionToZone(underlyingTargetCond)]
+                          : []),
+                      ]}
+                      referenceTicks={
+                        detail.activeOptionContract
+                          ? [
+                              {
+                                label: 'Strike',
+                                price: ExactNumber.fromJSON(
+                                  detail.activeOptionContract.strike,
+                                ),
+                              },
+                            ]
+                          : []
+                      }
+                      entryPrice={null}
+                      currentMark={liveEval.currentMark}
+                      priorMark={liveEval.priorMark}
+                      priorLabel={
+                        liveEval.priorSessionDate
+                          ? formatSessionDateShort(liveEval.priorSessionDate)
+                          : null
+                      }
+                    />
+                  )}
+                  {liveEval.currentOptionMark && (
+                    <PriceTrack
+                      symbol={contractLabel ?? `${trade.symbol} Option`}
+                      zones={[
+                        ...(optionStopCond ? [conditionToZone(optionStopCond)] : []),
+                        ...(optionTargetCond ? [conditionToZone(optionTargetCond)] : []),
+                      ]}
+                      entryPrice={derived.averageEntryPrice}
+                      currentMark={liveEval.currentOptionMark}
+                      priorMark={liveEval.priorOptionMark}
+                      priorLabel={
+                        liveEval.priorSessionDate
+                          ? formatSessionDateShort(liveEval.priorSessionDate)
+                          : null
+                      }
+                    />
+                  )}
+                </>
+              ) : (
+                <PriceTrack
+                  symbol={trade.symbol}
+                  zones={[
+                    {
+                      kind: 'stop',
+                      boundary: ExactNumber.fromJSON(trade.stopPrice),
+                      direction: detail.positionSide === 'Short' ? 'Above' : 'Below',
+                    },
+                    {
+                      kind: 'target',
+                      boundary: ExactNumber.fromJSON(trade.targetPrice),
+                      direction: detail.positionSide === 'Short' ? 'Below' : 'Above',
+                    },
+                  ]}
+                  entryPrice={derived.averageEntryPrice}
+                  currentMark={liveEval.currentMark}
+                  priorMark={liveEval.priorMark}
+                  priorLabel={
+                    liveEval.priorSessionDate
+                      ? formatSessionDateShort(liveEval.priorSessionDate)
+                      : null
+                  }
+                />
+              )}
+            </div>
+          )}
+        </>
+      );
+    }
+
+    if (detail.openedAfterCutoffDateShort) {
+      return (
+        <div>
+          <h2 className={styles.cardTitle}>
+            Opened on {detail.openedAfterCutoffDateShort} — enters Daily Review after close
+          </h2>
+          <p className={styles.muted}>
+            This Trade was entered after the latest completed session (
+            {detail.expectedSessionDateShort}). Authoritative Marks and Daily Review valuation
+            become available after today&apos;s market close.
+          </p>
+        </div>
+      );
+    }
+
+    return (
+      <div>
+        <h2 className={styles.cardTitle}>Marks needed for {detail.expectedSessionDateShort}</h2>
+        <p className={styles.muted} style={{ marginBottom: 12 }}>
+          Today&apos;s authoritative valuation is Unavailable until all required closing Marks are
+          entered in Review.
+        </p>
+        {evaluation?.availability === 'Unavailable' && (
+          <div style={{ marginBottom: 12 }}>
+            {evaluation.partial.missingInstruments.length > 0 && (
+              <p className={styles.muted} style={{ margin: '0 0 6px' }}>
+                Missing for {detail.expectedSessionDateShort}:{' '}
+                {evaluation.partial.missingInstruments.map((m) => `${m} Mark`).join(', ')}
+              </p>
+            )}
+            {evaluation.partial.openPnlDisplay !== null && (
+              <p className={styles.muted} style={{ margin: '0 0 6px' }}>
+                Partial Option Open P&amp;L: {evaluation.partial.openPnlDisplay} (Realized:{' '}
+                {evaluation.partial.realizedPnlDisplay})
+              </p>
+            )}
+            {evaluation.partial.conditions.length > 0 && (
+              <ul className={cockpitStyles.conditionList}>
+                {evaluation.partial.conditions.map((cond, idx) => (
+                  <li key={cond.id ?? `partial-cond-${idx}`} className={cockpitStyles.conditionItem}>
+                    <span>
+                      <span
+                        className={`${styles.pill} ${
+                          cond.status === 'Breached'
+                            ? styles.pillDanger
+                            : cond.status === 'Reached'
+                              ? styles.pillSuccess
+                              : styles.pillWarning
+                        }`}
+                      >
+                        {cond.status === 'Breached'
+                          ? 'Stop Breached'
+                          : cond.status === 'Reached'
+                            ? 'Target Reached'
+                            : cond.role}
+                      </span>
+                    </span>
+                    <span className={cockpitStyles.condWhat}>{cond.conditionText ?? ''}</span>
+                    {'unavailableReason' in cond && cond.unavailableReason && (
+                      <span className={styles.muted} style={{ gridColumn: '1 / -1' }}>
+                        {cond.unavailableReason}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+        <button type="button" className={styles.btnPrimary} onClick={onGoToReview}>
+          Enter Marks in the Review
+        </button>
+      </div>
+    );
+  };
+
   return (
     <section aria-labelledby="cockpit-symbol-heading">
       <div style={{ marginBottom: 12 }}>
@@ -430,9 +680,7 @@ export function TradeDetailCockpit({
               </span>
             </div>
             <div className={styles.muted} style={{ marginTop: 4 }}>
-              <div>
-                {detail.strategyLabel}, {trade.lifecycleState}
-              </div>
+              <div>{detail.strategyLabel}</div>
               <div>
                 {detail.institutionLabel}, {detail.accountLabel}
               </div>
@@ -954,231 +1202,7 @@ export function TradeDetailCockpit({
 
           {activeDrawer === 'today' && hasTodayDrawer && (
             <div className={styles.card} role="tabpanel" aria-label="Today">
-              {settlementDueEval ? (
-                <div>
-                  <h2 className={styles.cardTitle}>
-                    Settlement Due — {settlementDueEval.contractLabel}
-                  </h2>
-                  <p className={styles.muted} style={{ marginBottom: 12 }}>
-                    This contract reached expiration on{' '}
-                    {formatSessionDateShort(settlementDueEval.expirationDate)}. Live Marks are no
-                    longer evaluated — record your closing fill, expiration ($0.00), or assignment
-                    to close this Trade.
-                  </p>
-                  {canRecordExit && (
-                    <button
-                      type="button"
-                      className={styles.btnPrimary}
-                      onClick={() => {
-                        setShowRecordEntry(false);
-                        setShowRecordExit(true);
-                      }}
-                    >
-                      Record exit / settlement
-                    </button>
-                  )}
-                </div>
-              ) : liveEval ? (
-                <>
-                  <h2 className={styles.cardTitle}>
-                    Marks: {detail.expectedSessionDateShort}
-                    {liveEval.priorSessionDate
-                      ? ` against ${formatSessionDateShort(liveEval.priorSessionDate)}`
-                      : ''}
-                  </h2>
-                  <table className={styles.table} aria-label="Today mark comparison">
-                    <thead>
-                      <tr>
-                        <th>Instrument</th>
-                        <th>
-                          {liveEval.priorSessionDate
-                            ? formatSessionDateShort(liveEval.priorSessionDate)
-                            : 'Prior'}
-                        </th>
-                        <th>{detail.expectedSessionDateShort}</th>
-                        <th>Change</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td>
-                          <strong>{trade.symbol} Mark</strong>
-                        </td>
-                        <td className={styles.mono}>{liveEval.priorMarkDisplay ?? '—'}</td>
-                        <td className={styles.mono}>
-                          <strong>{liveEval.currentMarkDisplay}</strong>
-                        </td>
-                        <td className={styles.mono}>{liveEval.markChangeDisplay ?? '—'}</td>
-                      </tr>
-                      {isOption && liveEval.currentOptionMarkDisplay !== null && (
-                        <tr>
-                          <td>
-                            <strong>
-                              {detail.activeOptionContract?.right ?? 'Option'} Mark
-                            </strong>
-                          </td>
-                          <td className={styles.mono}>{liveEval.priorOptionMarkDisplay ?? '—'}</td>
-                          <td className={styles.mono}>
-                            <strong>{liveEval.currentOptionMarkDisplay}</strong>
-                          </td>
-                          <td className={styles.mono}>{liveEval.optionMarkChangeDisplay ?? '—'}</td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-
-                  {derived.averageEntryPrice && (
-                    <div style={{ marginTop: 20 }}>
-                      <h3 className={styles.cardTitle}>Where the price sits</h3>
-                      {isOption ? (
-                        <>
-                          {(underlyingStopCond ||
-                            underlyingTargetCond ||
-                            detail.activeOptionContract) && (
-                            <PriceTrack
-                              symbol={trade.symbol}
-                              zones={[
-                                ...(underlyingStopCond ? [conditionToZone(underlyingStopCond)] : []),
-                                ...(underlyingTargetCond
-                                  ? [conditionToZone(underlyingTargetCond)]
-                                  : []),
-                              ]}
-                              referenceTicks={
-                                detail.activeOptionContract
-                                  ? [
-                                      {
-                                        label: 'Strike',
-                                        price: ExactNumber.fromJSON(
-                                          detail.activeOptionContract.strike,
-                                        ),
-                                      },
-                                    ]
-                                  : []
-                              }
-                              entryPrice={null}
-                              currentMark={liveEval.currentMark}
-                              priorMark={liveEval.priorMark}
-                              priorLabel={
-                                liveEval.priorSessionDate
-                                  ? formatSessionDateShort(liveEval.priorSessionDate)
-                                  : null
-                              }
-                            />
-                          )}
-                          {liveEval.currentOptionMark && (
-                            <PriceTrack
-                              symbol={contractLabel ?? `${trade.symbol} Option`}
-                              zones={[
-                                ...(optionStopCond ? [conditionToZone(optionStopCond)] : []),
-                                ...(optionTargetCond ? [conditionToZone(optionTargetCond)] : []),
-                              ]}
-                              entryPrice={derived.averageEntryPrice}
-                              currentMark={liveEval.currentOptionMark}
-                              priorMark={liveEval.priorOptionMark}
-                              priorLabel={
-                                liveEval.priorSessionDate
-                                  ? formatSessionDateShort(liveEval.priorSessionDate)
-                                  : null
-                              }
-                            />
-                          )}
-                        </>
-                      ) : (
-                        <PriceTrack
-                          symbol={trade.symbol}
-                          zones={[
-                            {
-                              kind: 'stop',
-                              boundary: ExactNumber.fromJSON(trade.stopPrice),
-                              direction: detail.positionSide === 'Short' ? 'Above' : 'Below',
-                            },
-                            {
-                              kind: 'target',
-                              boundary: ExactNumber.fromJSON(trade.targetPrice),
-                              direction: detail.positionSide === 'Short' ? 'Below' : 'Above',
-                            },
-                          ]}
-                          entryPrice={derived.averageEntryPrice}
-                          currentMark={liveEval.currentMark}
-                          priorMark={liveEval.priorMark}
-                          priorLabel={
-                            liveEval.priorSessionDate
-                              ? formatSessionDateShort(liveEval.priorSessionDate)
-                              : null
-                          }
-                        />
-                      )}
-                    </div>
-                  )}
-                </>
-              ) : (
-                <div>
-                  <h2 className={styles.cardTitle}>
-                    Marks needed for {detail.expectedSessionDateShort}
-                  </h2>
-                  <p className={styles.muted} style={{ marginBottom: 12 }}>
-                    Today&apos;s authoritative valuation is Unavailable until all required closing
-                    Marks are entered in Review.
-                  </p>
-                  {evaluation?.availability === 'Unavailable' && (
-                    <div style={{ marginBottom: 12 }}>
-                      {evaluation.partial.missingInstruments.length > 0 && (
-                        <p className={styles.muted} style={{ margin: '0 0 6px' }}>
-                          Missing for {detail.expectedSessionDateShort}:{' '}
-                          {evaluation.partial.missingInstruments
-                            .map((m) => `${m} Mark`)
-                            .join(', ')}
-                        </p>
-                      )}
-                      {evaluation.partial.openPnlDisplay !== null && (
-                        <p className={styles.muted} style={{ margin: '0 0 6px' }}>
-                          Partial Option Open P&amp;L: {evaluation.partial.openPnlDisplay}{' '}
-                          (Realized: {evaluation.partial.realizedPnlDisplay})
-                        </p>
-                      )}
-                      {evaluation.partial.conditions.length > 0 && (
-                        <ul className={cockpitStyles.conditionList}>
-                          {evaluation.partial.conditions.map((cond, idx) => (
-                            <li
-                              key={cond.id ?? `partial-cond-${idx}`}
-                              className={cockpitStyles.conditionItem}
-                            >
-                              <span>
-                                <span
-                                  className={`${styles.pill} ${
-                                    cond.status === 'Breached'
-                                      ? styles.pillDanger
-                                      : cond.status === 'Reached'
-                                        ? styles.pillSuccess
-                                        : styles.pillWarning
-                                  }`}
-                                >
-                                  {cond.status === 'Breached'
-                                    ? 'Stop Breached'
-                                    : cond.status === 'Reached'
-                                      ? 'Target Reached'
-                                      : cond.role}
-                                </span>
-                              </span>
-                              <span className={cockpitStyles.condWhat}>
-                                {cond.conditionText ?? ''}
-                              </span>
-                              {'unavailableReason' in cond && cond.unavailableReason && (
-                                <span className={styles.muted} style={{ gridColumn: '1 / -1' }}>
-                                  {cond.unavailableReason}
-                                </span>
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  )}
-                  <button type="button" className={styles.btnPrimary} onClick={onGoToReview}>
-                    Enter Marks in the Review
-                  </button>
-                </div>
-              )}
+              {renderTodayDrawerContent()}
             </div>
           )}
 
@@ -1216,7 +1240,9 @@ export function TradeDetailCockpit({
                           <td className={styles.mono}>{lot.fillPriceDisplay}</td>
                           <td className={styles.mono}>{lot.unconsumedOpeningFeeDisplay}</td>
                           <td>
-                            <span className={styles.pill}>{lot.plannedLegIntent}</span>
+                            <span className={styles.pill}>
+                              {formatPlannedLegIntent(lot.plannedLegIntent)}
+                            </span>
                           </td>
                         </tr>
                       ))}
@@ -1256,7 +1282,7 @@ export function TradeDetailCockpit({
                   </>
                 )}
                 <dt>Planned leg fulfillment</dt>
-                <dd>{derived.fulfillment}</dd>
+                <dd>{formatPlannedLegFulfillment(derived.fulfillment)}</dd>
                 {derived.entryExitScaling && (
                   <>
                     <dt>Entry / Exit Scaling</dt>
@@ -1506,12 +1532,12 @@ export function TradeDetailCockpit({
                   <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
                     {derived.deviations.map((dev, idx) => (
                       <li key={`d-${idx}`}>
-                        <strong>{dev.kind}:</strong> {dev.message}
+                        <strong>{formatDeviationKind(dev.kind)}:</strong> {dev.message}
                       </li>
                     ))}
                     {stopDisciplineDeviations.map((dev) => (
                       <li key={dev.id}>
-                        <strong>{dev.kind}:</strong> {dev.message}
+                        <strong>{formatDeviationKind(dev.kind)}:</strong> {dev.message}
                       </li>
                     ))}
                   </ul>
@@ -1672,8 +1698,8 @@ export function TradeDetailCockpit({
                         <span className={cockpitStyles.jType}>{entry.definitionSnapshot.label}</span>
                         <span className={styles.pill}>
                           {entry.origin.kind === 'DailyReview'
-                            ? `${entry.source} · ${formatSessionDateShort(entry.origin.reviewDate)}`
-                            : entry.source}
+                            ? `${formatJournalEntrySource(entry.source)} · ${formatSessionDateShort(entry.origin.reviewDate)}`
+                            : formatJournalEntrySource(entry.source)}
                         </span>
                       </div>
                       <dl style={{ margin: 0 }}>

@@ -129,6 +129,7 @@ export interface TradeDetailCockpitViewModel {
   readonly targetPriceDisplay: string;
   readonly expectedSessionDate: string;
   readonly expectedSessionDateShort: string;
+  readonly openedAfterCutoffDateShort: string | null;
   readonly planFact: PlanVersionFactRecord;
   readonly executions: readonly ExecutionRecord[];
   readonly derived: DerivedTradeState;
@@ -589,6 +590,11 @@ export function createTradeViews(options: {
             targetPriceDisplay: toMoneyString(targetPriceRat),
             expectedSessionDate,
             expectedSessionDateShort: formatSessionDateShort(expectedSessionDate),
+            openedAfterCutoffDateShort:
+              trade.lifecycleState === 'Open' &&
+              Boolean(entrySessionDate && entrySessionDate > expectedSessionDate)
+                ? formatSessionDateShort(entrySessionDate!)
+                : null,
             planFact,
             executions: sortedExecs,
             derived,
