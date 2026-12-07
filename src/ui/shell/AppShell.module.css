@@ -448,11 +448,16 @@
   color: var(--muted);
   font-weight: 500;
   font-size: 0.8rem;
+  white-space: nowrap;
 }
 
 .mono {
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+
+.nowrap {
+  white-space: nowrap;
 }
 
 .table td.mono {

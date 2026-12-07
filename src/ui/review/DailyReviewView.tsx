@@ -837,6 +837,35 @@ export function DailyReviewView({
     cellInputRefs.current[markCellKey(symbol, model.reviewDate)]?.focus();
   };
 
+  const isEmptyReview =
+    model.trades.length === 0 && model.dueDebt.length === 0 && model.closedTrades.length === 0;
+
+  const renderOpenedAfterCutoffBody = () => (
+    <div>
+      <p className={`${styles.muted} ${drStyles.afterCutoffIntro}`}>
+        Trades opened after the latest completed U.S. session ({model.reviewDateShort}) become
+        eligible for Daily Review after their session&apos;s 4:00 PM ET close:
+      </p>
+      <ul className={drStyles.tlist}>
+        {model.openedAfterCutoffTrades.map((t) => (
+          <li key={t.tradeId}>
+            <button
+              type="button"
+              className={drStyles.tlistBtn}
+              onClick={() => onInspectTrade(t.tradeId)}
+            >
+              {t.symbol}
+            </button>
+            <span className={`${drStyles.chip} ${drStyles.chipQuiet}`}>
+              Opened {t.entrySessionDateShort}
+            </span>
+            <span className={styles.muted}>Eligible after close</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+
   return (
     <section aria-labelledby="review-heading">
       <div className={styles.spaceBetween} style={{ marginBottom: 12 }}>
@@ -853,7 +882,7 @@ export function DailyReviewView({
       )}
 
       {/* THE DAY CARD */}
-      {model.trades.length === 0 && model.dueDebt.length === 0 && model.closedTrades.length === 0 ? (
+      {isEmptyReview ? (
         <section className={styles.card} aria-label="The day">
           <div className={drStyles.dayTop}>
             <div>
@@ -867,29 +896,7 @@ export function DailyReviewView({
             {renderProgressPills()}
           </div>
           {model.openedAfterCutoffTrades.length > 0 ? (
-            <div>
-              <p className={styles.muted} style={{ margin: '0 0 8px' }}>
-                Trades opened after the latest completed U.S. session ({model.reviewDateShort})
-                become eligible for Daily Review after their session&apos;s 4:00 PM ET close:
-              </p>
-              <ul className={drStyles.tlist}>
-                {model.openedAfterCutoffTrades.map((t) => (
-                  <li key={t.tradeId}>
-                    <button
-                      type="button"
-                      className={drStyles.tlistBtn}
-                      onClick={() => onInspectTrade(t.tradeId)}
-                    >
-                      {t.symbol}
-                    </button>
-                    <span className={`${drStyles.chip} ${drStyles.chipQuiet}`}>
-                      Opened {t.entrySessionDateShort}
-                    </span>
-                    <span className={styles.muted}>Eligible after close</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            renderOpenedAfterCutoffBody()
           ) : (
             <p className={styles.muted} style={{ margin: 0 }}>
               Record an opening entry on a Planned Trade first, then return here after the close.
@@ -1262,6 +1269,17 @@ export function DailyReviewView({
         onOpenReplay={onOpenReplay}
         onOpenCloseReview={onOpenCloseReview}
       />
+
+      {!isEmptyReview && model.openedAfterCutoffTrades.length > 0 && (
+        <>
+          <h2 className={drStyles.grpTitle}>
+            Opened after {model.reviewDateShort} close ({model.openedAfterCutoffTrades.length})
+          </h2>
+          <section className={styles.card} aria-label="Trades opened after cutoff">
+            {renderOpenedAfterCutoffBody()}
+          </section>
+        </>
+      )}
     </section>
   );
 }

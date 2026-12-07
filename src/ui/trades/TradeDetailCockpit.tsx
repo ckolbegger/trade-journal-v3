@@ -1235,7 +1235,9 @@ export function TradeDetailCockpit({
                     <tbody>
                       {derived.openLots.map((lot) => (
                         <tr key={lot.executionId}>
-                          <td className={styles.muted}>{formatShortTimestamp(lot.economicTime)}</td>
+                          <td className={`${styles.muted} ${styles.nowrap}`}>
+                            {formatShortTimestamp(lot.economicTime)}
+                          </td>
                           <td className={styles.mono}>{lot.quantityDisplay}</td>
                           <td className={styles.mono}>{lot.fillPriceDisplay}</td>
                           <td className={styles.mono}>{lot.unconsumedOpeningFeeDisplay}</td>
@@ -1308,7 +1310,7 @@ export function TradeDetailCockpit({
                       <tbody>
                         {[...derived.lotMatches].reverse().map((m, idx) => (
                           <tr key={`${m.openingExecutionId}-${m.disposalExecutionId}-${idx}`}>
-                            <td className={styles.muted}>
+                            <td className={`${styles.muted} ${styles.nowrap}`}>
                               {formatShortTimestamp(m.disposedAtEconomicTime)}
                             </td>
                             <td className={styles.mono}>{m.matchedQuantityDisplay}</td>

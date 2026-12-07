@@ -275,7 +275,7 @@ export function OpenTradeReviewPanel({
                       <dl className={drStyles.kv}>
                         <dt>Entry</dt>
                         <dd>
-                          {trade.plannedQuantityDisplay} {unitShort} @ {trade.intendedEntryDisplay}
+                          {`${trade.plannedQuantityDisplay}\u00A0${unitShort}\u00A0@\u00A0${trade.intendedEntryDisplay}`}
                         </dd>
                         {contractLabel && (
                           <>

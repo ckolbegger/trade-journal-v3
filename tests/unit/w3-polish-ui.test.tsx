@@ -189,4 +189,116 @@ describe('W3-06: Prototype-parity UI polish', () => {
     expect(avgLabel.getAttribute('style')).toBeNull();
     expect(titleEl.className).toContain(cockpitStyles.trackTitleStaggerAbove);
   });
+
+  it('DailyReviewView renders Trades opened after cutoff and Tomorrow entry when reviewDate already has completed work', async () => {
+    const h = await createTestJournalHarness('2026-12-06T22:00:00.000Z');
+    const msft = await h.openLongStock({
+      symbol: 'MSFT',
+      qty: '10',
+      entry: '400.00',
+      stop: '380.00',
+      target: '440.00',
+      economicTime: '2026-12-03T15:00:00.000Z',
+    });
+    await h.marketData.save({
+      kind: 'SaveManualMark',
+      symbol: 'MSFT',
+      sessionDate: '2026-12-03',
+      price: '405.00',
+      intent: 'Initial',
+    });
+    await h.marketData.save({
+      kind: 'SaveManualMark',
+      symbol: 'MSFT',
+      sessionDate: '2026-12-04',
+      price: '410.00',
+      intent: 'Initial',
+    });
+    const revBeforeHold = await h.dailyReview.open('2026-12-04');
+    const holdRes = await h.dailyReview.save({
+      kind: 'SaveTradeAction',
+      tradeId: msft.tradeId,
+      reviewDate: '2026-12-04',
+      action: 'Hold',
+      expectedSnapshot: revBeforeHold.expectedSnapshot,
+    });
+    expect(holdRes.status).toBe('Saved');
+
+    const aapl = await h.openLongStock({
+      symbol: 'AAPL',
+      qty: '100',
+      entry: '180.00',
+      stop: '170.00',
+      target: '200.00',
+      economicTime: '2026-12-06T16:00:00.000Z',
+      deferReflection: true,
+    });
+
+    const onInspectTrade = vi.fn();
+    render(
+      <DailyReviewView
+        dailyReview={h.dailyReview}
+        marketData={h.marketData}
+        workflows={h.workflows}
+        journal={h.journal}
+        clock={h.clock}
+        refreshKey={0}
+        writable
+        onReviewMutated={vi.fn()}
+        onInspectTrade={onInspectTrade}
+        onOpenReplay={vi.fn()}
+        onDirtyChange={vi.fn()}
+      />,
+    );
+
+    await screen.findByText('Opened after Fri, Dec 4 close (1)');
+    const afterSection = screen.getByRole('region', { name: 'Trades opened after cutoff' });
+    const aaplBtn = within(afterSection).getByRole('button', { name: 'AAPL' });
+    expect(within(afterSection).getByText('Opened Sun, Dec 6')).toBeInTheDocument();
+    expect(within(afterSection).getByText('Eligible after close')).toBeInTheDocument();
+
+    fireEvent.click(aaplBtn);
+    expect(onInspectTrade).toHaveBeenCalledWith(aapl.tradeId);
+
+    const completeCard = screen.getByRole('region', { name: 'The day, complete' });
+    expect(within(completeCard).queryByText('Nothing waiting.')).not.toBeInTheDocument();
+    expect(
+      within(completeCard).getByText(
+        'AAPL (opened Sun, Dec 6) enters the next Review after close, with 1 deferred reflection due.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('DailyReviewView renders opened-after-cutoff trade once when reviewDate has no active work', async () => {
+    const h = await createTestJournalHarness('2026-11-13T16:00:00.000Z');
+    await h.openLongStock({
+      symbol: 'SAME',
+      entry: '100.00',
+      stop: '95.00',
+      target: '110.00',
+      economicTime: '2026-11-13T15:00:00.000Z',
+    });
+
+    render(
+      <DailyReviewView
+        dailyReview={h.dailyReview}
+        marketData={h.marketData}
+        workflows={h.workflows}
+        journal={h.journal}
+        clock={h.clock}
+        refreshKey={0}
+        writable
+        onReviewMutated={vi.fn()}
+        onInspectTrade={vi.fn()}
+        onOpenReplay={vi.fn()}
+        onDirtyChange={vi.fn()}
+      />,
+    );
+
+    await screen.findByText(/1 Open Trade entered after Thu, Nov 12 close/i);
+    expect(screen.getAllByRole('button', { name: 'SAME' })).toHaveLength(1);
+    expect(
+      screen.queryByRole('region', { name: 'Trades opened after cutoff' }),
+    ).not.toBeInTheDocument();
+  });
 });

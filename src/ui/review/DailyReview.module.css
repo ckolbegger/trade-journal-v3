@@ -56,6 +56,10 @@
   flex-wrap: wrap;
 }
 
+.afterCutoffIntro {
+  margin: 0 0 8px;
+}
+
 .tlist {
   list-style: none;
   margin: 12px 0 0;
@@ -192,13 +196,13 @@
 
 .thead {
   display: grid;
-  grid-template-columns: 60px minmax(0, auto) auto 1fr auto auto 130px auto;
-  gap: 10px;
+  grid-template-columns: minmax(48px, auto) minmax(0, auto) auto 1fr auto auto 130px auto;
+  gap: 8px;
   align-items: center;
   width: 100%;
   background: none;
   border: 0;
-  padding: 11px 18px;
+  padding: 11px 14px;
   text-align: left;
   cursor: pointer;
   border-radius: var(--radius-lg);
@@ -209,7 +213,7 @@
 }
 
 .tcardOpen .thead {
-  grid-template-columns: 60px minmax(0, auto) auto 1fr auto auto auto;
+  grid-template-columns: minmax(48px, auto) minmax(0, auto) auto 1fr auto auto auto;
 }
 
 .tcardOpen .theadMeter {

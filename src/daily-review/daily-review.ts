@@ -792,11 +792,18 @@ export function createDailyReview(options: {
 
         // Due Journal Debt: Outstanding debt due on or before reviewDate
         const tradeById = new Map(trades.map((t) => [t.id, t]));
-        const dueDebt: DailyReviewDebtItem[] = allDebt
-          .filter(
-            (d) =>
-              d.status === 'Outstanding' && isDebtDueOnDate(d, reviewDate, pcEconomicTimeById),
-          )
+        const dueDebtRaw: JournalDebtRecord[] = [];
+        // Non-Close-Review deferred reflections not yet due (Close Reviews use closedTrades below).
+        const upcomingPcrCountByTrade = new Map<string, number>();
+        for (const d of allDebt) {
+          if (d.status !== 'Outstanding') continue;
+          if (isDebtDueOnDate(d, reviewDate, pcEconomicTimeById)) {
+            dueDebtRaw.push(d);
+          } else if (d.entryTypeId !== CLOSE_REVIEW_TYPE_ID) {
+            upcomingPcrCountByTrade.set(d.tradeId, (upcomingPcrCountByTrade.get(d.tradeId) ?? 0) + 1);
+          }
+        }
+        const dueDebt: DailyReviewDebtItem[] = dueDebtRaw
           .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
           .map((debt) =>
             toDailyReviewDebtItem(
@@ -1152,6 +1159,30 @@ export function createDailyReview(options: {
         if (heldPastTarget.length > 0) {
           tomorrowItems.push(
             `You held ${heldPastTarget.join(', ')} past the Target, with no new line.`,
+          );
+        }
+        const formatDeferredReflectionPhrase = (count: number): string =>
+          `${count} deferred ${count === 1 ? 'reflection' : 'reflections'}`;
+        const afterCutoffTradeIds = new Set(openedAfterCutoffTrades.map((t) => t.tradeId));
+        for (const after of openedAfterCutoffTrades) {
+          const deferredCount = upcomingPcrCountByTrade.get(after.tradeId) ?? 0;
+          const prefix = `${after.symbol} (opened ${after.entrySessionDateShort}) enters the next Review after close`;
+          if (deferredCount > 0) {
+            tomorrowItems.push(`${prefix}, with ${formatDeferredReflectionPhrase(deferredCount)} due.`);
+          } else {
+            tomorrowItems.push(`${prefix}.`);
+          }
+        }
+        const remainingUpcomingPcrEntries = [...upcomingPcrCountByTrade.entries()]
+          .flatMap(([tradeId, deferredCount]) => {
+            if (afterCutoffTradeIds.has(tradeId)) return [];
+            const trade = tradeById.get(tradeId);
+            return trade ? [{ tradeId, symbol: trade.symbol, deferredCount }] : [];
+          })
+          .sort((a, b) => a.symbol.localeCompare(b.symbol) || a.tradeId.localeCompare(b.tradeId));
+        for (const { symbol, deferredCount } of remainingUpcomingPcrEntries) {
+          tomorrowItems.push(
+            `${symbol} has ${formatDeferredReflectionPhrase(deferredCount)} due in the next Review.`,
           );
         }
         if (tomorrowItems.length === 0) {

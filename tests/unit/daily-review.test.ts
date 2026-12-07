@@ -1835,4 +1835,94 @@ describe('D5 DailyReview coordinator seam', () => {
     });
     expect(policy.isResolvedForToday).toBe(true);
   });
+
+  it('surfaces post-cutoff opened trade with deferred reflection in tomorrowItems even when reviewDate already has open trades', async () => {
+    const h = await createTestJournalHarness('2026-11-19T16:00:00.000Z');
+    await h.openLongStock({
+      symbol: 'MSFT',
+      qty: '10',
+      entry: '400.00',
+      stop: '380.00',
+      target: '440.00',
+      economicTime: '2026-11-18T15:00:00.000Z',
+    });
+    await h.openLongStock({
+      symbol: 'AAPL',
+      qty: '100',
+      entry: '180.00',
+      stop: '170.00',
+      target: '200.00',
+      economicTime: '2026-11-19T15:00:00.000Z',
+      deferReflection: true,
+    });
+
+    const rev18 = await h.dailyReview.open('2026-11-18');
+    expect(rev18.openedAfterCutoffTrades.map((t) => t.symbol)).toEqual(['AAPL']);
+    expect(rev18.daySummary.tomorrowItems).toContain(
+      'AAPL (opened Thu, Nov 19) enters the next Review after close, with 1 deferred reflection due.',
+    );
+    expect(rev18.daySummary.tomorrowItems).not.toContain('Nothing waiting.');
+  });
+
+  it('surfaces post-cutoff opened trade without deferred reflection in tomorrowItems', async () => {
+    const h = await createTestJournalHarness('2026-11-19T16:00:00.000Z');
+    await h.openLongStock({
+      symbol: 'MSFT',
+      qty: '10',
+      entry: '400.00',
+      stop: '380.00',
+      target: '440.00',
+      economicTime: '2026-11-18T15:00:00.000Z',
+    });
+    await h.openLongStock({
+      symbol: 'NVDA',
+      qty: '10',
+      entry: '140.00',
+      stop: '130.00',
+      target: '160.00',
+      economicTime: '2026-11-19T15:00:00.000Z',
+      deferReflection: false,
+    });
+
+    const rev18 = await h.dailyReview.open('2026-11-18');
+    expect(rev18.daySummary.tomorrowItems).toContain(
+      'NVDA (opened Thu, Nov 19) enters the next Review after close.',
+    );
+    expect(rev18.daySummary.tomorrowItems).not.toContain('Nothing waiting.');
+  });
+
+  it('surfaces upcoming deferred reflection on an already-open trade in tomorrowItems', async () => {
+    const h = await createTestJournalHarness('2026-11-19T16:00:00.000Z');
+    const msft = await h.openLongStock({
+      symbol: 'MSFT',
+      qty: '10',
+      entry: '400.00',
+      stop: '380.00',
+      target: '440.00',
+      economicTime: '2026-11-18T15:00:00.000Z',
+    });
+    const addRes = await h.workflows.recordPositionChange({
+      tradeId: msft.tradeId,
+      expectedFactRevision: msft.factRevision,
+      economicTime: '2026-11-19T15:00:00.000Z',
+      executions: [
+        {
+          side: 'Buy',
+          quantity: '5',
+          fillPrice: '405.00',
+          fee: '0.00',
+          plannedLegIntent: 'ExplicitlyUnplanned',
+        },
+      ],
+      reflection: { kind: 'Defer' },
+    });
+    expect(addRes.status).toBe('Recorded');
+
+    const rev18 = await h.dailyReview.open('2026-11-18');
+    expect(rev18.dueDebt).toHaveLength(0);
+    expect(rev18.daySummary.tomorrowItems).toContain(
+      'MSFT has 1 deferred reflection due in the next Review.',
+    );
+    expect(rev18.daySummary.tomorrowItems).not.toContain('Nothing waiting.');
+  });
 });
