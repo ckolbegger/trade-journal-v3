@@ -46,12 +46,34 @@
 
 ## 4. Ordered Tasks
 
-- [ ] `W3-01` Write Wave 3 task breakdown, 5-bucket test matrix, and pruning audit (`docs/d10r-wave3-task-breakdown.md`)
-- [ ] `W3-02` Bound `TradeRecord` review loading (`loadDailyReviewTradesInTx` + `loadOpenTradesAtCutoffInTx`) and optimize `MarketData.recover` snapshot reuse
-- [ ] `W3-03` Unify `DailyReview` open/save policy (`review-policy.ts`), embed `activeCloseReasons` + `progress`, return post-commit `view` on `save()`, enforce A1 closed-trade bound, and prune `getTrade` / `getDebt`
-- [ ] `W3-04` Unify `(symbol, sessionDate)` Marks grid state (`markCellKey` + `checkMarkBatchSanity`) and decompose `DailyReviewView.tsx` into cohesive panels
-- [ ] `W3-05` Share `resolveExecutionEconomicIso` & reflection fields, embed `activeCloseReasons` in `TradeDetailCockpitViewModel`, and implement active-tab refresh gating in `App.tsx`
-- [ ] `W3-06` Resolve all 5 pre-existing Wave 2 Browser Critic prototype-parity UI polish items
-- [ ] `W3-07` Wave 3 branch coverage audit, full static/build/Vitest/Playwright E2E verification
-- [ ] `W3-08` Independent Browser Critic gate for Wave 3 against `http://localhost:5183`
-- [ ] `W3-09` Update `docs/d10r-wave3-task-breakdown.md` checklist & verification summary, commit docs, and hand back for final Wave 3 / D10R sign-off
+- [x] `W3-01` Write Wave 3 task breakdown, 5-bucket test matrix, and pruning audit (`docs/d10r-wave3-task-breakdown.md`) — `e2661dbd`
+- [x] `W3-02` Bound `TradeRecord` review loading (`loadDailyReviewTradesInTx` + `loadOpenTradesAtCutoffInTx`) and optimize `MarketData.recover` snapshot reuse — `0f604e45`
+- [x] `W3-03` Unify `DailyReview` open/save policy (`review-policy.ts`), embed `activeCloseReasons` + `progress`, return post-commit `view` on `save()`, enforce A1 closed-trade bound, and prune `getTrade` / `getDebt` — `26eeece2`
+- [x] `W3-04` Unify `(symbol, sessionDate)` Marks grid state (`markCellKey` + `checkMarkBatchSanity`) and decompose `DailyReviewView.tsx` into cohesive panels — `418d3fa7` *(under capped max-2-pass `ocr delegate` + `claude -p` policy `110b0ae2`)*
+- [x] `W3-05` Reuse `src/market-data/session-calendar.ts:resolveExecutionEconomicIso` & share `PositionChangeReflectionFields.tsx`, embed `activeCloseReasons` in `TradeDetailCockpitViewModel`, and implement active-tab refresh gating in `App.tsx` — `2bd78e2d`
+- [x] `W3-06` Resolve all 5 pre-existing Wave 2 Browser Critic prototype-parity UI polish items (plus single nullable `openedAfterCutoffDateShort: string | null`) — `71ecda7e`
+- [x] `W3-07` Wave 3 branch coverage audit, full static/build/Vitest/Playwright E2E verification *(verified clean after `71ecda7e`, no code edits needed; re-verified after `W3-08` fixes)*
+- [x] `W3-08` Independent Browser Critic gate (desktop `1280x800` & mobile `390x844`), follow-up after-cutoff Review visibility & spacing fixes (`b2480dae`), Browser Critic re-check PASS, and production preview active on `http://localhost:5181/`
+- [x] `W3-09` Update `docs/d10r-wave3-task-breakdown.md` checklist & verification summary, commit docs locally, and report final Wave 3 / D10R completion *(awaiting user sign-off before push/tag)*
+
+---
+
+## 5. Verification Summary
+
+### Implementation Notes vs. Original Breakdown
+- **`W3-05` `resolveExecutionEconomicIso` reuse:** `src/market-data/session-calendar.ts` already exported `resolveExecutionEconomicIso`, so `src/ui/trades/RecordEntryPanel.tsx` reused it directly (with `latestExecutionIso` + `max={initialDate}`) alongside `RecordExitPanel.tsx` instead of duplicating a new `src/ui/trades/execution-time.ts` module.
+- **`W3-06` `openedAfterCutoffDateShort` representation:** Modeled as a single nullable `openedAfterCutoffDateShort: string | null` on `TradeDetailCockpitViewModel` (`src/trade-views/trade-views.ts`) so invalid boolean/date combinations cannot be represented.
+- **`W3-08` Browser Critic follow-up (`b2480dae`):** Initial Browser Critic check caught `openedAfterCutoffTrades` not appearing on `Review` when `reviewDate` already had active/completed work (`Tomorrow: Nothing waiting.`), line wrapping between `@` and `$400.00` in `Plan` `dl.kv`, collapsed `Long 10 shares` header truncation, and mobile lot timestamp wrapping. Added upcoming deferred-reflection / after-cutoff entries in `daySummary.tomorrowItems` (`src/daily-review/daily-review.ts`), reused `renderOpenedAfterCutoffBody()` for the `Trades opened after cutoff` card (`src/ui/review/DailyReviewView.tsx`), and applied `.nowrap` / `.thead` spacing polish.
+- **Pre-commit OCR cadence (`110b0ae2`):** From `W3-04` onward, pre-commit reviews used `.agents/skills/ocr-review/SKILL.md` (`ocr delegate` + `claude -p`, stored under `.ocr/<tag>/`) with a hard cap of **2 passes max per commit**.
+
+### Verified Final Gates (after `b2480dae`)
+- **Typecheck (`./node_modules/.bin/tsc --noEmit`):** `0` errors
+- **Lint (`./node_modules/.bin/eslint . --max-warnings=0`):** `0` warnings, `0` errors
+- **Production Build (`./node_modules/.bin/vite build`):** clean in `141ms` (`dist/index.html` 0.57 kB, `dist/assets/main-CmPrnXui.css` 34.51 kB, `dist/sw.js` 4.68 kB, `dist/assets/main-DOyYkDrB.js` 696.00 kB)
+- **Vitest (`./node_modules/.bin/vitest run` & `--coverage`):** `57/57` test files, `639/639` tests passing (`82.83%` Stmts / `77.47%` Branch / `78.97%` Funcs / `83.61%` Lines across `All files`; `daily-review.ts` 94.84%, `review-policy.ts` 90.40%, `market-data.ts` 94.36%, `mark-sanity.ts` 99.03%, `trade-record.ts` 97.97%, `trade-views.ts` 96.02%, `evaluate.ts` 96.77%, `format-labels.ts` 100%, `useActivationGatedLoad.ts` 100%, `PriceTrack.tsx` 100%, `price-track-geometry.ts` 100%)
+- **Playwright E2E (`./node_modules/.bin/playwright test`):** `12/12` specs passing (`10.0s`, including axe WCAG AA checks, cold-restart IndexedDB reconstruction, mobile viewports, and SW integrity tamper tests)
+- **Independent Browser Critic Re-check (`02f6df89-4028-41e5-a5ee-3e89e032f3e0` on `http://localhost:5183`, `rel-87e658f931923091`, Schema `v9`):**
+  - `0` console errors, `0` page errors across desktop (`1280x800`) and mobile (`390x844`).
+  - Verified live release upgrade activation (`Reload to Activate Update`), warm paper/ink tokens (`#f7f3ea`, `#fff`, `#1c1b19`, `#55524b`, `#d9d3c5`), `Accounts` `.wideInput` widths, Cockpit `Today`/`Position (1)`/`Journal (2)` humanized labels and omitted redundant rail prefixes, `MSFT` Review + Corridor `Replay` parity, single-line `10 sh @ $400.00`, non-truncated `Long 10 shares`, post-cutoff `AAPL` (`Sun, Dec 6`) visibility in both `Tomorrow` and `Opened after Fri, Dec 4 close (2)`, single-line 5-button mobile bottom nav, zero mobile page-level horizontal overflow, and `nowrap` `Open lot` timestamp inside horizontal scroll table.
+  - *Environment note:* First-run empty-workspace timezone init and `!hasReviewWork` neutral Review step pills could not be re-observed on the persistent `5183` browser profile (`webview_browser` forbids clearing IndexedDB); both paths are directly verified by the fresh-context Playwright E2E suite (`12/12`) and `tests/unit/w3-polish-ui.test.tsx`.
+- **Preview Server:** `./node_modules/.bin/vite preview --port 5181 --strictPort` left running at `http://localhost:5181/`.
