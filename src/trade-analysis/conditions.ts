@@ -3,11 +3,14 @@ import {
   cmp,
   div,
   ExactNumber,
+  formatQuantityString,
   fromInteger,
   isNegative,
   isPositive,
   mul,
   sub,
+  toDecimalString,
+  toMoneyString,
   type Rational,
   type SerializedRational,
 } from '../shared/exact-number';
@@ -17,6 +20,7 @@ import {
   type OptionContractSpec,
   type PlanConditionRecord,
   type PositionSide,
+  type StructureCashflow,
   type TradeInstrumentKind,
 } from '../shared/instrument';
 
@@ -265,5 +269,182 @@ export function assessExitPlanConformance(params: {
     matchesLine,
     followsPlan: matchesLine !== null && messages.length === 0,
     messages,
+  };
+}
+
+export function computeRemainingQuantityDisplay(
+  plannedQuantity: SerializedRational,
+  servedQuantity?: Rational | null,
+): string {
+  const rem = sub(ExactNumber.fromJSON(plannedQuantity), servedQuantity ?? fromInteger(0));
+  return isPositive(rem) ? formatQuantityString(rem) : '0';
+}
+
+export interface MultiLegFillPreviewRow {
+  readonly side: 'Buy' | 'Sell';
+  readonly quantityRaw: string;
+  readonly fillPriceRaw: string;
+}
+
+export interface MultiLegNetFillPreview {
+  readonly activeCount: number;
+  readonly balancedQuantityRaw: string | null;
+  readonly netPriceRaw: string | null;
+  readonly label: string | null;
+  readonly displayText: string | null;
+}
+
+export function previewMultiLegNetFill(params: {
+  readonly rows: readonly MultiLegFillPreviewRow[];
+  readonly structureCashflow: StructureCashflow;
+  readonly isClosing?: boolean;
+}): MultiLegNetFillPreview {
+  let activeCount = 0;
+  let buyQty = fromInteger(0);
+  let buyNotional = fromInteger(0);
+  let sellQty = fromInteger(0);
+  let sellNotional = fromInteger(0);
+
+  for (const row of params.rows) {
+    const qtyStr = row.quantityRaw.trim();
+    if (!qtyStr) continue;
+    const qty = ExactNumber.tryFromDecimalString(qtyStr);
+    if (!qty || !isPositive(qty)) continue;
+    activeCount += 1;
+
+    const priceStr = row.fillPriceRaw.trim();
+    const price = priceStr ? ExactNumber.tryFromDecimalString(priceStr) : null;
+    if (!price || isNegative(price)) {
+      return {
+        activeCount,
+        balancedQuantityRaw: null,
+        netPriceRaw: null,
+        label: null,
+        displayText: null,
+      };
+    }
+    const rowNotional = mul(qty, price);
+    if (row.side === 'Buy') {
+      buyQty = add(buyQty, qty);
+      buyNotional = add(buyNotional, rowNotional);
+    } else {
+      sellQty = add(sellQty, qty);
+      sellNotional = add(sellNotional, rowNotional);
+    }
+  }
+
+  if (activeCount === 0 || !isPositive(buyQty) || !isPositive(sellQty) || cmp(buyQty, sellQty) !== 0) {
+    return {
+      activeCount,
+      balancedQuantityRaw: null,
+      netPriceRaw: null,
+      label: null,
+      displayText: null,
+    };
+  }
+
+  const netBuyMinusSell = div(sub(buyNotional, sellNotional), buyQty);
+  const netAbs = isNegative(netBuyMinusSell)
+    ? sub(fromInteger(0), netBuyMinusSell)
+    : netBuyMinusSell;
+  const isNetDebit = isPositive(netBuyMinusSell);
+  const label = isNetDebit ? 'Net Debit' : 'Net Credit';
+  const netMoney = toMoneyString(netAbs);
+
+  // Align quoted Spread price with Credit cost-to-close / Debit value when closing a vertical spread.
+  let triggerQuote: Rational;
+  if (params.isClosing) {
+    triggerQuote =
+      params.structureCashflow === 'Credit'
+        ? netBuyMinusSell
+        : sub(fromInteger(0), netBuyMinusSell);
+  } else {
+    triggerQuote =
+      params.structureCashflow === 'Credit'
+        ? sub(fromInteger(0), netBuyMinusSell)
+        : netBuyMinusSell;
+  }
+
+  return {
+    activeCount,
+    balancedQuantityRaw: formatQuantityString(buyQty),
+    netPriceRaw: isNegative(triggerQuote) ? null : toDecimalString(triggerQuote, 4),
+    label,
+    displayText: `${label}: ${netMoney}`,
+  };
+}
+
+export function filterActiveMultiLegRows<T extends { readonly quantity: string }>(
+  rows: readonly T[],
+): T[] {
+  return rows.filter((row) => {
+    const trimmed = row.quantity.trim();
+    if (!trimmed) return false;
+    const parsed = ExactNumber.tryFromDecimalString(trimmed);
+    return !(parsed && !isPositive(parsed));
+  });
+}
+
+export function assessMultiLegExitConformance(params: {
+  readonly openLegs: readonly {
+    readonly openQuantity: Rational;
+  }[];
+  readonly enteredQuantitiesRaw: readonly string[];
+  readonly rows: readonly MultiLegFillPreviewRow[];
+  readonly structureCashflow: StructureCashflow;
+  readonly matchedSpreadQuantityDisplay: string;
+  readonly conditions?: readonly PlanConditionRecord[];
+}): ExitPlanConformanceResult & { readonly netPreview: MultiLegNetFillPreview } {
+  const netPreview = previewMultiLegNetFill({
+    rows: params.rows,
+    structureCashflow: params.structureCashflow,
+    isClosing: true,
+  });
+
+  let isClosingAll = params.openLegs.length > 0;
+  let hasAnyEntered = false;
+  for (let i = 0; i < params.openLegs.length; i += 1) {
+    const leg = params.openLegs[i]!;
+    const raw = (params.enteredQuantitiesRaw[i] ?? '').trim();
+    const parsed = raw ? ExactNumber.tryFromDecimalString(raw) : null;
+    if (parsed && isPositive(parsed)) {
+      hasAnyEntered = true;
+    }
+    if (!parsed || !isPositive(parsed) || cmp(parsed, leg.openQuantity) !== 0) {
+      isClosingAll = false;
+    }
+  }
+
+  if (isClosingAll && netPreview.balancedQuantityRaw && netPreview.netPriceRaw) {
+    const base = assessExitPlanConformance({
+      instrumentKind: 'Option',
+      positionSide: params.structureCashflow === 'Credit' ? 'Short' : 'Long',
+      closingSide: params.structureCashflow === 'Credit' ? 'Buy' : 'Sell',
+      isMultiLeg: true,
+      quantityRaw: netPreview.balancedQuantityRaw,
+      fillPriceRaw: netPreview.netPriceRaw,
+      openSharesDisplay: params.matchedSpreadQuantityDisplay,
+      conditions: params.conditions,
+    });
+    return {
+      ...base,
+      isClosingAll: true,
+      netPreview,
+    };
+  }
+
+  const messages: string[] = [];
+  if (!isClosingAll && hasAnyEntered) {
+    messages.push(
+      "The Plan's exit closes all open spread legs together. This leaves open exposure remaining.",
+    );
+  }
+  return {
+    isClosingAll,
+    isPartial: !isClosingAll && hasAnyEntered,
+    matchesLine: null,
+    followsPlan: false,
+    messages,
+    netPreview,
   };
 }

@@ -21,13 +21,24 @@ import {
   toMoneyString,
   type Rational,
 } from '../../shared/exact-number';
-import type {
-  PlanConditionRecord,
-  PositionSide,
-  TradeInstrumentKind,
+import {
+  formatOptionContractLabel,
+  type OptionContractSpec,
+  type PlanConditionRecord,
+  type PositionSide,
+  type StructureCashflow,
+  type TradeInstrumentKind,
 } from '../../shared/instrument';
-import { assessExitPlanConformance } from '../../trade-analysis/conditions';
-import type { TradeWorkflows } from '../../trade-workflows/trade-workflows';
+import {
+  assessExitPlanConformance,
+  assessMultiLegExitConformance,
+  filterActiveMultiLegRows,
+} from '../../trade-analysis/conditions';
+import type { DerivedLegState } from '../../trade-analysis/derive';
+import type {
+  OpeningExecutionInput,
+  TradeWorkflows,
+} from '../../trade-workflows/trade-workflows';
 import styles from '../shell/AppShell.module.css';
 import cockpitStyles from './Cockpit.module.css';
 import {
@@ -36,6 +47,21 @@ import {
   type PositionChangeDisposition,
 } from './PositionChangeReflectionFields';
 
+interface MultiLegExitRowDraft {
+  readonly legKey: string;
+  readonly plannedLegId?: string;
+  readonly optionContract: OptionContractSpec;
+  readonly openQuantity: Rational;
+  readonly openQuantityDisplay: string;
+  readonly closingSide: 'Buy' | 'Sell';
+  readonly actionLabel: string;
+  readonly contractLabel: string;
+  readonly quantity: string;
+  readonly fillPrice: string;
+  readonly fee: string;
+  readonly plannedLegIntent: PlannedLegIntent;
+}
+
 export interface RecordExitPanelProps {
   readonly tradeId: string;
   readonly symbol: string;
@@ -43,6 +69,10 @@ export interface RecordExitPanelProps {
   readonly positionSide?: PositionSide;
   readonly closingSide?: 'Buy' | 'Sell';
   readonly contractLabel?: string | null;
+  readonly isMultiLeg?: boolean;
+  readonly structureCashflow?: StructureCashflow | null;
+  readonly openLegs?: readonly DerivedLegState[];
+  readonly matchedSpreadQuantityDisplay?: string;
   readonly conditions?: readonly PlanConditionRecord[];
   readonly expectedFactRevision: number;
   readonly openSharesDisplay: string;
@@ -68,6 +98,25 @@ export interface RecordExitPanelProps {
   readonly onDirtyChange?: (dirty: boolean) => void;
 }
 
+function buildInitialMultiExitRows(openLegs: readonly DerivedLegState[]): MultiLegExitRowDraft[] {
+  return openLegs
+    .filter((leg) => leg.openQuantity.num > 0n)
+    .map((leg) => ({
+      legKey: leg.legKey,
+      ...(leg.plannedLegId ? { plannedLegId: leg.plannedLegId } : {}),
+      optionContract: leg.optionContract,
+      openQuantity: leg.openQuantity,
+      openQuantityDisplay: leg.openQuantityDisplay,
+      closingSide: leg.positionSide === 'Short' ? 'Buy' : 'Sell',
+      actionLabel: leg.positionSide === 'Short' ? 'Buy to close' : 'Sell to close',
+      contractLabel: formatOptionContractLabel(leg.optionContract),
+      quantity: leg.openQuantityDisplay,
+      fillPrice: '',
+      fee: '0.00',
+      plannedLegIntent: 'PlannedLeg',
+    }));
+}
+
 export function RecordExitPanel({
   tradeId,
   symbol,
@@ -75,6 +124,10 @@ export function RecordExitPanel({
   positionSide = 'Long',
   closingSide = 'Sell',
   contractLabel = null,
+  isMultiLeg = false,
+  structureCashflow = null,
+  openLegs = [],
+  matchedSpreadQuantityDisplay = '0',
   conditions = [],
   expectedFactRevision,
   openSharesDisplay,
@@ -104,6 +157,9 @@ export function RecordExitPanel({
   const [fillPrice, setFillPrice] = useState<string>('');
   const [fee, setFee] = useState<string>('0.00');
   const [plannedLegIntent, setPlannedLegIntent] = useState<PlannedLegIntent>('PlannedLeg');
+  const [multiExitRows, setMultiExitRows] = useState<readonly MultiLegExitRowDraft[]>(() =>
+    isMultiLeg ? buildInitialMultiExitRows(openLegs) : [],
+  );
   const [closeReasonId, setCloseReasonId] = useState<string>('');
   const [disposition, setDisposition] = useState<PositionChangeDisposition>(
     initialNote.trim() ? 'Complete' : 'Defer',
@@ -148,43 +204,86 @@ export function RecordExitPanel({
 
   useEffect(() => {
     if (!onDirtyChange) return;
-    const edited =
-      quantity !== openSharesDisplay ||
-      fillPrice.trim().length > 0 ||
-      fee !== '0.00' ||
-      closeReasonId !== '' ||
-      note.trim() !== initialNote.trim() ||
-      declineReason.trim().length > 0;
-    onDirtyChange(edited);
+    const multiEdited =
+      isMultiLeg &&
+      (multiExitRows.some(
+        (r) =>
+          r.quantity !== r.openQuantityDisplay ||
+          r.fillPrice.trim().length > 0 ||
+          r.fee !== '0.00',
+      ) ||
+        closeReasonId !== '' ||
+        note.trim() !== initialNote.trim() ||
+        declineReason.trim().length > 0);
+    const singleEdited =
+      !isMultiLeg &&
+      (quantity !== openSharesDisplay ||
+        fillPrice.trim().length > 0 ||
+        fee !== '0.00' ||
+        closeReasonId !== '' ||
+        note.trim() !== initialNote.trim() ||
+        declineReason.trim().length > 0);
+    onDirtyChange(multiEdited || singleEdited);
     return () => onDirtyChange(false);
-  }, [quantity, openSharesDisplay, fillPrice, fee, closeReasonId, note, initialNote, declineReason, onDirtyChange]);
+  }, [
+    isMultiLeg,
+    multiExitRows,
+    quantity,
+    openSharesDisplay,
+    fillPrice,
+    fee,
+    closeReasonId,
+    note,
+    initialNote,
+    declineReason,
+    onDirtyChange,
+  ]);
+
+  const updateMultiExitRow = (idx: number, patch: Partial<MultiLegExitRowDraft>) => {
+    setMultiExitRows((prev) => prev.map((row, i) => (i === idx ? { ...row, ...patch } : row)));
+  };
 
   const isOption = instrumentKind === 'Option';
   const unitPlural = isOption ? 'contracts' : 'shares';
-  const {
-    isClosingAll,
-    matchesLine,
-    followsPlan,
-    messages: planCheckMessages,
-  } = assessExitPlanConformance({
-    instrumentKind,
-    positionSide,
-    closingSide,
-    quantityRaw: quantity,
-    fillPriceRaw: fillPrice,
-    openShares,
-    openSharesDisplay,
-    stopPrice,
-    targetPrice,
-    conditions,
-  });
+  const multiConformance = isMultiLeg
+    ? assessMultiLegExitConformance({
+        openLegs: multiExitRows,
+        enteredQuantitiesRaw: multiExitRows.map((r) => r.quantity),
+        rows: multiExitRows.map((r) => ({
+          side: r.closingSide,
+          quantityRaw: r.quantity,
+          fillPriceRaw: r.fillPrice,
+        })),
+        structureCashflow: structureCashflow ?? 'Debit',
+        matchedSpreadQuantityDisplay,
+        conditions,
+      })
+    : null;
+  const conformance =
+    multiConformance ??
+    assessExitPlanConformance({
+      instrumentKind,
+      positionSide,
+      closingSide,
+      isMultiLeg: false,
+      quantityRaw: quantity,
+      fillPriceRaw: fillPrice,
+      openShares,
+      openSharesDisplay,
+      stopPrice,
+      targetPrice,
+      conditions,
+    });
+  const { isClosingAll, matchesLine, followsPlan, messages: planCheckMessages } = conformance;
+  const multiNetPreview = multiConformance?.netPreview ?? null;
 
   function renderPlanCheckStatus() {
     if (followsPlan && matchesLine) {
       return (
         <p style={{ margin: 0 }}>
           <strong className={cockpitStyles.up}>Follows the Plan:</strong> all{' '}
-          {openSharesDisplay} {unitPlural}, at the {matchesLine}.
+          {isMultiLeg ? `${matchedSpreadQuantityDisplay} spreads` : `${openSharesDisplay} ${unitPlural}`},
+          at the {matchesLine}.
         </p>
       );
     }
@@ -235,6 +334,35 @@ export function RecordExitPanel({
     }
     const reflection = reflectionRes.reflection;
 
+    let executionPayload: OpeningExecutionInput[];
+
+    if (isMultiLeg) {
+      const activeRows = filterActiveMultiLegRows(multiExitRows);
+      if (activeRows.length === 0) {
+        setErrors(['Enter a positive contract quantity on at least one open leg.']);
+        return;
+      }
+      executionPayload = activeRows.map((row) => ({
+        ...(row.plannedLegId ? { plannedLegId: row.plannedLegId } : {}),
+        side: row.closingSide,
+        quantity: row.quantity.trim(),
+        fillPrice: row.fillPrice.trim(),
+        fee: row.fee.trim() || '0.00',
+        plannedLegIntent: row.plannedLegIntent,
+        optionContract: row.optionContract,
+      }));
+    } else {
+      executionPayload = [
+        {
+          side: closingSide,
+          quantity: quantity.trim(),
+          fillPrice: fillPrice.trim(),
+          fee: fee.trim() || '0.00',
+          plannedLegIntent,
+        },
+      ];
+    }
+
     setSubmitting(true);
     const economicTime = resolveExecutionEconomicIso(
       executionDate,
@@ -247,15 +375,7 @@ export function RecordExitPanel({
         tradeId,
         expectedFactRevision,
         economicTime,
-        executions: [
-          {
-            side: closingSide,
-            quantity: quantity.trim(),
-            fillPrice: fillPrice.trim(),
-            fee: fee.trim() || '0.00',
-            plannedLegIntent,
-          },
-        ],
+        executions: executionPayload,
         closeReasonId: isClosingAll ? closeReasonId : undefined,
         reflection,
       });
@@ -281,6 +401,13 @@ export function RecordExitPanel({
     }
   };
 
+  const singleClosingAction = isOption
+    ? `, ${positionSide === 'Short' ? 'Buy to close' : 'Sell to close'}`
+    : '';
+  const exitHeadingText = isMultiLeg
+    ? `Record Exit — ${contractLabel ?? symbol} (${matchedSpreadQuantityDisplay} balanced spreads open)`
+    : `Record Exit — ${contractLabel ?? symbol} (${openSharesDisplay} ${unitPlural} open${singleClosingAction})`;
+
   return (
     <section
       className={styles.card}
@@ -293,8 +420,7 @@ export function RecordExitPanel({
           className={styles.cardTitle}
           style={{ margin: 0 }}
         >
-          Record Exit — {contractLabel ?? symbol} ({openSharesDisplay} {unitPlural} open
-          {isOption ? `, ${positionSide === 'Short' ? 'Buy to close' : 'Sell to close'}` : ''})
+          {exitHeadingText}
         </h2>
         <button type="button" className={styles.btnSecondary} onClick={onCancel}>
           Cancel
@@ -328,76 +454,80 @@ export function RecordExitPanel({
             />
           </div>
 
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor={`exit-qty-${tradeId}`}>
-              {isOption
-                ? closingSide === 'Buy'
-                  ? 'Contracts to Buy'
-                  : 'Contracts to Sell'
-                : 'Shares to Sell'}
-            </label>
-            <input
-              id={`exit-qty-${tradeId}`}
-              className={styles.input}
-              type="text"
-              inputMode="decimal"
-              value={quantity}
-              disabled={!writable}
-              onChange={(e) => {
-                setQuantityEdited(true);
-                setQuantity(e.target.value);
-              }}
-            />
-          </div>
+          {!isMultiLeg && (
+            <>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor={`exit-qty-${tradeId}`}>
+                  {isOption
+                    ? closingSide === 'Buy'
+                      ? 'Contracts to Buy'
+                      : 'Contracts to Sell'
+                    : 'Shares to Sell'}
+                </label>
+                <input
+                  id={`exit-qty-${tradeId}`}
+                  className={styles.input}
+                  type="text"
+                  inputMode="decimal"
+                  value={quantity}
+                  disabled={!writable}
+                  onChange={(e) => {
+                    setQuantityEdited(true);
+                    setQuantity(e.target.value);
+                  }}
+                />
+              </div>
 
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor={`exit-price-${tradeId}`}>
-              Fill Price ($)
-            </label>
-            <input
-              id={`exit-price-${tradeId}`}
-              className={styles.input}
-              type="text"
-              inputMode="decimal"
-              placeholder={
-                targetPrice ? toDecimalString(targetPrice, 2) : 'e.g. 112.00'
-              }
-              value={fillPrice}
-              disabled={!writable}
-              onChange={(e) => setFillPrice(e.target.value)}
-            />
-          </div>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor={`exit-price-${tradeId}`}>
+                  Fill Price ($)
+                </label>
+                <input
+                  id={`exit-price-${tradeId}`}
+                  className={styles.input}
+                  type="text"
+                  inputMode="decimal"
+                  placeholder={
+                    targetPrice ? toDecimalString(targetPrice, 2) : 'e.g. 112.00'
+                  }
+                  value={fillPrice}
+                  disabled={!writable}
+                  onChange={(e) => setFillPrice(e.target.value)}
+                />
+              </div>
 
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor={`exit-fee-${tradeId}`}>
-              Fee ($)
-            </label>
-            <input
-              id={`exit-fee-${tradeId}`}
-              className={styles.input}
-              type="text"
-              inputMode="decimal"
-              value={fee}
-              disabled={!writable}
-              onChange={(e) => setFee(e.target.value)}
-            />
-          </div>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor={`exit-fee-${tradeId}`}>
+                  Fee ($)
+                </label>
+                <input
+                  id={`exit-fee-${tradeId}`}
+                  className={styles.input}
+                  type="text"
+                  inputMode="decimal"
+                  value={fee}
+                  disabled={!writable}
+                  onChange={(e) => setFee(e.target.value)}
+                />
+              </div>
 
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor={`exit-intent-${tradeId}`}>
-              Planned-Leg Intent
-            </label>
-            <select
-              id={`exit-intent-${tradeId}`}
-              className={styles.select}
-              value={plannedLegIntent}
-              disabled={!writable}
-              onChange={(e) => setPlannedLegIntent(e.target.value as PlannedLegIntent)}
-            >
-              <option value="PlannedLeg">Serves Planned Leg</option>
-              <option value="ExplicitlyUnplanned">Explicitly Unplanned</option>
-            </select>
-          </div>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor={`exit-intent-${tradeId}`}>
+                  Planned-Leg Intent
+                </label>
+                <select
+                  id={`exit-intent-${tradeId}`}
+                  className={styles.select}
+                  value={plannedLegIntent}
+                  disabled={!writable}
+                  onChange={(e) => setPlannedLegIntent(e.target.value as PlannedLegIntent)}
+                >
+                  <option value="PlannedLeg">Serves Planned Leg</option>
+                  <option value="ExplicitlyUnplanned">Explicitly Unplanned</option>
+                </select>
+              </div>
+            </>
+          )}
 
           {isClosingAll && (
             <div className={styles.field}>
@@ -421,6 +551,93 @@ export function RecordExitPanel({
             </div>
           )}
         </div>
+
+        {isMultiLeg && (
+          <>
+            {multiExitRows.map((row, idx) => {
+              const rowId = `multi-exit-${tradeId}-${idx}`;
+              return (
+                <fieldset
+                  key={row.legKey}
+                  className={cockpitStyles.reflectionFieldset}
+                  style={{ marginBottom: 12 }}
+                >
+                  <legend className={styles.label}>
+                    {row.actionLabel} — {row.contractLabel} ({row.openQuantityDisplay} open)
+                  </legend>
+                  <div className={cockpitStyles.formGrid}>
+                    <div className={styles.field}>
+                      <label className={styles.label} htmlFor={`${rowId}-qty`}>
+                        Contracts
+                      </label>
+                      <input
+                        id={`${rowId}-qty`}
+                        className={styles.input}
+                        type="text"
+                        inputMode="decimal"
+                        value={row.quantity}
+                        disabled={!writable}
+                        onChange={(e) => updateMultiExitRow(idx, { quantity: e.target.value })}
+                      />
+                    </div>
+                    <div className={styles.field}>
+                      <label className={styles.label} htmlFor={`${rowId}-price`}>
+                        Fill Price ($)
+                      </label>
+                      <input
+                        id={`${rowId}-price`}
+                        className={styles.input}
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        value={row.fillPrice}
+                        disabled={!writable}
+                        onChange={(e) => updateMultiExitRow(idx, { fillPrice: e.target.value })}
+                      />
+                    </div>
+                    <div className={styles.field}>
+                      <label className={styles.label} htmlFor={`${rowId}-fee`}>
+                        Fee ($)
+                      </label>
+                      <input
+                        id={`${rowId}-fee`}
+                        className={styles.input}
+                        type="text"
+                        inputMode="decimal"
+                        value={row.fee}
+                        disabled={!writable}
+                        onChange={(e) => updateMultiExitRow(idx, { fee: e.target.value })}
+                      />
+                    </div>
+                    <div className={styles.field}>
+                      <label className={styles.label} htmlFor={`${rowId}-intent`}>
+                        Planned-Leg Intent
+                      </label>
+                      <select
+                        id={`${rowId}-intent`}
+                        className={styles.select}
+                        value={row.plannedLegIntent}
+                        disabled={!writable}
+                        onChange={(e) =>
+                          updateMultiExitRow(idx, {
+                            plannedLegIntent: e.target.value as PlannedLegIntent,
+                          })
+                        }
+                      >
+                        <option value="PlannedLeg">Serves Planned Leg</option>
+                        <option value="ExplicitlyUnplanned">Explicitly Unplanned</option>
+                      </select>
+                    </div>
+                  </div>
+                </fieldset>
+              );
+            })}
+            <div className={styles.mono} style={{ marginBottom: 12 }} data-testid="exit-net-spread-preview">
+              {multiNetPreview?.displayText ??
+                `Balanced core open: ${matchedSpreadQuantityDisplay} spreads`}
+            </div>
+          </>
+        )}
 
         {/* Against the Plan conformance box */}
         <div className={cockpitStyles.planCheckBox}>
