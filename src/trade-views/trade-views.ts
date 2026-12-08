@@ -25,6 +25,7 @@ import type {
 } from '../shared/domain-records';
 import {
   add,
+  cmp,
   ExactNumber,
   formatQuantityString,
   fromInteger,
@@ -38,6 +39,7 @@ import {
   type OptionContractSpec,
   type OptionRight,
   type PositionSide,
+  type StructureCashflow,
   type TradeInstrumentKind,
 } from '../shared/instrument';
 import {
@@ -64,6 +66,10 @@ export type { PlanVsActualSummary };
 export interface TradeBrowseItem {
   readonly id: string;
   readonly symbol: string;
+  readonly isMultiLeg: boolean;
+  readonly structureCashflow: StructureCashflow | null;
+  readonly spreadSummaryLabel: string | null;
+  readonly openSpreadSummaryDisplay: string | null;
   readonly instrumentKind: TradeInstrumentKind;
   readonly positionSide: PositionSide;
   readonly activeOptionContract: OptionContractSpec | null;
@@ -106,6 +112,10 @@ export interface ExpirationCountdownView {
 
 export interface TradeDetailCockpitViewModel {
   readonly trade: TradeRecordRow;
+  readonly isMultiLeg: boolean;
+  readonly structureCashflow: StructureCashflow | null;
+  readonly spreadSummaryLabel: string | null;
+  readonly openSpreadSummaryDisplay: string | null;
   readonly instrumentKind: TradeInstrumentKind;
   readonly positionSide: PositionSide;
   readonly openingSide: 'Buy' | 'Sell';
@@ -190,6 +200,11 @@ function collectTradeMarkSymbols(
     if (t.optionContract) {
       symbols.add(t.optionContract.occKey);
     }
+    for (const leg of t.plannedLegs ?? []) {
+      if (leg.optionContract) {
+        symbols.add(leg.optionContract.occKey);
+      }
+    }
     for (const ex of executionsByTrade.get(t.id) ?? []) {
       if (ex.optionContract) {
         symbols.add(ex.optionContract.occKey);
@@ -197,6 +212,50 @@ function collectTradeMarkSymbols(
     }
   }
   return [...symbols];
+}
+
+function formatSpreadSummaryLabel(
+  trade: TradeRecordRow,
+  derived: DerivedTradeState,
+): string | null {
+  if (!derived.isMultiLeg) return null;
+  const contracts =
+    derived.activeOptionContracts.length > 0
+      ? derived.activeOptionContracts
+      : (trade.plannedLegs ?? [])
+          .map((l) => l.optionContract)
+          .filter((c): c is OptionContractSpec => c !== null);
+  if (contracts.length === 0) return null;
+
+  const cashflow = derived.structureCashflow ?? 'Debit';
+  if (
+    contracts.length === 2 &&
+    contracts[0]!.expirationDate === contracts[1]!.expirationDate &&
+    contracts[0]!.right === contracts[1]!.right
+  ) {
+    const strikes = [
+      ExactNumber.fromJSON(contracts[0]!.strike),
+      ExactNumber.fromJSON(contracts[1]!.strike),
+    ].sort((a, b) => cmp(a, b));
+    return `${formatSessionDateShort(contracts[0]!.expirationDate)} $${formatQuantityString(strikes[0]!)}/$${formatQuantityString(strikes[1]!)} ${contracts[0]!.right} ${cashflow}`;
+  }
+  return `${contracts.map((c) => formatOptionContractShort(c)).join(' / ')} ${cashflow}`;
+}
+
+function formatOpenSpreadSummaryDisplay(
+  trade: TradeRecordRow,
+  derived: DerivedTradeState,
+): string | null {
+  if (!derived.isMultiLeg) return null;
+  const plannedQty = ExactNumber.fromJSON(trade.plannedQuantity);
+  const noun = plannedQty.num === 1n && plannedQty.den === 1n ? 'spread' : 'spreads';
+  let base = `${derived.matchedSpreadQuantityDisplay} / ${formatQuantityString(plannedQty)} ${noun}`;
+  if (derived.excessLeg) {
+    const ex = derived.excessLeg;
+    const strikeStr = formatQuantityString(ExactNumber.fromJSON(ex.optionContract.strike));
+    base += ` (+${ex.excessQuantityDisplay} ${ex.positionSide} $${strikeStr}${ex.optionContract.right[0]})`;
+  }
+  return base;
 }
 
 export function createTradeViews(options: {
@@ -279,6 +338,10 @@ export function createTradeViews(options: {
               return {
                 id: t.id,
                 symbol: t.symbol,
+                isMultiLeg: analysis.derived.isMultiLeg,
+                structureCashflow: analysis.derived.structureCashflow,
+                spreadSummaryLabel: formatSpreadSummaryLabel(t, analysis.derived),
+                openSpreadSummaryDisplay: formatOpenSpreadSummaryDisplay(t, analysis.derived),
                 instrumentKind,
                 positionSide,
                 activeOptionContract,
@@ -527,23 +590,33 @@ export function createTradeViews(options: {
                 })
               : null;
 
+          const openContractExpDates =
+            derived.isMultiLeg && derived.legs.some((l) => isPositive(l.openQuantity))
+              ? derived.legs
+                  .filter((l) => isPositive(l.openQuantity))
+                  .map((l) => l.optionContract.expirationDate)
+              : derived.activeOptionContracts.map((c) => c.expirationDate);
+          const countdownExpDate = activeOptionContract
+            ? activeOptionContract.expirationDate
+            : [...openContractExpDates].sort()[0] ?? null;
+
           const expirationCountdown: ExpirationCountdownView | null =
             instrumentKind === 'Option' &&
-            activeOptionContract &&
+            countdownExpDate !== null &&
             trade.lifecycleState !== 'Closed' &&
             trade.lifecycleState !== 'Abandoned'
               ? {
-                  expirationDate: activeOptionContract.expirationDate,
-                  expirationDateShort: formatSessionDateShort(activeOptionContract.expirationDate),
+                  expirationDate: countdownExpDate,
+                  expirationDateShort: formatSessionDateShort(countdownExpDate),
                   sessionsLeft: countTradingSessionsBetween(
                     expectedSessionDate,
-                    activeOptionContract.expirationDate,
+                    countdownExpDate,
                   ),
                   calendarDaysLeft: calendarDaysBetween(
                     expectedSessionDate,
-                    activeOptionContract.expirationDate,
+                    countdownExpDate,
                   ),
-                  isExpiredOrDue: expectedSessionDate >= activeOptionContract.expirationDate,
+                  isExpiredOrDue: expectedSessionDate >= countdownExpDate,
                 }
               : null;
 
@@ -565,6 +638,10 @@ export function createTradeViews(options: {
 
           return {
             trade,
+            isMultiLeg: derived.isMultiLeg,
+            structureCashflow: derived.structureCashflow,
+            spreadSummaryLabel: formatSpreadSummaryLabel(trade, derived),
+            openSpreadSummaryDisplay: formatOpenSpreadSummaryDisplay(trade, derived),
             instrumentKind,
             positionSide,
             openingSide: positionSide === 'Short' ? 'Sell' : 'Buy',

@@ -276,7 +276,7 @@ describe('TradeAnalysis single-leg options (D9)', () => {
       );
     }
 
-    const missingBoundary = assessTradePlan({
+    const disallowedCriteria = assessTradePlan({
       strategyProductKey: 'long-call',
       symbol: 'NVDA',
       quantity: '2',
@@ -284,7 +284,23 @@ describe('TradeAnalysis single-leg options (D9)', () => {
       contractMode: 'ObjectiveCriteria',
       expirationRule: '30-45 DTE',
       strikeRule: 'First OTM Call',
-      underlyingStopPrice: '140.00', // missing explicit underlyingStopLossDollars!
+      optionStopPrice: '2.50',
+      optionTargetPrice: '10.00',
+    });
+    expect(disallowedCriteria.status).toBe('Rejected');
+    if (disallowedCriteria.status === 'Rejected') {
+      expect(disallowedCriteria.errors.map((e) => e.field)).toContain('contractMode');
+    }
+
+    const missingBoundary = assessTradePlan({
+      strategyProductKey: 'long-call',
+      symbol: 'NVDA',
+      quantity: '2',
+      intendedEntryPrice: '5.00',
+      contractMode: 'Exact',
+      expirationDate: '2026-12-18',
+      strike: '130',
+      underlyingStopPrice: '140.00', // ITM at stop -> no intrinsic loss unless Frozen Loss ($) supplied
       optionTargetPrice: '10.00',
     });
     expect(missingBoundary.status).toBe('Rejected');
@@ -742,20 +758,35 @@ describe('TradeAnalysis single-leg options (D9)', () => {
   });
 
   it('requires all missing instruments acknowledged and leaves Partial condition impact Unavailable when Option Mark is missing', () => {
-    const assessed = assessTradePlan({
-      strategyProductKey: 'long-put',
-      symbol: 'CORV',
-      quantity: '2',
-      intendedEntryPrice: '3.00',
-      contractMode: 'ObjectiveCriteria',
-      expirationRule: 'Monthly',
-      strikeRule: 'ATM Put',
-      optionStopPrice: '1.50',
-      underlyingStopPrice: '85.00',
-      underlyingStopLossDollars: '300.00',
-      optionTargetPrice: '6.00',
-    });
-    if (assessed.status !== 'Accepted') throw new Error('expected Accepted');
+    const legacyConditions = [
+      {
+        id: 'cond-stop-o',
+        role: 'Stop' as const,
+        target: 'Option' as const,
+        direction: 'AtOrBelow' as const,
+        triggerPrice: ser('1.50'),
+        monetaryBasis: 'DirectPrice' as const,
+        frozenLossDollars: ser('300.00'),
+      },
+      {
+        id: 'cond-stop-u',
+        role: 'Stop' as const,
+        target: 'Underlying' as const,
+        direction: 'AtOrAbove' as const,
+        triggerPrice: ser('85.00'),
+        monetaryBasis: 'FrozenLossBoundary' as const,
+        frozenLossDollars: ser('300.00'),
+      },
+      {
+        id: 'cond-target-o',
+        role: 'Target' as const,
+        target: 'Option' as const,
+        direction: 'AtOrAbove' as const,
+        triggerPrice: ser('6.00'),
+        monetaryBasis: 'DirectPrice' as const,
+        frozenRewardDollars: ser('600.00'),
+      },
+    ];
 
     const derived = deriveTradePosition({
       storedLifecycleState: 'Open',
@@ -764,13 +795,15 @@ describe('TradeAnalysis single-leg options (D9)', () => {
         instrumentKind: 'Option',
         positionSide: 'Long',
         multiplier: 100,
-        plannedQuantity: ExactNumber.toJSON(assessed.quantity),
-        intendedEntryPrice: ExactNumber.toJSON(assessed.intendedEntryPrice),
-        stopPrice: ExactNumber.toJSON(assessed.stopPrice),
-        targetPrice: ExactNumber.toJSON(assessed.targetPrice),
-        planConditions: assessed.conditions,
+        optionContract: null,
+        selectionCriteria: { expirationRule: 'Monthly', strikeRule: 'ATM Put' },
+        plannedQuantity: ser('2'),
+        intendedEntryPrice: ser('3.00'),
+        stopPrice: ser('1.50'),
+        targetPrice: ser('6.00'),
+        planConditions: legacyConditions,
       },
-      originalPlannedRisk: ExactNumber.toJSON(assessed.baseline.originalPlannedRisk),
+      originalPlannedRisk: ser('300.00'),
       executions: [
         makeExecution({
           side: 'Buy',
@@ -792,11 +825,11 @@ describe('TradeAnalysis single-leg options (D9)', () => {
         positionSide: 'Long',
         optionRight: 'Put',
         multiplier: 100,
-        stopPrice: ExactNumber.toJSON(assessed.stopPrice),
-        targetPrice: ExactNumber.toJSON(assessed.targetPrice),
-        planConditions: assessed.conditions,
+        stopPrice: ser('1.50'),
+        targetPrice: ser('6.00'),
+        planConditions: legacyConditions,
       },
-      originalPlannedRisk: ExactNumber.toJSON(assessed.baseline.originalPlannedRisk),
+      originalPlannedRisk: ser('300.00'),
       expectedSessionDate: '2026-11-05',
       entrySessionDate: '2026-11-04',
       todayMark: { sessionDate: '2026-11-05', price: ser('84.00') },
@@ -814,7 +847,7 @@ describe('TradeAnalysis single-leg options (D9)', () => {
       expect(uCond?.status).toBe('Unavailable');
     }
 
-    // Long Put with both Marks available but ObjectiveCriteria unsettled strike -> Max Reward Unavailable
+    // Long Put with both Marks available but legacy ObjectiveCriteria unsettled strike -> Max Reward Unavailable
     const evalNoStrike = evaluateTrade({
       derived,
       plan: {
@@ -823,11 +856,11 @@ describe('TradeAnalysis single-leg options (D9)', () => {
         positionSide: 'Long',
         optionRight: 'Put',
         multiplier: 100,
-        stopPrice: ExactNumber.toJSON(assessed.stopPrice),
-        targetPrice: ExactNumber.toJSON(assessed.targetPrice),
-        planConditions: assessed.conditions,
+        stopPrice: ser('1.50'),
+        targetPrice: ser('6.00'),
+        planConditions: legacyConditions,
       },
-      originalPlannedRisk: ExactNumber.toJSON(assessed.baseline.originalPlannedRisk),
+      originalPlannedRisk: ser('300.00'),
       expectedSessionDate: '2026-11-05',
       entrySessionDate: '2026-11-04',
       todayMark: { sessionDate: '2026-11-05', price: ser('84.00') },

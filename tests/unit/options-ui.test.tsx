@@ -15,7 +15,7 @@ import { TradeDetailCockpit } from '../../src/ui/trades/TradeDetailCockpit';
 import { TradesView } from '../../src/ui/trades/TradesView';
 import { DailyReviewView } from '../../src/ui/review/DailyReviewView';
 import { ReplayOverlay } from '../../src/ui/replay/ReplayOverlay';
-import { ser } from '../helpers/builders';
+import { makeTradeRow, ser } from '../helpers/builders';
 import { snapshotAllStores } from '../helpers/store-snapshot';
 import { createTestJournalHarness } from '../helpers/workspace-harness';
 
@@ -111,11 +111,7 @@ describe('Single-Leg Options UI components', () => {
     expect(screen.getByText(/BREN261120C00100000/)).toBeInTheDocument();
     expect(screen.getByTestId('preview-1r')).toHaveTextContent('$560.00');
     expect(screen.getByTestId('preview-reward')).toHaveTextContent('$3,440.00');
-
-    // Toggle Objective Criteria
-    fireEvent.click(screen.getByRole('button', { name: 'Objective Criteria' }));
-    expect(screen.getByLabelText('Expiration Rule')).toBeInTheDocument();
-    expect(screen.getByLabelText('Strike Rule')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Objective Criteria' })).not.toBeInTheDocument();
 
     // Switch to Cash-Secured Put
     fireEvent.change(strategySelect, { target: { value: CASH_SECURED_PUT_STRATEGY_ID } });
@@ -344,32 +340,65 @@ describe('Single-Leg Options UI components', () => {
     expect(within(table).getByText('Call Mark')).toBeInTheDocument();
   });
 
-  it('TradeDetailCockpit RecordEntryPanel prompts Expiration & Strike for Objective Criteria trade', async () => {
+  it('TradeDetailCockpit RecordEntryPanel prompts Expiration & Strike for legacy v9 Objective Criteria trade', async () => {
     const h = await createTestJournalHarness('2026-11-02T15:00:00.000Z');
-    const confirm = await h.workflows.confirmPlan({
+    const tradeId = 'trd-legacy-obj-ui';
+    const ts = '2026-11-02T15:00:00.000Z';
+    const legacyTrade = makeTradeRow({
+      id: tradeId,
       accountId: h.accountId,
+      institutionId: h.institutionId,
       strategyId: LONG_CALL_STRATEGY_ID,
       symbol: 'CORV',
-      quantity: '2',
-      intendedEntryPrice: '3.00',
-      contractMode: 'ObjectiveCriteria',
-      expirationRule: '30-45 DTE monthly',
-      strikeRule: 'ATM Call',
-      optionStopPrice: '1.50',
-      optionTargetPrice: '6.00',
-      economicTime: '2026-11-02T15:00:00.000Z',
-      planReflection: {
-        definitionId: h.planDefId,
-        definitionRevision: h.planDefRev,
-        thesis: 'Trend continuation',
-        invalidation: 'Stop hit',
-      },
+      lifecycleState: 'Planned',
+      factRevision: 1,
+      createdAt: ts,
+      updatedAt: ts,
+      instrumentKind: 'Option',
+      positionSide: 'Long',
+      multiplier: 100,
+      optionContract: null,
+      selectionCriteria: { expirationRule: '30-45 DTE monthly', strikeRule: 'ATM Call' },
+      plannedQuantity: ser('2'),
+      intendedEntryPrice: ser('3.00'),
+      stopPrice: ser('1.50'),
+      targetPrice: ser('6.00'),
     });
-    if (confirm.status !== 'Confirmed') throw new Error('confirm failed');
+    const planFact = {
+      id: 'fact-legacy-ui',
+      kind: 'PlanVersion' as const,
+      tradeId,
+      recordedSequence: 1,
+      economicTime: ts,
+      symbol: 'CORV',
+      plannedQuantity: legacyTrade.plannedQuantity,
+      intendedEntryPrice: legacyTrade.intendedEntryPrice,
+      stopPrice: legacyTrade.stopPrice,
+      targetPrice: legacyTrade.targetPrice,
+      thesis: 'Trend continuation',
+      invalidation: 'Stop hit',
+      baseline: legacyTrade.baseline,
+      instrumentKind: 'Option' as const,
+      positionSide: 'Long' as const,
+      multiplier: 100 as const,
+      optionContract: null,
+      selectionCriteria: legacyTrade.selectionCriteria ?? null,
+      recordedAt: ts,
+    };
+    await h.persistence.runWriteTransaction(
+      ['trades', 'trade_facts', 'proj_trade_analysis_input'],
+      (tx) => {
+        h.tradeRecord.stagePlanConfirmationInTx(tx, {
+          trade: legacyTrade,
+          planFact,
+          nowIso: ts,
+        });
+      },
+    );
 
     render(
       <TradeDetailCockpit
-        tradeId={confirm.postCommit.trade.id}
+        tradeId={tradeId}
         views={h.views}
         journal={h.journal}
         workflows={h.workflows}
@@ -1423,7 +1452,7 @@ describe('Single-Leg Options UI components', () => {
       expect(targetZone.style.left).toBe('0%');
     });
 
-    it('NewPlanView marks form dirty when contractMode or exerciseIntent changes', async () => {
+    it('NewPlanView marks form dirty when exerciseIntent changes', async () => {
       const h = await createTestJournalHarness('2026-11-02T15:00:00.000Z');
       const onDirtyChange = vi.fn();
 
@@ -1446,14 +1475,8 @@ describe('Single-Leg Options UI components', () => {
       });
       onDirtyChange.mockClear();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Objective Criteria' }));
-      expect(onDirtyChange).toHaveBeenLastCalledWith(true);
-
-      fireEvent.click(screen.getByRole('button', { name: 'Exact Contract' }));
-      expect(onDirtyChange).toHaveBeenLastCalledWith(false);
-
       fireEvent.change(screen.getByLabelText('Exercise Intent'), {
-        target: { value: 'AuthorizedInAdvance' },
+        target: { value: 'Authorized' },
       });
       expect(onDirtyChange).toHaveBeenLastCalledWith(true);
     });

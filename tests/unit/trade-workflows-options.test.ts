@@ -5,6 +5,7 @@ import {
 } from '../../src/catalog/reference-catalog';
 import { buildCloseReviewDefinitionV1, closeReviewObligationKey } from '../../src/journal/journal';
 import { fromDecimalString, fromInteger } from '../../src/shared/exact-number';
+import { makeTradeRow, ser } from '../helpers/builders';
 import { snapshotAllStores } from '../helpers/store-snapshot';
 import { createTestJournalHarness } from '../helpers/workspace-harness';
 
@@ -184,7 +185,69 @@ describe('TradeWorkflows single-leg options (D9)', () => {
     }
   });
 
-  async function confirmObjectiveCallPlan(h: Awaited<ReturnType<typeof createTestJournalHarness>>) {
+  async function seedLegacyObjectiveCallPlan(
+    h: Awaited<ReturnType<typeof createTestJournalHarness>>,
+    qty = '2',
+  ) {
+    const tradeId = `trd-legacy-obj-${qty}`;
+    const ts = '2026-11-04T14:45:00.000Z';
+    const trade = makeTradeRow({
+      id: tradeId,
+      accountId: h.accountId,
+      institutionId: h.institutionId,
+      strategyId: LONG_CALL_STRATEGY_ID,
+      symbol: 'NVDA',
+      lifecycleState: 'Planned',
+      factRevision: 1,
+      createdAt: ts,
+      updatedAt: ts,
+      instrumentKind: 'Option',
+      positionSide: 'Long',
+      multiplier: 100,
+      optionContract: null,
+      selectionCriteria: { expirationRule: '30-45 DTE monthly', strikeRule: 'First OTM strike' },
+      plannedQuantity: ser(qty),
+      intendedEntryPrice: ser('5.00'),
+      stopPrice: ser('2.50'),
+      targetPrice: ser('10.00'),
+    });
+    const planFact = {
+      id: `fact-legacy-${qty}`,
+      kind: 'PlanVersion' as const,
+      tradeId,
+      recordedSequence: 1,
+      economicTime: ts,
+      symbol: 'NVDA',
+      plannedQuantity: trade.plannedQuantity,
+      intendedEntryPrice: trade.intendedEntryPrice,
+      stopPrice: trade.stopPrice,
+      targetPrice: trade.targetPrice,
+      thesis: 'Momentum breakout',
+      invalidation: 'Half premium lost',
+      baseline: trade.baseline,
+      instrumentKind: 'Option' as const,
+      positionSide: 'Long' as const,
+      multiplier: 100 as const,
+      optionContract: null,
+      selectionCriteria: trade.selectionCriteria ?? null,
+      recordedAt: ts,
+    };
+    await h.persistence.runWriteTransaction(
+      ['trades', 'trade_facts', 'proj_trade_analysis_input'],
+      (tx) => {
+        h.tradeRecord.stagePlanConfirmationInTx(tx, {
+          trade,
+          planFact,
+          nowIso: ts,
+        });
+      },
+    );
+    return tradeId;
+  }
+
+  it('rejects ObjectiveCriteria on new single-leg option confirmPlan (OV-10) with zero DB mutation', async () => {
+    const h = await createTestJournalHarness('2026-11-04T15:00:00.000Z');
+    const before = await snapshotAllStores(h.persistence);
     const objPlan = await h.workflows.confirmPlan({
       accountId: h.accountId,
       strategyId: LONG_CALL_STRATEGY_ID,
@@ -204,9 +267,11 @@ describe('TradeWorkflows single-leg options (D9)', () => {
         invalidation: 'Half premium lost',
       },
     });
-    if (objPlan.status !== 'Confirmed') throw new Error('expected Confirmed');
-    return objPlan.postCommit.trade.id;
-  }
+    expect(objPlan.status).toBe('Rejected');
+    if (objPlan.status !== 'Rejected') return;
+    expect(objPlan.errors.some((e) => e.field === 'contractMode')).toBe(true);
+    expect(await snapshotAllStores(h.persistence)).toEqual(before);
+  });
 
   async function openMismatched155Call(h: Awaited<ReturnType<typeof createTestJournalHarness>>) {
     const confirmed = await h.workflows.confirmPlan({
@@ -259,7 +324,7 @@ describe('TradeWorkflows single-leg options (D9)', () => {
 
   it('rejects missing optionContract on opening ObjectiveCriteria execution with zero DB mutation', async () => {
     const h = await createTestJournalHarness('2026-11-04T15:00:00.000Z');
-    const tradeId = await confirmObjectiveCallPlan(h);
+    const tradeId = await seedLegacyObjectiveCallPlan(h, '2');
 
     const beforeMiss = await snapshotAllStores(h.persistence);
     const missingContract = await h.workflows.recordPositionChange({
@@ -280,7 +345,7 @@ describe('TradeWorkflows single-leg options (D9)', () => {
 
   it('resolves ObjectiveCriteria optionContract cleanly when valid opening contract is supplied', async () => {
     const h = await createTestJournalHarness('2026-11-04T15:00:00.000Z');
-    const tradeId = await confirmObjectiveCallPlan(h);
+    const tradeId = await seedLegacyObjectiveCallPlan(h, '2');
 
     const resolvedOk = await h.workflows.recordPositionChange({
       tradeId,
@@ -571,29 +636,10 @@ describe('TradeWorkflows single-leg options (D9)', () => {
 
   it('trims and stores canonical expirationDate on explicit execution optionContract', async () => {
     const h = await createTestJournalHarness('2026-11-18T15:00:00.000Z');
-    const obj = await h.workflows.confirmPlan({
-      accountId: h.accountId,
-      strategyId: LONG_CALL_STRATEGY_ID,
-      symbol: 'NVDA',
-      quantity: '1',
-      intendedEntryPrice: '4.00',
-      contractMode: 'ObjectiveCriteria',
-      expirationRule: 'Monthly',
-      strikeRule: 'ATM Call',
-      optionStopPrice: '2.00',
-      optionTargetPrice: '8.00',
-      economicTime: '2026-11-18T14:45:00.000Z',
-      planReflection: {
-        definitionId: h.planDefId,
-        definitionRevision: h.planDefRev,
-        thesis: 'Trim expiration check',
-        invalidation: 'Stop',
-      },
-    });
-    if (obj.status !== 'Confirmed') throw new Error('expected Confirmed');
+    const tradeId = await seedLegacyObjectiveCallPlan(h, '1');
 
     const recorded = await h.workflows.recordPositionChange({
-      tradeId: obj.postCommit.trade.id,
+      tradeId,
       expectedFactRevision: 1,
       economicTime: '2026-11-18T15:05:00.000Z',
       executions: [
@@ -616,7 +662,7 @@ describe('TradeWorkflows single-leg options (D9)', () => {
       reflection: { kind: 'Defer' },
     });
     expect(recorded.status).toBe('Recorded');
-    const detail = await h.views.getTradeDetail(obj.postCommit.trade.id);
+    const detail = await h.views.getTradeDetail(tradeId);
     expect(detail?.executions[0]?.optionContract?.expirationDate).toBe('2026-12-18');
     expect(detail?.executions[0]?.optionContract?.underlyingSymbol).toBe('NVDA');
     expect(detail?.executions[0]?.optionContract?.occKey).toBe('NVDA261218C00150000');

@@ -464,20 +464,35 @@ describe('TradeAnalysis.evaluate (Ongoing Risk/Reward & OV-04 Prior-Session Fall
   });
 
   it('formats Partial Unavailable condition reasons with calendar.formatSessionDateShort', () => {
-    const assessed = assessTradePlan({
-      strategyProductKey: 'long-put',
-      symbol: 'CORV',
-      quantity: '2',
-      intendedEntryPrice: '3.00',
-      contractMode: 'ObjectiveCriteria',
-      expirationRule: 'Monthly',
-      strikeRule: 'ATM Put',
-      optionStopPrice: '1.50',
-      underlyingStopPrice: '85.00',
-      underlyingStopLossDollars: '300.00',
-      optionTargetPrice: '6.00',
-    });
-    if (assessed.status !== 'Accepted') throw new Error('expected Accepted');
+    const legacyConditions = [
+      {
+        id: 'cond-stop-o',
+        role: 'Stop' as const,
+        target: 'Option' as const,
+        direction: 'AtOrBelow' as const,
+        triggerPrice: ser('1.50'),
+        monetaryBasis: 'DirectPrice' as const,
+        frozenLossDollars: ser('300.00'),
+      },
+      {
+        id: 'cond-stop-u',
+        role: 'Stop' as const,
+        target: 'Underlying' as const,
+        direction: 'AtOrAbove' as const,
+        triggerPrice: ser('85.00'),
+        monetaryBasis: 'FrozenLossBoundary' as const,
+        frozenLossDollars: ser('300.00'),
+      },
+      {
+        id: 'cond-target-o',
+        role: 'Target' as const,
+        target: 'Option' as const,
+        direction: 'AtOrAbove' as const,
+        triggerPrice: ser('6.00'),
+        monetaryBasis: 'DirectPrice' as const,
+        frozenRewardDollars: ser('600.00'),
+      },
+    ];
 
     const optDerived = deriveTradePosition({
       storedLifecycleState: 'Open',
@@ -486,13 +501,15 @@ describe('TradeAnalysis.evaluate (Ongoing Risk/Reward & OV-04 Prior-Session Fall
         instrumentKind: 'Option',
         positionSide: 'Long',
         multiplier: 100,
-        plannedQuantity: ExactNumber.toJSON(assessed.quantity),
-        intendedEntryPrice: ExactNumber.toJSON(assessed.intendedEntryPrice),
-        stopPrice: ExactNumber.toJSON(assessed.stopPrice),
-        targetPrice: ExactNumber.toJSON(assessed.targetPrice),
-        planConditions: assessed.conditions,
+        optionContract: null,
+        selectionCriteria: { expirationRule: 'Monthly', strikeRule: 'ATM Put' },
+        plannedQuantity: ser('2'),
+        intendedEntryPrice: ser('3.00'),
+        stopPrice: ser('1.50'),
+        targetPrice: ser('6.00'),
+        planConditions: legacyConditions,
       },
-      originalPlannedRisk: ExactNumber.toJSON(assessed.baseline.originalPlannedRisk),
+      originalPlannedRisk: ser('300.00'),
       executions: [
         makeExecution({
           side: 'Buy',
@@ -512,11 +529,11 @@ describe('TradeAnalysis.evaluate (Ongoing Risk/Reward & OV-04 Prior-Session Fall
         positionSide: 'Long',
         optionRight: 'Put',
         multiplier: 100,
-        stopPrice: ExactNumber.toJSON(assessed.stopPrice),
-        targetPrice: ExactNumber.toJSON(assessed.targetPrice),
-        planConditions: assessed.conditions,
+        stopPrice: ser('1.50'),
+        targetPrice: ser('6.00'),
+        planConditions: legacyConditions,
       },
-      originalPlannedRisk: ExactNumber.toJSON(assessed.baseline.originalPlannedRisk),
+      originalPlannedRisk: ser('300.00'),
       expectedSessionDate: '2026-11-12',
       entrySessionDate: '2026-11-11',
       todayMark: { sessionDate: '2026-11-12', price: ser('86.00') },

@@ -22,7 +22,10 @@ import {
   getStrategyShapeMeta,
   type ExerciseIntent,
 } from '../../shared/instrument';
-import { assessTradePlan } from '../../trade-analysis/assess-plan';
+import {
+  assessTradePlan,
+  previewVerticalSpreadWidthDisplay,
+} from '../../trade-analysis/assess-plan';
 import type { TradeWorkflows } from '../../trade-workflows/trade-workflows';
 import styles from '../shell/AppShell.module.css';
 import { useActivationGatedLoad, useMountedLatestSeq } from '../useActivationGatedLoad';
@@ -67,16 +70,17 @@ export function NewPlanView({
   const [intendedEntryPrice, setIntendedEntryPrice] = useState('');
   const [stopPrice, setStopPrice] = useState('');
   const [targetPrice, setTargetPrice] = useState('');
-  const [contractMode, setContractMode] = useState<'Exact' | 'ObjectiveCriteria'>('Exact');
   const [expirationDate, setExpirationDate] = useState('');
   const [strike, setStrike] = useState('');
-  const [expirationRule, setExpirationRule] = useState('');
-  const [strikeRule, setStrikeRule] = useState('');
+  const [lowerStrike, setLowerStrike] = useState('');
+  const [higherStrike, setHigherStrike] = useState('');
   const [exerciseIntent, setExerciseIntent] = useState<ExerciseIntent>('NotAuthorizedInAdvance');
   const [optionStopPrice, setOptionStopPrice] = useState('');
+  const [spreadStopPrice, setSpreadStopPrice] = useState('');
   const [underlyingStopPrice, setUnderlyingStopPrice] = useState('');
   const [underlyingStopLossDollars, setUnderlyingStopLossDollars] = useState('');
   const [optionTargetPrice, setOptionTargetPrice] = useState('');
+  const [spreadTargetPrice, setSpreadTargetPrice] = useState('');
   const [underlyingTargetPrice, setUnderlyingTargetPrice] = useState('');
   const [underlyingTargetRewardDollars, setUnderlyingTargetRewardDollars] = useState('');
   const [thesis, setThesis] = useState('');
@@ -134,7 +138,19 @@ export function NewPlanView({
     [selectedStrategy],
   );
   const isOption = strategyMeta.instrumentKind === 'Option';
-  const isShortOption = isOption && strategyMeta.positionSide === 'Short';
+  const isMultiLeg = strategyMeta.isMultiLeg;
+  const isCredit = strategyMeta.structureCashflow === 'Credit';
+  const isShortOption = isOption && !isMultiLeg && strategyMeta.positionSide === 'Short';
+  const lowerRole = selectedStrategy?.shape.roles[0];
+  const higherRole = selectedStrategy?.shape.roles[1];
+
+  const quantityFieldLabel = isMultiLeg ? 'Spreads' : isOption ? 'Contracts' : 'Shares';
+  let entryFieldLabel = 'Intended Entry ($)';
+  if (isMultiLeg) {
+    entryFieldLabel = isCredit ? 'Intended Net Credit ($)' : 'Intended Net Debit ($)';
+  } else if (isShortOption) {
+    entryFieldLabel = 'Intended Credit ($)';
+  }
 
   const handleStrategyChange = (nextStrategyId: string) => {
     if (nextStrategyId === strategyId) return;
@@ -142,16 +158,17 @@ export function NewPlanView({
     const nextStrat = strategies.find((s) => s.id === nextStrategyId) ?? null;
     const nextMeta = getStrategyShapeMeta(nextStrat);
     if (nextStrat?.productKey !== selectedStrategy?.productKey) {
-      setContractMode('Exact');
       setExpirationDate('');
       setStrike('');
-      setExpirationRule('');
-      setStrikeRule('');
+      setLowerStrike('');
+      setHigherStrike('');
       setExerciseIntent('NotAuthorizedInAdvance');
       setOptionStopPrice('');
+      setSpreadStopPrice('');
       setUnderlyingStopPrice('');
       setUnderlyingStopLossDollars('');
       setOptionTargetPrice('');
+      setSpreadTargetPrice('');
       setUnderlyingTargetPrice('');
       setUnderlyingTargetRewardDollars('');
     }
@@ -168,16 +185,17 @@ export function NewPlanView({
       intendedEntryPrice.trim().length > 0 ||
       (!isOption && (stopPrice.trim().length > 0 || targetPrice.trim().length > 0)) ||
       (isOption &&
-        (contractMode !== 'Exact' ||
-          exerciseIntent !== 'NotAuthorizedInAdvance' ||
+        (exerciseIntent !== 'NotAuthorizedInAdvance' ||
           expirationDate.trim().length > 0 ||
           strike.trim().length > 0 ||
-          expirationRule.trim().length > 0 ||
-          strikeRule.trim().length > 0 ||
+          lowerStrike.trim().length > 0 ||
+          higherStrike.trim().length > 0 ||
           optionStopPrice.trim().length > 0 ||
+          spreadStopPrice.trim().length > 0 ||
           underlyingStopPrice.trim().length > 0 ||
           underlyingStopLossDollars.trim().length > 0 ||
           optionTargetPrice.trim().length > 0 ||
+          spreadTargetPrice.trim().length > 0 ||
           underlyingTargetPrice.trim().length > 0 ||
           underlyingTargetRewardDollars.trim().length > 0)) ||
       thesis.trim().length > 0 ||
@@ -186,7 +204,6 @@ export function NewPlanView({
     return () => onDirtyChange(false);
   }, [
     isOption,
-    contractMode,
     exerciseIntent,
     symbol,
     quantity,
@@ -195,12 +212,14 @@ export function NewPlanView({
     targetPrice,
     expirationDate,
     strike,
-    expirationRule,
-    strikeRule,
+    lowerStrike,
+    higherStrike,
     optionStopPrice,
+    spreadStopPrice,
     underlyingStopPrice,
     underlyingStopLossDollars,
     optionTargetPrice,
+    spreadTargetPrice,
     underlyingTargetPrice,
     underlyingTargetRewardDollars,
     thesis,
@@ -214,7 +233,7 @@ export function NewPlanView({
   );
 
   const occPreview = useMemo(() => {
-    if (!isOption || contractMode !== 'Exact' || !strategyMeta.right) return null;
+    if (!isOption || isMultiLeg || !strategyMeta.right) return null;
     const res = buildValidatedOptionContractSpec({
       underlyingSymbol: symbol,
       expirationDate,
@@ -222,7 +241,85 @@ export function NewPlanView({
       right: strategyMeta.right,
     });
     return res.ok ? res.spec.occKey : null;
-  }, [isOption, contractMode, strategyMeta.right, symbol, expirationDate, strike]);
+  }, [isOption, isMultiLeg, strategyMeta.right, symbol, expirationDate, strike]);
+
+  const spreadPreview = useMemo(() => {
+    if (!isOption || !isMultiLeg || !strategyMeta.right) return null;
+    const lowRes = buildValidatedOptionContractSpec({
+      underlyingSymbol: symbol,
+      expirationDate,
+      strike: lowerStrike,
+      right: strategyMeta.right,
+    });
+    const highRes = buildValidatedOptionContractSpec({
+      underlyingSymbol: symbol,
+      expirationDate,
+      strike: higherStrike,
+      right: strategyMeta.right,
+    });
+    const widthDisplay = previewVerticalSpreadWidthDisplay(lowerStrike, higherStrike);
+    return {
+      lowerOcc: lowRes.ok ? lowRes.spec.occKey : null,
+      higherOcc: highRes.ok ? highRes.spec.occKey : null,
+      widthDisplay,
+    };
+  }, [isOption, isMultiLeg, strategyMeta.right, symbol, expirationDate, lowerStrike, higherStrike]);
+
+  const planTermsInput = useMemo(
+    () => ({
+      symbol,
+      quantity,
+      intendedEntryPrice,
+      ...(isOption
+        ? {
+            expirationDate,
+            ...(isMultiLeg
+              ? {
+                  lowerStrike,
+                  higherStrike,
+                  spreadStopPrice,
+                  spreadTargetPrice,
+                }
+              : {
+                  strike,
+                  exerciseIntent: isShortOption ? undefined : exerciseIntent,
+                  optionStopPrice,
+                  optionTargetPrice,
+                }),
+            underlyingStopPrice,
+            underlyingStopLossDollars,
+            underlyingTargetPrice,
+            underlyingTargetRewardDollars,
+          }
+        : {
+            stopPrice,
+            targetPrice,
+          }),
+    }),
+    [
+      isOption,
+      isMultiLeg,
+      isShortOption,
+      symbol,
+      quantity,
+      intendedEntryPrice,
+      stopPrice,
+      targetPrice,
+      expirationDate,
+      strike,
+      lowerStrike,
+      higherStrike,
+      exerciseIntent,
+      optionStopPrice,
+      spreadStopPrice,
+      underlyingStopPrice,
+      underlyingStopLossDollars,
+      optionTargetPrice,
+      spreadTargetPrice,
+      underlyingTargetPrice,
+      underlyingTargetRewardDollars,
+    ],
+  );
 
   // Live exact Plan Baseline preview powered directly by TradeAnalysis.assessTradePlan
   const liveAssessment = useMemo(() => {
@@ -235,13 +332,15 @@ export function NewPlanView({
       (isOption &&
         (expirationDate.trim() ||
           strike.trim() ||
-          expirationRule.trim() ||
-          strikeRule.trim() ||
+          lowerStrike.trim() ||
+          higherStrike.trim() ||
           underlyingStopLossDollars.trim() ||
           underlyingTargetRewardDollars.trim())) ||
       optionStopPrice ||
+      spreadStopPrice ||
       underlyingStopPrice ||
       optionTargetPrice ||
+      spreadTargetPrice ||
       underlyingTargetPrice;
     if (!hasAnyInput) {
       return null;
@@ -249,48 +348,27 @@ export function NewPlanView({
     return assessTradePlan({
       strategyProductKey: selectedStrategy?.productKey,
       strategyRoles: selectedStrategy?.shape.roles,
-      symbol,
-      quantity,
-      intendedEntryPrice,
-      ...(isOption
-        ? {
-            contractMode,
-            expirationDate,
-            strike,
-            expirationRule,
-            strikeRule,
-            exerciseIntent: isShortOption ? undefined : exerciseIntent,
-            optionStopPrice,
-            underlyingStopPrice,
-            underlyingStopLossDollars,
-            optionTargetPrice,
-            underlyingTargetPrice,
-            underlyingTargetRewardDollars,
-          }
-        : {
-            stopPrice,
-            targetPrice,
-          }),
+      ...planTermsInput,
     });
   }, [
     selectedStrategy,
+    planTermsInput,
     isOption,
-    isShortOption,
     symbol,
     quantity,
     intendedEntryPrice,
     stopPrice,
     targetPrice,
-    contractMode,
     expirationDate,
     strike,
-    expirationRule,
-    strikeRule,
-    exerciseIntent,
+    lowerStrike,
+    higherStrike,
     optionStopPrice,
+    spreadStopPrice,
     underlyingStopPrice,
     underlyingStopLossDollars,
     optionTargetPrice,
+    spreadTargetPrice,
     underlyingTargetPrice,
     underlyingTargetRewardDollars,
   ]);
@@ -308,28 +386,7 @@ export function NewPlanView({
       const res = await workflows.confirmPlan({
         accountId,
         strategyId,
-        symbol,
-        quantity,
-        intendedEntryPrice,
-        ...(isOption
-          ? {
-              contractMode,
-              expirationDate,
-              strike,
-              expirationRule,
-              strikeRule,
-              exerciseIntent: isShortOption ? undefined : exerciseIntent,
-              optionStopPrice,
-              underlyingStopPrice,
-              underlyingStopLossDollars,
-              optionTargetPrice,
-              underlyingTargetPrice,
-              underlyingTargetRewardDollars,
-            }
-          : {
-              stopPrice,
-              targetPrice,
-            }),
+        ...planTermsInput,
         economicTime: clock.nowIso(),
         planReflection: {
           definitionId: planDef.id,
@@ -341,7 +398,6 @@ export function NewPlanView({
         },
       });
       if (res.status === 'Confirmed') {
-        setContractMode('Exact');
         setSymbol('');
         setQuantity('');
         setIntendedEntryPrice('');
@@ -349,13 +405,15 @@ export function NewPlanView({
         setTargetPrice('');
         setExpirationDate('');
         setStrike('');
-        setExpirationRule('');
-        setStrikeRule('');
+        setLowerStrike('');
+        setHigherStrike('');
         setExerciseIntent('NotAuthorizedInAdvance');
         setOptionStopPrice('');
+        setSpreadStopPrice('');
         setUnderlyingStopPrice('');
         setUnderlyingStopLossDollars('');
         setOptionTargetPrice('');
+        setSpreadTargetPrice('');
         setUnderlyingTargetPrice('');
         setUnderlyingTargetRewardDollars('');
         setThesis('');
@@ -495,7 +553,7 @@ export function NewPlanView({
 
             <div className={styles.field}>
               <label className={styles.label} htmlFor="plan-quantity">
-                {isOption ? 'Contracts' : 'Shares'}
+                {quantityFieldLabel}
               </label>
               <input
                 id="plan-quantity"
@@ -511,7 +569,7 @@ export function NewPlanView({
 
             <div className={styles.field}>
               <label className={styles.label} htmlFor="plan-entry">
-                {isShortOption ? 'Intended Credit ($)' : 'Intended Entry ($)'}
+                {entryFieldLabel}
               </label>
               <input
                 id="plan-entry"
@@ -564,54 +622,62 @@ export function NewPlanView({
 
           {isOption && (
             <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
-              <div className={styles.spaceBetween} style={{ marginBottom: 10 }}>
-                <span className={styles.label} style={{ margin: 0 }}>
-                  Contract Specification
-                </span>
-                <div className={styles.row} role="group" aria-label="Contract selection mode">
-                  <button
-                    type="button"
-                    className={
-                      contractMode === 'Exact' ? styles.btnPrimary : styles.btnSecondary
-                    }
-                    aria-pressed={contractMode === 'Exact'}
-                    disabled={!writable}
-                    onClick={() => setContractMode('Exact')}
-                  >
-                    Exact Contract
-                  </button>
-                  <button
-                    type="button"
-                    className={
-                      contractMode === 'ObjectiveCriteria'
-                        ? styles.btnPrimary
-                        : styles.btnSecondary
-                    }
-                    aria-pressed={contractMode === 'ObjectiveCriteria'}
-                    disabled={!writable}
-                    onClick={() => setContractMode('ObjectiveCriteria')}
-                  >
-                    Objective Criteria
-                  </button>
-                </div>
+              <div className={styles.label} style={{ marginBottom: 10 }}>
+                {isMultiLeg ? 'Spread Contract Specification' : 'Contract Specification'}
               </div>
 
               <div className={cockpitStyles.formGrid}>
-                {contractMode === 'Exact' ? (
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor="plan-expiration-date">
+                    Expiration Date
+                  </label>
+                  <input
+                    id="plan-expiration-date"
+                    className={styles.input}
+                    type="date"
+                    value={expirationDate}
+                    disabled={!writable}
+                    onChange={(e) => setExpirationDate(e.target.value)}
+                  />
+                </div>
+
+                {isMultiLeg ? (
                   <>
                     <div className={styles.field}>
-                      <label className={styles.label} htmlFor="plan-expiration-date">
-                        Expiration Date
+                      <label className={styles.label} htmlFor="plan-lower-strike">
+                        Lower Strike ($)
+                        {lowerRole ? ` — ${lowerRole.side} ${lowerRole.instrument}` : ''}
                       </label>
                       <input
-                        id="plan-expiration-date"
+                        id="plan-lower-strike"
                         className={styles.input}
-                        type="date"
-                        value={expirationDate}
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="100.00"
+                        value={lowerStrike}
                         disabled={!writable}
-                        onChange={(e) => setExpirationDate(e.target.value)}
+                        onChange={(e) => setLowerStrike(e.target.value)}
                       />
                     </div>
+                    <div className={styles.field}>
+                      <label className={styles.label} htmlFor="plan-higher-strike">
+                        Higher Strike ($)
+                        {higherRole ? ` — ${higherRole.side} ${higherRole.instrument}` : ''}
+                      </label>
+                      <input
+                        id="plan-higher-strike"
+                        className={styles.input}
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="110.00"
+                        value={higherStrike}
+                        disabled={!writable}
+                        onChange={(e) => setHigherStrike(e.target.value)}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <>
                     <div className={styles.field}>
                       <label className={styles.label} htmlFor="plan-strike">
                         Strike ($)
@@ -627,66 +693,53 @@ export function NewPlanView({
                         onChange={(e) => setStrike(e.target.value)}
                       />
                     </div>
-                  </>
-                ) : (
-                  <>
-                    <div className={styles.field}>
-                      <label className={styles.label} htmlFor="plan-expiration-rule">
-                        Expiration Rule
-                      </label>
-                      <input
-                        id="plan-expiration-rule"
-                        className={styles.input}
-                        type="text"
-                        placeholder="e.g., 30-45 DTE monthly"
-                        value={expirationRule}
-                        disabled={!writable}
-                        onChange={(e) => setExpirationRule(e.target.value)}
-                      />
-                    </div>
-                    <div className={styles.field}>
-                      <label className={styles.label} htmlFor="plan-strike-rule">
-                        Strike Rule
-                      </label>
-                      <input
-                        id="plan-strike-rule"
-                        className={styles.input}
-                        type="text"
-                        placeholder="e.g., first OTM strike"
-                        value={strikeRule}
-                        disabled={!writable}
-                        onChange={(e) => setStrikeRule(e.target.value)}
-                      />
-                    </div>
-                  </>
-                )}
 
-                {!isShortOption && (
-                  <div className={styles.field}>
-                    <label className={styles.label} htmlFor="plan-exercise-intent">
-                      Exercise Intent
-                    </label>
-                    <select
-                      id="plan-exercise-intent"
-                      className={styles.select}
-                      value={exerciseIntent}
-                      disabled={!writable}
-                      onChange={(e) => setExerciseIntent(e.target.value as ExerciseIntent)}
-                    >
-                      <option value="NotAuthorizedInAdvance">
-                        Not authorized in advance (close/expire only)
-                      </option>
-                      <option value="Authorized">
-                        Authorized (may exercise if ITM)
-                      </option>
-                    </select>
-                  </div>
+                    {!isShortOption && (
+                      <div className={styles.field}>
+                        <label className={styles.label} htmlFor="plan-exercise-intent">
+                          Exercise Intent
+                        </label>
+                        <select
+                          id="plan-exercise-intent"
+                          className={styles.select}
+                          value={exerciseIntent}
+                          disabled={!writable}
+                          onChange={(e) => setExerciseIntent(e.target.value as ExerciseIntent)}
+                        >
+                          <option value="NotAuthorizedInAdvance">
+                            Not authorized in advance (close/expire only)
+                          </option>
+                          <option value="Authorized">
+                            Authorized (may exercise if ITM)
+                          </option>
+                        </select>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
 
               {occPreview && (
                 <div className={styles.muted} style={{ marginTop: 8 }}>
                   OCC Contract: <span className={styles.mono}>{occPreview}</span> (100x multiplier)
+                </div>
+              )}
+
+              {isMultiLeg && spreadPreview && (spreadPreview.lowerOcc || spreadPreview.higherOcc) && (
+                <div className={styles.muted} style={{ marginTop: 8 }}>
+                  {spreadPreview.lowerOcc && (
+                    <div>
+                      Lower leg: <span className={styles.mono}>{spreadPreview.lowerOcc}</span>
+                    </div>
+                  )}
+                  {spreadPreview.higherOcc && (
+                    <div>
+                      Higher leg: <span className={styles.mono}>{spreadPreview.higherOcc}</span>
+                    </div>
+                  )}
+                  {spreadPreview.widthDisplay && (
+                    <div>{`Spread Width: ${spreadPreview.widthDisplay} (100x multiplier)`}</div>
+                  )}
                 </div>
               )}
 
@@ -702,18 +755,25 @@ export function NewPlanView({
                 </div>
                 <div className={cockpitStyles.formGrid}>
                   <div className={styles.field}>
-                    <label className={styles.label} htmlFor="plan-option-stop">
-                      Option Stop ($)
+                    <label
+                      className={styles.label}
+                      htmlFor={isMultiLeg ? 'plan-spread-stop' : 'plan-option-stop'}
+                    >
+                      {isMultiLeg ? 'Spread Stop ($)' : 'Option Stop ($)'}
                     </label>
                     <input
-                      id="plan-option-stop"
+                      id={isMultiLeg ? 'plan-spread-stop' : 'plan-option-stop'}
                       className={styles.input}
                       type="text"
                       inputMode="decimal"
-                      placeholder={isShortOption ? '6.50' : '2.00'}
-                      value={optionStopPrice}
+                      placeholder={isMultiLeg || isShortOption ? '6.20' : '2.00'}
+                      value={isMultiLeg ? spreadStopPrice : optionStopPrice}
                       disabled={!writable}
-                      onChange={(e) => setOptionStopPrice(e.target.value)}
+                      onChange={(e) =>
+                        isMultiLeg
+                          ? setSpreadStopPrice(e.target.value)
+                          : setOptionStopPrice(e.target.value)
+                      }
                     />
                   </div>
                   <div className={styles.field}>
@@ -733,10 +793,7 @@ export function NewPlanView({
                   </div>
                   <div className={styles.field}>
                     <label className={styles.label} htmlFor="plan-underlying-stop-loss">
-                      Underlying Stop Frozen Loss ($)
-                      {contractMode === 'ObjectiveCriteria' && underlyingStopPrice.trim()
-                        ? ' (Required)'
-                        : ' (Optional)'}
+                      Underlying Stop Frozen Loss ($) (Optional)
                     </label>
                     <input
                       id="plan-underlying-stop-loss"
@@ -751,18 +808,25 @@ export function NewPlanView({
                   </div>
 
                   <div className={styles.field}>
-                    <label className={styles.label} htmlFor="plan-option-target">
-                      Option Target ($)
+                    <label
+                      className={styles.label}
+                      htmlFor={isMultiLeg ? 'plan-spread-target' : 'plan-option-target'}
+                    >
+                      {isMultiLeg ? 'Spread Target ($)' : 'Option Target ($)'}
                     </label>
                     <input
-                      id="plan-option-target"
+                      id={isMultiLeg ? 'plan-spread-target' : 'plan-option-target'}
                       className={styles.input}
                       type="text"
                       inputMode="decimal"
-                      placeholder={isShortOption ? '1.20' : '7.50'}
-                      value={optionTargetPrice}
+                      placeholder={isMultiLeg || isShortOption ? '1.20' : '7.50'}
+                      value={isMultiLeg ? spreadTargetPrice : optionTargetPrice}
                       disabled={!writable}
-                      onChange={(e) => setOptionTargetPrice(e.target.value)}
+                      onChange={(e) =>
+                        isMultiLeg
+                          ? setSpreadTargetPrice(e.target.value)
+                          : setOptionTargetPrice(e.target.value)
+                      }
                     />
                   </div>
                   <div className={styles.field}>
@@ -782,10 +846,7 @@ export function NewPlanView({
                   </div>
                   <div className={styles.field}>
                     <label className={styles.label} htmlFor="plan-underlying-target-reward">
-                      Underlying Target Reward ($)
-                      {contractMode === 'ObjectiveCriteria' && underlyingTargetPrice.trim()
-                        ? ' (Required)'
-                        : ' (Optional)'}
+                      Underlying Target Reward ($) (Optional)
                     </label>
                     <input
                       id="plan-underlying-target-reward"

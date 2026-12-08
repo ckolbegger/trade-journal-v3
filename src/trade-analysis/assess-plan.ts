@@ -69,6 +69,7 @@ export interface PlanFieldError {
     | 'intendedEntryPrice'
     | 'stopPrice'
     | 'targetPrice'
+    | 'contractMode'
     | 'expirationDate'
     | 'strike'
     | 'lowerStrike'
@@ -387,6 +388,18 @@ function appendUnderlyingCondition(params: {
       ? { frozenLossDollars: ExactNumber.toJSON(amount) }
       : { frozenRewardDollars: ExactNumber.toJSON(amount) }),
   });
+}
+
+export function previewVerticalSpreadWidthDisplay(
+  lowerStrikeRaw: string,
+  higherStrikeRaw: string,
+): string | null {
+  const low = tryFromDecimalString(lowerStrikeRaw);
+  const high = tryFromDecimalString(higherStrikeRaw);
+  if (!low || !high || !isPositive(low) || !isPositive(high) || cmp(high, low) <= 0) {
+    return null;
+  }
+  return toMoneyString(sub(high, low));
 }
 
 function assessVerticalSpreadPlan(params: {
@@ -833,10 +846,14 @@ export function assessTradePlan(input: TradePlanInput): AssessTradePlanResult {
   const contractMode = input.contractMode ?? 'Exact';
 
   let optionContract: OptionContractSpec | null = null;
-  let selectionCriteria: ObjectiveSelectionCriteria | null = null;
   let strikeRat: Rational | null = null;
 
-  if (contractMode === 'Exact') {
+  if (contractMode === 'ObjectiveCriteria') {
+    errors.push({
+      field: 'contractMode',
+      message: 'Objective selection criteria is not supported; enter exact option contract terms.',
+    });
+  } else {
     const contractRes = buildValidatedOptionContractSpec({
       underlyingSymbol: normalizedSymbol,
       expirationDate: input.expirationDate ?? '',
@@ -856,24 +873,6 @@ export function assessTradePlan(input: TradePlanInput): AssessTradePlanResult {
       if (maybeStrike && isPositive(maybeStrike)) {
         strikeRat = maybeStrike;
       }
-    }
-  } else {
-    const expirationRule = (input.expirationRule ?? '').trim();
-    const strikeRule = (input.strikeRule ?? '').trim();
-    if (!expirationRule) {
-      errors.push({
-        field: 'expirationRule',
-        message: 'Describe objective expiration selection criteria (e.g., 30-45 DTE monthly).',
-      });
-    }
-    if (!strikeRule) {
-      errors.push({
-        field: 'strikeRule',
-        message: 'Describe objective strike selection criteria (e.g., first OTM strike).',
-      });
-    }
-    if (expirationRule && strikeRule) {
-      selectionCriteria = { expirationRule, strikeRule };
     }
   }
 
@@ -1052,7 +1051,7 @@ export function assessTradePlan(input: TradePlanInput): AssessTradePlanResult {
     stopPrice: ExactNumber.fromJSON(primaryStopCond.triggerPrice),
     targetPrice: ExactNumber.fromJSON(primaryTargetCond.triggerPrice),
     optionContract,
-    selectionCriteria,
+    selectionCriteria: null,
     ...(isShort ? {} : { exerciseIntent: input.exerciseIntent ?? 'NotAuthorizedInAdvance' }),
     conditions,
     baseline: finalizeOptionBaseline({

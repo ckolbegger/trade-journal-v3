@@ -19,6 +19,7 @@ import {
   type OptionContractSpec,
   type OptionRight,
   type PositionSide,
+  type StructureCashflow,
   type TradeInstrumentKind,
 } from '../shared/instrument';
 import type { TradeAnalysisCalendar } from './calendar-port';
@@ -54,11 +55,14 @@ export interface StrategyShapeInput {
 }
 
 export interface ResolvedTradeShape {
+  readonly isMultiLeg: boolean;
+  readonly structureCashflow: StructureCashflow | null;
   readonly instrumentKind: TradeInstrumentKind;
   readonly positionSide: PositionSide;
   readonly optionRight: OptionRight | null;
   readonly multiplier: 1 | 100;
   readonly activeOptionContract: OptionContractSpec | null;
+  readonly activeOptionContracts: readonly OptionContractSpec[];
   readonly strategyProductKey: string | null;
 }
 
@@ -69,30 +73,63 @@ export interface ResolvedTradeShape {
 export function resolveTradeShapeAndContract(
   trade: Pick<
     TradeRecordRow,
-    'instrumentKind' | 'positionSide' | 'multiplier' | 'optionContract'
+    | 'instrumentKind'
+    | 'positionSide'
+    | 'multiplier'
+    | 'optionContract'
+    | 'plannedLegs'
+    | 'structureCashflow'
+    | 'selectionCriteria'
   >,
   strategy: StrategyShapeInput | null | undefined,
   sortedExecs: readonly ExecutionRecord[],
 ): ResolvedTradeShape {
   const stratMeta = getStrategyShapeMeta(strategy);
+  const isMultiLeg = stratMeta.isMultiLeg || (trade.plannedLegs?.length ?? 0) > 1;
+  const structureCashflow = trade.structureCashflow ?? stratMeta.structureCashflow ?? null;
   const instrumentKind: TradeInstrumentKind =
-    trade.instrumentKind ?? (trade.optionContract ? 'Option' : stratMeta.instrumentKind);
+    trade.instrumentKind ??
+    (isMultiLeg || trade.optionContract ? 'Option' : stratMeta.instrumentKind);
   const positionSide: PositionSide = trade.positionSide ?? stratMeta.positionSide;
   const multiplier: 1 | 100 = trade.multiplier ?? (instrumentKind === 'Option' ? 100 : 1);
   const openingSide = positionSide === 'Short' ? 'Sell' : 'Buy';
+
+  const contractsByKey = new Map<string, OptionContractSpec>();
+  if (isMultiLeg) {
+    for (const ex of sortedExecs) {
+      if (ex.optionContract && !contractsByKey.has(ex.optionContract.occKey)) {
+        contractsByKey.set(ex.optionContract.occKey, ex.optionContract);
+      }
+    }
+    if (contractsByKey.size === 0) {
+      for (const leg of trade.plannedLegs ?? []) {
+        if (leg.optionContract && !contractsByKey.has(leg.optionContract.occKey)) {
+          contractsByKey.set(leg.optionContract.occKey, leg.optionContract);
+        }
+      }
+    }
+  }
+  const activeOptionContracts = isMultiLeg ? [...contractsByKey.values()] : [];
   const activeOptionContract =
-    instrumentKind === 'Option'
+    !isMultiLeg && instrumentKind === 'Option'
       ? (sortedExecs.find((ex) => ex.side === openingSide && ex.optionContract)?.optionContract ??
         trade.optionContract ??
         null)
       : null;
-  const optionRight = activeOptionContract?.right ?? stratMeta.right;
+  if (!isMultiLeg && activeOptionContract) {
+    activeOptionContracts.push(activeOptionContract);
+  }
+  const optionRight =
+    activeOptionContract?.right ?? activeOptionContracts[0]?.right ?? stratMeta.right;
   return {
+    isMultiLeg,
+    structureCashflow,
     instrumentKind,
     positionSide,
     optionRight,
     multiplier,
     activeOptionContract,
+    activeOptionContracts,
     strategyProductKey: strategy?.productKey ?? null,
   };
 }
@@ -103,6 +140,9 @@ export interface TradePlanAnalysisInput {
   readonly positionSide: PositionSide;
   readonly multiplier: 1 | 100;
   readonly optionContract: OptionContractSpec | null;
+  readonly selectionCriteria: TradeRecordRow['selectionCriteria'];
+  readonly plannedLegs: TradeRecordRow['plannedLegs'];
+  readonly structureCashflow: StructureCashflow | null;
   readonly plannedQuantity: SerializedRational;
   readonly intendedEntryPrice: SerializedRational;
   readonly stopPrice: SerializedRational;
@@ -124,6 +164,9 @@ export function buildPlanAnalysisInput(
       optionContractOverride !== undefined
         ? optionContractOverride
         : (trade.optionContract ?? null),
+    selectionCriteria: trade.selectionCriteria ?? null,
+    plannedLegs: trade.plannedLegs,
+    structureCashflow: shape.structureCashflow,
     plannedQuantity: trade.plannedQuantity,
     intendedEntryPrice: trade.intendedEntryPrice,
     stopPrice: trade.stopPrice,
@@ -219,7 +262,8 @@ export function analyzeTradeAsOfSession(params: {
       ? calendar.getExchangeDateForInstant(new Date(sortedExecutions[0]!.economicTime))
       : undefined;
 
-  const shouldEvaluate = params.evaluateOpen ?? storedLifecycleState === 'Open';
+  // Multi-leg spread valuation/condition evaluation lands in D11-09.
+  const shouldEvaluate = (params.evaluateOpen ?? storedLifecycleState === 'Open') && !shape.isMultiLeg;
   if (!shouldEvaluate) {
     return {
       shape,
