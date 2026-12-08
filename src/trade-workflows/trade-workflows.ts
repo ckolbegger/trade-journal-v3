@@ -28,7 +28,13 @@ import type {
   SerializedPlanBaseline,
   TradeRecordRow,
 } from '../shared/domain-records';
-import { ExactNumber, isNegative, isPositive, tryFromDecimalString } from '../shared/exact-number';
+import {
+  ExactNumber,
+  isNegative,
+  isPositive,
+  tryFromDecimalString,
+  type SerializedRational,
+} from '../shared/exact-number';
 import { generateId } from '../shared/id';
 import {
   buildValidatedOptionContractSpec,
@@ -959,52 +965,65 @@ export function createTradeWorkflows(options: {
           }
           const updatedTrade = stagedFacts.updatedTrade;
 
-          // Multi-leg StopDiscipline mark reconciliation is deferred to D11-10 (optionMarksByOccKey support).
-          if (!isMultiLeg) {
-            const reviewActions = extractReplayReviewActions(
-              tradeJournalEntries,
-              DAILY_TRADE_REVIEW_TYPE_ID,
-            );
-            const marketSeries = await marketData.loadEffectiveSeriesForSymbolsInTx(
-              tx,
-              isOption && derived.activeOptionContract
-                ? [trade.symbol, derived.activeOptionContract.occKey]
-                : [trade.symbol],
-              { includeBars: false },
-            );
-            const effectiveSymMarks = (marketSeries.marksBySymbol.get(trade.symbol) ?? []).map((m) => ({
-              sessionDate: m.sessionDate,
-              price: m.price,
-            }));
-            const effectiveOptMarks =
-              isOption && derived.activeOptionContract
-                ? (marketSeries.marksBySymbol.get(derived.activeOptionContract.occKey) ?? []).map(
-                    (m) => ({
-                      sessionDate: m.sessionDate,
-                      price: m.price,
-                    }),
-                  )
-                : [];
-            const stopDevWrites = diffStopDisciplineDeviationRecords({
-              tradeId: trade.id,
-              instrumentKind: isOption ? 'Option' : 'Stock',
-              positionSide,
-              multiplier,
-              optionContract: derived.activeOptionContract,
-              plannedQuantity: trade.plannedQuantity,
-              stopPrice: trade.stopPrice,
-              planConditions: trade.planConditions,
-              executions: allExecs,
-              effectiveMarks: effectiveSymMarks,
-              effectiveOptionMarks: effectiveOptMarks,
-              reviewActions,
-              existingDeviations: existingDevs,
-              nowIso: now,
-              generateId,
-              calendar: nyseSessionCalendar,
-            });
-            tradeRecord.stageStopDisciplineDeviationsInTx(tx, stopDevWrites);
+          const reviewActions = extractReplayReviewActions(
+            tradeJournalEntries,
+            DAILY_TRADE_REVIEW_TYPE_ID,
+          );
+          const occKeys = new Set<string>();
+          if (derived.activeOptionContract) {
+            occKeys.add(derived.activeOptionContract.occKey);
           }
+          for (const c of derived.activeOptionContracts) {
+            occKeys.add(c.occKey);
+          }
+          for (const leg of trade.plannedLegs ?? []) {
+            if (leg.optionContract) occKeys.add(leg.optionContract.occKey);
+          }
+          const symbolsToLoad = [trade.symbol, ...occKeys];
+          const marketSeries = await marketData.loadEffectiveSeriesForSymbolsInTx(
+            tx,
+            symbolsToLoad,
+            { includeBars: false },
+          );
+          const toMarkPoints = (
+            marks: readonly { readonly sessionDate: string; readonly price: SerializedRational }[],
+          ) => marks.map((m) => ({ sessionDate: m.sessionDate, price: m.price }));
+          const effectiveSymMarks = toMarkPoints(marketSeries.marksBySymbol.get(trade.symbol) ?? []);
+          const effectiveOptMarks =
+            !isMultiLeg && isOption && derived.activeOptionContract
+              ? toMarkPoints(marketSeries.marksBySymbol.get(derived.activeOptionContract.occKey) ?? [])
+              : [];
+          const effectiveOptionMarksByOccKey = isMultiLeg
+            ? new Map(
+                [...occKeys].map((occKey) => [
+                  occKey,
+                  toMarkPoints(marketSeries.marksBySymbol.get(occKey) ?? []),
+                ]),
+              )
+            : undefined;
+          const stopDevWrites = diffStopDisciplineDeviationRecords({
+            tradeId: trade.id,
+            isMultiLeg,
+            structureCashflow,
+            plannedLegs: trade.plannedLegs,
+            instrumentKind: isOption ? 'Option' : 'Stock',
+            positionSide,
+            multiplier,
+            optionContract: derived.activeOptionContract,
+            plannedQuantity: trade.plannedQuantity,
+            stopPrice: trade.stopPrice,
+            planConditions: trade.planConditions,
+            executions: allExecs,
+            effectiveMarks: effectiveSymMarks,
+            effectiveOptionMarks: effectiveOptMarks,
+            ...(effectiveOptionMarksByOccKey ? { effectiveOptionMarksByOccKey } : {}),
+            reviewActions,
+            existingDeviations: existingDevs,
+            nowIso: now,
+            generateId,
+            calendar: nyseSessionCalendar,
+          });
+          tradeRecord.stageStopDisciplineDeviationsInTx(tx, stopDevWrites);
 
           const journalOutcome: PositionChangeJournalOutcome =
             journal.stagePositionChangeReflectionOrDeclineInTx(tx, {

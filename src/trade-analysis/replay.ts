@@ -19,21 +19,56 @@ import {
   type SerializedRational,
 } from '../shared/exact-number';
 import {
+  formatOptionContractShort,
+  formatStrikeShort,
   type OptionContractSpec,
+  type OptionRight,
   type PlanConditionRecord,
+  type PlannedLegRecord,
   type PositionSide,
+  type StructureCashflow,
   type TradeInstrumentKind,
 } from '../shared/instrument';
 import {
   isPlanConditionTriggered,
   resolveEffectivePlanConditions,
 } from './conditions';
-import { deriveTradePosition } from './derive';
+import { deriveTradePosition, type DerivedLegState } from './derive';
 import {
+  classifyMultiLegExecutions,
+  computeMultiLegNetSpreadMark,
+  DEFAULT_MULTI_LEG_COUNT,
   evaluateOpenCorridorSnapshot,
   evaluateStopBreachSnapshot,
+  resolveEffectiveStructureCashflow,
   type TradeStanding,
 } from './session-valuation';
+
+export type OptionMarkSeriesByOccKey = ReadonlyMap<
+  string,
+  readonly {
+    readonly sessionDate: string;
+    readonly price: SerializedRational;
+  }[]
+>;
+
+function isActiveOpenDerivedLeg(leg: DerivedLegState): boolean {
+  return isPositive(leg.openQuantity) && leg.averageOpenEntryPrice !== null;
+}
+
+function indexOptionMarksByOccDate(
+  byOcc: OptionMarkSeriesByOccKey | undefined,
+): Map<string, Map<string, Rational>> {
+  const result = new Map<string, Map<string, Rational>>();
+  if (!byOcc) return result;
+  for (const [occKey, list] of byOcc.entries()) {
+    result.set(
+      occKey,
+      new Map(list.map((m) => [m.sessionDate, ExactNumber.fromJSON(m.price)])),
+    );
+  }
+  return result;
+}
 
 export interface StopDisciplineEpisode {
   readonly episodeFingerprint: string;
@@ -47,21 +82,35 @@ export interface StopDisciplineEpisode {
 
 interface StopSessionDerivedSnapshot {
   readonly open: boolean;
+  readonly isMultiLeg: boolean;
+  readonly structureCashflow: StructureCashflow | null;
   readonly realizedPnl: Rational;
   readonly averageEntryPrice: Rational | null;
   readonly openShares: Rational;
   readonly unconsumedFee: Rational;
   readonly contract: OptionContractSpec | null;
+  readonly openLegs: readonly DerivedLegState[];
+  readonly matchedSpreadQuantity: Rational;
+  readonly openNetSpreadBasis: Rational | null;
 }
 
-function emptyStopSnapshot(contract: OptionContractSpec | null): StopSessionDerivedSnapshot {
+function emptyStopSnapshot(
+  contract: OptionContractSpec | null,
+  isMultiLeg = false,
+  structureCashflow: StructureCashflow | null = null,
+): StopSessionDerivedSnapshot {
   return {
     open: false,
+    isMultiLeg,
+    structureCashflow,
     realizedPnl: fromInteger(0),
     averageEntryPrice: null,
     openShares: fromInteger(0),
     unconsumedFee: fromInteger(0),
     contract,
+    openLegs: [],
+    matchedSpreadQuantity: fromInteger(0),
+    openNetSpreadBasis: null,
   };
 }
 
@@ -73,7 +122,11 @@ function buildStopSnapshotForExecs(params: {
   readonly calendar: Pick<TradeAnalysisCalendar, 'getExchangeDateForInstant'>;
 }): StopSessionDerivedSnapshot {
   if (params.execsAsOf.length === 0) {
-    return emptyStopSnapshot(params.contract);
+    return emptyStopSnapshot(
+      params.contract,
+      (params.plan.plannedLegs?.length ?? 0) > 1,
+      params.plan.structureCashflow ?? null,
+    );
   }
   const derived = deriveTradePosition({
     storedLifecycleState: 'Open',
@@ -91,41 +144,71 @@ function buildStopSnapshotFromDerived(
   derived: ReturnType<typeof deriveTradePosition>,
   fallbackContract: OptionContractSpec | null,
 ): StopSessionDerivedSnapshot {
+  const openLegs = derived.legs.filter(isActiveOpenDerivedLeg);
+  const isOpen = derived.isMultiLeg
+    ? openLegs.length > 0
+    : isPositive(derived.openShares) && derived.averageEntryPrice !== null;
   return {
-    open: isPositive(derived.openShares) && derived.averageEntryPrice !== null,
+    open: isOpen,
+    isMultiLeg: derived.isMultiLeg,
+    structureCashflow: derived.structureCashflow,
     realizedPnl: derived.realizedPnl,
     averageEntryPrice: derived.averageEntryPrice,
     openShares: derived.openShares,
     unconsumedFee: derived.feeReconciliation.openingFeesUnconsumed,
     contract: derived.activeOptionContract ?? fallbackContract,
+    openLegs,
+    matchedSpreadQuantity: derived.matchedSpreadQuantity,
+    openNetSpreadBasis: derived.openNetSpreadBasis,
   };
 }
 
 function foldStopDisciplineEpisodes(params: {
   readonly tradeId: string;
   readonly instrumentKind: TradeInstrumentKind;
+  readonly isMultiLeg?: boolean;
+  readonly structureCashflow?: StructureCashflow | null;
+  readonly plannedLegCount?: number;
   readonly sideMult: Rational;
   readonly stopConds: readonly PlanConditionRecord[];
   readonly plannedQty: Rational;
   readonly uMarkByDate: ReadonlyMap<string, { readonly price: SerializedRational }>;
   readonly oMarkByDate: ReadonlyMap<string, { readonly price: SerializedRational }>;
+  readonly optMarksByOccDate?: ReadonlyMap<string, ReadonlyMap<string, Rational>>;
   readonly actionByDate: ReadonlyMap<string, 'Hold' | 'Exit'>;
   readonly getSnapshot: (sessionDate: string) => StopSessionDerivedSnapshot;
 }): readonly StopDisciplineEpisode[] {
   const {
     tradeId,
     instrumentKind,
+    isMultiLeg = false,
+    structureCashflow = null,
+    plannedLegCount = DEFAULT_MULTI_LEG_COUNT,
     sideMult,
     stopConds,
     plannedQty,
     uMarkByDate,
     oMarkByDate,
+    optMarksByOccDate,
     actionByDate,
     getSnapshot,
   } = params;
 
+  const extraDates: string[] = [];
+  const optMapByDate = new Map<string, Map<string, Rational>>();
+  if (optMarksByOccDate) {
+    for (const [occKey, dateMap] of optMarksByOccDate.entries()) {
+      for (const [dateStr, priceRat] of dateMap.entries()) {
+        extraDates.push(dateStr);
+        const sessionMap = optMapByDate.get(dateStr) ?? new Map<string, Rational>();
+        sessionMap.set(occKey, priceRat);
+        optMapByDate.set(dateStr, sessionMap);
+      }
+    }
+  }
+
   const sortedDates = [
-    ...new Set([...uMarkByDate.keys(), ...oMarkByDate.keys(), ...actionByDate.keys()]),
+    ...new Set([...uMarkByDate.keys(), ...oMarkByDate.keys(), ...extraDates, ...actionByDate.keys()]),
   ].sort();
 
   const episodes: StopDisciplineEpisode[] = [];
@@ -168,7 +251,7 @@ function foldStopDisciplineEpisodes(params: {
 
   for (const sessionDate of sortedDates) {
     const snap = getSnapshot(sessionDate);
-    if (!snap.open || !snap.averageEntryPrice) {
+    if (!snap.open || (!snap.isMultiLeg && !snap.averageEntryPrice)) {
       flush();
       continue;
     }
@@ -182,10 +265,17 @@ function foldStopDisciplineEpisodes(params: {
       evaluateStopBreachSnapshot({
         stopConds,
         instrumentKind,
+        isMultiLeg: isMultiLeg || snap.isMultiLeg,
+        structureCashflow: structureCashflow ?? snap.structureCashflow,
+        openLegs: snap.openLegs,
+        optionMarksByOccKey: optMapByDate.get(sessionDate),
+        matchedSpreadQuantity: snap.matchedSpreadQuantity,
+        openNetSpreadBasis: snap.openNetSpreadBasis,
+        plannedLegCount,
         uPrice,
         oPrice,
         realizedPnl: snap.realizedPnl,
-        avgEntry: snap.averageEntryPrice,
+        avgEntry: snap.averageEntryPrice ?? fromInteger(0),
         openQty: snap.openShares,
         plannedQty,
         unconsumedFee: snap.unconsumedFee,
@@ -247,6 +337,9 @@ function foldStopDisciplineEpisodes(params: {
  */
 export function reconcileStopDisciplineEpisodes(input: {
   readonly tradeId: string;
+  readonly isMultiLeg?: boolean;
+  readonly structureCashflow?: StructureCashflow | null;
+  readonly plannedLegs?: readonly PlannedLegRecord[];
   readonly instrumentKind?: TradeInstrumentKind;
   readonly positionSide?: PositionSide;
   readonly multiplier?: 1 | 100;
@@ -263,21 +356,27 @@ export function reconcileStopDisciplineEpisodes(input: {
     readonly sessionDate: string;
     readonly price: SerializedRational;
   }[];
+  readonly effectiveOptionMarksByOccKey?: OptionMarkSeriesByOccKey;
   readonly reviewActions: readonly {
     readonly reviewDate: string;
     readonly action: 'Hold' | 'Exit';
   }[];
   readonly calendar: Pick<TradeAnalysisCalendar, 'getExchangeDateForInstant'>;
 }): readonly StopDisciplineEpisode[] {
+  const isMultiLeg = input.isMultiLeg === true || (input.plannedLegs?.length ?? 0) > 1;
   const instrumentKind: TradeInstrumentKind =
-    input.instrumentKind ?? (input.optionContract ? 'Option' : 'Stock');
+    input.instrumentKind ?? (input.optionContract || isMultiLeg ? 'Option' : 'Stock');
   const positionSide: PositionSide = input.positionSide ?? 'Long';
   const multiplier: 1 | 100 = input.multiplier ?? (instrumentKind === 'Option' ? 100 : 1);
   const sideMult = fromInteger(BigInt(multiplier) * (positionSide === 'Short' ? -1n : 1n));
+  const structureCashflow = isMultiLeg
+    ? resolveEffectiveStructureCashflow(input.structureCashflow, positionSide === 'Short')
+    : null;
 
   const stopConds = resolveEffectivePlanConditions({
     instrumentKind,
     positionSide,
+    isMultiLeg,
     stopPrice: input.stopPrice,
     targetPrice: input.stopPrice,
     planConditions: input.planConditions,
@@ -285,6 +384,7 @@ export function reconcileStopDisciplineEpisodes(input: {
 
   const uMarkByDate = new Map(input.effectiveMarks.map((m) => [m.sessionDate, m]));
   const oMarkByDate = new Map((input.effectiveOptionMarks ?? []).map((m) => [m.sessionDate, m]));
+  const optMarksByOccDate = indexOptionMarksByOccDate(input.effectiveOptionMarksByOccKey);
   const actionByDate = new Map(input.reviewActions.map((a) => [a.reviewDate, a.action]));
 
   const sortedExecs = [...input.executions].sort((a, b) => {
@@ -298,6 +398,9 @@ export function reconcileStopDisciplineEpisodes(input: {
     positionSide,
     multiplier,
     optionContract: input.optionContract ?? null,
+    isMultiLeg,
+    structureCashflow,
+    plannedLegs: input.plannedLegs,
     plannedQuantity: plannedQuantityJson,
     intendedEntryPrice: input.stopPrice,
     stopPrice: input.stopPrice,
@@ -308,11 +411,15 @@ export function reconcileStopDisciplineEpisodes(input: {
   return foldStopDisciplineEpisodes({
     tradeId: input.tradeId,
     instrumentKind,
+    isMultiLeg,
+    structureCashflow,
+    plannedLegCount: input.plannedLegs?.length ?? DEFAULT_MULTI_LEG_COUNT,
     sideMult,
     stopConds,
     plannedQty: ExactNumber.fromJSON(plannedQuantityJson),
     uMarkByDate,
     oMarkByDate,
+    optMarksByOccDate,
     actionByDate,
     getSnapshot: (sessionDate) => {
       const execsAsOf = sortedExecs.filter(
@@ -371,6 +478,9 @@ export function extractReplayReviewActions(
 
 export function diffStopDisciplineDeviationRecords(input: {
   readonly tradeId: string;
+  readonly isMultiLeg?: boolean;
+  readonly structureCashflow?: StructureCashflow | null;
+  readonly plannedLegs?: readonly PlannedLegRecord[];
   readonly instrumentKind?: TradeInstrumentKind;
   readonly positionSide?: PositionSide;
   readonly multiplier?: 1 | 100;
@@ -387,6 +497,7 @@ export function diffStopDisciplineDeviationRecords(input: {
     readonly sessionDate: string;
     readonly price: SerializedRational;
   }[];
+  readonly effectiveOptionMarksByOccKey?: OptionMarkSeriesByOccKey;
   readonly reviewActions: readonly {
     readonly reviewDate: string;
     readonly action: 'Hold' | 'Exit';
@@ -398,6 +509,9 @@ export function diffStopDisciplineDeviationRecords(input: {
 }): readonly DeviationRecord[] {
   const desiredEpisodes = reconcileStopDisciplineEpisodes({
     tradeId: input.tradeId,
+    isMultiLeg: input.isMultiLeg,
+    structureCashflow: input.structureCashflow,
+    plannedLegs: input.plannedLegs,
     instrumentKind: input.instrumentKind,
     positionSide: input.positionSide,
     multiplier: input.multiplier,
@@ -408,6 +522,7 @@ export function diffStopDisciplineDeviationRecords(input: {
     executions: input.executions,
     effectiveMarks: input.effectiveMarks,
     effectiveOptionMarks: input.effectiveOptionMarks,
+    effectiveOptionMarksByOccKey: input.effectiveOptionMarksByOccKey,
     reviewActions: input.reviewActions,
     calendar: input.calendar,
   });
@@ -494,6 +609,22 @@ export interface ReplayDailyBar {
   readonly tone: 'up' | 'down' | 'flat';
 }
 
+export interface ReplayLegMarkPoint {
+  readonly occKey: string;
+  readonly contractLabel: string;
+  readonly positionSide: PositionSide;
+  readonly mark: Rational | null;
+  readonly markDisplay: string | null;
+}
+
+export interface ReplayStrikeLine {
+  readonly label: string;
+  readonly price: Rational;
+  readonly priceDisplay: string;
+  readonly side: PositionSide;
+  readonly right: OptionRight;
+}
+
 export interface ReplaySessionPoint {
   readonly index: number;
   readonly sessionDate: string;
@@ -505,6 +636,9 @@ export interface ReplaySessionPoint {
   readonly bar: ReplayDailyBar | null;
   readonly optionMark: Rational | null;
   readonly optionMarkDisplay: string | null;
+  readonly optionMarksByLeg?: readonly ReplayLegMarkPoint[];
+  readonly netSpreadMark?: Rational | null;
+  readonly netSpreadMarkDisplay?: string | null;
   readonly sessionsToExpiration: number | null;
   readonly missingMark: boolean;
   readonly unavailableAcknowledged: boolean;
@@ -559,19 +693,25 @@ export interface ReplayKeyMoment {
 export interface TradeReplayInput {
   readonly tradeId: string;
   readonly symbol: string;
+  readonly isMultiLeg?: boolean;
+  readonly structureCashflow?: StructureCashflow | null;
   readonly instrumentKind?: TradeInstrumentKind;
   readonly positionSide?: PositionSide;
   readonly multiplier?: 1 | 100;
   readonly optionContract?: OptionContractSpec | null;
+  readonly optionContracts?: readonly OptionContractSpec[];
   readonly sessions: readonly string[];
   readonly reviewDate?: string;
   readonly inProgressSessionDate?: string;
   readonly plan: {
     readonly strategyProductKey?: string | null;
+    readonly isMultiLeg?: boolean;
+    readonly structureCashflow?: StructureCashflow | null;
     readonly instrumentKind?: TradeInstrumentKind;
     readonly positionSide?: PositionSide;
     readonly multiplier?: 1 | 100;
     readonly optionContract?: OptionContractSpec | null;
+    readonly plannedLegs?: readonly PlannedLegRecord[];
     readonly plannedQuantity: SerializedRational;
     readonly intendedEntryPrice: SerializedRational;
     readonly stopPrice: SerializedRational;
@@ -596,8 +736,10 @@ export interface TradeReplayInput {
     readonly sessionDate: string;
     readonly price: SerializedRational;
   }[];
+  readonly effectiveOptionMarksByOccKey?: OptionMarkSeriesByOccKey;
   readonly acknowledgedUnavailableDates?: readonly string[];
   readonly acknowledgedOptionUnavailableDates?: readonly string[];
+  readonly acknowledgedOptionUnavailableDatesByOccKey?: ReadonlyMap<string, readonly string[]>;
   readonly reviewActions?: readonly {
     readonly reviewDate: string;
     readonly action: 'Hold' | 'Exit';
@@ -614,10 +756,13 @@ export interface TradeReplayInput {
 export function assembleTradeReplayInput(params: {
   readonly tradeId: string;
   readonly symbol: string;
+  readonly isMultiLeg?: boolean;
+  readonly structureCashflow?: StructureCashflow | null;
   readonly instrumentKind?: TradeInstrumentKind;
   readonly positionSide?: PositionSide;
   readonly multiplier?: 1 | 100;
   readonly optionContract?: OptionContractSpec | null;
+  readonly optionContracts?: readonly OptionContractSpec[];
   readonly plan: TradeReplayInput['plan'];
   readonly originalPlannedRisk: SerializedRational;
   readonly originalPlannedReward?: SerializedRational;
@@ -640,8 +785,10 @@ export function assembleTradeReplayInput(params: {
     readonly sessionDate: string;
     readonly price: SerializedRational;
   }[];
+  readonly effectiveOptionMarksByOccKey?: OptionMarkSeriesByOccKey;
   readonly acknowledgedUnavailableDates: readonly string[];
   readonly acknowledgedOptionUnavailableDates?: readonly string[];
+  readonly acknowledgedOptionUnavailableDatesByOccKey?: ReadonlyMap<string, readonly string[]>;
   readonly reviewActions: readonly ReplayExtractedReviewAction[];
   readonly calendar: Pick<
     TradeAnalysisCalendar,
@@ -651,13 +798,37 @@ export function assembleTradeReplayInput(params: {
   const firstExecDate = params.calendar.getExchangeDateForInstant(
     new Date(params.sortedExecutions[0]!.economicTime),
   );
+  const filterOccMapByCutoff = <V>(
+    map: ReadonlyMap<string, readonly V[]> | undefined,
+    pred: (item: V) => boolean,
+  ): Map<string, readonly V[]> | undefined => {
+    if (!map) return undefined;
+    const out = new Map<string, readonly V[]>();
+    for (const [occKey, list] of map.entries()) {
+      out.set(occKey, list.filter(pred));
+    }
+    return out;
+  };
+  const filteredOptMarksByOcc = filterOccMapByCutoff(
+    params.effectiveOptionMarksByOccKey,
+    (m) => m.sessionDate <= params.cutoffDate,
+  );
+  const filteredAckOptByOcc = filterOccMapByCutoff(
+    params.acknowledgedOptionUnavailableDatesByOccKey,
+    (d) => d <= params.cutoffDate,
+  );
   return {
     tradeId: params.tradeId,
     symbol: params.symbol,
+    ...(params.isMultiLeg !== undefined ? { isMultiLeg: params.isMultiLeg } : {}),
+    ...(params.structureCashflow !== undefined
+      ? { structureCashflow: params.structureCashflow }
+      : {}),
     ...(params.instrumentKind !== undefined ? { instrumentKind: params.instrumentKind } : {}),
     ...(params.positionSide !== undefined ? { positionSide: params.positionSide } : {}),
     ...(params.multiplier !== undefined ? { multiplier: params.multiplier } : {}),
     optionContract: params.optionContract ?? null,
+    ...(params.optionContracts !== undefined ? { optionContracts: params.optionContracts } : {}),
     sessions: params.sessions.length > 0 ? params.sessions : [firstExecDate],
     reviewDate: params.cutoffDate,
     ...(params.inProgressSessionDate ? { inProgressSessionDate: params.inProgressSessionDate } : {}),
@@ -670,12 +841,14 @@ export function assembleTradeReplayInput(params: {
     effectiveOptionMarks: (params.effectiveOptionMarks ?? []).filter(
       (m) => m.sessionDate <= params.cutoffDate,
     ),
+    ...(filteredOptMarksByOcc ? { effectiveOptionMarksByOccKey: filteredOptMarksByOcc } : {}),
     acknowledgedUnavailableDates: params.acknowledgedUnavailableDates.filter(
       (d) => d <= params.cutoffDate,
     ),
     acknowledgedOptionUnavailableDates: (params.acknowledgedOptionUnavailableDates ?? []).filter(
       (d) => d <= params.cutoffDate,
     ),
+    ...(filteredAckOptByOcc ? { acknowledgedOptionUnavailableDatesByOccKey: filteredAckOptByOcc } : {}),
     reviewActions: params.reviewActions.filter((a) => a.reviewDate <= params.cutoffDate),
     calendar: params.calendar,
   };
@@ -684,9 +857,18 @@ export function assembleTradeReplayInput(params: {
 export interface TradeReplayModel {
   readonly tradeId: string;
   readonly symbol: string;
+  readonly isMultiLeg?: boolean;
+  readonly structureCashflow?: StructureCashflow | null;
   readonly instrumentKind: TradeInstrumentKind;
   readonly positionSide: PositionSide;
   readonly optionContract: OptionContractSpec | null;
+  readonly optionContracts?: readonly OptionContractSpec[];
+  readonly strikeLines?: readonly ReplayStrikeLine[];
+  readonly spreadWidthBounds?: {
+    readonly widthDollars: Rational;
+    readonly maxLossDollars: Rational;
+    readonly maxGainDollars: Rational;
+  } | null;
   readonly strikePrice: Rational | null;
   readonly strikePriceDisplay: string | null;
   readonly underlyingStopPrice: Rational | null;
@@ -769,6 +951,21 @@ function buildNowSentence(point: ReplaySessionPoint): string {
   return text;
 }
 
+function formatGroupedSpreadExecutionParts(
+  items: readonly { readonly exec: ExecutionRecord }[],
+): string {
+  return items
+    .map(({ exec }) => {
+      const q = formatQuantityString(ExactNumber.fromJSON(exec.quantity));
+      const p = toMoneyString(ExactNumber.fromJSON(exec.fillPrice));
+      const contractPart = exec.optionContract
+        ? ` ${formatOptionContractShort(exec.optionContract)}`
+        : '';
+      return `${exec.side} ${q}${contractPart} @ ${p}`;
+    })
+    .join(' / ');
+}
+
 interface ExecWithDate {
   readonly exec: ExecutionRecord;
   readonly sessionDate: string;
@@ -776,6 +973,8 @@ interface ExecWithDate {
 
 function buildReplayKeyMoments(params: {
   readonly symbol: string;
+  readonly isMultiLeg?: boolean;
+  readonly plannedLegs?: readonly PlannedLegRecord[];
   readonly instrumentKind: TradeInstrumentKind;
   readonly positionSide: PositionSide;
   readonly unitSingular: 'share' | 'contract';
@@ -790,7 +989,8 @@ function buildReplayKeyMoments(params: {
   readonly isClosed: boolean;
 }): { readonly keyMoments: readonly ReplayKeyMoment[] } {
   const {
-    instrumentKind,
+    isMultiLeg = false,
+    plannedLegs,
     positionSide,
     unitSingular,
     unitPlural,
@@ -826,15 +1026,51 @@ function buildReplayKeyMoments(params: {
     existing.texts.push(text);
   };
 
-  const first = execsWithDates[0]!;
-  const firstQty = formatQuantityString(ExactNumber.fromJSON(first.exec.quantity));
-  const firstPrice = toMoneyString(ExactNumber.fromJSON(first.exec.fillPrice));
-  const firstIdx = sessionIndexByDate.get(first.sessionDate) ?? 0;
-  addMoment(
-    firstIdx,
-    'Entry',
-    `${openVerb} ${firstQty} ${unitWord(firstQty)} at ${firstPrice}. Out if ${stopSummary}. Target: ${targetSummary}.`,
-  );
+  const classifiedMulti = isMultiLeg
+    ? classifyMultiLegExecutions(execsWithDates, plannedLegs)
+    : [];
+  const multiGroups: {
+    readonly pcId: string;
+    readonly sessionDate: string;
+    readonly items: { readonly exec: ExecutionRecord; readonly isClose: boolean }[];
+  }[] = [];
+  if (isMultiLeg) {
+    const byPcId = new Map<
+      string,
+      { pcId: string; sessionDate: string; items: { exec: ExecutionRecord; isClose: boolean }[] }
+    >();
+    for (const item of classifiedMulti) {
+      const existingGroup = byPcId.get(item.exec.positionChangeId);
+      if (existingGroup) {
+        existingGroup.items.push({ exec: item.exec, isClose: item.isClose });
+      } else {
+        const g = {
+          pcId: item.exec.positionChangeId,
+          sessionDate: item.sessionDate,
+          items: [{ exec: item.exec, isClose: item.isClose }],
+        };
+        byPcId.set(item.exec.positionChangeId, g);
+        multiGroups.push(g);
+      }
+    }
+  }
+
+  if (isMultiLeg && multiGroups.length > 0) {
+    const firstGroup = multiGroups[0]!;
+    const firstIdx = sessionIndexByDate.get(firstGroup.sessionDate) ?? 0;
+    const parts = formatGroupedSpreadExecutionParts(firstGroup.items);
+    addMoment(firstIdx, 'Entry', `Entered (${parts}). Out if ${stopSummary}. Target: ${targetSummary}.`);
+  } else {
+    const first = execsWithDates[0]!;
+    const firstQty = formatQuantityString(ExactNumber.fromJSON(first.exec.quantity));
+    const firstPrice = toMoneyString(ExactNumber.fromJSON(first.exec.fillPrice));
+    const firstIdx = sessionIndexByDate.get(first.sessionDate) ?? 0;
+    addMoment(
+      firstIdx,
+      'Entry',
+      `${openVerb} ${firstQty} ${unitWord(firstQty)} at ${firstPrice}. Out if ${stopSummary}. Target: ${targetSummary}.`,
+    );
+  }
 
   const endPoint = sessions[endIndex]!;
   const endRes = endPoint.totalPnl;
@@ -863,6 +1099,12 @@ function buildReplayKeyMoments(params: {
     addMoment(loIdx, 'Low', `The worst session: ${toMoneyString(loVal, true)}${loR}.`);
   }
 
+  const getRelMark = (s: ReplaySessionPoint, cond: PlanConditionRecord) => {
+    if (cond.target === 'Spread') return s.netSpreadMark ?? null;
+    if (cond.target === 'Option') return s.optionMark;
+    return s.mark;
+  };
+
   let firstStopIndex: number | null = null;
   let firstTargetIndex: number | null = null;
   for (const s of sessions) {
@@ -873,7 +1115,7 @@ function buildReplayKeyMoments(params: {
       (s.stopStatus === 'Breached' ||
         (closeDayHasExec &&
           stopConds.some((sc) => {
-            const rel = sc.target === 'Option' ? s.optionMark : s.mark;
+            const rel = getRelMark(s, sc);
             return rel !== null && isPlanConditionTriggered(rel, sc);
           })))
     ) {
@@ -884,7 +1126,7 @@ function buildReplayKeyMoments(params: {
       (s.targetStatus === 'Reached' ||
         (closeDayHasExec &&
           targetConds.some((tc) => {
-            const rel = tc.target === 'Option' ? s.optionMark : s.mark;
+            const rel = getRelMark(s, tc);
             return rel !== null && isPlanConditionTriggered(rel, tc);
           })))
     ) {
@@ -908,21 +1150,50 @@ function buildReplayKeyMoments(params: {
     );
   }
 
-  for (const { exec, sessionDate } of execsWithDates.slice(1)) {
-    const idx = sessionIndexByDate.get(sessionDate);
-    if (idx === undefined) continue;
-    if (idx === endIndex && isClosed && exec.side === closeSide) continue;
-    const qty = formatQuantityString(ExactNumber.fromJSON(exec.quantity));
-    const price = toMoneyString(ExactNumber.fromJSON(exec.fillPrice));
-    const isClose = exec.side === closeSide;
-    const verb = isClose ? closeVerb : openVerb;
-    const kind: ReplayMomentKind = isClose ? 'Sale' : 'Buy';
-    const labelUnit = instrumentKind === 'Option' ? unitWord(qty) : unitWord(qty);
-    addMoment(idx, kind, `${verb} ${qty} ${labelUnit} at ${price}.`);
+  if (isMultiLeg) {
+    for (const g of multiGroups.slice(1)) {
+      const idx = sessionIndexByDate.get(g.sessionDate);
+      if (idx === undefined) continue;
+      const allClose = g.items.every((it) => it.isClose);
+      if (idx === endIndex && isClosed && allClose) continue;
+      const hasOpen = g.items.some((it) => !it.isClose);
+      const kind: ReplayMomentKind = hasOpen ? 'Buy' : 'Sale';
+      const verb = hasOpen ? 'Adjusted' : 'Reduced';
+      addMoment(idx, kind, `${verb} (${formatGroupedSpreadExecutionParts(g.items)}).`);
+    }
+  } else {
+    for (const { exec, sessionDate } of execsWithDates.slice(1)) {
+      const idx = sessionIndexByDate.get(sessionDate);
+      if (idx === undefined) continue;
+      if (idx === endIndex && isClosed && exec.side === closeSide) continue;
+      const qty = formatQuantityString(ExactNumber.fromJSON(exec.quantity));
+      const price = toMoneyString(ExactNumber.fromJSON(exec.fillPrice));
+      const isClose = exec.side === closeSide;
+      const verb = isClose ? closeVerb : openVerb;
+      const kind: ReplayMomentKind = isClose ? 'Sale' : 'Buy';
+      const labelUnit = unitWord(qty);
+      addMoment(idx, kind, `${verb} ${qty} ${labelUnit} at ${price}.`);
+    }
   }
 
   if (!isClosed) {
     addMoment(endIndex, 'Now', buildNowSentence(endPoint));
+  } else if (isMultiLeg) {
+    const resStr = endPoint.totalPnlDisplay ?? '$0.00';
+    const resR = endPoint.totalPnlRDisplay ? ` (${endPoint.totalPnlRDisplay})` : '';
+    const endGroups = multiGroups.filter(
+      (g) => sessionIndexByDate.get(g.sessionDate) === endIndex && g.items.some((it) => it.isClose),
+    );
+    const closingGroup = endGroups[endGroups.length - 1] ?? null;
+    if (closingGroup) {
+      addMoment(
+        endIndex,
+        'End',
+        `Closed (${formatGroupedSpreadExecutionParts(closingGroup.items)}). Result ${resStr}${resR}.`,
+      );
+    } else {
+      addMoment(endIndex, 'End', `Closed. Result ${resStr}${resR}.`);
+    }
   } else {
     const endDayCloses = execsWithDates
       .filter(
@@ -1086,22 +1357,51 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
     sessionDate: input.calendar.getExchangeDateForInstant(new Date(exec.economicTime)),
   }));
 
-  const resolvedContract =
-    input.optionContract ??
-    input.plan.optionContract ??
-    sortedExecs.find((e) => e.optionContract)?.optionContract ??
-    null;
+  const isMultiLeg =
+    input.isMultiLeg === true ||
+    input.plan.isMultiLeg === true ||
+    (input.plan.plannedLegs?.length ?? 0) > 1 ||
+    (input.optionContracts?.length ?? 0) > 1;
+
+  const contractsByOcc = new Map<string, OptionContractSpec>();
+  for (const c of input.optionContracts ?? []) {
+    if (!contractsByOcc.has(c.occKey)) contractsByOcc.set(c.occKey, c);
+  }
+  for (const l of input.plan.plannedLegs ?? []) {
+    if (l.optionContract && !contractsByOcc.has(l.optionContract.occKey)) {
+      contractsByOcc.set(l.optionContract.occKey, l.optionContract);
+    }
+  }
+  for (const ex of sortedExecs) {
+    if (ex.optionContract && !contractsByOcc.has(ex.optionContract.occKey)) {
+      contractsByOcc.set(ex.optionContract.occKey, ex.optionContract);
+    }
+  }
+  const allOptionContracts = [...contractsByOcc.values()];
+
+  const resolvedContract = isMultiLeg
+    ? null
+    : (input.optionContract ??
+        input.plan.optionContract ??
+        sortedExecs.find((e) => e.optionContract)?.optionContract ??
+        null);
 
   const instrumentKind: TradeInstrumentKind =
     input.instrumentKind ??
     input.plan.instrumentKind ??
-    (resolvedContract ? 'Option' : 'Stock');
+    (resolvedContract || isMultiLeg ? 'Option' : 'Stock');
   const positionSide: PositionSide =
     input.positionSide ??
     input.plan.positionSide ??
     (input.plan.strategyProductKey === 'cash-secured-put' ? 'Short' : 'Long');
   const multiplier: 1 | 100 =
     input.multiplier ?? input.plan.multiplier ?? (instrumentKind === 'Option' ? 100 : 1);
+  const structureCashflow = isMultiLeg
+    ? resolveEffectiveStructureCashflow(
+        input.structureCashflow ?? input.plan.structureCashflow,
+        positionSide === 'Short',
+      )
+    : null;
   const sideMult = fromInteger(BigInt(multiplier) * (positionSide === 'Short' ? -1n : 1n));
 
   const plannedQty = ExactNumber.fromJSON(input.plan.plannedQuantity);
@@ -1116,6 +1416,7 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
   const conds = resolveEffectivePlanConditions({
     instrumentKind,
     positionSide,
+    isMultiLeg,
     stopPrice: input.plan.stopPrice,
     targetPrice: input.plan.targetPrice,
     planConditions: input.plan.planConditions,
@@ -1126,8 +1427,15 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
   const uMarkByDate = new Map(input.effectiveMarks.map((m) => [m.sessionDate, m]));
   const uBarByDate = new Map((input.effectiveBars ?? []).map((b) => [b.sessionDate, b]));
   const oMarkByDate = new Map((input.effectiveOptionMarks ?? []).map((m) => [m.sessionDate, m]));
+  const optMarksByOccDate = indexOptionMarksByOccDate(input.effectiveOptionMarksByOccKey);
   const uAckSet = new Set(input.acknowledgedUnavailableDates ?? []);
   const oAckSet = new Set(input.acknowledgedOptionUnavailableDates ?? []);
+  const oAckByOcc = new Map<string, Set<string>>();
+  if (input.acknowledgedOptionUnavailableDatesByOccKey) {
+    for (const [occKey, list] of input.acknowledgedOptionUnavailableDatesByOccKey.entries()) {
+      oAckByOcc.set(occKey, new Set(list));
+    }
+  }
   const sortedReviewActions = [...(input.reviewActions ?? [])].sort((a, b) => {
     const byRec = (a.recordedAt ?? '').localeCompare(b.recordedAt ?? '');
     if (byRec !== 0) return byRec;
@@ -1153,6 +1461,8 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
     positionSide,
     multiplier,
     optionContract: resolvedContract,
+    plannedLegs: input.plan.plannedLegs,
+    structureCashflow,
     plannedQuantity: input.plan.plannedQuantity,
     intendedEntryPrice: input.plan.intendedEntryPrice,
     stopPrice: input.plan.stopPrice,
@@ -1198,13 +1508,17 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
     stopSnapshotByDate.set(
       sessionDate,
       execsAsOf.length === 0
-        ? emptyStopSnapshot(resolvedContract)
+        ? emptyStopSnapshot(resolvedContract, isMultiLeg, structureCashflow)
         : buildStopSnapshotFromDerived(derived, resolvedContract),
     );
 
+    const activeOpenLegs = derived.legs.filter(isActiveOpenDerivedLeg);
     const hasEntered = execsAsOf.length > 0;
     const isOversold = hasEntered && derived.oversold;
-    const isClosed = hasEntered && !isPositive(derived.openShares) && !derived.oversold;
+    const isClosed =
+      hasEntered &&
+      (isMultiLeg ? activeOpenLegs.length === 0 : !isPositive(derived.openShares)) &&
+      !derived.oversold;
     const inProgress = !isClosed && sessionDate === input.inProgressSessionDate;
 
     const uMarkRec = uMarkByDate.get(sessionDate);
@@ -1231,19 +1545,56 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
       };
     }
     const optionMark =
-      instrumentKind === 'Option' && !inProgress && oMarkRec
+      !isMultiLeg && instrumentKind === 'Option' && !inProgress && oMarkRec
         ? ExactNumber.fromJSON(oMarkRec.price)
         : null;
 
-    const hasAllRequiredMarks =
-      instrumentKind === 'Option'
-        ? underlyingMark !== null && optionMark !== null
-        : underlyingMark !== null;
+    const sessionOptPriceMap = new Map<string, Rational>();
+    const optionMarksByLeg: ReplayLegMarkPoint[] = [];
+    if (isMultiLeg) {
+      for (const leg of activeOpenLegs) {
+        const occKey = leg.optionContract.occKey;
+        const m = !inProgress ? (optMarksByOccDate.get(occKey)?.get(sessionDate) ?? null) : null;
+        if (m !== null) {
+          sessionOptPriceMap.set(occKey, m);
+        }
+        optionMarksByLeg.push({
+          occKey,
+          contractLabel: formatOptionContractShort(leg.optionContract),
+          positionSide: leg.positionSide,
+          mark: m,
+          markDisplay: m ? toMoneyString(m) : null,
+        });
+      }
+    }
+    const netSpreadMark = isMultiLeg
+      ? computeMultiLegNetSpreadMark(activeOpenLegs, sessionOptPriceMap, structureCashflow)
+      : null;
+
+    let hasAllRequiredMarks: boolean;
+    if (isMultiLeg) {
+      hasAllRequiredMarks =
+        underlyingMark !== null &&
+        activeOpenLegs.length > 0 &&
+        activeOpenLegs.every((l) => sessionOptPriceMap.has(l.optionContract.occKey));
+    } else if (instrumentKind === 'Option') {
+      hasAllRequiredMarks = underlyingMark !== null && optionMark !== null;
+    } else {
+      hasAllRequiredMarks = underlyingMark !== null;
+    }
     const missingMark = hasEntered && !isClosed && !inProgress && !hasAllRequiredMarks;
-    const unavailableAcknowledged =
-      missingMark &&
-      (underlyingMark !== null || uAckSet.has(sessionDate)) &&
-      (instrumentKind === 'Stock' || optionMark !== null || oAckSet.has(sessionDate));
+    const unavailableAcknowledged = isMultiLeg
+      ? missingMark &&
+        (underlyingMark !== null || uAckSet.has(sessionDate)) &&
+        activeOpenLegs.every(
+          (l) =>
+            sessionOptPriceMap.has(l.optionContract.occKey) ||
+            (oAckByOcc.get(l.optionContract.occKey)?.has(sessionDate) ?? false) ||
+            oAckSet.has(sessionDate),
+        )
+      : missingMark &&
+        (underlyingMark !== null || uAckSet.has(sessionDate)) &&
+        (instrumentKind === 'Stock' || optionMark !== null || oAckSet.has(sessionDate));
     const realizedPnl = derived.realizedPnl;
 
     let openPnl: Rational | null = null;
@@ -1258,6 +1609,10 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
     let targetOverrun: Rational | null = null;
     let standing: ReplayStanding = { kind: 'Unmarked' };
 
+    const canEvaluateOpen = isMultiLeg
+      ? activeOpenLegs.length > 0
+      : derived.averageEntryPrice !== null && isPositive(derived.openShares);
+
     if (!hasEntered) {
       atStopPnl = neg(oneR);
       atTargetPnl = plannedReward;
@@ -1270,15 +1625,22 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
       stopStatus = 'Closed';
       targetStatus = 'Closed';
       standing = { kind: 'Closed' };
-    } else if (derived.averageEntryPrice && isPositive(derived.openShares)) {
+    } else if (canEvaluateOpen) {
       const snap = evaluateOpenCorridorSnapshot({
         stopConds,
         targetConds,
         instrumentKind,
+        isMultiLeg,
+        structureCashflow,
+        openLegs: activeOpenLegs,
+        optionMarksByOccKey: sessionOptPriceMap,
+        matchedSpreadQuantity: derived.matchedSpreadQuantity,
+        openNetSpreadBasis: derived.openNetSpreadBasis,
+        plannedLegCount: input.plan.plannedLegs?.length ?? DEFAULT_MULTI_LEG_COUNT,
         underlyingMark,
         optionMark,
         realizedPnl,
-        avgEntry: derived.averageEntryPrice,
+        avgEntry: derived.averageEntryPrice ?? fromInteger(0),
         openQty: derived.openShares,
         plannedQty,
         unconsumedFee: derived.feeReconciliation.openingFeesUnconsumed,
@@ -1336,10 +1698,19 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
       actionCode = '';
     }
 
+    let earliestOpenExp: string | null = resolvedContract?.expirationDate ?? null;
+    if (isMultiLeg) {
+      const expSources = activeOpenLegs.length > 0
+        ? activeOpenLegs.map((l) => l.optionContract.expirationDate)
+        : allOptionContracts.map((c) => c.expirationDate);
+      earliestOpenExp = expSources.sort()[0] ?? null;
+    }
     const sessionsToExpiration =
-      instrumentKind === 'Option' && resolvedContract
-        ? input.calendar.countTradingSessionsBetween(sessionDate, resolvedContract.expirationDate)
+      instrumentKind === 'Option' && earliestOpenExp
+        ? input.calendar.countTradingSessionsBetween(sessionDate, earliestOpenExp)
         : null;
+
+    const netSpreadMarkDisplay = netSpreadMark !== null ? toMoneyString(netSpreadMark) : null;
 
     return {
       index,
@@ -1352,6 +1723,13 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
       bar,
       optionMark,
       optionMarkDisplay: optionMark ? toMoneyString(optionMark) : null,
+      ...(isMultiLeg
+        ? {
+            optionMarksByLeg,
+            netSpreadMark,
+            netSpreadMarkDisplay,
+          }
+        : {}),
       sessionsToExpiration,
       missingMark,
       unavailableAcknowledged,
@@ -1400,7 +1778,9 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
   const tradeIsClosed = endSession.isClosed;
 
   const formatCondMoment = (c: PlanConditionRecord) => {
-    const subj = c.target === 'Option' ? 'Option' : input.symbol;
+    let subj = input.symbol;
+    if (c.target === 'Spread') subj = 'Spread';
+    else if (c.target === 'Option') subj = 'Option';
     const dir = c.direction === 'AtOrBelow' ? 'at or below' : 'at or above';
     return `${subj} ${dir} ${toMoneyString(ExactNumber.fromJSON(c.triggerPrice))}`;
   };
@@ -1413,6 +1793,8 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
 
   const { keyMoments } = buildReplayKeyMoments({
     symbol: input.symbol,
+    isMultiLeg,
+    plannedLegs: input.plan.plannedLegs,
     instrumentKind,
     positionSide,
     unitSingular: instrumentKind === 'Option' ? 'contract' : 'share',
@@ -1448,6 +1830,14 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
   const stopOMarks = excludedInProgress
     ? new Map([...oMarkByDate].filter(([d]) => d !== excludedInProgress))
     : oMarkByDate;
+  const stopOptOccMarks = excludedInProgress
+    ? new Map(
+        [...optMarksByOccDate.entries()].map(([occKey, dMap]) => [
+          occKey,
+          new Map([...dMap.entries()].filter(([d]) => d !== excludedInProgress)),
+        ]),
+      )
+    : optMarksByOccDate;
   const stopActions = new Map(
     sortedReviewActions
       .filter((a) => !excludedInProgress || a.reviewDate !== excludedInProgress)
@@ -1456,11 +1846,15 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
   const stopDisciplineEpisodes = foldStopDisciplineEpisodes({
     tradeId: input.tradeId,
     instrumentKind,
+    isMultiLeg,
+    structureCashflow,
+    plannedLegCount: input.plan.plannedLegs?.length ?? DEFAULT_MULTI_LEG_COUNT,
     sideMult,
     stopConds,
     plannedQty,
     uMarkByDate: stopUMarks,
     oMarkByDate: stopOMarks,
+    optMarksByOccDate: stopOptOccMarks,
     actionByDate: stopActions,
     getSnapshot: (sessionDate) => {
       const cached = stopSnapshotByDate.get(sessionDate);
@@ -1478,6 +1872,42 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
     },
   });
 
+  const strikeLines: ReplayStrikeLine[] = isMultiLeg
+    ? [...(input.plan.plannedLegs ?? [])]
+        .filter((l) => l.optionContract !== null)
+        .sort((a, b) => a.roleIndex - b.roleIndex)
+        .map((l) => {
+          const strike = ExactNumber.fromJSON(l.optionContract!.strike);
+          return {
+            label: `${l.side} ${formatStrikeShort(strike)} ${l.optionContract!.right}`,
+            price: strike,
+            priceDisplay: toMoneyString(strike),
+            side: l.side,
+            right: l.optionContract!.right,
+          };
+        })
+    : [];
+
+  // For credit verticals, max gain is entry credit received and max loss is width minus credit;
+  // for debit verticals, max loss is debit paid and max gain is width minus debit.
+  let spreadWidthBounds: TradeReplayModel['spreadWidthBounds'] = null;
+  if (isMultiLeg && strikeLines.length === 2) {
+    const kLow = strikeLines[0]!.price;
+    const kHigh = strikeLines[1]!.price;
+    const rawW = cmp(kHigh, kLow) >= 0 ? sub(kHigh, kLow) : sub(kLow, kHigh);
+    const widthDollars = mul(mul(rawW, plannedQty), fromInteger(multiplier));
+    const entryDollars = mul(mul(intendedEntryPrice, plannedQty), fromInteger(multiplier));
+    const maxLossDollars =
+      structureCashflow === 'Credit' ? sub(widthDollars, entryDollars) : entryDollars;
+    const maxGainDollars =
+      structureCashflow === 'Credit' ? entryDollars : sub(widthDollars, entryDollars);
+    spreadWidthBounds = {
+      widthDollars,
+      maxLossDollars: isPositive(maxLossDollars) ? maxLossDollars : fromInteger(0),
+      maxGainDollars: isPositive(maxGainDollars) ? maxGainDollars : fromInteger(0),
+    };
+  }
+
   const strikePrice = resolvedContract ? ExactNumber.fromJSON(resolvedContract.strike) : null;
   const uStopCond =
     instrumentKind === 'Stock'
@@ -1491,6 +1921,15 @@ export function replayTrade(input: TradeReplayInput): TradeReplayModel {
   return {
     tradeId: input.tradeId,
     symbol: input.symbol,
+    ...(isMultiLeg
+      ? {
+          isMultiLeg: true,
+          structureCashflow,
+          optionContracts: allOptionContracts,
+          strikeLines,
+          spreadWidthBounds,
+        }
+      : {}),
     instrumentKind,
     positionSide,
     optionContract: resolvedContract,

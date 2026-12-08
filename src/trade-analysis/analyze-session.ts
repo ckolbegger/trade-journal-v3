@@ -6,6 +6,7 @@ import type {
   TradeRecordRow,
 } from '../shared/domain-records';
 import {
+  isPositive,
   ExactNumber,
   formatMarkRaw,
   fromInteger,
@@ -26,12 +27,14 @@ import type { TradeAnalysisCalendar } from './calendar-port';
 import {
   deriveTradePosition,
   deriveTradePositionAsOfSession,
+  type DerivedLegState,
   type DerivedTradeState,
 } from './derive';
 import {
   computeTradeStanding,
   evaluateTrade,
   resolveSynchronizedPriorMarks,
+  type MarkPointInput,
   type TradeEvaluation,
   type TradeStanding,
 } from './evaluate';
@@ -208,6 +211,7 @@ export interface TradeSessionAnalysis {
   readonly syncPrior: {
     readonly priorUnderlyingMark: MarketMarkRecord | null;
     readonly priorOptionMark: MarketMarkRecord | null;
+    readonly priorOptionMarksByOccKey?: ReadonlyMap<string, MarketMarkRecord>;
   } | null;
   readonly evaluation: TradeEvaluation | null;
   readonly standing: TradeStanding;
@@ -262,8 +266,7 @@ export function analyzeTradeAsOfSession(params: {
       ? calendar.getExchangeDateForInstant(new Date(sortedExecutions[0]!.economicTime))
       : undefined;
 
-  // Multi-leg spread valuation/condition evaluation lands in D11-09.
-  const shouldEvaluate = (params.evaluateOpen ?? storedLifecycleState === 'Open') && !shape.isMultiLeg;
+  const shouldEvaluate = params.evaluateOpen ?? storedLifecycleState === 'Open';
   if (!shouldEvaluate) {
     return {
       shape,
@@ -276,8 +279,132 @@ export function analyzeTradeAsOfSession(params: {
     };
   }
 
-  const activeContract = derived.activeOptionContract ?? shape.activeOptionContract;
   const uFrame = resolveSymbolFrame(trade.symbol, asOfSessionDate, marksBySymbol, ackSet);
+
+  if (shape.isMultiLeg) {
+    // Only legs carrying an open lot and average basis participate in synchronized evaluation.
+    const openLegs = derived.legs.filter(
+      (l) => isPositive(l.openQuantity) && l.averageOpenEntryPrice !== null,
+    );
+    const todayOptionMarksByOccKey = new Map<string, MarkPointInput>();
+    const todayOptionUnavailableAcknowledgedByOccKey = new Set<string>();
+    for (const leg of openLegs) {
+      const occKey = leg.optionContract.occKey;
+      const frame = resolveSymbolFrame(occKey, asOfSessionDate, marksBySymbol, ackSet);
+      if (frame.todayMark) {
+        todayOptionMarksByOccKey.set(occKey, {
+          sessionDate: frame.todayMark.sessionDate,
+          price: frame.todayMark.price,
+        });
+      }
+      if (frame.todayUnavailableAcknowledged) {
+        todayOptionUnavailableAcknowledgedByOccKey.add(occKey);
+      }
+    }
+
+    // OV-04 synchronized prior-context search: walk backwards through prior Underlying Marks
+    // until we find the latest session where every leg open on THAT session had a recorded Mark.
+    const candidateUMarks = (marksBySymbol.get(trade.symbol) ?? [])
+      .filter(
+        (m) =>
+          m.sessionDate < asOfSessionDate &&
+          (!entrySessionDate || m.sessionDate >= entrySessionDate),
+      )
+      .sort((a, b) => b.sessionDate.localeCompare(a.sessionDate));
+
+    let priorUnderlyingMark: MarketMarkRecord | null = null;
+    let priorDerived: DerivedTradeState | null = null;
+    const priorOptRecordsByOcc = new Map<string, MarketMarkRecord>();
+    const priorOptionMarksByOccKey = new Map<string, MarkPointInput>();
+
+    for (const candU of candidateUMarks) {
+      const candDerived = deriveTradePositionAsOfSession({
+        storedLifecycleState,
+        plan: planInput,
+        originalPlannedRisk: trade.baseline.originalPlannedRisk,
+        executions: sortedExecutions,
+        asOfSessionDate: candU.sessionDate,
+        calendar,
+      });
+      const candOpenLegs = candDerived.legs.filter(
+        (l) => isPositive(l.openQuantity) && l.averageOpenEntryPrice !== null,
+      );
+      if (candOpenLegs.length === 0) continue;
+
+      const candOptRecords = new Map<string, MarketMarkRecord>();
+      let allPresent = true;
+      for (const leg of candOpenLegs) {
+        const occKey = leg.optionContract.occKey;
+        const m = (marksBySymbol.get(occKey) ?? []).find(
+          (mk) => mk.sessionDate === candU.sessionDate,
+        );
+        if (!m) {
+          allPresent = false;
+          break;
+        }
+        candOptRecords.set(occKey, m);
+      }
+      if (allPresent) {
+        priorUnderlyingMark = candU;
+        priorDerived = candDerived;
+        for (const [k, rec] of candOptRecords.entries()) {
+          priorOptRecordsByOcc.set(k, rec);
+          priorOptionMarksByOccKey.set(k, { sessionDate: rec.sessionDate, price: rec.price });
+        }
+        break;
+      }
+    }
+
+    const evaluation = evaluateTrade({
+      derived,
+      priorDerived,
+      plan: {
+        symbol: trade.symbol,
+        isMultiLeg: true,
+        structureCashflow: shape.structureCashflow,
+        instrumentKind: shape.instrumentKind,
+        positionSide: shape.positionSide,
+        optionRight: shape.optionRight,
+        multiplier: shape.multiplier,
+        optionContract: null,
+        plannedLegs: trade.plannedLegs,
+        plannedQuantity: trade.plannedQuantity,
+        stopPrice: trade.stopPrice,
+        targetPrice: trade.targetPrice,
+        planConditions: trade.planConditions,
+      },
+      originalPlannedRisk: trade.baseline.originalPlannedRisk,
+      expectedSessionDate: asOfSessionDate,
+      entrySessionDate,
+      todayMark: uFrame.todayMark
+        ? { sessionDate: uFrame.todayMark.sessionDate, price: uFrame.todayMark.price }
+        : null,
+      priorMark: priorUnderlyingMark
+        ? { sessionDate: priorUnderlyingMark.sessionDate, price: priorUnderlyingMark.price }
+        : null,
+      todayOptionMarksByOccKey,
+      priorOptionMarksByOccKey,
+      todayUnavailableAcknowledged: uFrame.todayUnavailableAcknowledged,
+      todayOptionUnavailableAcknowledgedByOccKey,
+      calendar,
+    });
+
+    return {
+      shape,
+      derived,
+      priorDerived,
+      entrySessionDate,
+      syncPrior: {
+        priorUnderlyingMark,
+        priorOptionMark: null,
+        priorOptionMarksByOccKey: priorOptRecordsByOcc,
+      },
+      evaluation,
+      standing: computeTradeStanding(evaluation),
+    };
+  }
+
+  const activeContract = derived.activeOptionContract ?? shape.activeOptionContract;
   const oFrame = activeContract
     ? resolveSymbolFrame(activeContract.occKey, asOfSessionDate, marksBySymbol, ackSet)
     : null;
@@ -383,8 +510,10 @@ export function buildTradeReplayForSession(params: {
     readonly sessionDate: string;
     readonly price: SerializedRational;
   }[];
+  readonly effectiveOptionMarksByOccKey?: TradeReplayInput['effectiveOptionMarksByOccKey'];
   readonly acknowledgedUnderlyingDates: readonly string[];
   readonly acknowledgedOptionDates?: readonly string[];
+  readonly acknowledgedOptionUnavailableDatesByOccKey?: TradeReplayInput['acknowledgedOptionUnavailableDatesByOccKey'];
   readonly reviewEntries: readonly JournalEntryRecord[];
   readonly dailyReviewEntryTypeId: string;
   readonly calendar: TradeAnalysisCalendar;
@@ -427,11 +556,20 @@ export function buildTradeReplayForSession(params: {
   }
 
   const activeContract = shape.activeOptionContract;
-  if (shape.instrumentKind === 'Option' && activeContract) {
-    const baseCap = closedSessionDate !== null ? closedSessionDate : lastExecDate;
-    const capDate = baseCap > activeContract.expirationDate ? baseCap : activeContract.expirationDate;
-    if (capDate < endSessionDate) {
-      endSessionDate = capDate;
+  if (shape.instrumentKind === 'Option') {
+    let expDates: readonly string[] = [];
+    if (shape.isMultiLeg) {
+      expDates = shape.activeOptionContracts.map((c) => c.expirationDate).sort();
+    } else if (activeContract) {
+      expDates = [activeContract.expirationDate];
+    }
+    const maxExp = expDates[expDates.length - 1];
+    if (maxExp) {
+      const baseCap = closedSessionDate !== null ? closedSessionDate : lastExecDate;
+      const capDate = baseCap > maxExp ? baseCap : maxExp;
+      if (capDate < endSessionDate) {
+        endSessionDate = capDate;
+      }
     }
   }
 
@@ -450,10 +588,13 @@ export function buildTradeReplayForSession(params: {
   const replayInput = assembleTradeReplayInput({
     tradeId: trade.id,
     symbol: trade.symbol,
+    isMultiLeg: shape.isMultiLeg,
+    structureCashflow: shape.structureCashflow,
     instrumentKind: shape.instrumentKind,
     positionSide: shape.positionSide,
     multiplier: shape.multiplier,
     optionContract: activeContract,
+    optionContracts: shape.activeOptionContracts,
     plan: buildPlanAnalysisInput(trade, shape, activeContract ?? undefined),
     originalPlannedRisk: trade.baseline.originalPlannedRisk,
     originalPlannedReward: trade.baseline.originalPlannedReward,
@@ -464,8 +605,17 @@ export function buildTradeReplayForSession(params: {
     effectiveMarks: params.effectiveUnderlyingMarks,
     effectiveBars: params.effectiveUnderlyingBars ?? [],
     effectiveOptionMarks: params.effectiveOptionMarks ?? [],
+    ...(params.effectiveOptionMarksByOccKey
+      ? { effectiveOptionMarksByOccKey: params.effectiveOptionMarksByOccKey }
+      : {}),
     acknowledgedUnavailableDates: params.acknowledgedUnderlyingDates,
     acknowledgedOptionUnavailableDates: params.acknowledgedOptionDates ?? [],
+    ...(params.acknowledgedOptionUnavailableDatesByOccKey
+      ? {
+          acknowledgedOptionUnavailableDatesByOccKey:
+            params.acknowledgedOptionUnavailableDatesByOccKey,
+        }
+      : {}),
     reviewActions: extractReplayReviewActions(params.reviewEntries, params.dailyReviewEntryTypeId),
     calendar,
   });
@@ -483,7 +633,10 @@ export function buildTradeReplayForSession(params: {
 export interface RequiredMarkTradeInput {
   readonly trade: TradeRecordRow;
   readonly shape: ResolvedTradeShape;
-  readonly derived: Pick<DerivedTradeState, 'averageEntryPrice'>;
+  readonly derived: Pick<DerivedTradeState, 'averageEntryPrice'> & {
+    readonly isMultiLeg?: boolean;
+    readonly legs?: readonly DerivedLegState[];
+  };
   readonly entrySessionDate?: string;
 }
 
@@ -552,6 +705,57 @@ export function resolveRequiredMarkTargets(params: {
   };
 
   for (const { trade, shape, derived, entrySessionDate } of params.openTrades) {
+    if (shape.isMultiLeg || derived.isMultiLeg) {
+      const openContracts: { readonly contract: OptionContractSpec; readonly fallback: Rational }[] =
+        derived.legs && derived.legs.length > 0
+          ? derived.legs
+              .filter((l) => isPositive(l.openQuantity))
+              .map((l) => ({
+                contract: l.optionContract,
+                fallback: l.averageOpenEntryPrice ?? fromInteger(0),
+              }))
+          : shape.activeOptionContracts.map((c) => ({
+              contract: c,
+              fallback: fromInteger(0),
+            }));
+
+      const anyExpired = openContracts.some(
+        (item) => params.asOfSessionDate >= item.contract.expirationDate,
+      );
+      if (anyExpired) continue;
+
+      const seenInTrade = new Set<string>();
+      seenInTrade.add(trade.symbol);
+      registerTarget({
+        symbol: trade.symbol,
+        instrumentKind: 'Stock',
+        underlyingSymbol: trade.symbol,
+        displayLabel: trade.symbol,
+        expirationDate: null,
+        optionRight: null,
+        optionStrike: null,
+        earliestEntryDate: entrySessionDate ?? null,
+        fallbackEntry: fromInteger(0),
+      });
+
+      for (const { contract, fallback } of openContracts) {
+        if (seenInTrade.has(contract.occKey)) continue;
+        seenInTrade.add(contract.occKey);
+        registerTarget({
+          symbol: contract.occKey,
+          instrumentKind: 'Option',
+          underlyingSymbol: trade.symbol,
+          displayLabel: formatOptionContractLabel(contract),
+          expirationDate: contract.expirationDate,
+          optionRight: contract.right,
+          optionStrike: ExactNumber.fromJSON(contract.strike),
+          earliestEntryDate: entrySessionDate ?? null,
+          fallbackEntry: fallback,
+        });
+      }
+      continue;
+    }
+
     const activeContract = shape.activeOptionContract;
     const pastExpiration =
       shape.instrumentKind === 'Option' &&

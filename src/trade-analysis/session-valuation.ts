@@ -12,9 +12,12 @@ import {
   toDecimalString,
   type Rational,
 } from '../shared/exact-number';
+import type { ExecutionRecord } from '../shared/domain-records';
 import type {
   OptionContractSpec,
   PlanConditionRecord,
+  PlannedLegRecord,
+  PositionSide,
   StructureCashflow,
   TradeInstrumentKind,
 } from '../shared/instrument';
@@ -738,4 +741,38 @@ export function evaluateOpenCorridorSnapshot(params: {
     targetOverrun,
     standing,
   };
+}
+
+/**
+ * Classifies chronological multi-leg fills using PlannedLeg role first, then per-(occKey, side) open queues.
+ */
+export function classifyMultiLegExecutions<T extends { readonly exec: ExecutionRecord }>(
+  items: readonly T[],
+  plannedLegs: readonly PlannedLegRecord[] | undefined,
+): readonly (T & { readonly isClose: boolean })[] {
+  const byId = new Map((plannedLegs ?? []).map((l) => [l.id, l]));
+  const openQueues = new Set<string>();
+  return items.map((item) => {
+    const { exec } = item;
+    const occKey = exec.optionContract?.occKey ?? '';
+    const sameSide: PositionSide = exec.side === 'Sell' ? 'Short' : 'Long';
+    const oppositeSide: PositionSide = exec.side === 'Sell' ? 'Long' : 'Short';
+    const plannedLeg = exec.plannedLegId ? byId.get(exec.plannedLegId) : undefined;
+    let isClose: boolean;
+    if (plannedLeg && exec.plannedLegIntent === 'PlannedLeg') {
+      const openSide = plannedLeg.side === 'Short' ? 'Sell' : 'Buy';
+      isClose = exec.side !== openSide;
+      if (!isClose && occKey) {
+        openQueues.add(`${occKey}::${plannedLeg.side}`);
+      }
+    } else if (occKey && openQueues.has(`${occKey}::${oppositeSide}`)) {
+      isClose = true;
+    } else {
+      isClose = false;
+      if (occKey) {
+        openQueues.add(`${occKey}::${sameSide}`);
+      }
+    }
+    return { ...item, isClose };
+  });
 }
