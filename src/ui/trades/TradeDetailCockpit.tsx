@@ -1,13 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CLOSE_REVIEW_TYPE_ID, type Journal } from '../../journal/journal';
 import { formatSessionDateShort } from '../../market-data/session-calendar';
+import type {
+  ExecutionRecord,
+  TradeRecordRow,
+} from '../../shared/domain-records';
 import type { Clock } from '../../shared/clock';
 import {
   ExactNumber,
   formatQuantityString,
   toMoneyString,
 } from '../../shared/exact-number';
-import { formatOptionContractLabel, type PlanConditionRecord } from '../../shared/instrument';
+import {
+  formatOptionContractLabel,
+  formatOptionContractShort,
+  type PlanConditionRecord,
+  type PositionSide,
+} from '../../shared/instrument';
+import type { DerivedTradeState } from '../../trade-analysis/derive';
 import type {
   TradeDetailCockpitViewModel,
   TradeViewsAndReporting,
@@ -33,6 +43,38 @@ function conditionToZone(cond: PlanConditionRecord): PriceTrackZoneInput {
     boundary: ExactNumber.fromJSON(cond.triggerPrice),
     direction: cond.direction === 'AtOrAbove' ? 'Above' : 'Below',
   };
+}
+
+function formatExecutionActionVerb(
+  ex: ExecutionRecord,
+  trade: TradeRecordRow,
+  derived: DerivedTradeState,
+  isShortOption: boolean,
+): string {
+  if (!derived.isMultiLeg) {
+    if (ex.side === 'Buy') {
+      return isShortOption ? 'Buy to close' : 'Buy to open';
+    }
+    return isShortOption ? 'Sell to open' : 'Sell to close';
+  }
+  const plannedSide = trade.plannedLegs?.find((l) => l.id === ex.plannedLegId)?.side;
+  const derivedSide = derived.legs.find(
+    (l) => l.optionContract.occKey === ex.optionContract?.occKey,
+  )?.positionSide;
+  const legSide: PositionSide = plannedSide ?? derivedSide ?? (ex.side === 'Sell' ? 'Short' : 'Long');
+  if (legSide === 'Short') {
+    return ex.side === 'Sell' ? 'Sell to open' : 'Buy to close';
+  }
+  return ex.side === 'Buy' ? 'Buy to open' : 'Sell to close';
+}
+
+function formatConditionSubject(
+  target: 'Underlying' | 'Option' | 'Spread' | undefined,
+  symbol: string,
+): string {
+  if (target === 'Spread') return 'Spread';
+  if (target === 'Option') return 'Option';
+  return symbol;
 }
 
 export type CockpitDrawer = 'today' | 'position' | 'plan' | 'history' | 'journal';
@@ -286,12 +328,17 @@ export function TradeDetailCockpit({
     planVsActual,
   } = detail;
   const isOption = detail.instrumentKind === 'Option';
-  const isShortOption = isOption && detail.positionSide === 'Short';
-  const { unitPlural } = detail;
+  const isMultiLeg = detail.isMultiLeg;
+  const isShortOption = isOption && !isMultiLeg && detail.positionSide === 'Short';
+  const unitPlural = isMultiLeg ? 'spreads' : detail.unitPlural;
   const contractLabel = detail.activeOptionContract
     ? formatOptionContractLabel(detail.activeOptionContract)
     : null;
-  const requiresContractSpec = isOption && !detail.activeOptionContract;
+  const displayContractHeader = detail.spreadSummaryLabel ?? contractLabel;
+  const servedQtyByLegId = new Map(
+    derived.plannedLegFulfillment.map((l) => [l.plannedLegId, l.servedQuantity]),
+  );
+  const requiresContractSpec = isOption && !isMultiLeg && !detail.activeOptionContract;
   const planConditions = trade.planConditions ?? [];
   const underlyingStopCond = planConditions.find(
     (c) => c.role === 'Stop' && c.target === 'Underlying',
@@ -322,6 +369,10 @@ export function TradeDetailCockpit({
   const canReplay =
     !derived.integrityDisagreement &&
     (trade.lifecycleState === 'Open' || isClosed);
+  let lotMatchesClosedHeader = isShortOption ? 'Bought back' : 'Sold';
+  if (isMultiLeg) {
+    lotMatchesClosedHeader = 'Closed';
+  }
 
   const settlementDueEval = evaluation?.availability === 'SettlementDue' ? evaluation : null;
   const liveEval = evaluation?.availability === 'Available' ? evaluation : null;
@@ -600,6 +651,10 @@ export function TradeDetailCockpit({
           openingSide={detail.openingSide}
           right={detail.optionRight}
           requiresContractSpec={requiresContractSpec}
+          isMultiLeg={isMultiLeg}
+          structureCashflow={detail.structureCashflow}
+          plannedLegs={trade.plannedLegs}
+          servedQtyByLegId={servedQtyByLegId}
           expectedFactRevision={trade.factRevision}
           defaultQuantity={detail.defaultEntryQuantityDisplay}
           defaultPrice={detail.defaultEntryPriceNumeric}
@@ -629,7 +684,11 @@ export function TradeDetailCockpit({
           instrumentKind={detail.instrumentKind}
           positionSide={detail.positionSide}
           closingSide={detail.closingSide}
-          contractLabel={contractLabel}
+          contractLabel={displayContractHeader}
+          isMultiLeg={isMultiLeg}
+          structureCashflow={detail.structureCashflow}
+          openLegs={derived.legs}
+          matchedSpreadQuantityDisplay={derived.matchedSpreadQuantityDisplay}
           conditions={planConditions}
           expectedFactRevision={trade.factRevision}
           openSharesDisplay={derived.openSharesDisplay}
@@ -684,9 +743,9 @@ export function TradeDetailCockpit({
               <div>
                 {detail.institutionLabel}, {detail.accountLabel}
               </div>
-              {isOption && contractLabel && (
+              {isOption && displayContractHeader && (
                 <div style={{ marginTop: 4, color: 'var(--ink)', fontWeight: 600 }}>
-                  {contractLabel}
+                  {displayContractHeader}
                 </div>
               )}
               {isOption && detail.expirationCountdown && (
@@ -888,8 +947,29 @@ export function TradeDetailCockpit({
               </>
             )}
             <div className={styles.mono} style={{ marginTop: 8, fontWeight: 600 }}>
-              {derived.openSharesDisplay} of {detail.plannedQuantityDisplay} {unitPlural} open
+              {isMultiLeg && detail.openSpreadSummaryDisplay
+                ? detail.openSpreadSummaryDisplay
+                : `${derived.openSharesDisplay} of ${detail.plannedQuantityDisplay} ${unitPlural} open`}
             </div>
+            {isMultiLeg && derived.legs.some((l) => l.openQuantity.num > 0n) && (
+              <div className={styles.muted} style={{ marginTop: 6, fontSize: '0.84rem' }}>
+                {derived.legs
+                  .filter((l) => l.openQuantity.num > 0n)
+                  .map((l) => (
+                    <div key={l.legKey}>
+                      {l.positionSide} {formatOptionContractShort(l.optionContract)}:{' '}
+                      <span className={styles.mono}>{l.openQuantityDisplay}</span>
+                    </div>
+                  ))}
+                {derived.excessLeg && (
+                  <div style={{ marginTop: 4, color: 'var(--amber)', fontWeight: 600 }}>
+                    Excess: +{derived.excessLeg.excessQuantityDisplay}{' '}
+                    {derived.excessLeg.positionSide}{' '}
+                    {formatOptionContractShort(derived.excessLeg.optionContract)}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Card 2b: Result rail card when Closed */}
@@ -974,7 +1054,7 @@ export function TradeDetailCockpit({
                       )}
                       <span className={cockpitStyles.condWhat}>
                         {cond.conditionText ??
-                          `${cond.target === 'Option' ? 'Option' : trade.symbol} ${
+                          `${formatConditionSubject(cond.target, trade.symbol)} ${
                             cond.direction === 'AtOrAbove' ? 'at or above' : 'at or below'
                           } ${cond.triggerPriceDisplay}`}
                       </span>
@@ -1006,7 +1086,7 @@ export function TradeDetailCockpit({
                       </span>
                     )}
                     <span className={cockpitStyles.condWhat}>
-                      {cond.target === 'Option' ? 'Option' : trade.symbol}{' '}
+                      {formatConditionSubject(cond.target, trade.symbol)}{' '}
                       {cond.direction === 'AtOrAbove' ? 'at or above' : 'at or below'} {trigStr}
                     </span>
                   </li>
@@ -1044,7 +1124,7 @@ export function TradeDetailCockpit({
                       )}
                       <span className={cockpitStyles.condWhat}>
                         {cond.conditionText ??
-                          `${cond.target === 'Option' ? 'Option' : trade.symbol} ${
+                          `${formatConditionSubject(cond.target, trade.symbol)} ${
                             cond.direction === 'AtOrBelow' ? 'at or below' : 'at or above'
                           } ${cond.triggerPriceDisplay}`}
                       </span>
@@ -1068,7 +1148,7 @@ export function TradeDetailCockpit({
                       </span>
                     )}
                     <span className={cockpitStyles.condWhat}>
-                      {cond.target === 'Option' ? 'Option' : trade.symbol}{' '}
+                      {formatConditionSubject(cond.target, trade.symbol)}{' '}
                       {cond.direction === 'AtOrBelow' ? 'at or below' : 'at or above'} {trigStr}
                     </span>
                   </li>
@@ -1220,12 +1300,48 @@ export function TradeDetailCockpit({
                 {!isClosed && !liveEval && <span className={styles.pill}>No Marks yet</span>}
               </div>
 
+              {derived.plannedLegFulfillment.length > 0 && (
+                <div
+                  style={{ overflowX: 'auto', marginBottom: 14 }}
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Planned-Leg Fulfillment table"
+                >
+                  <table className={styles.table} aria-label="Planned-Leg Fulfillment">
+                    <thead>
+                      <tr>
+                        <th>Planned leg</th>
+                        <th>Planned</th>
+                        <th>Filled</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {derived.plannedLegFulfillment.map((leg) => (
+                        <tr key={leg.plannedLegId}>
+                          <td>{leg.roleLabel}</td>
+                          <td className={styles.mono}>{formatQuantityString(leg.plannedQuantity)}</td>
+                          <td className={styles.mono}>{formatQuantityString(leg.servedQuantity)}</td>
+                          <td>
+                            <span className={styles.pill}>
+                              {formatPlannedLegFulfillment(leg.status)}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
               {derived.openLots.length > 0 && (
                 <div style={{ overflowX: 'auto' }} tabIndex={0} role="region" aria-label="Open lots table">
                   <table className={styles.table} aria-label="Open lots">
                     <thead>
                       <tr>
                         <th>Open lot</th>
+                        {isMultiLeg && <th>Contract</th>}
+                        {isMultiLeg && <th>Side</th>}
                         <th>{isOption ? 'Contracts' : 'Shares'}</th>
                         <th>Price</th>
                         <th>Fee left</th>
@@ -1238,6 +1354,12 @@ export function TradeDetailCockpit({
                           <td className={`${styles.muted} ${styles.nowrap}`}>
                             {formatShortTimestamp(lot.economicTime)}
                           </td>
+                          {isMultiLeg && (
+                            <td className={styles.nowrap}>
+                              {lot.optionContract ? formatOptionContractShort(lot.optionContract) : trade.symbol}
+                            </td>
+                          )}
+                          {isMultiLeg && <td>{lot.positionSide ?? '—'}</td>}
                           <td className={styles.mono}>{lot.quantityDisplay}</td>
                           <td className={styles.mono}>{lot.fillPriceDisplay}</td>
                           <td className={styles.mono}>{lot.unconsumedOpeningFeeDisplay}</td>
@@ -1300,7 +1422,9 @@ export function TradeDetailCockpit({
                     <table className={styles.table} aria-label="Lot Matches">
                       <thead>
                         <tr>
-                          <th>{isShortOption ? 'Bought back' : 'Sold'}</th>
+                          <th>{lotMatchesClosedHeader}</th>
+                          {isMultiLeg && <th>Contract</th>}
+                          {isMultiLeg && <th>Side</th>}
                           <th>{isOption ? 'Contracts' : 'Shares'}</th>
                           <th>Opened at</th>
                           <th>Closed at</th>
@@ -1313,6 +1437,12 @@ export function TradeDetailCockpit({
                             <td className={`${styles.muted} ${styles.nowrap}`}>
                               {formatShortTimestamp(m.disposedAtEconomicTime)}
                             </td>
+                            {isMultiLeg && (
+                              <td className={styles.nowrap}>
+                                {m.optionContract ? formatOptionContractShort(m.optionContract) : trade.symbol}
+                              </td>
+                            )}
+                            {isMultiLeg && <td>{m.positionSide ?? '—'}</td>}
                             <td className={styles.mono}>{m.matchedQuantityDisplay}</td>
                             <td className={styles.mono}>
                               {m.openingPriceDisplay} (
@@ -1365,13 +1495,7 @@ export function TradeDetailCockpit({
                           {formatShortTimestamp(ex.economicTime)}
                         </span>
                         <div className={cockpitStyles.jBody}>
-                          {ex.side === 'Buy'
-                            ? isShortOption
-                              ? 'Buy to close'
-                              : 'Buy to open'
-                            : isShortOption
-                              ? 'Sell to open'
-                              : 'Sell to close'}{' '}
+                          {formatExecutionActionVerb(ex, trade, derived, isShortOption)}{' '}
                           <span className={styles.mono}>
                             {formatQuantityString(ExactNumber.fromJSON(ex.quantity))}
                           </span>{' '}
@@ -1466,7 +1590,30 @@ export function TradeDetailCockpit({
                   <dd>
                     {detail.plannedQuantityDisplay} {unitPlural} @ {detail.intendedEntryDisplay}
                   </dd>
-                  {isOption && contractLabel && (
+                  {isMultiLeg && detail.structureCashflow && (
+                    <>
+                      <dt>Structure</dt>
+                      <dd>{detail.structureCashflow} Spread</dd>
+                    </>
+                  )}
+                  {isMultiLeg && trade.plannedLegs && trade.plannedLegs.length > 0 && (
+                    <>
+                      <dt>Planned Legs</dt>
+                      <dd>
+                        {trade.plannedLegs
+                          .map(
+                            (l) =>
+                              `Leg ${l.roleIndex + 1}: ${l.side} ${
+                                l.optionContract
+                                  ? formatOptionContractShort(l.optionContract)
+                                  : l.instrument
+                              }`,
+                          )
+                          .join(' · ')}
+                      </dd>
+                    </>
+                  )}
+                  {isOption && !isMultiLeg && contractLabel && (
                     <>
                       <dt>Contract</dt>
                       <dd>{contractLabel}</dd>

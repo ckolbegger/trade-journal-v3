@@ -15,6 +15,19 @@ interface TradesViewProps {
   readonly onNewPlan: () => void;
 }
 
+function formatBrowseSubtitle(item: TradeBrowseItem): string {
+  const specLabel = item.spreadSummaryLabel ?? item.optionContractShortLabel;
+  return specLabel ? `${specLabel} · ${item.strategyLabel}` : item.strategyLabel;
+}
+
+function formatBrowsePosition(item: TradeBrowseItem): string {
+  if (item.isMultiLeg && item.openSpreadSummaryDisplay) {
+    return `${item.openSpreadSummaryDisplay} @ ${item.intendedEntryDisplay}`;
+  }
+  const unit = item.instrumentKind === 'Option' ? 'cts' : 'sh';
+  return `${item.openSharesDisplay} / ${item.plannedQuantityDisplay} ${unit} @ ${item.intendedEntryDisplay}`;
+}
+
 function renderPnlCell(item: TradeBrowseItem) {
   if (item.lifecycleState === 'Closed') {
     return (
@@ -179,11 +192,7 @@ export function TradesView({
                   <tr key={item.id}>
                     <td>
                       <strong>{item.symbol}</strong>
-                      <div className={styles.muted}>
-                        {item.optionContractShortLabel
-                          ? `${item.optionContractShortLabel} · ${item.strategyLabel}`
-                          : item.strategyLabel}
-                      </div>
+                      <div className={styles.muted}>{formatBrowseSubtitle(item)}</div>
                     </td>
                     <td>
                       <span
@@ -202,11 +211,7 @@ export function TradesView({
                       {item.accountLabel}
                       <div className={styles.muted}>{item.institutionLabel}</div>
                     </td>
-                    <td className={styles.mono}>
-                      {item.openSharesDisplay} / {item.plannedQuantityDisplay}{' '}
-                      {item.instrumentKind === 'Option' ? 'cts' : 'sh'} @{' '}
-                      {item.intendedEntryDisplay}
-                    </td>
+                    <td className={styles.mono}>{formatBrowsePosition(item)}</td>
                     <td className={styles.mono}>{renderPnlCell(item)}</td>
                     <td className={styles.mono}>{item.oneRDisplay}</td>
                     <td className={styles.mono}>{item.plannedRRDisplay}</td>
