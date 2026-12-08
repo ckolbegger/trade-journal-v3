@@ -21,7 +21,10 @@ import {
   type ObjectiveSelectionCriteria,
   type OptionContractSpec,
   type PlanConditionRecord,
+  type PlannedLegRecord,
   type PositionSide,
+  type StrategyShapeMeta,
+  type StructureCashflow,
   type TradeInstrumentKind,
 } from '../shared/instrument';
 
@@ -42,14 +45,19 @@ export interface TradePlanInput {
   readonly contractMode?: 'Exact' | 'ObjectiveCriteria';
   readonly expirationDate?: string;
   readonly strike?: string;
+  // Vertical spread leg strikes (lowerStrike < higherStrike)
+  readonly lowerStrike?: string;
+  readonly higherStrike?: string;
   readonly expirationRule?: string;
   readonly strikeRule?: string;
   readonly exerciseIntent?: ExerciseIntent;
-  // Dual OR conditions for options
+  // Dual OR conditions for options & spreads
   readonly optionStopPrice?: string;
+  readonly spreadStopPrice?: string;
   readonly underlyingStopPrice?: string;
   readonly underlyingStopLossDollars?: string;
   readonly optionTargetPrice?: string;
+  readonly spreadTargetPrice?: string;
   readonly underlyingTargetPrice?: string;
   readonly underlyingTargetRewardDollars?: string;
 }
@@ -63,12 +71,16 @@ export interface PlanFieldError {
     | 'targetPrice'
     | 'expirationDate'
     | 'strike'
+    | 'lowerStrike'
+    | 'higherStrike'
     | 'expirationRule'
     | 'strikeRule'
     | 'optionStopPrice'
+    | 'spreadStopPrice'
     | 'underlyingStopPrice'
     | 'underlyingStopLossDollars'
     | 'optionTargetPrice'
+    | 'spreadTargetPrice'
     | 'underlyingTargetPrice'
     | 'underlyingTargetRewardDollars';
   readonly message: string;
@@ -99,6 +111,9 @@ export type AssessTradePlanResult =
       readonly optionContract: OptionContractSpec | null;
       readonly selectionCriteria: ObjectiveSelectionCriteria | null;
       readonly exerciseIntent?: ExerciseIntent;
+      readonly plannedLegs?: readonly PlannedLegRecord[];
+      readonly structureCashflow?: StructureCashflow;
+      readonly spreadWidth?: Rational;
       readonly conditions: readonly PlanConditionRecord[];
       readonly baseline: PlanBaseline;
     }
@@ -124,29 +139,550 @@ function resolveRolesFromProductKey(
       return [{ instrument: 'Put' as const, side: 'Long' as const, relativeQuantity: 1 }];
     case 'cash-secured-put':
       return [{ instrument: 'Put' as const, side: 'Short' as const, relativeQuantity: 1 }];
+    case 'vertical-call-debit-spread':
+      return [
+        { instrument: 'Call' as const, side: 'Long' as const, relativeQuantity: 1 },
+        { instrument: 'Call' as const, side: 'Short' as const, relativeQuantity: 1 },
+      ];
+    case 'vertical-call-credit-spread':
+      return [
+        { instrument: 'Call' as const, side: 'Short' as const, relativeQuantity: 1 },
+        { instrument: 'Call' as const, side: 'Long' as const, relativeQuantity: 1 },
+      ];
+    case 'vertical-put-debit-spread':
+      return [
+        { instrument: 'Put' as const, side: 'Short' as const, relativeQuantity: 1 },
+        { instrument: 'Put' as const, side: 'Long' as const, relativeQuantity: 1 },
+      ];
+    case 'vertical-put-credit-spread':
+      return [
+        { instrument: 'Put' as const, side: 'Long' as const, relativeQuantity: 1 },
+        { instrument: 'Put' as const, side: 'Short' as const, relativeQuantity: 1 },
+      ];
     default:
       return [];
   }
+}
+
+function finalizeOptionBaseline(params: {
+  readonly quantity: Rational;
+  readonly multiplier: 1 | 100;
+  readonly stopRisks: readonly Rational[];
+  readonly targetRewards: readonly Rational[];
+}): PlanBaseline {
+  // Independent OR semantics: original 1R and planned reward anchor on the nearest positive trigger boundary.
+  let originalPlannedRisk = params.stopRisks[0]!;
+  for (const r of params.stopRisks.slice(1)) {
+    if (cmp(r, originalPlannedRisk) < 0) originalPlannedRisk = r;
+  }
+  let originalPlannedReward = params.targetRewards[0]!;
+  for (const r of params.targetRewards.slice(1)) {
+    if (cmp(r, originalPlannedReward) < 0) originalPlannedReward = r;
+  }
+  const plannedRewardToRisk = div(originalPlannedReward, originalPlannedRisk);
+  const totalUnitMult = mul(params.quantity, fromInteger(params.multiplier));
+  const riskPerShare = div(originalPlannedRisk, totalUnitMult);
+  const rewardPerShare = div(originalPlannedReward, totalUnitMult);
+  return {
+    riskPerShare,
+    rewardPerShare,
+    originalPlannedRisk,
+    originalPlannedReward,
+    plannedRewardToRisk,
+    originalPlannedRiskDisplay: toMoneyString(originalPlannedRisk),
+    originalPlannedRewardDisplay: toMoneyString(originalPlannedReward),
+    plannedRewardToRiskDisplay: toRatioString(plannedRewardToRisk),
+  };
+}
+
+function pickPrimaryCondition(
+  conditions: readonly PlanConditionRecord[],
+  role: 'Stop' | 'Target',
+  preferredTarget: 'Option' | 'Spread',
+): PlanConditionRecord {
+  return (
+    conditions.find((c) => c.role === role && c.target === preferredTarget) ??
+    conditions.find((c) => c.role === role)!
+  );
+}
+
+function validateLegContract(params: {
+  readonly underlyingSymbol: string;
+  readonly expirationDate: string;
+  readonly strikeRaw: string;
+  readonly right: 'Call' | 'Put';
+  readonly strikeField: 'lowerStrike' | 'higherStrike';
+  readonly errors: PlanFieldError[];
+}): { readonly spec: OptionContractSpec | null; readonly strikeRat: Rational | null } {
+  const res = buildValidatedOptionContractSpec({
+    underlyingSymbol: params.underlyingSymbol,
+    expirationDate: params.expirationDate,
+    strike: params.strikeRaw,
+    right: params.right,
+  });
+  if (res.ok) {
+    return { spec: res.spec, strikeRat: res.strikeRational };
+  }
+  for (const err of res.errors) {
+    if (err.field === 'expirationDate' && !params.errors.some((e) => e.field === 'expirationDate')) {
+      params.errors.push({ field: 'expirationDate', message: err.message });
+    } else if (err.field === 'strike') {
+      params.errors.push({ field: params.strikeField, message: err.message });
+    }
+  }
+  return { spec: null, strikeRat: null };
+}
+
+function validateSpreadTriggerPrice(params: {
+  readonly role: 'Stop' | 'Target';
+  readonly field: 'spreadStopPrice' | 'spreadTargetPrice';
+  readonly raw: string;
+  readonly spreadWidth: Rational | null;
+  readonly intendedEntryPrice: Rational | null;
+  readonly isCredit: boolean;
+  readonly errors: PlanFieldError[];
+}): Rational | null {
+  if (!params.raw) return null;
+  const parsed = tryFromDecimalString(params.raw);
+  const label = params.role === 'Stop' ? 'Spread Stop' : 'Spread Target';
+  if (!parsed || isNegative(parsed)) {
+    params.errors.push({ field: params.field, message: `${label} price must be $0.00 or greater.` });
+    return null;
+  }
+  if (params.spreadWidth && cmp(parsed, params.spreadWidth) > 0) {
+    params.errors.push({ field: params.field, message: `${label} price cannot exceed the strike width.` });
+    return parsed;
+  }
+  if (params.intendedEntryPrice) {
+    const entryCmp = cmp(parsed, params.intendedEntryPrice);
+    // Debit increases in value toward Target (stop < entry < target); Credit profits as cost-to-close falls (target < entry < stop).
+    const expectsBelow =
+      (params.role === 'Stop' && !params.isCredit) ||
+      (params.role === 'Target' && params.isCredit);
+    const bad = expectsBelow ? entryCmp >= 0 : entryCmp <= 0;
+    if (bad) {
+      const sideText = expectsBelow ? 'below' : 'above';
+      const spreadText = params.isCredit ? 'a credit spread' : 'a debit spread';
+      const entryNoun = params.isCredit ? 'Intended Net Credit' : 'Intended Net Debit';
+      params.errors.push({
+        field: params.field,
+        message: `For ${spreadText}, ${label} must be ${sideText} ${entryNoun}.`,
+      });
+    }
+  }
+  return parsed;
+}
+
+function parseUnderlyingTriggerPair(params: {
+  readonly undStopRaw: string;
+  readonly undTargetRaw: string;
+  readonly underlyingBullish: boolean;
+  readonly bearishLabel: string;
+  readonly errors: PlanFieldError[];
+}): { readonly parsedUndStop: Rational | null; readonly parsedUndTarget: Rational | null } {
+  const parsedUndStop = params.undStopRaw ? tryFromDecimalString(params.undStopRaw) : null;
+  if (params.undStopRaw && (!parsedUndStop || !isPositive(parsedUndStop))) {
+    params.errors.push({
+      field: 'underlyingStopPrice',
+      message: 'Underlying Stop price must be greater than zero.',
+    });
+  }
+  const parsedUndTarget = params.undTargetRaw ? tryFromDecimalString(params.undTargetRaw) : null;
+  if (params.undTargetRaw && (!parsedUndTarget || !isPositive(parsedUndTarget))) {
+    params.errors.push({
+      field: 'underlyingTargetPrice',
+      message: 'Underlying Target price must be greater than zero.',
+    });
+  }
+  if (parsedUndStop && parsedUndTarget) {
+    if (params.underlyingBullish && cmp(parsedUndStop, parsedUndTarget) >= 0) {
+      params.errors.push({
+        field: 'underlyingTargetPrice',
+        message: 'Underlying Target must be above Underlying Stop for bullish exposure.',
+      });
+    } else if (!params.underlyingBullish && cmp(parsedUndStop, parsedUndTarget) <= 0) {
+      params.errors.push({
+        field: 'underlyingTargetPrice',
+        message: `Underlying Target must be below Underlying Stop for ${params.bearishLabel}.`,
+      });
+    }
+  }
+  return { parsedUndStop, parsedUndTarget };
+}
+
+function appendUnderlyingCondition(params: {
+  readonly role: 'Stop' | 'Target';
+  readonly triggerPrice: Rational | null;
+  readonly customBoundaryRaw: string;
+  readonly direction: 'AtOrBelow' | 'AtOrAbove';
+  readonly hasTriggerFieldError: boolean;
+  readonly computeExpirationPrice: (spot: Rational) => Rational | null;
+  readonly intendedEntryPrice: Rational;
+  readonly quantity: Rational;
+  readonly sideMult: Rational;
+  readonly missingIntrinsicMessage: string;
+  readonly missingBoundaryMessage: string;
+  readonly conditions: PlanConditionRecord[];
+  readonly results: Rational[];
+  readonly errors: PlanFieldError[];
+}): void {
+  const { triggerPrice, role } = params;
+  if (!triggerPrice || !isPositive(triggerPrice) || params.hasTriggerFieldError) return;
+
+  const isStop = role === 'Stop';
+  const boundaryField = isStop ? 'underlyingStopLossDollars' : 'underlyingTargetRewardDollars';
+  const condId = isStop ? 'cond-stop-u' : 'cond-target-u';
+  const customTrimmed = params.customBoundaryRaw.trim();
+  const customBoundary = customTrimmed ? tryFromDecimalString(customTrimmed) : null;
+
+  if (customTrimmed && (!customBoundary || !isPositive(customBoundary))) {
+    params.errors.push({
+      field: boundaryField,
+      message: isStop
+        ? 'Frozen loss boundary for Underlying Stop must be a positive dollar amount.'
+        : 'Planned reward boundary for Underlying Target must be a positive dollar amount.',
+    });
+    return;
+  }
+
+  if (customBoundary && isPositive(customBoundary)) {
+    params.results.push(customBoundary);
+    params.conditions.push({
+      id: condId,
+      role,
+      target: 'Underlying',
+      direction: params.direction,
+      triggerPrice: ExactNumber.toJSON(triggerPrice),
+      monetaryBasis: 'FrozenLossBoundary',
+      ...(isStop
+        ? { frozenLossDollars: ExactNumber.toJSON(customBoundary) }
+        : { frozenRewardDollars: ExactNumber.toJSON(customBoundary) }),
+    });
+    return;
+  }
+
+  const expPrice = params.computeExpirationPrice(triggerPrice);
+  if (!expPrice) {
+    params.errors.push({ field: boundaryField, message: params.missingBoundaryMessage });
+    return;
+  }
+  const expPnl = mul(
+    mul(sub(expPrice, params.intendedEntryPrice), params.quantity),
+    params.sideMult,
+  );
+  const amount = isStop ? sub(fromInteger(0), expPnl) : expPnl;
+  if (!isPositive(amount)) {
+    params.errors.push({ field: boundaryField, message: params.missingIntrinsicMessage });
+    return;
+  }
+  params.results.push(amount);
+  params.conditions.push({
+    id: condId,
+    role,
+    target: 'Underlying',
+    direction: params.direction,
+    triggerPrice: ExactNumber.toJSON(triggerPrice),
+    monetaryBasis: 'ExpirationIntrinsic',
+    ...(isStop
+      ? { frozenLossDollars: ExactNumber.toJSON(amount) }
+      : { frozenRewardDollars: ExactNumber.toJSON(amount) }),
+  });
+}
+
+function assessVerticalSpreadPlan(params: {
+  readonly input: TradePlanInput;
+  readonly roles: readonly {
+    readonly instrument: 'Stock' | 'Call' | 'Put';
+    readonly side: 'Long' | 'Short';
+    readonly relativeQuantity?: number;
+  }[];
+  readonly meta: StrategyShapeMeta;
+  readonly normalizedSymbol: string;
+  readonly quantity: Rational | null;
+  readonly intendedEntryPrice: Rational | null;
+  readonly errors: PlanFieldError[];
+}): AssessTradePlanResult {
+  const { input, roles, meta, normalizedSymbol, quantity, intendedEntryPrice, errors } = params;
+  if (!meta.right || !meta.structureCashflow) {
+    return {
+      status: 'Rejected',
+      errors: [{ field: 'symbol', message: 'Missing Vertical Spread strategy metadata.' }],
+    };
+  }
+  const right = meta.right;
+  const cashflow = meta.structureCashflow;
+  const isCredit = cashflow === 'Credit';
+  // Positive cashflow quote convention: Debit gains when spread rises (+1), Credit loses when cost-to-close rises (-1).
+  const sideMult = fromInteger(BigInt(meta.multiplier) * (isCredit ? -1n : 1n));
+  const underlyingBullish = (right === 'Call' && !isCredit) || (right === 'Put' && isCredit);
+
+  if (input.contractMode === 'ObjectiveCriteria') {
+    errors.push({
+      field: 'expirationDate',
+      message: 'Exact option contracts are required for Vertical Spreads; objective criteria is out of scope.',
+    });
+  }
+
+  const expirationDate = input.expirationDate ?? '';
+  const { spec: lowerContract, strikeRat: lowerStrikeRat } = validateLegContract({
+    underlyingSymbol: normalizedSymbol,
+    expirationDate,
+    strikeRaw: input.lowerStrike ?? '',
+    right,
+    strikeField: 'lowerStrike',
+    errors,
+  });
+  const { spec: higherContract, strikeRat: higherStrikeRat } = validateLegContract({
+    underlyingSymbol: normalizedSymbol,
+    expirationDate,
+    strikeRaw: input.higherStrike ?? '',
+    right,
+    strikeField: 'higherStrike',
+    errors,
+  });
+
+  let spreadWidth: Rational | null = null;
+  if (lowerStrikeRat && higherStrikeRat) {
+    if (cmp(lowerStrikeRat, higherStrikeRat) >= 0) {
+      errors.push({
+        field: 'higherStrike',
+        message: 'Higher strike must be strictly greater than Lower strike.',
+      });
+    } else {
+      spreadWidth = sub(higherStrikeRat, lowerStrikeRat);
+      if (intendedEntryPrice && isPositive(intendedEntryPrice) && cmp(intendedEntryPrice, spreadWidth) >= 0) {
+        errors.push({
+          field: 'intendedEntryPrice',
+          message: `Net spread price must be strictly less than the ${toMoneyString(spreadWidth)} strike width.`,
+        });
+      }
+    }
+  }
+
+  const spreadStopRaw = (input.spreadStopPrice ?? input.optionStopPrice ?? input.stopPrice ?? '').trim();
+  const undStopRaw = (input.underlyingStopPrice ?? '').trim();
+  const spreadTargetRaw = (
+    input.spreadTargetPrice ??
+    input.optionTargetPrice ??
+    input.targetPrice ??
+    ''
+  ).trim();
+  const undTargetRaw = (input.underlyingTargetPrice ?? '').trim();
+
+  if (!spreadStopRaw && !undStopRaw) {
+    errors.push({
+      field: 'spreadStopPrice',
+      message: 'Specify at least one Stop (Net Spread price or Underlying price).',
+    });
+  }
+  if (!spreadTargetRaw && !undTargetRaw) {
+    errors.push({
+      field: 'spreadTargetPrice',
+      message: 'Specify at least one Target (Net Spread price or Underlying price).',
+    });
+  }
+
+  const parsedSpreadStop = validateSpreadTriggerPrice({
+    role: 'Stop',
+    field: 'spreadStopPrice',
+    raw: spreadStopRaw,
+    spreadWidth,
+    intendedEntryPrice,
+    isCredit,
+    errors,
+  });
+  const parsedSpreadTarget = validateSpreadTriggerPrice({
+    role: 'Target',
+    field: 'spreadTargetPrice',
+    raw: spreadTargetRaw,
+    spreadWidth,
+    intendedEntryPrice,
+    isCredit,
+    errors,
+  });
+
+  const { parsedUndStop, parsedUndTarget } = parseUnderlyingTriggerPair({
+    undStopRaw,
+    undTargetRaw,
+    underlyingBullish,
+    bearishLabel: 'bearish exposure',
+    errors,
+  });
+
+  const conditions: PlanConditionRecord[] = [];
+  const stopRisks: Rational[] = [];
+  const targetRewards: Rational[] = [];
+
+  if (
+    quantity &&
+    intendedEntryPrice &&
+    quantity.den === 1n &&
+    isPositive(intendedEntryPrice) &&
+    spreadWidth &&
+    lowerStrikeRat &&
+    higherStrikeRat
+  ) {
+    // Roles are ordered lower strike (0) -> higher strike (1); locate Long/Short strikes cleanly.
+    const longStrikeRat = roles[0]!.side === 'Long' ? lowerStrikeRat : higherStrikeRat;
+    const shortStrikeRat = roles[0]!.side === 'Short' ? lowerStrikeRat : higherStrikeRat;
+    const computeNetExpPriceAt = (spot: Rational): Rational => {
+      const longIntr = computeOptionIntrinsic(right, longStrikeRat, spot);
+      const shortIntr = computeOptionIntrinsic(right, shortStrikeRat, spot);
+      return isCredit ? sub(shortIntr, longIntr) : sub(longIntr, shortIntr);
+    };
+
+    if (parsedSpreadStop && !errors.some((e) => e.field === 'spreadStopPrice')) {
+      const pnlAtStop = mul(mul(sub(parsedSpreadStop, intendedEntryPrice), quantity), sideMult);
+      const loss = sub(fromInteger(0), pnlAtStop);
+      if (isPositive(loss)) {
+        stopRisks.push(loss);
+        conditions.push({
+          id: 'cond-stop-s',
+          role: 'Stop',
+          target: 'Spread',
+          direction: isCredit ? 'AtOrAbove' : 'AtOrBelow',
+          triggerPrice: ExactNumber.toJSON(parsedSpreadStop),
+          monetaryBasis: 'DirectPrice',
+          frozenLossDollars: ExactNumber.toJSON(loss),
+        });
+      }
+    }
+
+    appendUnderlyingCondition({
+      role: 'Stop',
+      triggerPrice: parsedUndStop,
+      customBoundaryRaw: input.underlyingStopLossDollars ?? '',
+      direction: underlyingBullish ? 'AtOrBelow' : 'AtOrAbove',
+      hasTriggerFieldError: false,
+      computeExpirationPrice: computeNetExpPriceAt,
+      intendedEntryPrice,
+      quantity,
+      sideMult,
+      missingIntrinsicMessage:
+        'Expiration value at Underlying Stop does not yield a positive loss; specify an explicit Frozen Loss ($) boundary.',
+      missingBoundaryMessage: '',
+      conditions,
+      results: stopRisks,
+      errors,
+    });
+
+    if (parsedSpreadTarget && !errors.some((e) => e.field === 'spreadTargetPrice')) {
+      const reward = mul(mul(sub(parsedSpreadTarget, intendedEntryPrice), quantity), sideMult);
+      if (isPositive(reward)) {
+        targetRewards.push(reward);
+        conditions.push({
+          id: 'cond-target-s',
+          role: 'Target',
+          target: 'Spread',
+          direction: isCredit ? 'AtOrBelow' : 'AtOrAbove',
+          triggerPrice: ExactNumber.toJSON(parsedSpreadTarget),
+          monetaryBasis: 'DirectPrice',
+          frozenRewardDollars: ExactNumber.toJSON(reward),
+        });
+      }
+    }
+
+    appendUnderlyingCondition({
+      role: 'Target',
+      triggerPrice: parsedUndTarget,
+      customBoundaryRaw: input.underlyingTargetRewardDollars ?? '',
+      direction: underlyingBullish ? 'AtOrAbove' : 'AtOrBelow',
+      hasTriggerFieldError: errors.some((e) => e.field === 'underlyingTargetPrice'),
+      computeExpirationPrice: computeNetExpPriceAt,
+      intendedEntryPrice,
+      quantity,
+      sideMult,
+      missingIntrinsicMessage:
+        'Expiration value at Underlying Target does not yield positive profit; adjust Underlying Target or enter a Frozen Reward ($).',
+      missingBoundaryMessage: '',
+      conditions,
+      results: targetRewards,
+      errors,
+    });
+  }
+
+  if (
+    errors.length > 0 ||
+    !quantity ||
+    !intendedEntryPrice ||
+    !lowerContract ||
+    !higherContract ||
+    !spreadWidth ||
+    stopRisks.length === 0 ||
+    targetRewards.length === 0
+  ) {
+    return { status: 'Rejected', errors };
+  }
+
+  const serializedLegQty = ExactNumber.toJSON(quantity);
+  const contracts = [lowerContract, higherContract] as const;
+  const plannedLegs: PlannedLegRecord[] = roles.map((role, idx) => ({
+    id: `leg-${idx + 1}`,
+    roleIndex: idx,
+    instrument: role.instrument,
+    side: role.side,
+    relativeQuantity: role.relativeQuantity ?? 1,
+    plannedQuantity: serializedLegQty,
+    optionContract: contracts[idx]!,
+    selectionCriteria: null,
+    ...(role.side === 'Long'
+      ? { exerciseIntent: input.exerciseIntent ?? 'NotAuthorizedInAdvance' }
+      : {}),
+  }));
+
+  const primaryStopCond = pickPrimaryCondition(conditions, 'Stop', 'Spread');
+  const primaryTargetCond = pickPrimaryCondition(conditions, 'Target', 'Spread');
+
+  return {
+    status: 'Accepted',
+    instrumentKind: 'Option',
+    positionSide: meta.positionSide,
+    multiplier: meta.multiplier,
+    normalizedSymbol,
+    quantity,
+    intendedEntryPrice,
+    stopPrice: ExactNumber.fromJSON(primaryStopCond.triggerPrice),
+    targetPrice: ExactNumber.fromJSON(primaryTargetCond.triggerPrice),
+    optionContract: null,
+    selectionCriteria: null,
+    plannedLegs,
+    structureCashflow: cashflow,
+    spreadWidth,
+    conditions,
+    baseline: finalizeOptionBaseline({
+      quantity,
+      multiplier: meta.multiplier,
+      stopRisks,
+      targetRewards,
+    }),
+  };
 }
 
 export function assessTradePlan(input: TradePlanInput): AssessTradePlanResult {
   const errors: PlanFieldError[] = [];
   const roles = resolveRolesFromProductKey(input.strategyProductKey, input.strategyRoles);
   const singleRole = roles.length === 1 ? roles[0]! : null;
-  const isSupportedShape =
+  const isSupportedSingle =
     singleRole !== null &&
     ((singleRole.instrument === 'Stock' && singleRole.side === 'Long') ||
       (singleRole.instrument === 'Call' && singleRole.side === 'Long') ||
       (singleRole.instrument === 'Put' &&
         (singleRole.side === 'Long' || singleRole.side === 'Short')));
-  if (!isSupportedShape) {
+  const isSupportedSpread =
+    roles.length === 2 &&
+    (roles[0]!.instrument === 'Call' || roles[0]!.instrument === 'Put') &&
+    roles[1]!.instrument === roles[0]!.instrument &&
+    roles[1]!.side !== roles[0]!.side &&
+    (roles[0]!.relativeQuantity ?? 1) === 1 &&
+    (roles[1]!.relativeQuantity ?? 1) === 1;
+  if (!isSupportedSingle && !isSupportedSpread) {
     return {
       status: 'Rejected',
       errors: [
         {
           field: 'symbol',
           message:
-            'Unsupported strategy shape: only single-leg Long Stock, Long Call, Long Put, and Cash-Secured Put are supported.',
+            'Unsupported strategy shape: only Long Stock, Single-Leg Options, and 2-leg Vertical Option Spreads are supported.',
         },
       ],
     };
@@ -189,6 +725,18 @@ export function assessTradePlan(input: TradePlanInput): AssessTradePlanResult {
         meta.instrumentKind === 'Option'
           ? 'Intended option price must be greater than zero.'
           : 'Intended entry price must be greater than zero.',
+    });
+  }
+
+  if (meta.isMultiLeg) {
+    return assessVerticalSpreadPlan({
+      input,
+      roles,
+      meta,
+      normalizedSymbol,
+      quantity,
+      intendedEntryPrice,
+      errors,
     });
   }
 
@@ -281,7 +829,7 @@ export function assessTradePlan(input: TradePlanInput): AssessTradePlanResult {
   // Option planning path (Long Call, Long Put, Cash-Secured Put)
   const right = meta.right!;
   const isShort = meta.positionSide === 'Short';
-  const sideMult = fromInteger(isShort ? -100 : 100);
+  const sideMult = fromInteger(BigInt(meta.multiplier) * (isShort ? -1n : 1n));
   const contractMode = input.contractMode ?? 'Exact';
 
   let optionContract: OptionContractSpec | null = null;
@@ -392,41 +940,22 @@ export function assessTradePlan(input: TradePlanInput): AssessTradePlanResult {
   }
 
   const underlyingBullish = right === 'Call' || isShort; // Long Call & Cash-Secured Put want underlying UP
-  const parsedUndStop = undStopRaw ? tryFromDecimalString(undStopRaw) : null;
-  if (undStopRaw && (!parsedUndStop || !isPositive(parsedUndStop))) {
-    errors.push({
-      field: 'underlyingStopPrice',
-      message: 'Underlying Stop price must be greater than zero.',
-    });
-  }
-
-  const parsedUndTarget = undTargetRaw ? tryFromDecimalString(undTargetRaw) : null;
-  if (undTargetRaw && (!parsedUndTarget || !isPositive(parsedUndTarget))) {
-    errors.push({
-      field: 'underlyingTargetPrice',
-      message: 'Underlying Target price must be greater than zero.',
-    });
-  }
-
-  if (parsedUndStop && parsedUndTarget) {
-    if (underlyingBullish && cmp(parsedUndStop, parsedUndTarget) >= 0) {
-      errors.push({
-        field: 'underlyingTargetPrice',
-        message: 'Underlying Target must be above Underlying Stop for bullish exposure.',
-      });
-    } else if (!underlyingBullish && cmp(parsedUndStop, parsedUndTarget) <= 0) {
-      errors.push({
-        field: 'underlyingTargetPrice',
-        message: 'Underlying Target must be below Underlying Stop for Long Put.',
-      });
-    }
-  }
+  const { parsedUndStop, parsedUndTarget } = parseUnderlyingTriggerPair({
+    undStopRaw,
+    undTargetRaw,
+    underlyingBullish,
+    bearishLabel: 'Long Put',
+    errors,
+  });
 
   const conditions: PlanConditionRecord[] = [];
   const stopRisks: Rational[] = [];
   const targetRewards: Rational[] = [];
 
   if (quantity && intendedEntryPrice && quantity.den === 1n && isPositive(intendedEntryPrice)) {
+    const computeSingleExpPriceAt = (spot: Rational): Rational | null =>
+      strikeRat && isPositive(strikeRat) ? computeOptionIntrinsic(right, strikeRat, spot) : null;
+
     if (parsedOptStop && !isNegative(parsedOptStop) && errors.every((e) => e.field !== 'optionStopPrice')) {
       const pnlAtStop = mul(mul(sub(parsedOptStop, intendedEntryPrice), quantity), sideMult);
       const loss = sub(fromInteger(0), pnlAtStop);
@@ -444,55 +973,24 @@ export function assessTradePlan(input: TradePlanInput): AssessTradePlanResult {
       }
     }
 
-    if (parsedUndStop && isPositive(parsedUndStop)) {
-      const customLossRaw = (input.underlyingStopLossDollars ?? '').trim();
-      const customLoss = customLossRaw ? tryFromDecimalString(customLossRaw) : null;
-      if (customLossRaw && (!customLoss || !isPositive(customLoss))) {
-        errors.push({
-          field: 'underlyingStopLossDollars',
-          message: 'Frozen loss boundary for Underlying Stop must be a positive dollar amount.',
-        });
-      } else if (customLoss && isPositive(customLoss)) {
-        stopRisks.push(customLoss);
-        conditions.push({
-          id: 'cond-stop-u',
-          role: 'Stop',
-          target: 'Underlying',
-          direction: underlyingBullish ? 'AtOrBelow' : 'AtOrAbove',
-          triggerPrice: ExactNumber.toJSON(parsedUndStop),
-          monetaryBasis: 'FrozenLossBoundary',
-          frozenLossDollars: ExactNumber.toJSON(customLoss),
-        });
-      } else if (strikeRat && isPositive(strikeRat)) {
-        const intrinsic = computeOptionIntrinsic(right, strikeRat, parsedUndStop);
-        const pnlAtExpStop = mul(mul(sub(intrinsic, intendedEntryPrice), quantity), sideMult);
-        const loss = sub(fromInteger(0), pnlAtExpStop);
-        if (!isPositive(loss)) {
-          errors.push({
-            field: 'underlyingStopLossDollars',
-            message:
-              'Expiration intrinsic value at Underlying Stop does not yield a positive loss; specify an explicit Frozen Loss ($) boundary.',
-          });
-        } else {
-          stopRisks.push(loss);
-          conditions.push({
-            id: 'cond-stop-u',
-            role: 'Stop',
-            target: 'Underlying',
-            direction: underlyingBullish ? 'AtOrBelow' : 'AtOrAbove',
-            triggerPrice: ExactNumber.toJSON(parsedUndStop),
-            monetaryBasis: 'ExpirationIntrinsic',
-            frozenLossDollars: ExactNumber.toJSON(loss),
-          });
-        }
-      } else {
-        errors.push({
-          field: 'underlyingStopLossDollars',
-          message:
-            'Underlying Stop with objective selection criteria requires an explicit Frozen Loss ($) boundary so 1R is known.',
-        });
-      }
-    }
+    appendUnderlyingCondition({
+      role: 'Stop',
+      triggerPrice: parsedUndStop,
+      customBoundaryRaw: input.underlyingStopLossDollars ?? '',
+      direction: underlyingBullish ? 'AtOrBelow' : 'AtOrAbove',
+      hasTriggerFieldError: false,
+      computeExpirationPrice: computeSingleExpPriceAt,
+      intendedEntryPrice,
+      quantity,
+      sideMult,
+      missingIntrinsicMessage:
+        'Expiration intrinsic value at Underlying Stop does not yield a positive loss; specify an explicit Frozen Loss ($) boundary.',
+      missingBoundaryMessage:
+        'Underlying Stop with objective selection criteria requires an explicit Frozen Loss ($) boundary so 1R is known.',
+      conditions,
+      results: stopRisks,
+      errors,
+    });
 
     if (parsedOptTarget && !isNegative(parsedOptTarget) && errors.every((e) => e.field !== 'optionTargetPrice')) {
       const reward = mul(mul(sub(parsedOptTarget, intendedEntryPrice), quantity), sideMult);
@@ -510,54 +1008,24 @@ export function assessTradePlan(input: TradePlanInput): AssessTradePlanResult {
       }
     }
 
-    if (parsedUndTarget && isPositive(parsedUndTarget) && errors.every((e) => e.field !== 'underlyingTargetPrice')) {
-      const customRewardRaw = (input.underlyingTargetRewardDollars ?? '').trim();
-      const customReward = customRewardRaw ? tryFromDecimalString(customRewardRaw) : null;
-      if (customRewardRaw && (!customReward || !isPositive(customReward))) {
-        errors.push({
-          field: 'underlyingTargetRewardDollars',
-          message: 'Planned reward boundary for Underlying Target must be a positive dollar amount.',
-        });
-      } else if (customReward && isPositive(customReward)) {
-        targetRewards.push(customReward);
-        conditions.push({
-          id: 'cond-target-u',
-          role: 'Target',
-          target: 'Underlying',
-          direction: underlyingBullish ? 'AtOrAbove' : 'AtOrBelow',
-          triggerPrice: ExactNumber.toJSON(parsedUndTarget),
-          monetaryBasis: 'FrozenLossBoundary',
-          frozenRewardDollars: ExactNumber.toJSON(customReward),
-        });
-      } else if (strikeRat && isPositive(strikeRat)) {
-        const intrinsic = computeOptionIntrinsic(right, strikeRat, parsedUndTarget);
-        const reward = mul(mul(sub(intrinsic, intendedEntryPrice), quantity), sideMult);
-        if (!isPositive(reward)) {
-          errors.push({
-            field: 'underlyingTargetRewardDollars',
-            message:
-              'Expiration intrinsic value at Underlying Target does not yield positive profit; widen Underlying Target or enter a Frozen Reward ($).',
-          });
-        } else {
-          targetRewards.push(reward);
-          conditions.push({
-            id: 'cond-target-u',
-            role: 'Target',
-            target: 'Underlying',
-            direction: underlyingBullish ? 'AtOrAbove' : 'AtOrBelow',
-            triggerPrice: ExactNumber.toJSON(parsedUndTarget),
-            monetaryBasis: 'ExpirationIntrinsic',
-            frozenRewardDollars: ExactNumber.toJSON(reward),
-          });
-        }
-      } else {
-        errors.push({
-          field: 'underlyingTargetRewardDollars',
-          message:
-            'Underlying Target with objective selection criteria requires a Planned Reward ($) estimate.',
-        });
-      }
-    }
+    appendUnderlyingCondition({
+      role: 'Target',
+      triggerPrice: parsedUndTarget,
+      customBoundaryRaw: input.underlyingTargetRewardDollars ?? '',
+      direction: underlyingBullish ? 'AtOrAbove' : 'AtOrBelow',
+      hasTriggerFieldError: errors.some((e) => e.field === 'underlyingTargetPrice'),
+      computeExpirationPrice: computeSingleExpPriceAt,
+      intendedEntryPrice,
+      quantity,
+      sideMult,
+      missingIntrinsicMessage:
+        'Expiration intrinsic value at Underlying Target does not yield positive profit; widen Underlying Target or enter a Frozen Reward ($).',
+      missingBoundaryMessage:
+        'Underlying Target with objective selection criteria requires a Planned Reward ($) estimate.',
+      conditions,
+      results: targetRewards,
+      errors,
+    });
   }
 
   if (
@@ -570,33 +1038,14 @@ export function assessTradePlan(input: TradePlanInput): AssessTradePlanResult {
     return { status: 'Rejected', errors };
   }
 
-  let originalPlannedRisk = stopRisks[0]!;
-  for (const r of stopRisks.slice(1)) {
-    if (cmp(r, originalPlannedRisk) < 0) originalPlannedRisk = r;
-  }
-
-  let originalPlannedReward = targetRewards[0]!;
-  for (const r of targetRewards.slice(1)) {
-    if (cmp(r, originalPlannedReward) < 0) originalPlannedReward = r;
-  }
-
-  const plannedRewardToRisk = div(originalPlannedReward, originalPlannedRisk);
-  const totalUnitMult = mul(quantity, fromInteger(100));
-  const riskPerShare = div(originalPlannedRisk, totalUnitMult);
-  const rewardPerShare = div(originalPlannedReward, totalUnitMult);
-
-  const primaryStopCond =
-    conditions.find((c) => c.role === 'Stop' && c.target === 'Option') ??
-    conditions.find((c) => c.role === 'Stop')!;
-  const primaryTargetCond =
-    conditions.find((c) => c.role === 'Target' && c.target === 'Option') ??
-    conditions.find((c) => c.role === 'Target')!;
+  const primaryStopCond = pickPrimaryCondition(conditions, 'Stop', 'Option');
+  const primaryTargetCond = pickPrimaryCondition(conditions, 'Target', 'Option');
 
   return {
     status: 'Accepted',
     instrumentKind: 'Option',
     positionSide: meta.positionSide,
-    multiplier: 100,
+    multiplier: meta.multiplier,
     normalizedSymbol,
     quantity,
     intendedEntryPrice,
@@ -606,15 +1055,11 @@ export function assessTradePlan(input: TradePlanInput): AssessTradePlanResult {
     selectionCriteria,
     ...(isShort ? {} : { exerciseIntent: input.exerciseIntent ?? 'NotAuthorizedInAdvance' }),
     conditions,
-    baseline: {
-      riskPerShare,
-      rewardPerShare,
-      originalPlannedRisk,
-      originalPlannedReward,
-      plannedRewardToRisk,
-      originalPlannedRiskDisplay: toMoneyString(originalPlannedRisk),
-      originalPlannedRewardDisplay: toMoneyString(originalPlannedReward),
-      plannedRewardToRiskDisplay: toRatioString(plannedRewardToRisk),
-    },
+    baseline: finalizeOptionBaseline({
+      quantity,
+      multiplier: meta.multiplier,
+      stopRisks,
+      targetRewards,
+    }),
   };
 }

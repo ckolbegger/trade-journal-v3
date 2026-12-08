@@ -601,7 +601,7 @@ describe('TradeAnalysis single-leg options (D9)', () => {
     expect(pva.actualEntrySummary).toContain('Sold 6 contracts');
   });
 
-  it('rejects unsupported strategy shapes (Short Stock / Multi-Leg) in assessTradePlan', () => {
+  it('rejects unsupported strategy shapes (Short Stock / 4-leg Iron Condor) in assessTradePlan', () => {
     const shortStock = assessTradePlan({
       strategyProductKey: 'short-stock',
       strategyRoles: [{ instrument: 'Stock', side: 'Short', relativeQuantity: 1 }],
@@ -617,33 +617,36 @@ describe('TradeAnalysis single-leg options (D9)', () => {
         {
           field: 'symbol',
           message:
-            'Unsupported strategy shape: only single-leg Long Stock, Long Call, Long Put, and Cash-Secured Put are supported.',
+            'Unsupported strategy shape: only Long Stock, Single-Leg Options, and 2-leg Vertical Option Spreads are supported.',
         },
       ],
     });
 
-    const verticalSpread = assessTradePlan({
-      strategyProductKey: 'bull-call-spread',
+    const ironCondor = assessTradePlan({
+      strategyProductKey: 'iron-condor',
       strategyRoles: [
-        { instrument: 'Call', side: 'Long', relativeQuantity: 1 },
+        { instrument: 'Put', side: 'Long', relativeQuantity: 1 },
+        { instrument: 'Put', side: 'Short', relativeQuantity: 1 },
         { instrument: 'Call', side: 'Short', relativeQuantity: 1 },
+        { instrument: 'Call', side: 'Long', relativeQuantity: 1 },
       ],
       symbol: 'NVDA',
       quantity: '1',
       intendedEntryPrice: '2.00',
       contractMode: 'Exact',
       expirationDate: '2026-12-18',
-      strike: '150',
-      optionStopPrice: '1.00',
-      optionTargetPrice: '4.00',
+      lowerStrike: '140',
+      higherStrike: '150',
+      spreadStopPrice: '4.00',
+      spreadTargetPrice: '0.50',
     });
-    expect(verticalSpread).toEqual({
+    expect(ironCondor).toEqual({
       status: 'Rejected',
       errors: [
         {
           field: 'symbol',
           message:
-            'Unsupported strategy shape: only single-leg Long Stock, Long Call, Long Put, and Cash-Secured Put are supported.',
+            'Unsupported strategy shape: only Long Stock, Single-Leg Options, and 2-leg Vertical Option Spreads are supported.',
         },
       ],
     });
