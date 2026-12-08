@@ -2,6 +2,7 @@ import {
   add,
   cmp,
   div,
+  ExactNumber,
   fromInteger,
   isNegative,
   isPositive,
@@ -14,13 +15,92 @@ import {
 import type {
   OptionContractSpec,
   PlanConditionRecord,
+  StructureCashflow,
   TradeInstrumentKind,
 } from '../shared/instrument';
 import {
   computeConditionBoundaryTotalPnl,
   isPlanConditionTriggered,
+  type OpenLegConditionInput,
 } from './conditions';
+import type { DerivedLegState } from './derive';
 import type { AvailableTradeEvaluation, TradeEvaluation } from './evaluate';
+
+export const DEFAULT_MULTI_LEG_COUNT = 2;
+
+export function resolveEffectiveStructureCashflow(
+  structureCashflow: StructureCashflow | null | undefined,
+  isShort: boolean,
+): StructureCashflow {
+  return structureCashflow ?? (isShort ? 'Credit' : 'Debit');
+}
+
+export function computeOptionLegMultiplier(
+  leg: Pick<DerivedLegState, 'optionContract' | 'positionSide'>,
+): Rational {
+  const sideSign = leg.positionSide === 'Short' ? -1n : 1n;
+  return fromInteger(BigInt(leg.optionContract.multiplier) * sideSign);
+}
+
+export function computeOpenLegNetPnl(
+  leg: Pick<
+    DerivedLegState,
+    'optionContract' | 'positionSide' | 'openQuantity' | 'averageOpenEntryPrice' | 'unconsumedOpeningFees'
+  >,
+  mark: Rational,
+): Rational {
+  const entry = leg.averageOpenEntryPrice ?? fromInteger(0);
+  const legMult = computeOptionLegMultiplier(leg);
+  return sub(mul(mul(sub(mark, entry), leg.openQuantity), legMult), leg.unconsumedOpeningFees);
+}
+
+export function toOpenLegConditionInputs(legs: readonly DerivedLegState[]): OpenLegConditionInput[] {
+  return legs
+    .filter((l) => isPositive(l.openQuantity) && l.averageOpenEntryPrice !== null)
+    .map((l) => ({
+      contract: l.optionContract,
+      positionSide: l.positionSide,
+      openQuantity: l.openQuantity,
+      averageEntryPrice: l.averageOpenEntryPrice!,
+    }));
+}
+
+/**
+ * Computes net per-spread Mark (`longAvg - shortAvg` for Debit, `shortAvg - longAvg` for Credit)
+ * when both sides have positive open quantities and exact option Marks exist for every open leg.
+ */
+export function computeMultiLegNetSpreadMark(
+  legs: readonly Pick<DerivedLegState, 'optionContract' | 'positionSide' | 'openQuantity'>[],
+  optionMarksByOccKey: ReadonlyMap<string, Rational>,
+  structureCashflow: StructureCashflow | null,
+): Rational | null {
+  const zero = fromInteger(0);
+  let openLongQty = zero;
+  let openLongVal = zero;
+  let openShortQty = zero;
+  let openShortVal = zero;
+
+  for (const leg of legs) {
+    if (!isPositive(leg.openQuantity)) continue;
+    const mark = optionMarksByOccKey.get(leg.optionContract.occKey);
+    if (!mark) return null;
+    const legVal = mul(leg.openQuantity, mark);
+    if (leg.positionSide === 'Long') {
+      openLongQty = add(openLongQty, leg.openQuantity);
+      openLongVal = add(openLongVal, legVal);
+    } else {
+      openShortQty = add(openShortQty, leg.openQuantity);
+      openShortVal = add(openShortVal, legVal);
+    }
+  }
+
+  if (!isPositive(openLongQty) || !isPositive(openShortQty)) {
+    return null;
+  }
+  const avgLong = div(openLongVal, openLongQty);
+  const avgShort = div(openShortVal, openShortQty);
+  return structureCashflow === 'Credit' ? sub(avgShort, avgLong) : sub(avgLong, avgShort);
+}
 
 export type TradeStanding =
   | { readonly kind: 'PastStop'; readonly overrunR: number }
@@ -96,12 +176,18 @@ function computeStandingFromAvailable(evalObj: AvailableTradeEvaluation | null):
 
   const pnl = evalObj.openPnl;
   if (pnl.num < 0n) {
+    if (evalObj.stopConditions.length === 0) {
+      return { kind: 'Inside', towards: 'Stop', pct: 0 };
+    }
     const negOpen = mul(pnl, fromInteger(-1));
     const distToStop = mul(evalObj.stopCondition.impactDollars, fromInteger(-1));
     const pct = clampStandingPct(negOpen, add(negOpen, distToStop));
     return { kind: 'Inside', towards: 'Stop', pct };
   }
 
+  if (evalObj.targetConditions.length === 0) {
+    return { kind: 'Inside', towards: 'Target', pct: 0 };
+  }
   const distToTarget = evalObj.targetCondition.impactDollars;
   const pct = clampStandingPct(pnl, add(pnl, distToTarget));
   return { kind: 'Inside', towards: 'Target', pct };
@@ -128,12 +214,151 @@ export function computeTradeStanding(evaluation: TradeEvaluation | null): TradeS
   return computeStandingFromAvailable(evaluation.priorContext?.evaluation ?? null);
 }
 
+function computeMultiLegOpenPnlFromMap(params: {
+  readonly openLegs: readonly DerivedLegState[];
+  readonly optionMarksByOccKey: ReadonlyMap<string, Rational>;
+  readonly unconsumedFee: Rational;
+}): Rational | null {
+  const { openLegs, optionMarksByOccKey, unconsumedFee } = params;
+  const activeLegs = openLegs.filter(
+    (l) => isPositive(l.openQuantity) && l.averageOpenEntryPrice !== null,
+  );
+  if (activeLegs.length === 0) return null;
+  let grossOpen = fromInteger(0);
+  for (const leg of activeLegs) {
+    const mark = optionMarksByOccKey.get(leg.optionContract.occKey);
+    if (!mark) return null;
+    const legMult = computeOptionLegMultiplier(leg);
+    grossOpen = add(
+      grossOpen,
+      mul(mul(sub(mark, leg.averageOpenEntryPrice!), leg.openQuantity), legMult),
+    );
+  }
+  return sub(grossOpen, unconsumedFee);
+}
+
+function computeSnapshotOpenPnl(params: {
+  readonly isMultiLeg: boolean;
+  readonly instrumentKind: TradeInstrumentKind;
+  readonly openLegs: readonly DerivedLegState[];
+  readonly optionMarksByOccKey: ReadonlyMap<string, Rational>;
+  readonly uPrice: Rational | null;
+  readonly oPrice: Rational | null;
+  readonly avgEntry: Rational;
+  readonly openQty: Rational;
+  readonly sideMult: Rational;
+  readonly unconsumedFee: Rational;
+}): Rational | null {
+  if (params.isMultiLeg) {
+    return computeMultiLegOpenPnlFromMap({
+      openLegs: params.openLegs,
+      optionMarksByOccKey: params.optionMarksByOccKey,
+      unconsumedFee: params.unconsumedFee,
+    });
+  }
+  const valPrice = params.instrumentKind === 'Option' ? params.oPrice : params.uPrice;
+  return valPrice !== null
+    ? computeOpenPositionPnl({
+        valuationPrice: valPrice,
+        avgEntry: params.avgEntry,
+        openQty: params.openQty,
+        sideMult: params.sideMult,
+        unconsumedFee: params.unconsumedFee,
+      })
+    : null;
+}
+
+function resolveSnapshotRelevantMark(params: {
+  readonly cond: PlanConditionRecord;
+  readonly uPrice: Rational | null;
+  readonly oPrice: Rational | null;
+  readonly netSpreadMark: Rational | null;
+}): Rational | null {
+  if (params.cond.target === 'Spread') return params.netSpreadMark;
+  if (params.cond.target === 'Option') return params.oPrice;
+  return params.uPrice;
+}
+
+function computeSnapshotConditionBoundary(params: {
+  readonly cond: PlanConditionRecord;
+  readonly isMultiLeg: boolean;
+  readonly structureCashflow: StructureCashflow | null;
+  readonly matchedSpreadQuantity?: Rational;
+  readonly openNetSpreadBasis?: Rational | null;
+  readonly netSpreadMark: Rational | null;
+  readonly totalPnl: Rational | null;
+  readonly plannedLegCount: number;
+  readonly condOpenLegs?: readonly OpenLegConditionInput[];
+  readonly realizedPnl: Rational;
+  readonly avgEntry: Rational;
+  readonly openQty: Rational;
+  readonly plannedQty: Rational;
+  readonly unconsumedFee: Rational;
+  readonly sideMult: Rational;
+  readonly contract: OptionContractSpec | null;
+}): Rational | null {
+  const {
+    cond,
+    isMultiLeg,
+    structureCashflow,
+    matchedSpreadQuantity,
+    openNetSpreadBasis,
+    netSpreadMark,
+    totalPnl,
+    plannedLegCount,
+    condOpenLegs,
+    realizedPnl,
+    avgEntry,
+    openQty,
+    plannedQty,
+    unconsumedFee,
+    sideMult,
+    contract,
+  } = params;
+
+  if (isMultiLeg && cond.target === 'Spread') {
+    if (!matchedSpreadQuantity || !isPositive(matchedSpreadQuantity)) return null;
+    const cashflow = resolveEffectiveStructureCashflow(structureCashflow, isNegative(sideMult));
+    const spreadSideMult = fromInteger((cashflow === 'Credit' ? -1n : 1n) * 100n);
+    const trigger = ExactNumber.fromJSON(cond.triggerPrice);
+    if (totalPnl !== null && netSpreadMark !== null) {
+      return add(totalPnl, mul(mul(sub(trigger, netSpreadMark), matchedSpreadQuantity), spreadSideMult));
+    }
+    if (openNetSpreadBasis !== null && openNetSpreadBasis !== undefined) {
+      return add(
+        realizedPnl,
+        sub(mul(mul(sub(trigger, openNetSpreadBasis), matchedSpreadQuantity), spreadSideMult), unconsumedFee),
+      );
+    }
+    return null;
+  }
+
+  return computeConditionBoundaryTotalPnl({
+    cond,
+    realizedPnl,
+    avgEntry,
+    openQty: isMultiLeg ? div(openQty, fromInteger(Math.max(1, plannedLegCount))) : openQty,
+    plannedQty,
+    unconsumedFee,
+    sideMult,
+    contract,
+    openLegs: isMultiLeg ? condOpenLegs : undefined,
+  });
+}
+
 /**
  * Evaluates Stop-breach status and worst negative overrun delta (<= 0) for Stop Discipline reconciliation.
  */
 export function evaluateStopBreachSnapshot(params: {
   readonly stopConds: readonly PlanConditionRecord[];
   readonly instrumentKind: TradeInstrumentKind;
+  readonly isMultiLeg?: boolean;
+  readonly structureCashflow?: StructureCashflow | null;
+  readonly openLegs?: readonly DerivedLegState[];
+  readonly optionMarksByOccKey?: ReadonlyMap<string, Rational>;
+  readonly matchedSpreadQuantity?: Rational;
+  readonly openNetSpreadBasis?: Rational | null;
+  readonly plannedLegCount?: number;
   readonly uPrice: Rational | null;
   readonly oPrice: Rational | null;
   readonly realizedPnl: Rational;
@@ -151,6 +376,13 @@ export function evaluateStopBreachSnapshot(params: {
   const {
     stopConds,
     instrumentKind,
+    isMultiLeg = false,
+    structureCashflow = null,
+    openLegs = [],
+    optionMarksByOccKey,
+    matchedSpreadQuantity,
+    openNetSpreadBasis = null,
+    plannedLegCount = DEFAULT_MULTI_LEG_COUNT,
     uPrice,
     oPrice,
     realizedPnl,
@@ -161,27 +393,34 @@ export function evaluateStopBreachSnapshot(params: {
     sideMult,
     contract,
   } = params;
-  const valPrice = instrumentKind === 'Option' ? oPrice : uPrice;
-  const currentTotalPnl =
-    valPrice !== null
-      ? add(
-          realizedPnl,
-          computeOpenPositionPnl({
-            valuationPrice: valPrice,
-            avgEntry,
-            openQty,
-            sideMult,
-            unconsumedFee,
-          }),
-        )
-      : null;
+  const optMap = optionMarksByOccKey ?? new Map<string, Rational>();
+  const resolvedCashflow = resolveEffectiveStructureCashflow(structureCashflow, isNegative(sideMult));
+  const netSpreadMark = isMultiLeg
+    ? computeMultiLegNetSpreadMark(openLegs, optMap, resolvedCashflow)
+    : null;
+  const openPnl = computeSnapshotOpenPnl({
+    isMultiLeg,
+    instrumentKind,
+    openLegs,
+    optionMarksByOccKey: optMap,
+    uPrice,
+    oPrice,
+    avgEntry,
+    openQty,
+    sideMult,
+    unconsumedFee,
+  });
+  const currentTotalPnl = openPnl !== null ? add(realizedPnl, openPnl) : null;
+  const condOpenLegs: OpenLegConditionInput[] | undefined = isMultiLeg
+    ? toOpenLegConditionInputs(openLegs)
+    : undefined;
 
   let anyBreached = false;
   let allRelevantKnownAndUnbreached = stopConds.length > 0;
   let worstOverrunNeg: Rational | null = null;
 
   for (const sc of stopConds) {
-    const relevant = sc.target === 'Option' ? oPrice : uPrice;
+    const relevant = resolveSnapshotRelevantMark({ cond: sc, uPrice, oPrice, netSpreadMark });
     if (!relevant) {
       allRelevantKnownAndUnbreached = false;
       continue;
@@ -190,8 +429,16 @@ export function evaluateStopBreachSnapshot(params: {
       anyBreached = true;
       allRelevantKnownAndUnbreached = false;
       if (currentTotalPnl !== null) {
-        const atStop = computeConditionBoundaryTotalPnl({
+        const atStop = computeSnapshotConditionBoundary({
           cond: sc,
+          isMultiLeg,
+          structureCashflow: resolvedCashflow,
+          matchedSpreadQuantity,
+          openNetSpreadBasis,
+          netSpreadMark,
+          totalPnl: currentTotalPnl,
+          plannedLegCount,
+          condOpenLegs,
           realizedPnl,
           avgEntry,
           openQty,
@@ -221,6 +468,13 @@ export function evaluateOpenCorridorSnapshot(params: {
   readonly stopConds: readonly PlanConditionRecord[];
   readonly targetConds: readonly PlanConditionRecord[];
   readonly instrumentKind: TradeInstrumentKind;
+  readonly isMultiLeg?: boolean;
+  readonly structureCashflow?: StructureCashflow | null;
+  readonly openLegs?: readonly DerivedLegState[];
+  readonly optionMarksByOccKey?: ReadonlyMap<string, Rational>;
+  readonly matchedSpreadQuantity?: Rational;
+  readonly openNetSpreadBasis?: Rational | null;
+  readonly plannedLegCount?: number;
   readonly underlyingMark: Rational | null;
   readonly optionMark: Rational | null;
   readonly realizedPnl: Rational;
@@ -248,6 +502,13 @@ export function evaluateOpenCorridorSnapshot(params: {
     stopConds,
     targetConds,
     instrumentKind,
+    isMultiLeg = false,
+    structureCashflow = null,
+    openLegs = [],
+    optionMarksByOccKey,
+    matchedSpreadQuantity,
+    openNetSpreadBasis = null,
+    plannedLegCount = DEFAULT_MULTI_LEG_COUNT,
     underlyingMark,
     optionMark,
     realizedPnl,
@@ -260,9 +521,39 @@ export function evaluateOpenCorridorSnapshot(params: {
     oneR,
   } = params;
 
+  const optMap = optionMarksByOccKey ?? new Map<string, Rational>();
+  const resolvedCashflow = resolveEffectiveStructureCashflow(structureCashflow, isNegative(sideMult));
+  const netSpreadMark = isMultiLeg
+    ? computeMultiLegNetSpreadMark(openLegs, optMap, resolvedCashflow)
+    : null;
+  const openPnl = computeSnapshotOpenPnl({
+    isMultiLeg,
+    instrumentKind,
+    openLegs,
+    optionMarksByOccKey: optMap,
+    uPrice: underlyingMark,
+    oPrice: optionMark,
+    avgEntry,
+    openQty,
+    sideMult,
+    unconsumedFee,
+  });
+  const totalPnl = openPnl !== null ? add(realizedPnl, openPnl) : null;
+  const condOpenLegs: OpenLegConditionInput[] | undefined = isMultiLeg
+    ? toOpenLegConditionInputs(openLegs)
+    : undefined;
+
   const stopTotals = stopConds.map((sc) =>
-    computeConditionBoundaryTotalPnl({
+    computeSnapshotConditionBoundary({
       cond: sc,
+      isMultiLeg,
+      structureCashflow: resolvedCashflow,
+      matchedSpreadQuantity,
+      openNetSpreadBasis,
+      netSpreadMark,
+      totalPnl,
+      plannedLegCount,
+      condOpenLegs,
       realizedPnl,
       avgEntry,
       openQty,
@@ -274,8 +565,16 @@ export function evaluateOpenCorridorSnapshot(params: {
   );
   const validStopTotals = stopTotals.filter((v): v is Rational => v !== null);
   const targetTotals = targetConds.map((tc) =>
-    computeConditionBoundaryTotalPnl({
+    computeSnapshotConditionBoundary({
       cond: tc,
+      isMultiLeg,
+      structureCashflow: resolvedCashflow,
+      matchedSpreadQuantity,
+      openNetSpreadBasis,
+      netSpreadMark,
+      totalPnl,
+      plannedLegCount,
+      condOpenLegs,
       realizedPnl,
       avgEntry,
       openQty,
@@ -296,24 +595,16 @@ export function evaluateOpenCorridorSnapshot(params: {
       ? validTargetTotals.reduce((best, v) => (cmp(v, best) < 0 ? v : best), validTargetTotals[0]!)
       : realizedPnl;
 
-  const valPrice = instrumentKind === 'Option' ? optionMark : underlyingMark;
-  const openPnl =
-    valPrice !== null
-      ? computeOpenPositionPnl({
-          valuationPrice: valPrice,
-          avgEntry,
-          openQty,
-          sideMult,
-          unconsumedFee,
-        })
-      : null;
-  const totalPnl = openPnl !== null ? add(realizedPnl, openPnl) : null;
-
   let anyStopBreached = false;
   let maxStopOverrun: Rational | null = null;
   for (let idx = 0; idx < stopConds.length; idx += 1) {
     const sc = stopConds[idx]!;
-    const rel = sc.target === 'Option' ? optionMark : underlyingMark;
+    const rel = resolveSnapshotRelevantMark({
+      cond: sc,
+      uPrice: underlyingMark,
+      oPrice: optionMark,
+      netSpreadMark,
+    });
     const stopBound = stopTotals[idx];
     if (rel && isPlanConditionTriggered(rel, sc)) {
       anyStopBreached = true;
@@ -330,7 +621,12 @@ export function evaluateOpenCorridorSnapshot(params: {
   let maxTargetOverrun: Rational | null = null;
   for (let idx = 0; idx < targetConds.length; idx += 1) {
     const tc = targetConds[idx]!;
-    const rel = tc.target === 'Option' ? optionMark : underlyingMark;
+    const rel = resolveSnapshotRelevantMark({
+      cond: tc,
+      uPrice: underlyingMark,
+      oPrice: optionMark,
+      netSpreadMark,
+    });
     const targetBound = targetTotals[idx];
     if (rel && isPlanConditionTriggered(rel, tc)) {
       anyTargetReached = true;
@@ -352,24 +648,41 @@ export function evaluateOpenCorridorSnapshot(params: {
   let standing: TradeStanding = { kind: 'Unmarked' };
 
   const hasKnownStopMark = stopConds.some(
-    (sc) => (sc.target === 'Option' ? optionMark : underlyingMark) !== null,
+    (sc) =>
+      resolveSnapshotRelevantMark({
+        cond: sc,
+        uPrice: underlyingMark,
+        oPrice: optionMark,
+        netSpreadMark,
+      }) !== null,
   );
   const hasKnownTargetMark = targetConds.some(
-    (tc) => (tc.target === 'Option' ? optionMark : underlyingMark) !== null,
+    (tc) =>
+      resolveSnapshotRelevantMark({
+        cond: tc,
+        uPrice: underlyingMark,
+        oPrice: optionMark,
+        netSpreadMark,
+      }) !== null,
   );
 
-  if (valPrice !== null && openPnl !== null && totalPnl !== null) {
+  // Require all open legs AND Underlying when evaluating full multi-leg availability; keep Stock/Single-Leg Option identical.
+  const fullSnapshotKnown = isMultiLeg
+    ? underlyingMark !== null && openPnl !== null && totalPnl !== null
+    : openPnl !== null && totalPnl !== null;
+
+  if (fullSnapshotKnown && openPnl !== null && totalPnl !== null) {
     stopStatus = anyStopBreached ? 'Breached' : hasKnownStopMark ? 'Active' : 'Unavailable';
     targetStatus = anyTargetReached ? 'Reached' : hasKnownTargetMark ? 'Active' : 'Unavailable';
     if (anyStopBreached) {
       stopOverrun = maxStopOverrun ?? fromInteger(0);
-    } else {
+    } else if (validStopTotals.length > 0) {
       const rDiff = sub(totalPnl, atStopPnl);
       riskToStop = cmp(rDiff, fromInteger(0)) >= 0 ? rDiff : fromInteger(0);
     }
     if (anyTargetReached) {
       targetOverrun = maxTargetOverrun ?? fromInteger(0);
-    } else {
+    } else if (validTargetTotals.length > 0) {
       const tDiff = sub(atTargetPnl, totalPnl);
       rewardToTarget = cmp(tDiff, fromInteger(0)) >= 0 ? tDiff : fromInteger(0);
     }
@@ -387,18 +700,24 @@ export function evaluateOpenCorridorSnapshot(params: {
           : 0;
       standing = { kind: 'AtTarget', overrunR };
     } else if (isNegative(openPnl)) {
-      const negOpen = neg(openPnl);
-      const pct = clampStandingPct(negOpen, add(negOpen, riskToStop!));
-      standing = { kind: 'Inside', towards: 'Stop', pct };
+      if (!hasKnownStopMark || riskToStop === null) {
+        standing = { kind: 'Inside', towards: 'Stop', pct: 0 };
+      } else {
+        const negOpen = neg(openPnl);
+        const pct = clampStandingPct(negOpen, add(negOpen, riskToStop));
+        standing = { kind: 'Inside', towards: 'Stop', pct };
+      }
+    } else if (!hasKnownTargetMark || rewardToTarget === null) {
+      standing = { kind: 'Inside', towards: 'Target', pct: 0 };
     } else {
-      const pct = clampStandingPct(openPnl, add(openPnl, rewardToTarget!));
+      const pct = clampStandingPct(openPnl, add(openPnl, rewardToTarget));
       standing = { kind: 'Inside', towards: 'Target', pct };
     }
   } else if (anyStopBreached || anyTargetReached) {
-    if (stopConds.some((sc) => (sc.target === 'Option' ? optionMark : underlyingMark) !== null)) {
+    if (hasKnownStopMark) {
       stopStatus = anyStopBreached ? 'Breached' : 'Active';
     }
-    if (targetConds.some((tc) => (tc.target === 'Option' ? optionMark : underlyingMark) !== null)) {
+    if (hasKnownTargetMark) {
       targetStatus = anyTargetReached ? 'Reached' : 'Active';
     }
     standing = anyStopBreached
