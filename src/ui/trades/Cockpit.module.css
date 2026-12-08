@@ -479,6 +479,31 @@
   margin: 4px 0 0;
 }
 
+.coveredSummary {
+  margin: 6px 0 4px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.missingLegList {
+  margin: 2px 0 6px;
+  padding-left: 18px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.subNote {
+  margin-top: 8px;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.priorNote {
+  margin: 0 0 8px;
+  color: var(--muted);
+}
+
 @media (max-width: 860px) {
   .cockpitGrid {
     grid-template-columns: 1fr;

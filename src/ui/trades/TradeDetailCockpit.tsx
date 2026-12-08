@@ -9,15 +9,22 @@ import type { Clock } from '../../shared/clock';
 import {
   ExactNumber,
   formatQuantityString,
+  toDecimalString,
   toMoneyString,
 } from '../../shared/exact-number';
 import {
   formatOptionContractLabel,
   formatOptionContractShort,
+  formatStrikeShort,
   type PlanConditionRecord,
   type PositionSide,
 } from '../../shared/instrument';
 import type { DerivedTradeState } from '../../trade-analysis/derive';
+import type {
+  AvailableTradeEvaluation,
+  MaxRewardResult,
+  TradeEvaluation,
+} from '../../trade-analysis/evaluate';
 import type {
   TradeDetailCockpitViewModel,
   TradeViewsAndReporting,
@@ -36,6 +43,407 @@ import { PriceTrack } from './PriceTrack';
 import type { PriceTrackZoneInput } from './price-track-geometry';
 import { RecordEntryPanel } from './RecordEntryPanel';
 import { RecordExitPanel } from './RecordExitPanel';
+
+function formatWorstCaseDisplay(evalData: AvailableTradeEvaluation): string {
+  if (evalData.worstCaseRiskUnbounded) return 'Unbounded';
+  return `${evalData.worstCaseRiskDisplay} · ${evalData.worstCaseRiskRDisplay}`;
+}
+
+function formatMaxRewardDisplay(maxReward: MaxRewardResult): string {
+  if (maxReward.kind === 'Value') return maxReward.display;
+  if (maxReward.kind === 'Unbounded') return 'no cap above';
+  return maxReward.reason;
+}
+
+function UnavailablePartialSummary({
+  evaluation,
+  showRealized = false,
+}: {
+  readonly evaluation: TradeEvaluation | null;
+  readonly showRealized?: boolean;
+}) {
+  if (evaluation?.availability !== 'Unavailable') return null;
+  const { partial } = evaluation;
+  const hasCovered =
+    partial.coveredSubtotalLabel !== null &&
+    partial.coveredSubtotalLabel !== undefined &&
+    partial.coveredOpenPnlDisplay !== null &&
+    partial.coveredOpenPnlDisplay !== undefined;
+  const missingDetails = partial.missingLegDetails ?? [];
+  if (!hasCovered && missingDetails.length === 0) return null;
+
+  return (
+    <>
+      {hasCovered && (
+        <div className={cockpitStyles.coveredSummary}>
+          {`${partial.coveredSubtotalLabel}: ${partial.coveredOpenPnlDisplay}${showRealized ? ` (Realized: ${partial.realizedPnlDisplay})` : ''}`}
+        </div>
+      )}
+      {missingDetails.length > 0 && (
+        <ul className={cockpitStyles.missingLegList}>
+          {missingDetails.map((m) => (
+            <li key={`${m.occKey}-${m.sessionDate}`}>
+              Missing: {m.contractLabel} on {formatSessionDateShort(m.sessionDate)}
+              {m.acknowledgedUnavailable ? ' (No price)' : ''}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function renderRailValueSubtitle({
+  tradeSymbol,
+  expectedSessionDateShort,
+  liveEval,
+}: {
+  readonly tradeSymbol: string;
+  readonly expectedSessionDateShort: string;
+  readonly liveEval: AvailableTradeEvaluation;
+}) {
+  if (liveEval.dailyChangeDisplay && liveEval.priorSessionDate) {
+    const toneClass =
+      liveEval.dailyChange && liveEval.dailyChange.num >= 0n
+        ? cockpitStyles.up
+        : cockpitStyles.down;
+    return (
+      <>
+        <span className={toneClass} style={{ marginLeft: 8 }}>
+          {liveEval.dailyChangeDisplay} since {formatSessionDateShort(liveEval.priorSessionDate)}
+        </span>
+        {liveEval.netSpreadMarkDisplay && (
+          <span style={{ marginLeft: 6 }}>· Spread {liveEval.netSpreadMarkDisplay}</span>
+        )}
+      </>
+    );
+  }
+  if (liveEval.netSpreadMarkDisplay) {
+    return (
+      <span style={{ marginLeft: 8 }}>
+        {tradeSymbol} {liveEval.currentMarkDisplay} · Spread {liveEval.netSpreadMarkDisplay}
+      </span>
+    );
+  }
+  if (liveEval.currentOptionMarkDisplay) {
+    return (
+      <span style={{ marginLeft: 8 }}>
+        {tradeSymbol} {liveEval.currentMarkDisplay} · Opt {liveEval.currentOptionMarkDisplay}
+      </span>
+    );
+  }
+  return (
+    <span style={{ marginLeft: 8 }}>
+      Mark {liveEval.currentMarkDisplay} ({expectedSessionDateShort})
+    </span>
+  );
+}
+
+function renderWherePriceSits({
+  detail,
+  liveEval,
+  isMultiLeg,
+  isOption,
+  contractLabel,
+  underlyingStopCond,
+  underlyingTargetCond,
+  optionStopCond,
+  optionTargetCond,
+  spreadStopCond,
+  spreadTargetCond,
+}: {
+  readonly detail: TradeDetailCockpitViewModel;
+  readonly liveEval: AvailableTradeEvaluation;
+  readonly isMultiLeg: boolean;
+  readonly isOption: boolean;
+  readonly contractLabel: string | null;
+  readonly underlyingStopCond: PlanConditionRecord | undefined;
+  readonly underlyingTargetCond: PlanConditionRecord | undefined;
+  readonly optionStopCond: PlanConditionRecord | undefined;
+  readonly optionTargetCond: PlanConditionRecord | undefined;
+  readonly spreadStopCond: PlanConditionRecord | undefined;
+  readonly spreadTargetCond: PlanConditionRecord | undefined;
+}) {
+  const { trade, derived } = detail;
+  const hasEntryOrSpreadMark = Boolean(
+    derived.averageEntryPrice || (isMultiLeg && (derived.openNetSpreadBasis || liveEval.netSpreadMark)),
+  );
+  if (!hasEntryOrSpreadMark) return null;
+
+  const priorLabel = liveEval.priorSessionDate
+    ? formatSessionDateShort(liveEval.priorSessionDate)
+    : null;
+
+  let body: React.ReactNode;
+  if (isMultiLeg) {
+    const sourceContracts =
+      (liveEval.legMarks?.length ?? 0) > 0
+        ? liveEval.legMarks!.map((l) => ({
+            positionSide: l.positionSide,
+            contract: l.optionContract,
+          }))
+        : derived.legs
+            .filter((l) => l.openQuantity.num > 0n)
+            .map((l) => ({
+              positionSide: l.positionSide,
+              contract: l.optionContract,
+            }));
+    const referenceTicks = sourceContracts
+      .map((item) => {
+        const strike = ExactNumber.fromJSON(item.contract.strike);
+        return {
+          sortOrder: Number(toDecimalString(strike, 4)),
+          label: `${item.positionSide} ${formatStrikeShort(strike)} ${item.contract.right}`,
+          price: strike,
+        };
+      })
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map(({ label, price }) => ({ label, price }));
+
+    body = (
+      <>
+        {liveEval.netSpreadMark && (
+          <PriceTrack
+            symbol={
+              detail.spreadSummaryLabel
+                ? `${detail.spreadSummaryLabel} · Net Spread`
+                : `${trade.symbol} Net Spread`
+            }
+            zones={[
+              ...(spreadStopCond ? [conditionToZone(spreadStopCond)] : []),
+              ...(spreadTargetCond ? [conditionToZone(spreadTargetCond)] : []),
+            ]}
+            entryPrice={derived.openNetSpreadBasis}
+            currentMark={liveEval.netSpreadMark}
+            priorMark={liveEval.priorNetSpreadMark ?? null}
+            priorLabel={priorLabel}
+          />
+        )}
+        <PriceTrack
+          symbol={trade.symbol}
+          zones={[
+            ...(underlyingStopCond ? [conditionToZone(underlyingStopCond)] : []),
+            ...(underlyingTargetCond ? [conditionToZone(underlyingTargetCond)] : []),
+          ]}
+          referenceTicks={referenceTicks}
+          entryPrice={null}
+          currentMark={liveEval.currentMark}
+          priorMark={liveEval.priorMark}
+          priorLabel={priorLabel}
+        />
+      </>
+    );
+  } else if (isOption) {
+    body = (
+      <>
+        {(underlyingStopCond || underlyingTargetCond || detail.activeOptionContract) && (
+          <PriceTrack
+            symbol={trade.symbol}
+            zones={[
+              ...(underlyingStopCond ? [conditionToZone(underlyingStopCond)] : []),
+              ...(underlyingTargetCond ? [conditionToZone(underlyingTargetCond)] : []),
+            ]}
+            referenceTicks={
+              detail.activeOptionContract
+                ? [
+                    {
+                      label: 'Strike',
+                      price: ExactNumber.fromJSON(detail.activeOptionContract.strike),
+                    },
+                  ]
+                : []
+            }
+            entryPrice={null}
+            currentMark={liveEval.currentMark}
+            priorMark={liveEval.priorMark}
+            priorLabel={priorLabel}
+          />
+        )}
+        {liveEval.currentOptionMark && (
+          <PriceTrack
+            symbol={contractLabel ?? `${trade.symbol} Option`}
+            zones={[
+              ...(optionStopCond ? [conditionToZone(optionStopCond)] : []),
+              ...(optionTargetCond ? [conditionToZone(optionTargetCond)] : []),
+            ]}
+            entryPrice={derived.averageEntryPrice}
+            currentMark={liveEval.currentOptionMark}
+            priorMark={liveEval.priorOptionMark}
+            priorLabel={priorLabel}
+          />
+        )}
+      </>
+    );
+  } else {
+    body = (
+      <PriceTrack
+        symbol={trade.symbol}
+        zones={[
+          {
+            kind: 'stop',
+            boundary: ExactNumber.fromJSON(trade.stopPrice),
+            direction: detail.positionSide === 'Short' ? 'Above' : 'Below',
+          },
+          {
+            kind: 'target',
+            boundary: ExactNumber.fromJSON(trade.targetPrice),
+            direction: detail.positionSide === 'Short' ? 'Below' : 'Above',
+          },
+        ]}
+        entryPrice={derived.averageEntryPrice}
+        currentMark={liveEval.currentMark}
+        priorMark={liveEval.priorMark}
+        priorLabel={priorLabel}
+      />
+    );
+  }
+
+  return (
+    <div style={{ marginTop: 20 }}>
+      <h3 className={styles.cardTitle}>Where the price sits</h3>
+      {body}
+    </div>
+  );
+}
+
+function renderConditionExplanation(cond: {
+  readonly explanation?: string;
+  readonly coreDisclosure?: string | null;
+}) {
+  return (
+    <>
+      {cond.explanation && (
+        <span className={`${styles.muted} ${cockpitStyles.fullSpanField}`}>
+          {cond.explanation}
+        </span>
+      )}
+      {cond.coreDisclosure && !cond.explanation?.includes(cond.coreDisclosure) && (
+        <span className={`${styles.muted} ${cockpitStyles.fullSpanField}`}>
+          {cond.coreDisclosure}
+        </span>
+      )}
+    </>
+  );
+}
+
+function renderPriceHistoryTable({
+  tradeSymbol,
+  isMultiLeg,
+  isOption,
+  optionRightLabel,
+  priceHistory,
+}: {
+  readonly tradeSymbol: string;
+  readonly isMultiLeg: boolean;
+  readonly isOption: boolean;
+  readonly optionRightLabel: string;
+  readonly priceHistory: TradeDetailCockpitViewModel['priceHistory'];
+}) {
+  const legColumns: {
+    readonly occKey: string;
+    readonly positionSide: PositionSide;
+    readonly contractLabel: string;
+  }[] = [];
+  if (isMultiLeg) {
+    const seenOcc = new Set<string>();
+    for (const r of priceHistory) {
+      for (const lm of r.legMarks ?? []) {
+        if (!seenOcc.has(lm.occKey)) {
+          seenOcc.add(lm.occKey);
+          legColumns.push({
+            occKey: lm.occKey,
+            positionSide: lm.positionSide,
+            contractLabel: lm.contractLabel,
+          });
+        }
+      }
+    }
+  }
+
+  const renderMarkText = (display: string | null, acked: boolean): React.ReactNode => {
+    if (display) return display;
+    return <span className={styles.muted}>{acked ? 'No price' : '—'}</span>;
+  };
+
+  let middleHeaders: React.ReactNode = null;
+  if (isMultiLeg) {
+    middleHeaders = (
+      <>
+        {legColumns.map((col) => (
+          <th key={col.occKey}>
+            {col.positionSide} {col.contractLabel}
+          </th>
+        ))}
+        <th>Net Spread</th>
+      </>
+    );
+  } else if (isOption) {
+    middleHeaders = <th>{optionRightLabel} Mark</th>;
+  }
+
+  return (
+    <div style={{ overflowX: 'auto' }} tabIndex={0} role="region" aria-label="Price history table">
+      <table className={styles.table} aria-label="Price history">
+        <thead>
+          <tr>
+            <th>Session</th>
+            <th>{tradeSymbol} Mark</th>
+            {middleHeaders}
+            <th>Trade P&amp;L</th>
+          </tr>
+        </thead>
+        <tbody>
+          {priceHistory.map((row) => {
+            const rowLegMap = new Map((row.legMarks ?? []).map((lm) => [lm.occKey, lm]));
+            let middleCells: React.ReactNode = null;
+            if (isMultiLeg) {
+              middleCells = (
+                <>
+                  {legColumns.map((col) => {
+                    const lm = rowLegMap.get(col.occKey);
+                    return (
+                      <td key={col.occKey} className={styles.mono}>
+                        {renderMarkText(lm?.markDisplay ?? null, Boolean(lm?.unavailableAcknowledged))}
+                      </td>
+                    );
+                  })}
+                  <td className={styles.mono}>
+                    {row.netSpreadMarkDisplay ?? <span className={styles.muted}>—</span>}
+                  </td>
+                </>
+              );
+            } else if (isOption) {
+              middleCells = (
+                <td className={styles.mono}>
+                  {renderMarkText(row.optionMarkDisplay, row.optionUnavailableAcknowledged)}
+                </td>
+              );
+            }
+
+            return (
+              <tr key={row.sessionDate}>
+                <td>{row.sessionDateShort}</td>
+                <td className={styles.mono}>
+                  {renderMarkText(row.markDisplay, row.unavailableAcknowledged)}
+                </td>
+                {middleCells}
+                <td className={styles.mono}>
+                  {row.tradePnlDisplay ? (
+                    <span className={row.tradePnlPositive ? cockpitStyles.up : cockpitStyles.down}>
+                      {row.tradePnlDisplay}
+                    </span>
+                  ) : (
+                    <span className={styles.muted}>—</span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 function conditionToZone(cond: PlanConditionRecord): PriceTrackZoneInput {
   return {
@@ -348,6 +756,8 @@ export function TradeDetailCockpit({
   );
   const optionStopCond = planConditions.find((c) => c.role === 'Stop' && c.target === 'Option');
   const optionTargetCond = planConditions.find((c) => c.role === 'Target' && c.target === 'Option');
+  const spreadStopCond = planConditions.find((c) => c.role === 'Stop' && c.target === 'Spread');
+  const spreadTargetCond = planConditions.find((c) => c.role === 'Target' && c.target === 'Spread');
 
   const outstandingDebt = journalDebt.filter((d) => d.status === 'Outstanding');
   const isClosed = trade.lifecycleState === 'Closed';
@@ -459,93 +869,50 @@ export function TradeDetailCockpit({
                     <td className={styles.mono}>{liveEval.optionMarkChangeDisplay ?? '—'}</td>
                   </tr>
                 )}
+                {isMultiLeg &&
+                  (liveEval.legMarks ?? []).map((leg) => (
+                    <tr key={leg.occKey}>
+                      <td>
+                        <strong>
+                          {leg.positionSide} {formatOptionContractShort(leg.optionContract)}
+                        </strong>
+                      </td>
+                      <td className={styles.mono}>{leg.priorMarkDisplay ?? '—'}</td>
+                      <td className={styles.mono}>
+                        <strong>{leg.currentMarkDisplay}</strong>
+                      </td>
+                      <td className={styles.mono}>{leg.markChangeDisplay ?? '—'}</td>
+                    </tr>
+                  ))}
+                {isMultiLeg && liveEval.netSpreadMarkDisplay && (
+                  <tr>
+                    <td>
+                      <strong>Net Spread Mark</strong>
+                    </td>
+                    <td className={styles.mono}>{liveEval.priorNetSpreadMarkDisplay ?? '—'}</td>
+                    <td className={styles.mono}>
+                      <strong>{liveEval.netSpreadMarkDisplay}</strong>
+                    </td>
+                    <td className={styles.mono}>{liveEval.netSpreadMarkChangeDisplay ?? '—'}</td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
 
-          {derived.averageEntryPrice && (
-            <div style={{ marginTop: 20 }}>
-              <h3 className={styles.cardTitle}>Where the price sits</h3>
-              {isOption ? (
-                <>
-                  {(underlyingStopCond ||
-                    underlyingTargetCond ||
-                    detail.activeOptionContract) && (
-                    <PriceTrack
-                      symbol={trade.symbol}
-                      zones={[
-                        ...(underlyingStopCond ? [conditionToZone(underlyingStopCond)] : []),
-                        ...(underlyingTargetCond
-                          ? [conditionToZone(underlyingTargetCond)]
-                          : []),
-                      ]}
-                      referenceTicks={
-                        detail.activeOptionContract
-                          ? [
-                              {
-                                label: 'Strike',
-                                price: ExactNumber.fromJSON(
-                                  detail.activeOptionContract.strike,
-                                ),
-                              },
-                            ]
-                          : []
-                      }
-                      entryPrice={null}
-                      currentMark={liveEval.currentMark}
-                      priorMark={liveEval.priorMark}
-                      priorLabel={
-                        liveEval.priorSessionDate
-                          ? formatSessionDateShort(liveEval.priorSessionDate)
-                          : null
-                      }
-                    />
-                  )}
-                  {liveEval.currentOptionMark && (
-                    <PriceTrack
-                      symbol={contractLabel ?? `${trade.symbol} Option`}
-                      zones={[
-                        ...(optionStopCond ? [conditionToZone(optionStopCond)] : []),
-                        ...(optionTargetCond ? [conditionToZone(optionTargetCond)] : []),
-                      ]}
-                      entryPrice={derived.averageEntryPrice}
-                      currentMark={liveEval.currentOptionMark}
-                      priorMark={liveEval.priorOptionMark}
-                      priorLabel={
-                        liveEval.priorSessionDate
-                          ? formatSessionDateShort(liveEval.priorSessionDate)
-                          : null
-                      }
-                    />
-                  )}
-                </>
-              ) : (
-                <PriceTrack
-                  symbol={trade.symbol}
-                  zones={[
-                    {
-                      kind: 'stop',
-                      boundary: ExactNumber.fromJSON(trade.stopPrice),
-                      direction: detail.positionSide === 'Short' ? 'Above' : 'Below',
-                    },
-                    {
-                      kind: 'target',
-                      boundary: ExactNumber.fromJSON(trade.targetPrice),
-                      direction: detail.positionSide === 'Short' ? 'Below' : 'Above',
-                    },
-                  ]}
-                  entryPrice={derived.averageEntryPrice}
-                  currentMark={liveEval.currentMark}
-                  priorMark={liveEval.priorMark}
-                  priorLabel={
-                    liveEval.priorSessionDate
-                      ? formatSessionDateShort(liveEval.priorSessionDate)
-                      : null
-                  }
-                />
-              )}
-            </div>
-          )}
+          {renderWherePriceSits({
+            detail,
+            liveEval,
+            isMultiLeg,
+            isOption,
+            contractLabel,
+            underlyingStopCond,
+            underlyingTargetCond,
+            optionStopCond,
+            optionTargetCond,
+            spreadStopCond,
+            spreadTargetCond,
+          })}
         </>
       );
     }
@@ -578,6 +945,14 @@ export function TradeDetailCockpit({
               <p className={styles.muted} style={{ margin: '0 0 6px' }}>
                 Missing for {detail.expectedSessionDateShort}:{' '}
                 {evaluation.partial.missingInstruments.map((m) => `${m} Mark`).join(', ')}
+              </p>
+            )}
+            <UnavailablePartialSummary evaluation={evaluation} showRealized />
+            {priorFallback && (
+              <p className={cockpitStyles.priorNote}>
+                Showing prior synchronized valuation from{' '}
+                {formatSessionDateShort(priorFallback.asOfSessionDate)}:{' '}
+                {priorFallback.evaluation.openPnlDisplay}.
               </p>
             )}
             {evaluation.partial.openPnlDisplay !== null && (
@@ -876,25 +1251,11 @@ export function TradeDetailCockpit({
                       ? liveEval.combinedPnlRDisplay
                       : liveEval.openPnlRDisplay}
                   </strong>
-                  {liveEval.dailyChangeDisplay && liveEval.priorSessionDate ? (
-                    <span
-                      className={
-                        liveEval.dailyChange && liveEval.dailyChange.num >= 0n
-                          ? cockpitStyles.up
-                          : cockpitStyles.down
-                      }
-                      style={{ marginLeft: 8 }}
-                    >
-                      {liveEval.dailyChangeDisplay} since{' '}
-                      {formatSessionDateShort(liveEval.priorSessionDate)}
-                    </span>
-                  ) : (
-                    <span style={{ marginLeft: 8 }}>
-                      {liveEval.currentOptionMarkDisplay
-                        ? `${trade.symbol} ${liveEval.currentMarkDisplay} · Opt ${liveEval.currentOptionMarkDisplay}`
-                        : `Mark ${liveEval.currentMarkDisplay} (${detail.expectedSessionDateShort})`}
-                    </span>
-                  )}
+                  {renderRailValueSubtitle({
+                    tradeSymbol: trade.symbol,
+                    expectedSessionDateShort: detail.expectedSessionDateShort,
+                    liveEval,
+                  })}
                 </div>
                 {isOption && liveEval.expirationPnlAtUnderlyingDisplay && (
                   <div className={styles.muted} style={{ marginTop: 4, fontSize: '0.84rem' }}>
@@ -925,6 +1286,7 @@ export function TradeDetailCockpit({
                   At the {formatSessionDateShort(priorFallback.asOfSessionDate)} Marks (today
                   Unavailable)
                 </div>
+                <UnavailablePartialSummary evaluation={evaluation} />
                 {derived.lotMatches.length > 0 && (
                   <div className={styles.muted} style={{ marginTop: 4, fontSize: '0.84rem' }}>
                     Realized: {derived.realizedPnlDisplay}
@@ -939,6 +1301,7 @@ export function TradeDetailCockpit({
                     ? 'Trade P&L once the entry is recorded and marked'
                     : 'No Marks yet — enter Marks in Review to compute P&L'}
                 </div>
+                <UnavailablePartialSummary evaluation={evaluation} />
                 {derived.lotMatches.length > 0 && (
                   <div className={styles.muted} style={{ marginTop: 4, fontSize: '0.84rem' }}>
                     Realized so far: {derived.realizedPnlDisplay}
@@ -1058,11 +1421,7 @@ export function TradeDetailCockpit({
                             cond.direction === 'AtOrAbove' ? 'at or above' : 'at or below'
                           } ${cond.triggerPriceDisplay}`}
                       </span>
-                      {cond.explanation && (
-                        <span className={styles.muted} style={{ gridColumn: '1 / -1' }}>
-                          {cond.explanation}
-                        </span>
-                      )}
+                      {renderConditionExplanation(cond)}
                       {!isClosed && cond.overrunDisplay && (
                         <span
                           className={`${styles.muted} ${cockpitStyles.down}`}
@@ -1128,11 +1487,7 @@ export function TradeDetailCockpit({
                             cond.direction === 'AtOrBelow' ? 'at or below' : 'at or above'
                           } ${cond.triggerPriceDisplay}`}
                       </span>
-                      {cond.explanation && (
-                        <span className={styles.muted} style={{ gridColumn: '1 / -1' }}>
-                          {cond.explanation}
-                        </span>
-                      )}
+                      {renderConditionExplanation(cond)}
                     </li>
                   );
                 }
@@ -1189,27 +1544,26 @@ export function TradeDetailCockpit({
             </ul>
 
             {!isClosed && (
-              <div className={cockpitStyles.extremes}>
-                {displayEval ? (
-                  <>
-                    <div>
-                      <strong>Worst case:</strong> {displayEval.worstCaseRiskDisplay} ·{' '}
-                      {displayEval.worstCaseRiskRDisplay}
-                      {isOption ? '' : ` if ${trade.symbol} goes to zero`}
-                    </div>
-                    <div>
-                      <strong>Max reward:</strong>{' '}
-                      {displayEval.maxReward.kind === 'Value'
-                        ? displayEval.maxReward.display
-                        : displayEval.maxReward.kind === 'Unbounded'
-                          ? 'no cap above'
-                          : displayEval.maxReward.reason}
-                    </div>
-                  </>
-                ) : (
-                  'Distances to each condition arrive with the first Marks after entry.'
+              <>
+                {displayEval?.balancedCoreNote && (
+                  <p className={cockpitStyles.subNote}>{displayEval.balancedCoreNote}</p>
                 )}
-              </div>
+                <div className={cockpitStyles.extremes}>
+                  {displayEval ? (
+                    <>
+                      <div>
+                        <strong>Worst case:</strong> {formatWorstCaseDisplay(displayEval)}
+                        {!isOption && ` if ${trade.symbol} goes to zero`}
+                      </div>
+                      <div>
+                        <strong>Max reward:</strong> {formatMaxRewardDisplay(displayEval.maxReward)}
+                      </div>
+                    </>
+                  ) : (
+                    'Distances to each condition arrive with the first Marks after entry.'
+                  )}
+                </div>
+              </>
             )}
           </div>
         </aside>
@@ -1729,56 +2083,13 @@ export function TradeDetailCockpit({
                   </button>
                 </div>
               </div>
-              <div style={{ overflowX: 'auto' }} tabIndex={0} role="region" aria-label="Price history table">
-                <table className={styles.table} aria-label="Price history">
-                  <thead>
-                    <tr>
-                      <th>Session</th>
-                      <th>{trade.symbol} Mark</th>
-                      {isOption && (
-                        <th>{detail.activeOptionContract?.right ?? 'Option'} Mark</th>
-                      )}
-                      <th>Trade P&amp;L</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {priceHistory.map((row) => (
-                      <tr key={row.sessionDate}>
-                        <td>{row.sessionDateShort}</td>
-                        <td className={styles.mono}>
-                          {row.markDisplay ?? (
-                            <span className={styles.muted}>
-                              {row.unavailableAcknowledged ? 'No price' : '—'}
-                            </span>
-                          )}
-                        </td>
-                        {isOption && (
-                          <td className={styles.mono}>
-                            {row.optionMarkDisplay ?? (
-                              <span className={styles.muted}>
-                                {row.optionUnavailableAcknowledged ? 'No price' : '—'}
-                              </span>
-                            )}
-                          </td>
-                        )}
-                        <td className={styles.mono}>
-                          {row.tradePnlDisplay ? (
-                            <span
-                              className={
-                                row.tradePnlPositive ? cockpitStyles.up : cockpitStyles.down
-                              }
-                            >
-                              {row.tradePnlDisplay}
-                            </span>
-                          ) : (
-                            <span className={styles.muted}>—</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              {renderPriceHistoryTable({
+                tradeSymbol: trade.symbol,
+                isMultiLeg,
+                isOption,
+                optionRightLabel: detail.activeOptionContract?.right ?? 'Option',
+                priceHistory,
+              })}
             </div>
           )}
 

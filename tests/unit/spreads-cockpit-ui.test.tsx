@@ -101,7 +101,7 @@ async function seedSpreadTrade(options?: {
     if (partialClose.status !== 'Recorded') throw new Error('partial close failed');
   }
 
-  return { h, tradeId: trade.id };
+  return { h, tradeId: trade.id, c100, c110 };
 }
 
 describe('D11-08: TradeDetailCockpit & TradesView US1 Surfaces', () => {
@@ -290,5 +290,189 @@ describe('D11-08: TradeDetailCockpit & TradesView US1 Surfaces', () => {
     expect(within(rail).getByText('+$800.00')).toBeInTheDocument();
     const matchesTable = screen.getByRole('table', { name: 'Lot Matches' });
     expect(within(matchesTable).getByText('+$900.00')).toBeInTheDocument();
+  });
+});
+
+describe('D11-12: TradeDetailCockpit US2 Surfaces', () => {
+  function renderCockpit(h: Awaited<ReturnType<typeof seedSpreadTrade>>['h'], tradeId: string) {
+    render(
+      <TradeDetailCockpit
+        tradeId={tradeId}
+        views={h.views}
+        journal={h.journal}
+        workflows={h.workflows}
+        clock={h.clock}
+        writable
+        refreshKey={0}
+        onBack={vi.fn()}
+        onGoToReview={vi.fn()}
+        onOpenReplay={vi.fn()}
+        onTradeMutated={vi.fn()}
+        onDirtyChange={vi.fn()}
+      />,
+    );
+  }
+
+  it('displays finite Worst case / Max reward and balanced-core disclosure on unbalanced Spread conditions in the Rail', async () => {
+    const { h, tradeId, c100, c110 } = await seedSpreadTrade({
+      openLongQty: '2',
+      openShortQty: '1',
+    });
+    h.clock.setIso('2026-11-10T22:00:00.000Z');
+    await h.marketData.save({
+      kind: 'SaveManualMarkBatch',
+      entries: [
+        { symbol: 'AAPL', sessionDate: '2026-11-10', price: '104.00', intent: 'Initial' },
+        { symbol: c100.occKey, sessionDate: '2026-11-10', price: '6.50', intent: 'Initial' },
+        { symbol: c110.occKey, sessionDate: '2026-11-10', price: '1.50', intent: 'Initial' },
+      ],
+    });
+
+    renderCockpit(h, tradeId);
+    const rail = await screen.findByLabelText('Trade state of play');
+    await waitFor(() => {
+      expect(within(rail).getAllByText(/balanced spread/i).length).toBeGreaterThanOrEqual(2);
+    });
+    expect(within(rail).getByText(/no cap above/i)).toBeInTheDocument();
+    const worstCaseRow = within(rail).getByText(/Worst case:/i).closest('div')!;
+    expect(worstCaseRow).toHaveTextContent(/Worst case:\s*\$1,150\.00\s*·\s*3\.83R/);
+    expect(worstCaseRow).not.toHaveTextContent(/Unbounded/i);
+    expect(within(rail).getByText('on 1 balanced spread · 1 excess Long Dec 18 $100 Call not covered by spread line')).toBeInTheDocument();
+  });
+
+  it('displays Covered subtotal, missing leg contract + date, and OV-04 dated prior fallback in Rail when 1 leg Mark is missing', async () => {
+    const { h, tradeId, c100, c110 } = await seedSpreadTrade({
+      openLongQty: '2',
+      openShortQty: '2',
+    });
+    h.clock.setIso('2026-11-11T22:00:00.000Z');
+    await h.marketData.save({
+      kind: 'SaveManualMarkBatch',
+      entries: [
+        { symbol: 'AAPL', sessionDate: '2026-11-10', price: '104.00', intent: 'Initial' },
+        { symbol: c100.occKey, sessionDate: '2026-11-10', price: '6.50', intent: 'Initial' },
+        { symbol: c110.occKey, sessionDate: '2026-11-10', price: '1.50', intent: 'Initial' },
+        { symbol: 'AAPL', sessionDate: '2026-11-11', price: '106.00', intent: 'Initial' },
+        { symbol: c100.occKey, sessionDate: '2026-11-11', price: '7.00', intent: 'Initial' },
+      ],
+    });
+
+    renderCockpit(h, tradeId);
+    const rail = await screen.findByLabelText('Trade state of play');
+    await waitFor(() => {
+      expect(within(rail).getByText(/Covered open P&L \(1 of 2 legs\): \+\$399\.00/i)).toBeInTheDocument();
+    });
+    expect(within(rail).getByText(/At the Tue, Nov 10 Marks \(today Unavailable\)/i)).toBeInTheDocument();
+    expect(
+      within(rail).getByText('Missing: AAPL 18 Dec 2026 $110 Call on Wed, Nov 11'),
+    ).toBeInTheDocument();
+  });
+
+  it('displays Covered subtotal and missing leg details in Today drawer when 1 leg Mark is missing', async () => {
+    const { h, tradeId, c100, c110 } = await seedSpreadTrade({
+      openLongQty: '2',
+      openShortQty: '2',
+    });
+    h.clock.setIso('2026-11-11T22:00:00.000Z');
+    await h.marketData.save({
+      kind: 'SaveManualMarkBatch',
+      entries: [
+        { symbol: 'AAPL', sessionDate: '2026-11-10', price: '104.00', intent: 'Initial' },
+        { symbol: c100.occKey, sessionDate: '2026-11-10', price: '6.50', intent: 'Initial' },
+        { symbol: c110.occKey, sessionDate: '2026-11-10', price: '1.50', intent: 'Initial' },
+        { symbol: 'AAPL', sessionDate: '2026-11-11', price: '106.00', intent: 'Initial' },
+        { symbol: c100.occKey, sessionDate: '2026-11-11', price: '7.00', intent: 'Initial' },
+      ],
+    });
+
+    renderCockpit(h, tradeId);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Today' }));
+    const todayPanel = await screen.findByRole('tabpanel', { name: 'Today' });
+    await waitFor(() => {
+      expect(
+        within(todayPanel).getByText(/Covered open P&L \(1 of 2 legs\): \+\$399\.00/i),
+      ).toBeInTheDocument();
+    });
+    expect(
+      within(todayPanel).getByText('Missing: AAPL 18 Dec 2026 $110 Call on Wed, Nov 11'),
+    ).toBeInTheDocument();
+    expect(
+      within(todayPanel).getByText('Showing prior synchronized valuation from Tue, Nov 10: +$398.00.'),
+    ).toBeInTheDocument();
+    expect(todayPanel).not.toHaveTextContent(/OV-04/);
+  });
+
+  it('renders per-leg comparison rows, Net Spread Mark row, and Net Spread PriceTrack stacked above Underlying PriceTrack with both strike ticks', async () => {
+    const { h, tradeId, c100, c110 } = await seedSpreadTrade({
+      openLongQty: '2',
+      openShortQty: '2',
+    });
+    h.clock.setIso('2026-11-11T22:00:00.000Z');
+    await h.marketData.save({
+      kind: 'SaveManualMarkBatch',
+      entries: [
+        { symbol: 'AAPL', sessionDate: '2026-11-10', price: '104.00', intent: 'Initial' },
+        { symbol: c100.occKey, sessionDate: '2026-11-10', price: '6.50', intent: 'Initial' },
+        { symbol: c110.occKey, sessionDate: '2026-11-10', price: '1.50', intent: 'Initial' },
+        { symbol: 'AAPL', sessionDate: '2026-11-11', price: '106.00', intent: 'Initial' },
+        { symbol: c100.occKey, sessionDate: '2026-11-11', price: '7.50', intent: 'Initial' },
+        { symbol: c110.occKey, sessionDate: '2026-11-11', price: '2.00', intent: 'Initial' },
+      ],
+    });
+
+    renderCockpit(h, tradeId);
+    const rail = await screen.findByLabelText('Trade state of play');
+    await waitFor(() => {
+      expect(within(rail).getByText(/· Spread \$5\.50/)).toBeInTheDocument();
+    });
+    fireEvent.click(await screen.findByRole('tab', { name: 'Today' }));
+    const cmpTable = await screen.findByRole('table', { name: 'Today mark comparison' });
+    expect(within(cmpTable).getByText(/Long Dec 18 \$100 Call/)).toBeInTheDocument();
+    expect(within(cmpTable).getByText(/Short Dec 18 \$110 Call/)).toBeInTheDocument();
+    expect(within(cmpTable).getByText('Net Spread Mark')).toBeInTheDocument();
+    const netSpreadRow = within(cmpTable).getByText('Net Spread Mark').closest('tr')!;
+    expect(within(netSpreadRow).getByText('$5.50')).toBeInTheDocument();
+    expect(within(netSpreadRow).getByText('+$0.50')).toBeInTheDocument();
+
+    const todayPanel = screen.getByRole('tabpanel', { name: 'Today' });
+    const tracks = within(todayPanel).getAllByLabelText(/Stop and Target price track$/i);
+    expect(tracks).toHaveLength(2);
+    expect(tracks[0]?.getAttribute('aria-label')).toContain('Net Spread');
+    expect(tracks[1]?.getAttribute('aria-label')).toBe('AAPL Stop and Target price track');
+    expect(within(tracks[1]!).getByTitle(/Long \$100 Call/)).toBeInTheDocument();
+    expect(within(tracks[1]!).getByTitle(/Short \$110 Call/)).toBeInTheDocument();
+  });
+
+  it('renders per-leg option mark columns, Net Spread column, and No price acks in Price History drawer', async () => {
+    const { h, tradeId, c100, c110 } = await seedSpreadTrade({
+      openLongQty: '2',
+      openShortQty: '2',
+    });
+    h.clock.setIso('2026-11-11T22:00:00.000Z');
+    await h.marketData.save({
+      kind: 'SaveManualMarkBatch',
+      entries: [
+        { symbol: 'AAPL', sessionDate: '2026-11-10', price: '104.00', intent: 'Initial' },
+        { symbol: c100.occKey, sessionDate: '2026-11-10', price: '6.50', intent: 'Initial' },
+        { symbol: c110.occKey, sessionDate: '2026-11-10', price: '1.50', intent: 'Initial' },
+        { symbol: 'AAPL', sessionDate: '2026-11-11', price: '106.00', intent: 'Initial' },
+        { symbol: c100.occKey, sessionDate: '2026-11-11', price: '7.50', intent: 'Initial' },
+      ],
+    });
+    await h.marketData.save({
+      kind: 'AssertUnavailable',
+      symbol: c110.occKey,
+      sessionDate: '2026-11-11',
+    });
+
+    renderCockpit(h, tradeId);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Price History' }));
+    const histTable = await screen.findByRole('table', { name: 'Price history' });
+    expect(within(histTable).getByRole('columnheader', { name: /Long Dec 18 \$100 Call/ })).toBeInTheDocument();
+    expect(within(histTable).getByRole('columnheader', { name: /Short Dec 18 \$110 Call/ })).toBeInTheDocument();
+    expect(within(histTable).getByRole('columnheader', { name: 'Net Spread' })).toBeInTheDocument();
+    expect(within(histTable).getByText('$5.00')).toBeInTheDocument();
+    expect(within(histTable).getByText('+$398.00')).toBeInTheDocument();
+    expect(within(histTable).getByText('No price')).toBeInTheDocument();
   });
 });
