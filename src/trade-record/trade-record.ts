@@ -412,6 +412,8 @@ export function createTradeRecord(options: {
           tradeId: params.trade.id,
           kind: dev.kind,
           message: dev.message,
+          ...(dev.plannedLegId !== undefined ? { plannedLegId: dev.plannedLegId } : {}),
+          ...(dev.mismatchedFields !== undefined ? { mismatchedFields: dev.mismatchedFields } : {}),
           recordedAt: params.nowIso,
         });
       }

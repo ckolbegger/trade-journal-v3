@@ -35,6 +35,7 @@ import {
   getStrategyShapeMeta,
   type ExerciseIntent,
   type OptionContractSpec,
+  type PositionSide,
 } from '../shared/instrument';
 import type { RuntimeNotWritableResult } from '../shared/result';
 import type { TradeRecord } from '../trade-record/trade-record';
@@ -56,13 +57,17 @@ export interface ConfirmPlanCommand {
   readonly contractMode?: 'Exact' | 'ObjectiveCriteria';
   readonly expirationDate?: string;
   readonly strike?: string;
+  readonly lowerStrike?: string;
+  readonly higherStrike?: string;
   readonly expirationRule?: string;
   readonly strikeRule?: string;
   readonly exerciseIntent?: ExerciseIntent;
   readonly optionStopPrice?: string;
+  readonly spreadStopPrice?: string;
   readonly underlyingStopPrice?: string;
   readonly underlyingStopLossDollars?: string;
   readonly optionTargetPrice?: string;
+  readonly spreadTargetPrice?: string;
   readonly underlyingTargetPrice?: string;
   readonly underlyingTargetRewardDollars?: string;
   readonly economicTime: string;
@@ -90,6 +95,7 @@ export type ConfirmPlanResult =
   | RuntimeNotWritableResult;
 
 export interface OpeningExecutionInput {
+  readonly plannedLegId?: string;
   readonly side?: 'Buy' | 'Sell';
   readonly quantity: string;
   readonly fillPrice: string;
@@ -143,6 +149,10 @@ export type RecordPositionChangeResult =
 export interface TradeWorkflows {
   confirmPlan(command: ConfirmPlanCommand): Promise<ConfirmPlanResult>;
   recordPositionChange(command: RecordPositionChangeCommand): Promise<RecordPositionChangeResult>;
+}
+
+function positionSideToOrderSide(side: PositionSide): 'Buy' | 'Sell' {
+  return side === 'Short' ? 'Sell' : 'Buy';
 }
 
 export function createTradeWorkflows(options: {
@@ -208,13 +218,17 @@ export function createTradeWorkflows(options: {
                 contractMode: command.contractMode,
                 expirationDate: command.expirationDate,
                 strike: command.strike,
+                lowerStrike: command.lowerStrike,
+                higherStrike: command.higherStrike,
                 expirationRule: command.expirationRule,
                 strikeRule: command.strikeRule,
                 exerciseIntent: command.exerciseIntent,
                 optionStopPrice: command.optionStopPrice,
+                spreadStopPrice: command.spreadStopPrice,
                 underlyingStopPrice: command.underlyingStopPrice,
                 underlyingStopLossDollars: command.underlyingStopLossDollars,
                 optionTargetPrice: command.optionTargetPrice,
+                spreadTargetPrice: command.spreadTargetPrice,
                 underlyingTargetPrice: command.underlyingTargetPrice,
                 underlyingTargetRewardDollars: command.underlyingTargetRewardDollars,
               })
@@ -283,6 +297,12 @@ export function createTradeWorkflows(options: {
                   multiplier: planAssessment.multiplier,
                   optionContract: planAssessment.optionContract,
                   selectionCriteria: planAssessment.selectionCriteria,
+                  ...(planAssessment.plannedLegs
+                    ? { plannedLegs: planAssessment.plannedLegs }
+                    : {}),
+                  ...(planAssessment.structureCashflow
+                    ? { structureCashflow: planAssessment.structureCashflow }
+                    : {}),
                   ...(planAssessment.exerciseIntent
                     ? { exerciseIntent: planAssessment.exerciseIntent }
                     : {}),
@@ -445,10 +465,11 @@ export function createTradeWorkflows(options: {
           const stratMeta = getStrategyShapeMeta(strategy);
           const isOption =
             (trade.instrumentKind ?? stratMeta.instrumentKind) === 'Option';
+          const isMultiLeg = stratMeta.isMultiLeg || (trade.plannedLegs?.length ?? 0) > 1;
           const positionSide = trade.positionSide ?? stratMeta.positionSide;
           const multiplier = trade.multiplier ?? stratMeta.multiplier;
+          const structureCashflow = trade.structureCashflow ?? stratMeta.structureCashflow ?? null;
           const openingSide: 'Buy' | 'Sell' = positionSide === 'Short' ? 'Sell' : 'Buy';
-          const closingSide: 'Buy' | 'Sell' = positionSide === 'Short' ? 'Buy' : 'Sell';
           const plannedContract = trade.optionContract ?? null;
           const heldContract =
             existingExecs.find((e) => e.side === openingSide && e.optionContract)
@@ -470,7 +491,30 @@ export function createTradeWorkflows(options: {
             ? null
             : getExchangeDateForInstant(new Date(parsedEconMs));
 
+          const preCheck = deriveTradePosition({
+            storedLifecycleState: trade.lifecycleState,
+            plan: {
+              strategyProductKey: strategy?.productKey ?? null,
+              instrumentKind: isOption ? 'Option' : 'Stock',
+              positionSide,
+              multiplier,
+              optionContract: effectivePreCheckContract,
+              selectionCriteria: trade.selectionCriteria ?? null,
+              plannedLegs: trade.plannedLegs,
+              structureCashflow,
+              plannedQuantity: trade.plannedQuantity,
+              intendedEntryPrice: trade.intendedEntryPrice,
+              stopPrice: trade.stopPrice,
+              targetPrice: trade.targetPrice,
+              planConditions: trade.planConditions,
+            },
+            originalPlannedRisk: trade.baseline.originalPlannedRisk,
+            executions: existingExecs,
+            calendar: nyseSessionCalendar,
+          });
+
           const parsedExecs: {
+            plannedLegId?: string;
             side: 'Buy' | 'Sell';
             quantity: ReturnType<typeof ExactNumber.toJSON>;
             fillPrice: ReturnType<typeof ExactNumber.toJSON>;
@@ -482,14 +526,11 @@ export function createTradeWorkflows(options: {
           let resolvedContractKey: string | null = heldContract?.occKey ?? null;
           let resolvedHeldContract: OptionContractSpec | null = heldContract;
 
+          const plannedLegs = trade.plannedLegs ?? [];
+          const plannedLegById = new Map(plannedLegs.map((l) => [l.id, l]));
+          const knownLegKeys = new Set(preCheck.legs.map((l) => l.legKey));
+
           command.executions.forEach((ex, idx) => {
-            const side: 'Buy' | 'Sell' = ex.side ?? openingSide;
-            if (existingExecs.length === 0 && side !== openingSide) {
-              errors.push({
-                field: 'executions',
-                message: `${strategy?.currentLabel ?? 'Strategy'} opens with ${openingSide} fills.`,
-              });
-            }
             const qty = tryFromDecimalString(ex.quantity);
             if (!qty || !isPositive(qty)) {
               errors.push({
@@ -503,67 +544,96 @@ export function createTradeWorkflows(options: {
               });
             }
 
+            let resolvedSide: 'Buy' | 'Sell';
+            let normalizedPlannedLegId: string | undefined;
             let execContract = ex.optionContract;
             let contractFieldInvalid = false;
-            if (isOption) {
+            let isOpeningRow = true;
+            let expForZeroCheck: string | null = null;
+
+            if (isMultiLeg) {
+              normalizedPlannedLegId = ex.plannedLegId?.trim() || undefined;
+              const matchedPlannedLeg = normalizedPlannedLegId
+                ? plannedLegById.get(normalizedPlannedLegId)
+                : undefined;
+              if (normalizedPlannedLegId && !matchedPlannedLeg) {
+                contractFieldInvalid = true;
+                errors.push({
+                  field: `executions[${idx}].plannedLegId`,
+                  message: `Fill #${idx + 1}: Unknown planned leg "${normalizedPlannedLegId}".`,
+                });
+              }
+
+              const fallbackSide = matchedPlannedLeg
+                ? positionSideToOrderSide(matchedPlannedLeg.side)
+                : undefined;
+              const maybeSide = ex.side ?? fallbackSide;
+              if (!maybeSide) {
+                contractFieldInvalid = true;
+                errors.push({
+                  field: `executions[${idx}].side`,
+                  message: `Fill #${idx + 1}: Specify Buy or Sell side.`,
+                });
+                resolvedSide = 'Buy';
+              } else {
+                resolvedSide = maybeSide;
+              }
+
               if (execContract) {
-                const expectedRight =
-                  stratMeta.right ?? effectivePreCheckContract?.right ?? null;
                 const contractRes = buildValidatedOptionContractSpec({
                   underlyingSymbol: execContract.underlyingSymbol,
                   expirationDate: execContract.expirationDate,
                   strike: execContract.strike,
                   right: execContract.right,
-                  minExpirationDate: side === openingSide ? executionExchangeDate : null,
+                  minExpirationDate: null,
                 });
-                const matchesTrade =
-                  expectedRight !== null &&
-                  execContract.underlyingSymbol.trim().toUpperCase() === trade.symbol &&
-                  execContract.right === expectedRight;
-                if (!contractRes.ok || !matchesTrade) {
-                  contractFieldInvalid = true;
-                  const onlyExpiredBeforeExec =
-                    matchesTrade &&
-                    !contractRes.ok &&
-                    contractRes.errors.length === 1 &&
-                    contractRes.errors[0]!.code === 'ExpirationBeforeMinDate';
-                  errors.push({
-                    field: `executions[${idx}].optionContract`,
-                    message: !expectedRight
-                      ? `Fill #${idx + 1}: Option strategy metadata is missing expected option right.`
-                      : onlyExpiredBeforeExec
-                        ? `Fill #${idx + 1}: ${contractRes.errors[0]!.message}`
-                        : `Fill #${idx + 1}: Option contract must be a valid ${trade.symbol} ${expectedRight} contract with positive strike.`,
-                  });
-                } else if (
-                  resolvedContractKey !== null &&
-                  contractRes.spec.occKey !== resolvedContractKey
-                ) {
+                const matchesUnderlying =
+                  execContract.underlyingSymbol.trim().toUpperCase() === trade.symbol;
+                if (!contractRes.ok || !matchesUnderlying) {
                   contractFieldInvalid = true;
                   errors.push({
                     field: `executions[${idx}].optionContract`,
-                    message: `Fill #${idx + 1}: Option contract ${contractRes.spec.occKey} does not match held contract ${resolvedContractKey}.`,
+                    message: `Fill #${idx + 1}: Option contract must be a valid ${trade.symbol} option contract with positive strike.`,
                   });
                 } else {
                   execContract = {
                     ...execContract,
                     ...contractRes.spec,
                   };
-                  resolvedContractKey = resolvedContractKey ?? contractRes.spec.occKey;
-                  resolvedHeldContract = resolvedHeldContract ?? execContract;
                 }
-              } else if (side === openingSide) {
-                const inheritedContract =
-                  resolvedHeldContract ?? (resolvedContractKey === null ? plannedContract : null);
-                if (!inheritedContract) {
-                  contractFieldInvalid = true;
-                  errors.push({
-                    field: `executions[${idx}].optionContract`,
-                    message: `Fill #${idx + 1}: Specify the exact option contract filled.`,
-                  });
-                } else if (
+              } else if (matchedPlannedLeg?.optionContract) {
+                execContract = matchedPlannedLeg.optionContract;
+              } else {
+                contractFieldInvalid = true;
+                errors.push({
+                  field: `executions[${idx}].optionContract`,
+                  message: `Fill #${idx + 1}: Specify the exact option contract filled.`,
+                });
+              }
+
+              if (!contractFieldInvalid && execContract) {
+                const sameSide: PositionSide = resolvedSide === 'Sell' ? 'Short' : 'Long';
+                const oppositeSide: PositionSide = resolvedSide === 'Sell' ? 'Long' : 'Short';
+                let targetLegSide: PositionSide;
+                if (matchedPlannedLeg && ex.plannedLegIntent === 'PlannedLeg') {
+                  targetLegSide = matchedPlannedLeg.side;
+                  isOpeningRow = resolvedSide === positionSideToOrderSide(targetLegSide);
+                } else {
+                  // Without a PlannedLeg mapping, an opposite-side execution closes any known queue for that contract.
+                  const oppKey = `${execContract.occKey}::${oppositeSide}`;
+                  if (knownLegKeys.has(oppKey)) {
+                    targetLegSide = oppositeSide;
+                    isOpeningRow = false;
+                  } else {
+                    targetLegSide = sameSide;
+                    isOpeningRow = true;
+                  }
+                }
+
+                if (
+                  isOpeningRow &&
                   executionExchangeDate &&
-                  inheritedContract.expirationDate < executionExchangeDate
+                  execContract.expirationDate < executionExchangeDate
                 ) {
                   contractFieldInvalid = true;
                   errors.push({
@@ -571,18 +641,102 @@ export function createTradeWorkflows(options: {
                     message: `Fill #${idx + 1}: Contract expiration date cannot be earlier than execution date.`,
                   });
                 } else {
-                  execContract = inheritedContract;
-                  resolvedContractKey = resolvedContractKey ?? inheritedContract.occKey;
-                  resolvedHeldContract = resolvedHeldContract ?? inheritedContract;
+                  knownLegKeys.add(`${execContract.occKey}::${targetLegSide}`);
+                  expForZeroCheck = execContract.expirationDate;
                 }
               }
+            } else {
+              resolvedSide = ex.side ?? openingSide;
+              isOpeningRow = resolvedSide === openingSide;
+              if (existingExecs.length === 0 && resolvedSide !== openingSide) {
+                errors.push({
+                  field: 'executions',
+                  message: `${strategy?.currentLabel ?? 'Strategy'} opens with ${openingSide} fills.`,
+                });
+              }
+
+              if (isOption) {
+                if (execContract) {
+                  const expectedRight =
+                    stratMeta.right ?? effectivePreCheckContract?.right ?? null;
+                  const contractRes = buildValidatedOptionContractSpec({
+                    underlyingSymbol: execContract.underlyingSymbol,
+                    expirationDate: execContract.expirationDate,
+                    strike: execContract.strike,
+                    right: execContract.right,
+                    minExpirationDate: isOpeningRow ? executionExchangeDate : null,
+                  });
+                  const matchesTrade =
+                    expectedRight !== null &&
+                    execContract.underlyingSymbol.trim().toUpperCase() === trade.symbol &&
+                    execContract.right === expectedRight;
+                  if (!contractRes.ok || !matchesTrade) {
+                    contractFieldInvalid = true;
+                    const onlyExpiredBeforeExec =
+                      matchesTrade &&
+                      !contractRes.ok &&
+                      contractRes.errors.length === 1 &&
+                      contractRes.errors[0]!.code === 'ExpirationBeforeMinDate';
+                    errors.push({
+                      field: `executions[${idx}].optionContract`,
+                      message: !expectedRight
+                        ? `Fill #${idx + 1}: Option strategy metadata is missing expected option right.`
+                        : onlyExpiredBeforeExec
+                          ? `Fill #${idx + 1}: ${contractRes.errors[0]!.message}`
+                          : `Fill #${idx + 1}: Option contract must be a valid ${trade.symbol} ${expectedRight} contract with positive strike.`,
+                    });
+                  } else if (
+                    resolvedContractKey !== null &&
+                    contractRes.spec.occKey !== resolvedContractKey
+                  ) {
+                    contractFieldInvalid = true;
+                    errors.push({
+                      field: `executions[${idx}].optionContract`,
+                      message: `Fill #${idx + 1}: Option contract ${contractRes.spec.occKey} does not match held contract ${resolvedContractKey}.`,
+                    });
+                  } else {
+                    execContract = {
+                      ...execContract,
+                      ...contractRes.spec,
+                    };
+                    resolvedContractKey = resolvedContractKey ?? contractRes.spec.occKey;
+                    resolvedHeldContract = resolvedHeldContract ?? execContract;
+                  }
+                } else if (isOpeningRow) {
+                  const inheritedContract =
+                    resolvedHeldContract ?? (resolvedContractKey === null ? plannedContract : null);
+                  if (!inheritedContract) {
+                    contractFieldInvalid = true;
+                    errors.push({
+                      field: `executions[${idx}].optionContract`,
+                      message: `Fill #${idx + 1}: Specify the exact option contract filled.`,
+                    });
+                  } else if (
+                    executionExchangeDate &&
+                    inheritedContract.expirationDate < executionExchangeDate
+                  ) {
+                    contractFieldInvalid = true;
+                    errors.push({
+                      field: `executions[${idx}].optionContract`,
+                      message: `Fill #${idx + 1}: Contract expiration date cannot be earlier than execution date.`,
+                    });
+                  } else {
+                    execContract = inheritedContract;
+                    resolvedContractKey = resolvedContractKey ?? inheritedContract.occKey;
+                    resolvedHeldContract = resolvedHeldContract ?? inheritedContract;
+                  }
+                }
+              }
+
+              expForZeroCheck =
+                resolvedHeldContract?.expirationDate ??
+                effectivePreCheckContract?.expirationDate ??
+                null;
             }
 
-            const expForZeroCheck =
-              resolvedHeldContract?.expirationDate ?? effectivePreCheckContract?.expirationDate ?? null;
             const allowZeroPrice =
               isOption &&
-              side === closingSide &&
+              !isOpeningRow &&
               expForZeroCheck !== null &&
               executionExchangeDate !== null &&
               executionExchangeDate >= expForZeroCheck;
@@ -593,7 +747,7 @@ export function createTradeWorkflows(options: {
               errors.push({
                 field: `executions[${idx}].fillPrice`,
                 message:
-                  isOption && side === closingSide && price !== null && !isNegative(price)
+                  isOption && !isOpeningRow && price !== null && !isNegative(price)
                     ? `Fill #${idx + 1}: $0.00 option closing fill is only allowed on or after expiration.`
                     : `Fill #${idx + 1}: Fill price must be greater than zero.`,
               });
@@ -616,7 +770,8 @@ export function createTradeWorkflows(options: {
               !isNegative(fee)
             ) {
               parsedExecs.push({
-                side,
+                ...(normalizedPlannedLegId ? { plannedLegId: normalizedPlannedLegId } : {}),
+                side: resolvedSide,
                 quantity: ExactNumber.toJSON(qty),
                 fillPrice: ExactNumber.toJSON(price),
                 fee: ExactNumber.toJSON(fee),
@@ -627,24 +782,6 @@ export function createTradeWorkflows(options: {
           });
 
           // Pre-mutation integrity agreement check: never auto-repair disagreeing stored state
-          const preCheck = deriveTradePosition({
-            storedLifecycleState: trade.lifecycleState,
-            plan: {
-              strategyProductKey: strategy?.productKey ?? null,
-              instrumentKind: isOption ? 'Option' : 'Stock',
-              positionSide,
-              multiplier,
-              optionContract: effectivePreCheckContract,
-              plannedQuantity: trade.plannedQuantity,
-              intendedEntryPrice: trade.intendedEntryPrice,
-              stopPrice: trade.stopPrice,
-              targetPrice: trade.targetPrice,
-              planConditions: trade.planConditions,
-            },
-            originalPlannedRisk: trade.baseline.originalPlannedRisk,
-            executions: existingExecs,
-            calendar: nyseSessionCalendar,
-          });
           if (preCheck.integrityDisagreement) {
             return {
               status: 'Rejected',
@@ -694,6 +831,7 @@ export function createTradeWorkflows(options: {
             fillPrice: p.fillPrice,
             fee: p.fee,
             plannedLegIntent: p.plannedLegIntent,
+            ...(p.plannedLegId ? { plannedLegId: p.plannedLegId } : {}),
             ...(p.optionContract ? { optionContract: p.optionContract } : {}),
             economicTime: canonicalEconomicTime,
             recordedSequence: seq++,
@@ -709,6 +847,9 @@ export function createTradeWorkflows(options: {
               positionSide,
               multiplier,
               optionContract: plannedContract ?? resolvedHeldContract,
+              selectionCriteria: trade.selectionCriteria ?? null,
+              plannedLegs: trade.plannedLegs,
+              structureCashflow,
               plannedQuantity: trade.plannedQuantity,
               intendedEntryPrice: trade.intendedEntryPrice,
               stopPrice: trade.stopPrice,
@@ -818,49 +959,52 @@ export function createTradeWorkflows(options: {
           }
           const updatedTrade = stagedFacts.updatedTrade;
 
-          const reviewActions = extractReplayReviewActions(
-            tradeJournalEntries,
-            DAILY_TRADE_REVIEW_TYPE_ID,
-          );
-          const marketSeries = await marketData.loadEffectiveSeriesForSymbolsInTx(
-            tx,
-            isOption && derived.activeOptionContract
-              ? [trade.symbol, derived.activeOptionContract.occKey]
-              : [trade.symbol],
-            { includeBars: false },
-          );
-          const effectiveSymMarks = (marketSeries.marksBySymbol.get(trade.symbol) ?? []).map((m) => ({
-            sessionDate: m.sessionDate,
-            price: m.price,
-          }));
-          const effectiveOptMarks =
-            isOption && derived.activeOptionContract
-              ? (marketSeries.marksBySymbol.get(derived.activeOptionContract.occKey) ?? []).map(
-                  (m) => ({
-                    sessionDate: m.sessionDate,
-                    price: m.price,
-                  }),
-                )
-              : [];
-          const stopDevWrites = diffStopDisciplineDeviationRecords({
-            tradeId: trade.id,
-            instrumentKind: isOption ? 'Option' : 'Stock',
-            positionSide,
-            multiplier,
-            optionContract: derived.activeOptionContract,
-            plannedQuantity: trade.plannedQuantity,
-            stopPrice: trade.stopPrice,
-            planConditions: trade.planConditions,
-            executions: allExecs,
-            effectiveMarks: effectiveSymMarks,
-            effectiveOptionMarks: effectiveOptMarks,
-            reviewActions,
-            existingDeviations: existingDevs,
-            nowIso: now,
-            generateId,
-            calendar: nyseSessionCalendar,
-          });
-          tradeRecord.stageStopDisciplineDeviationsInTx(tx, stopDevWrites);
+          // Multi-leg StopDiscipline mark reconciliation is deferred to D11-10 (optionMarksByOccKey support).
+          if (!isMultiLeg) {
+            const reviewActions = extractReplayReviewActions(
+              tradeJournalEntries,
+              DAILY_TRADE_REVIEW_TYPE_ID,
+            );
+            const marketSeries = await marketData.loadEffectiveSeriesForSymbolsInTx(
+              tx,
+              isOption && derived.activeOptionContract
+                ? [trade.symbol, derived.activeOptionContract.occKey]
+                : [trade.symbol],
+              { includeBars: false },
+            );
+            const effectiveSymMarks = (marketSeries.marksBySymbol.get(trade.symbol) ?? []).map((m) => ({
+              sessionDate: m.sessionDate,
+              price: m.price,
+            }));
+            const effectiveOptMarks =
+              isOption && derived.activeOptionContract
+                ? (marketSeries.marksBySymbol.get(derived.activeOptionContract.occKey) ?? []).map(
+                    (m) => ({
+                      sessionDate: m.sessionDate,
+                      price: m.price,
+                    }),
+                  )
+                : [];
+            const stopDevWrites = diffStopDisciplineDeviationRecords({
+              tradeId: trade.id,
+              instrumentKind: isOption ? 'Option' : 'Stock',
+              positionSide,
+              multiplier,
+              optionContract: derived.activeOptionContract,
+              plannedQuantity: trade.plannedQuantity,
+              stopPrice: trade.stopPrice,
+              planConditions: trade.planConditions,
+              executions: allExecs,
+              effectiveMarks: effectiveSymMarks,
+              effectiveOptionMarks: effectiveOptMarks,
+              reviewActions,
+              existingDeviations: existingDevs,
+              nowIso: now,
+              generateId,
+              calendar: nyseSessionCalendar,
+            });
+            tradeRecord.stageStopDisciplineDeviationsInTx(tx, stopDevWrites);
+          }
 
           const journalOutcome: PositionChangeJournalOutcome =
             journal.stagePositionChangeReflectionOrDeclineInTx(tx, {
