@@ -8,6 +8,10 @@ import {
   LONG_CALL_STRATEGY_ID,
   LONG_PUT_STRATEGY_ID,
   LONG_STOCK_STRATEGY_ID,
+  VERTICAL_CALL_CREDIT_STRATEGY_ID,
+  VERTICAL_CALL_DEBIT_STRATEGY_ID,
+  VERTICAL_PUT_CREDIT_STRATEGY_ID,
+  VERTICAL_PUT_DEBIT_STRATEGY_ID,
 } from '../../src/catalog/reference-catalog';
 import {
   buildCloseReviewDefinitionV1,
@@ -30,6 +34,7 @@ import {
   ensureWorkspaceV6Stores,
   ensureWorkspaceV7Stores,
   ensureWorkspaceV8Stores,
+  ensureWorkspaceV9Stores,
   SCHEMA_VERSION_V1,
   SCHEMA_VERSION_V2,
   SCHEMA_VERSION_V3,
@@ -39,6 +44,7 @@ import {
   SCHEMA_VERSION_V7,
   SCHEMA_VERSION_V8,
   SCHEMA_VERSION_V9,
+  SCHEMA_VERSION_V10,
   WORKSPACE_DB_PREFIX,
   type SupportedSchemaVersion,
 } from '../../src/persistence/idb';
@@ -507,7 +513,7 @@ async function seedV8Workspace(idb: IDBFactory) {
 }
 
 describe('PersistenceSeam version-table migration engine', () => {
-  it('exposes CURRENT_SCHEMA_VERSION = 9 and ordered schema constants', () => {
+  it('exposes CURRENT_SCHEMA_VERSION = 10 and ordered schema constants', () => {
     expect(SCHEMA_VERSION_V1).toBe(1);
     expect(SCHEMA_VERSION_V2).toBe(2);
     expect(SCHEMA_VERSION_V3).toBe(3);
@@ -517,7 +523,8 @@ describe('PersistenceSeam version-table migration engine', () => {
     expect(SCHEMA_VERSION_V7).toBe(7);
     expect(SCHEMA_VERSION_V8).toBe(8);
     expect(SCHEMA_VERSION_V9).toBe(9);
-    expect(CURRENT_SCHEMA_VERSION).toBe(9);
+    expect(SCHEMA_VERSION_V10).toBe(10);
+    expect(CURRENT_SCHEMA_VERSION).toBe(10);
   });
 
   it('migrates v1 -> v2 atomically and rolls back cleanly on injected failure', async () => {
@@ -560,7 +567,7 @@ describe('PersistenceSeam version-table migration engine', () => {
     expect(institutions.map((i) => i.currentLabel)).toEqual(['Fidelity']);
   });
 
-  it('upgrades a v1 workspace through every version table entry to v9 while preserving v1 records', async () => {
+  it('upgrades a v1 workspace through every version table entry to v10 while preserving v1 records', async () => {
     const idb = new IDBFactory();
     await seedV1Workspace(idb);
     const persistence = makeWritablePersistence(idb);
@@ -569,16 +576,16 @@ describe('PersistenceSeam version-table migration engine', () => {
     expect(migrated).toEqual({
       status: 'Migrated',
       fromGeneration: 1,
-      toGeneration: 9,
+      toGeneration: 10,
       fromSchemaVersion: SCHEMA_VERSION_V1,
-      toSchemaVersion: SCHEMA_VERSION_V9,
+      toSchemaVersion: SCHEMA_VERSION_V10,
     });
 
     const root = await persistence.inspectRoot();
     expect(root).toMatchObject({
       status: 'Present',
-      activeGeneration: 9,
-      schemaVersion: SCHEMA_VERSION_V9,
+      activeGeneration: 10,
+      schemaVersion: SCHEMA_VERSION_V10,
     });
 
     const institutions = await persistence.runReadTransaction(['catalog_institutions'], (tx) =>
@@ -780,7 +787,7 @@ describe('PersistenceSeam version-table migration engine', () => {
     }
   });
 
-  it('upgrades a live v7 workspace via Workspace.initialize to v9, seeds Option strategies, and stays idempotent', async () => {
+  it('upgrades a live v7 workspace via Workspace.initialize to v10, seeds Option & Spread strategies, and stays idempotent', async () => {
     const idb = new IDBFactory();
     await seedV7Workspace(idb);
     const clock = createManualClock('2026-11-24T15:00:00.000Z');
@@ -805,12 +812,16 @@ describe('PersistenceSeam version-table migration engine', () => {
     if (opened.status !== 'Opened') return;
 
     expect(opened.workspaceStatus.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
-    expect(opened.workspaceStatus.capabilities.manifestVersion).toBe(10);
+    expect(opened.workspaceStatus.capabilities.manifestVersion).toBe(11);
     expect(opened.receipt.seedManifestVersion).toBe(CATALOG_SEED_MANIFEST_VERSION);
     expect(opened.receipt.seedAdditions).toEqual([
       LONG_CALL_STRATEGY_ID,
       LONG_PUT_STRATEGY_ID,
       CASH_SECURED_PUT_STRATEGY_ID,
+      VERTICAL_CALL_DEBIT_STRATEGY_ID,
+      VERTICAL_CALL_CREDIT_STRATEGY_ID,
+      VERTICAL_PUT_DEBIT_STRATEGY_ID,
+      VERTICAL_PUT_CREDIT_STRATEGY_ID,
       'def_position_change_reflection_v1',
       'def_daily_trade_review_v1',
     ]);
@@ -821,6 +832,10 @@ describe('PersistenceSeam version-table migration engine', () => {
       LONG_CALL_STRATEGY_ID,
       LONG_PUT_STRATEGY_ID,
       LONG_STOCK_STRATEGY_ID,
+      VERTICAL_CALL_CREDIT_STRATEGY_ID,
+      VERTICAL_CALL_DEBIT_STRATEGY_ID,
+      VERTICAL_PUT_CREDIT_STRATEGY_ID,
+      VERTICAL_PUT_DEBIT_STRATEGY_ID,
     ]);
 
     const reopened = await workspace.initialize({});
@@ -908,8 +923,8 @@ describe('PersistenceSeam version-table migration engine', () => {
     expect(o2.status).toBe('Opened');
     expect(await persistence2.inspectRoot()).toMatchObject({
       status: 'Present',
-      activeGeneration: 3,
-      schemaVersion: SCHEMA_VERSION_V9,
+      activeGeneration: 4,
+      schemaVersion: SCHEMA_VERSION_V10,
     });
   });
 
@@ -1228,5 +1243,148 @@ describe('PersistenceSeam version-table migration engine', () => {
     expect(mismatchRes.status).toBe('MigrationBlocked');
     const dbMeta = (await idbMismatch.databases()).find((d) => d.name === 'tjv3_ws_gen_1');
     expect(dbMeta?.version).toBe(SCHEMA_VERSION_V5);
+  });
+
+  it('upgrades a live v9 workspace via Workspace.initialize to v10, seeds 4 Vertical Spread strategies, and stays idempotent', async () => {
+    const idb = new IDBFactory();
+    await seedBootstrapPointer(idb, 1, SCHEMA_VERSION_V9);
+    await seedWorkspaceDb(
+      idb,
+      1,
+      SCHEMA_VERSION_V9,
+      ensureWorkspaceV9Stores,
+      ['workspace_meta', 'catalog_meta', 'catalog_strategies', 'trades', 'market_provider_config'],
+      (tx) => {
+        tx.objectStore('workspace_meta').put({
+          key: 'singleton',
+          schemaVersion: SCHEMA_VERSION_V9,
+          timeZone: 'America/New_York',
+          settingsRevision: 1,
+          workspaceRevision: 1,
+          initializedAt: '2026-12-01T00:00:00.000Z',
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        });
+        tx.objectStore('catalog_meta').put({
+          key: 'singleton',
+          catalogRevision: 1,
+          seedManifestVersion: 4,
+          seededAt: '2026-12-01T00:00:00.000Z',
+        });
+        tx.objectStore('catalog_strategies').put({
+          id: LONG_STOCK_STRATEGY_ID,
+          productKey: 'long-stock',
+          currentLabel: 'Long Stock',
+          shape: { roles: [{ instrument: 'Stock', side: 'Long', relativeQuantity: 1 }] },
+          policy: { allowsAdjustment: false, allowsRoll: false },
+          status: 'Active',
+          revision: 1,
+          createdAt: '2026-12-01T00:00:00.000Z',
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        });
+        tx.objectStore('trades').put(
+          makeTradeRow({
+            id: 'trd_v9_single',
+            strategyId: LONG_CALL_STRATEGY_ID,
+            symbol: 'AAPL',
+            lifecycleState: 'Open',
+          }),
+        );
+        tx.objectStore('market_provider_config').put({
+          key: 'singleton',
+          activeProviderId: null,
+          enabled: false,
+          status: 'Disabled',
+          revision: 1,
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        });
+      },
+    );
+
+    const clock = createManualClock('2026-12-07T15:00:00.000Z');
+    const persistence = makeWritablePersistence(idb);
+    const readiness = createRuntimeReadinessController({
+      clock,
+      probes: makeReadinessProbes(persistence, 'rel-d11'),
+    });
+    const catalog = createReferenceCatalog({ persistence, clock });
+    const journal = createJournal({ persistence, clock });
+    const workspace = createWorkspace({
+      persistence,
+      readiness,
+      catalog,
+      journal,
+      clock,
+      requestPersistentStorage: async () => ({ state: 'Protected' }),
+    });
+
+    const opened = await workspace.initialize({});
+    expect(opened.status).toBe('Opened');
+    if (opened.status !== 'Opened') return;
+
+    expect(opened.workspaceStatus.schemaVersion).toBe(SCHEMA_VERSION_V10);
+    expect(opened.receipt.seedManifestVersion).toBe(CATALOG_SEED_MANIFEST_VERSION);
+    expect(opened.receipt.seedAdditions).toEqual(
+      expect.arrayContaining([
+        VERTICAL_CALL_DEBIT_STRATEGY_ID,
+        VERTICAL_CALL_CREDIT_STRATEGY_ID,
+        VERTICAL_PUT_DEBIT_STRATEGY_ID,
+        VERTICAL_PUT_CREDIT_STRATEGY_ID,
+      ]),
+    );
+
+    const tradesAfter = await persistence.runReadTransaction(['trades'], (tx) => tx.getAll('trades'));
+    expect(tradesAfter).toHaveLength(1);
+    expect(tradesAfter[0]?.symbol).toBe('AAPL');
+    expect(tradesAfter[0]?.plannedLegs).toBeUndefined();
+
+    const reopened = await workspace.initialize({});
+    expect(reopened.status).toBe('Opened');
+    if (reopened.status === 'Opened') {
+      expect(reopened.receipt.seedAdditions).toEqual([]);
+    }
+  });
+
+  it('rolls back v9 -> v10 migration cleanly on injected failure without leaving candidate DB', async () => {
+    const idb = new IDBFactory();
+    await seedBootstrapPointer(idb, 1, SCHEMA_VERSION_V9);
+    await seedWorkspaceDb(
+      idb,
+      1,
+      SCHEMA_VERSION_V9,
+      ensureWorkspaceV9Stores,
+      ['workspace_meta', 'trades'],
+      (tx) => {
+        tx.objectStore('workspace_meta').put({
+          key: 'singleton',
+          schemaVersion: SCHEMA_VERSION_V9,
+          timeZone: 'America/New_York',
+          settingsRevision: 1,
+          workspaceRevision: 1,
+          initializedAt: '2026-12-01T00:00:00.000Z',
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        });
+        tx.objectStore('trades').put(
+          makeTradeRow({
+            id: 'trd_v9_rb',
+            strategyId: LONG_CALL_STRATEGY_ID,
+            symbol: 'NVDA',
+            lifecycleState: 'Open',
+          }),
+        );
+      },
+    );
+    const persistence = makeWritablePersistence(idb);
+    const failed = await persistence.migrateWorkspace({
+      targetSchemaVersion: SCHEMA_VERSION_V10,
+      expectedSource: { generation: 1, schemaVersion: SCHEMA_VERSION_V9 },
+      injectFailureStage: 'after_copy',
+    });
+    expect(failed.status).toBe('MigrationBlocked');
+    expect(await persistence.inspectRoot()).toMatchObject({
+      status: 'Present',
+      activeGeneration: 1,
+      schemaVersion: SCHEMA_VERSION_V9,
+    });
+    expect((await idb.databases()).map((d) => d.name)).not.toContain('tjv3_ws_gen_2');
   });
 });

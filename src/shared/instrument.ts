@@ -13,10 +13,24 @@ import {
 export type TradeInstrumentKind = 'Stock' | 'Option';
 export type OptionRight = 'Call' | 'Put';
 export type PositionSide = 'Long' | 'Short';
+export type StructureCashflow = 'Debit' | 'Credit';
 export type ExerciseIntent = 'NotAuthorizedInAdvance' | 'Authorized';
-export type ConditionTarget = 'Underlying' | 'Option';
+export type ConditionTarget = 'Underlying' | 'Option' | 'Spread';
 export type ConditionDirection = 'AtOrBelow' | 'AtOrAbove';
 export type ConditionMonetaryBasis = 'DirectPrice' | 'ExpirationIntrinsic' | 'FrozenLossBoundary';
+export type PlannedLegMismatchField = 'underlying' | 'expirationDate' | 'strike' | 'right' | 'side';
+
+export interface PlannedLegRecord {
+  readonly id: string;
+  readonly roleIndex: number;
+  readonly instrument: 'Stock' | 'Call' | 'Put';
+  readonly side: PositionSide;
+  readonly relativeQuantity: number;
+  readonly plannedQuantity: SerializedRational;
+  readonly optionContract: OptionContractSpec | null;
+  readonly selectionCriteria: ObjectiveSelectionCriteria | null;
+  readonly exerciseIntent?: ExerciseIntent;
+}
 
 export interface OptionContractSpec {
   readonly underlyingSymbol: string;
@@ -52,6 +66,9 @@ export interface StrategyShapeMeta {
   readonly closingSide: 'Buy' | 'Sell';
   readonly unitSingular: 'share' | 'contract';
   readonly unitPlural: 'shares' | 'contracts';
+  readonly isMultiLeg: boolean;
+  readonly legCount: number;
+  readonly structureCashflow: StructureCashflow | null;
 }
 
 export function isValidYmdDate(ymd: string): boolean {
@@ -186,6 +203,28 @@ export function formatOptionContractShort(spec: OptionContractSpec): string {
   return `${formatExpirationMonthDay(spec.expirationDate)} ${strike} ${spec.right}`;
 }
 
+function buildOptionShapeMeta(params: {
+  readonly right: OptionRight;
+  readonly isShort: boolean;
+  readonly isMultiLeg: boolean;
+  readonly legCount: number;
+  readonly structureCashflow: StructureCashflow | null;
+}): StrategyShapeMeta {
+  return {
+    instrumentKind: 'Option',
+    positionSide: params.isShort ? 'Short' : 'Long',
+    right: params.right,
+    multiplier: 100,
+    openingSide: params.isShort ? 'Sell' : 'Buy',
+    closingSide: params.isShort ? 'Buy' : 'Sell',
+    unitSingular: 'contract',
+    unitPlural: 'contracts',
+    isMultiLeg: params.isMultiLeg,
+    legCount: params.legCount,
+    structureCashflow: params.structureCashflow,
+  };
+}
+
 export function getStrategyShapeMeta(strategy?: {
   readonly productKey?: string | null;
   readonly shape?: {
@@ -196,19 +235,35 @@ export function getStrategyShapeMeta(strategy?: {
     }[];
   };
 } | null): StrategyShapeMeta {
-  const firstRole = strategy?.shape?.roles[0];
-  if (firstRole && (firstRole.instrument === 'Call' || firstRole.instrument === 'Put')) {
-    const isShort = firstRole.side === 'Short';
-    return {
-      instrumentKind: 'Option',
-      positionSide: firstRole.side,
+  const roles = strategy?.shape?.roles ?? [];
+  const firstRole = roles[0];
+  if (
+    roles.length === 2 &&
+    firstRole &&
+    (firstRole.instrument === 'Call' || firstRole.instrument === 'Put') &&
+    roles[1]!.instrument === firstRole.instrument &&
+    roles[1]!.side !== firstRole.side
+  ) {
+    // Roles are ordered lower strike -> higher strike: Call Debit is [Long, Short], Put Debit is [Short, Long].
+    const isDebit =
+      (firstRole.instrument === 'Call' && firstRole.side === 'Long') ||
+      (firstRole.instrument === 'Put' && firstRole.side === 'Short');
+    return buildOptionShapeMeta({
       right: firstRole.instrument,
-      multiplier: 100,
-      openingSide: isShort ? 'Sell' : 'Buy',
-      closingSide: isShort ? 'Buy' : 'Sell',
-      unitSingular: 'contract',
-      unitPlural: 'contracts',
-    };
+      isShort: !isDebit,
+      isMultiLeg: true,
+      legCount: 2,
+      structureCashflow: isDebit ? 'Debit' : 'Credit',
+    });
+  }
+  if (firstRole && (firstRole.instrument === 'Call' || firstRole.instrument === 'Put')) {
+    return buildOptionShapeMeta({
+      right: firstRole.instrument,
+      isShort: firstRole.side === 'Short',
+      isMultiLeg: false,
+      legCount: 1,
+      structureCashflow: null,
+    });
   }
   const stockSide: PositionSide = firstRole?.side === 'Short' ? 'Short' : 'Long';
   const isShortStock = stockSide === 'Short';
@@ -221,6 +276,9 @@ export function getStrategyShapeMeta(strategy?: {
     closingSide: isShortStock ? 'Buy' : 'Sell',
     unitSingular: 'share',
     unitPlural: 'shares',
+    isMultiLeg: false,
+    legCount: 1,
+    structureCashflow: null,
   };
 }
 

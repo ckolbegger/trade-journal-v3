@@ -5,6 +5,7 @@ import {
 import { type Journal } from '../journal/journal';
 import {
   CURRENT_SCHEMA_VERSION,
+  SCHEMA_VERSION_V10,
   SCHEMA_VERSION_V7,
   SCHEMA_VERSION_V8,
   type PersistenceSeam,
@@ -257,7 +258,10 @@ export function createWorkspace(options: {
                 return {
                   onActivated: () => preActivationAdditions.push(...added),
                 };
-              } else if (toSchemaVersion === SCHEMA_VERSION_V8) {
+              } else if (
+                toSchemaVersion === SCHEMA_VERSION_V8 ||
+                toSchemaVersion === SCHEMA_VERSION_V10
+              ) {
                 const stagedCatalog = await runCandidateWriteTx(
                   ['catalog_meta', 'catalog_strategies', 'catalog_close_reasons'],
                   (tx) => catalog.stageSeedDefaultsInTx(tx, now),

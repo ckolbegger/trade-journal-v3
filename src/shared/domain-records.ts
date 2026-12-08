@@ -4,9 +4,14 @@ import type {
   ObjectiveSelectionCriteria,
   OptionContractSpec,
   PlanConditionRecord,
+  PlannedLegMismatchField,
+  PlannedLegRecord,
   PositionSide,
+  StructureCashflow,
   TradeInstrumentKind,
 } from './instrument';
+
+export type { PlannedLegMismatchField, PlannedLegRecord, StructureCashflow };
 
 export type CatalogAvailability = 'Active' | 'Archived';
 export type StrategyAvailability = 'Active' | 'Retired';
@@ -118,6 +123,8 @@ export interface TradeRecordRow {
   readonly selectionCriteria?: ObjectiveSelectionCriteria | null;
   readonly exerciseIntent?: ExerciseIntent;
   readonly planConditions?: readonly PlanConditionRecord[];
+  readonly plannedLegs?: readonly PlannedLegRecord[];
+  readonly structureCashflow?: StructureCashflow;
   readonly closeReasonId?: string;
   readonly closedAt?: string;
   readonly terminalDisposition?: string;
@@ -144,6 +151,8 @@ export interface PlanVersionFactRecord {
   readonly selectionCriteria?: ObjectiveSelectionCriteria | null;
   readonly exerciseIntent?: ExerciseIntent;
   readonly planConditions?: readonly PlanConditionRecord[];
+  readonly plannedLegs?: readonly PlannedLegRecord[];
+  readonly structureCashflow?: StructureCashflow;
   readonly recordedAt: string;
 }
 
@@ -237,6 +246,7 @@ export interface ExecutionRecord {
   readonly fillPrice: SerializedRational;
   readonly fee: SerializedRational;
   readonly plannedLegIntent: PlannedLegIntent;
+  readonly plannedLegId?: string;
   readonly optionContract?: OptionContractSpec;
   readonly economicTime: string;
   readonly recordedSequence: number;
@@ -248,6 +258,8 @@ export interface DeviationRecord {
   readonly tradeId: string;
   readonly kind: 'PlannedLegTerms' | 'EntrySize' | 'UnplannedExposure' | 'StopDiscipline';
   readonly message: string;
+  readonly plannedLegId?: string;
+  readonly mismatchedFields?: readonly PlannedLegMismatchField[];
   readonly episodeFingerprint?: string;
   readonly startSessionDate?: string;
   readonly endSessionDate?: string;

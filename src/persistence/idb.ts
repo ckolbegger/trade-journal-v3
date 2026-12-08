@@ -35,7 +35,8 @@ export const SCHEMA_VERSION_V6 = 6 as const;
 export const SCHEMA_VERSION_V7 = 7 as const;
 export const SCHEMA_VERSION_V8 = 8 as const;
 export const SCHEMA_VERSION_V9 = 9 as const;
-export const CURRENT_SCHEMA_VERSION = SCHEMA_VERSION_V9;
+export const SCHEMA_VERSION_V10 = 10 as const;
+export const CURRENT_SCHEMA_VERSION = SCHEMA_VERSION_V10;
 export const BOOTSTRAP_DB_NAME = 'tjv3_bootstrap';
 export const BOOTSTRAP_DB_VERSION = 1;
 export const DIAGNOSTICS_DB_NAME = 'tjv3_diagnostics';
@@ -114,7 +115,7 @@ export type WriteTransactionResult<T> =
       readonly failedChecks: readonly ReadinessCheckId[];
     };
 
-export type SupportedSchemaVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export type SupportedSchemaVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
 export type CandidateWriteTxRunner = <T>(
   stores: readonly StoreName[],
@@ -442,6 +443,10 @@ export function ensureWorkspaceV9Stores(db: IDBDatabase): void {
   }
 }
 
+export function ensureWorkspaceV10Stores(db: IDBDatabase): void {
+  ensureWorkspaceV9Stores(db);
+}
+
 export const SCHEMA_ENSURERS: Readonly<Record<SupportedSchemaVersion, (db: IDBDatabase) => void>> = {
   1: ensureWorkspaceV1Stores,
   2: ensureWorkspaceV2Stores,
@@ -452,6 +457,7 @@ export const SCHEMA_ENSURERS: Readonly<Record<SupportedSchemaVersion, (db: IDBDa
   7: ensureWorkspaceV7Stores,
   8: ensureWorkspaceV8Stores,
   9: ensureWorkspaceV9Stores,
+  10: ensureWorkspaceV10Stores,
 };
 
 function isSupportedSchemaVersion(v: unknown): v is SupportedSchemaVersion {

@@ -185,15 +185,15 @@ describe('Workspace seam', () => {
     ].sort());
   });
 
-  it('advertises the D10 capability manifest with schemaVersion 9 and required operations', async () => {
+  it('advertises the D11 capability manifest with schemaVersion 10 and required operations', async () => {
     const { workspace } = createWorkspaceHarness();
     const opened = await workspace.initialize({ proposedTimeZone: 'America/New_York' });
     expect(opened.status).toBe('Opened');
     if (opened.status !== 'Opened') return;
 
-    expect(opened.workspaceStatus.capabilities.manifestVersion).toBe(10);
-    expect(opened.workspaceStatus.capabilities.releaseDeliverable).toBe('D10');
-    expect(opened.workspaceStatus.capabilities.schemaVersion).toBe(9);
+    expect(opened.workspaceStatus.capabilities.manifestVersion).toBe(11);
+    expect(opened.workspaceStatus.capabilities.releaseDeliverable).toBe('D11');
+    expect(opened.workspaceStatus.capabilities.schemaVersion).toBe(10);
     expect(opened.workspaceStatus.capabilities.operations).toEqual(
       expect.arrayContaining([
         'MarketData.getProviderConfiguration',
@@ -350,7 +350,7 @@ describe('Workspace seam', () => {
     const root = await persistence.inspectRoot();
     expect(root.status).toBe('Present');
     if (root.status === 'Present') {
-      expect(root.activeGeneration).toBe(9);
+      expect(root.activeGeneration).toBe(10);
       expect(root.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     }
 
@@ -425,7 +425,7 @@ describe('Workspace seam', () => {
     const root = await persistence.inspectRoot();
     expect(root.status).toBe('Present');
     if (root.status === 'Present') {
-      expect(root.activeGeneration).toBe(7);
+      expect(root.activeGeneration).toBe(8);
       expect(root.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
       expect(root.schemaVersion).toBe(opened.workspaceStatus.capabilities.schemaVersion);
     }

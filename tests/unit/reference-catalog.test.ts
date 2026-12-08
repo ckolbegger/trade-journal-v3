@@ -6,6 +6,14 @@ import {
   CATALOG_SEED_MANIFEST_VERSION,
   CLOSE_REASON_SEEDS,
   createReferenceCatalog,
+  VERTICAL_CALL_CREDIT_PRODUCT_KEY,
+  VERTICAL_CALL_CREDIT_STRATEGY_ID,
+  VERTICAL_CALL_DEBIT_PRODUCT_KEY,
+  VERTICAL_CALL_DEBIT_STRATEGY_ID,
+  VERTICAL_PUT_CREDIT_PRODUCT_KEY,
+  VERTICAL_PUT_CREDIT_STRATEGY_ID,
+  VERTICAL_PUT_DEBIT_PRODUCT_KEY,
+  VERTICAL_PUT_DEBIT_STRATEGY_ID,
 } from '../../src/catalog/reference-catalog';
 import { createManualClock } from '../../src/shared/clock';
 
@@ -60,6 +68,10 @@ describe('ReferenceCatalog seam', () => {
       'strat_long_call',
       'strat_long_put',
       'strat_cash_secured_put',
+      'strat_vertical_call_debit',
+      'strat_vertical_call_credit',
+      'strat_vertical_put_debit',
+      'strat_vertical_put_credit',
       'cr_target_reached',
       'cr_stop_triggered',
       'cr_thesis_invalidated',
@@ -84,6 +96,10 @@ describe('ReferenceCatalog seam', () => {
       'Long Call',
       'Long Put',
       'Long Stock',
+      'Vertical Call Credit Spread',
+      'Vertical Call Debit Spread',
+      'Vertical Put Credit Spread',
+      'Vertical Put Debit Spread',
     ]);
     expect(closeReasons.items.map((c) => c.currentLabel)).toEqual([
       'Stop Triggered',
@@ -440,5 +456,65 @@ describe('ReferenceCatalog seam', () => {
     if (withCount.status === 'Committed') {
       expect(withCount.value.hasSelectableAccounts).toBe(false);
     }
+  });
+
+  it('seeds all 4 Vertical Spread strategies (v5 manifest, 8 total strategies) with ascending roles and Active status', async () => {
+    expect(CATALOG_SEED_MANIFEST_VERSION).toBe(5);
+    const seeds = buildAllStrategySeeds('2026-12-07T15:00:00.000Z');
+    expect(seeds).toHaveLength(8);
+    expect(
+      seeds.map((s) => ({
+        id: s.id,
+        productKey: s.productKey,
+        roles: s.shape.roles,
+      })),
+    ).toEqual(
+      expect.arrayContaining([
+        {
+          id: VERTICAL_CALL_DEBIT_STRATEGY_ID,
+          productKey: VERTICAL_CALL_DEBIT_PRODUCT_KEY,
+          roles: [
+            { instrument: 'Call', side: 'Long', relativeQuantity: 1 },
+            { instrument: 'Call', side: 'Short', relativeQuantity: 1 },
+          ],
+        },
+        {
+          id: VERTICAL_CALL_CREDIT_STRATEGY_ID,
+          productKey: VERTICAL_CALL_CREDIT_PRODUCT_KEY,
+          roles: [
+            { instrument: 'Call', side: 'Short', relativeQuantity: 1 },
+            { instrument: 'Call', side: 'Long', relativeQuantity: 1 },
+          ],
+        },
+        {
+          id: VERTICAL_PUT_DEBIT_STRATEGY_ID,
+          productKey: VERTICAL_PUT_DEBIT_PRODUCT_KEY,
+          roles: [
+            { instrument: 'Put', side: 'Short', relativeQuantity: 1 },
+            { instrument: 'Put', side: 'Long', relativeQuantity: 1 },
+          ],
+        },
+        {
+          id: VERTICAL_PUT_CREDIT_STRATEGY_ID,
+          productKey: VERTICAL_PUT_CREDIT_PRODUCT_KEY,
+          roles: [
+            { instrument: 'Put', side: 'Long', relativeQuantity: 1 },
+            { instrument: 'Put', side: 'Short', relativeQuantity: 1 },
+          ],
+        },
+      ]),
+    );
+
+    const { persistence, catalog } = await createHarness();
+    const seeded = await persistence.runWriteTransaction(
+      ['catalog_meta', 'catalog_strategies', 'catalog_close_reasons'],
+      (tx) => catalog.stageSeedDefaultsInTx(tx, '2026-12-07T15:00:00.000Z'),
+    );
+    expect(seeded.status).toBe('Committed');
+    const allStrategies = await catalog.query({ family: 'Strategy', includeInactive: false });
+    expect(allStrategies.items).toHaveLength(8);
+    expect(
+      allStrategies.items.every((s) => s.status === 'Active'),
+    ).toBe(true);
   });
 });

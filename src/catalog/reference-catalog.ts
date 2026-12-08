@@ -11,7 +11,7 @@ import type {
 import { generateId } from '../shared/id';
 import type { RuntimeNotWritableResult } from '../shared/result';
 
-export const CATALOG_SEED_MANIFEST_VERSION = 4 as const;
+export const CATALOG_SEED_MANIFEST_VERSION = 5 as const;
 export const LONG_STOCK_STRATEGY_ID = 'strat_long_stock' as const;
 export const LONG_STOCK_PRODUCT_KEY = 'long-stock' as const;
 export const LONG_CALL_STRATEGY_ID = 'strat_long_call' as const;
@@ -20,6 +20,14 @@ export const LONG_PUT_STRATEGY_ID = 'strat_long_put' as const;
 export const LONG_PUT_PRODUCT_KEY = 'long-put' as const;
 export const CASH_SECURED_PUT_STRATEGY_ID = 'strat_cash_secured_put' as const;
 export const CASH_SECURED_PUT_PRODUCT_KEY = 'cash-secured-put' as const;
+export const VERTICAL_CALL_DEBIT_STRATEGY_ID = 'strat_vertical_call_debit' as const;
+export const VERTICAL_CALL_DEBIT_PRODUCT_KEY = 'vertical-call-debit-spread' as const;
+export const VERTICAL_CALL_CREDIT_STRATEGY_ID = 'strat_vertical_call_credit' as const;
+export const VERTICAL_CALL_CREDIT_PRODUCT_KEY = 'vertical-call-credit-spread' as const;
+export const VERTICAL_PUT_DEBIT_STRATEGY_ID = 'strat_vertical_put_debit' as const;
+export const VERTICAL_PUT_DEBIT_PRODUCT_KEY = 'vertical-put-debit-spread' as const;
+export const VERTICAL_PUT_CREDIT_STRATEGY_ID = 'strat_vertical_put_credit' as const;
+export const VERTICAL_PUT_CREDIT_PRODUCT_KEY = 'vertical-put-credit-spread' as const;
 
 export const CLOSE_REASON_SEEDS = [
   { id: 'cr_target_reached', productKey: 'target-reached', label: 'Target Reached' },
@@ -533,6 +541,46 @@ export function buildAllStrategySeeds(now: string): StrategyRecord[] {
       productKey: CASH_SECURED_PUT_PRODUCT_KEY,
       label: 'Cash-Secured Put',
       roles: [{ instrument: 'Put', side: 'Short', relativeQuantity: 1 }],
+      now,
+    }),
+    buildStrategySeed({
+      id: VERTICAL_CALL_DEBIT_STRATEGY_ID,
+      productKey: VERTICAL_CALL_DEBIT_PRODUCT_KEY,
+      label: 'Vertical Call Debit Spread',
+      roles: [
+        { instrument: 'Call', side: 'Long', relativeQuantity: 1 },
+        { instrument: 'Call', side: 'Short', relativeQuantity: 1 },
+      ],
+      now,
+    }),
+    buildStrategySeed({
+      id: VERTICAL_CALL_CREDIT_STRATEGY_ID,
+      productKey: VERTICAL_CALL_CREDIT_PRODUCT_KEY,
+      label: 'Vertical Call Credit Spread',
+      roles: [
+        { instrument: 'Call', side: 'Short', relativeQuantity: 1 },
+        { instrument: 'Call', side: 'Long', relativeQuantity: 1 },
+      ],
+      now,
+    }),
+    buildStrategySeed({
+      id: VERTICAL_PUT_DEBIT_STRATEGY_ID,
+      productKey: VERTICAL_PUT_DEBIT_PRODUCT_KEY,
+      label: 'Vertical Put Debit Spread',
+      roles: [
+        { instrument: 'Put', side: 'Short', relativeQuantity: 1 },
+        { instrument: 'Put', side: 'Long', relativeQuantity: 1 },
+      ],
+      now,
+    }),
+    buildStrategySeed({
+      id: VERTICAL_PUT_CREDIT_STRATEGY_ID,
+      productKey: VERTICAL_PUT_CREDIT_PRODUCT_KEY,
+      label: 'Vertical Put Credit Spread',
+      roles: [
+        { instrument: 'Put', side: 'Long', relativeQuantity: 1 },
+        { instrument: 'Put', side: 'Short', relativeQuantity: 1 },
+      ],
       now,
     }),
   ];

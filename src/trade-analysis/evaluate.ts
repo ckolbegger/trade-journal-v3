@@ -16,6 +16,7 @@ import {
 import {
   computeOptionIntrinsic,
   formatOptionContractLabel,
+  type ConditionTarget,
   type OptionContractSpec,
   type PlanConditionRecord,
   type PositionSide,
@@ -46,7 +47,7 @@ export interface MarkPointInput {
 export interface EvaluatedStopCondition {
   readonly id?: string;
   readonly role: 'Stop';
-  readonly target?: 'Underlying' | 'Option';
+  readonly target?: ConditionTarget;
   readonly direction?: 'AtOrBelow' | 'AtOrAbove';
   readonly status: 'Active' | 'Breached';
   readonly nearest: boolean;
@@ -65,7 +66,7 @@ export interface EvaluatedStopCondition {
 export interface EvaluatedTargetCondition {
   readonly id?: string;
   readonly role: 'Target';
-  readonly target?: 'Underlying' | 'Option';
+  readonly target?: ConditionTarget;
   readonly direction?: 'AtOrBelow' | 'AtOrAbove';
   readonly status: 'Active' | 'Reached';
   readonly nearest: boolean;
@@ -87,7 +88,7 @@ export type PartialConditionEvaluation =
   | {
       readonly id?: string;
       readonly role: 'Stop' | 'Target';
-      readonly target: 'Underlying' | 'Option';
+      readonly target: ConditionTarget;
       readonly direction: 'AtOrBelow' | 'AtOrAbove';
       readonly status: 'Breached' | 'Reached' | 'Unavailable';
       readonly triggerPrice: Rational;

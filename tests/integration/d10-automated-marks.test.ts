@@ -182,9 +182,9 @@ describe('D10 Mock-Free Integration Suite (Local HTTP Server + FakeIndexedDB)', 
     const initRes = await workspace.initialize({});
     expect(initRes.status).toBe('Opened');
     if (initRes.status !== 'Opened') return;
-    expect(initRes.workspaceStatus.schemaVersion).toBe(9);
-    expect(INSTALLED_CAPABILITY_MANIFEST.manifestVersion).toBe(10);
-    expect(INSTALLED_CAPABILITY_MANIFEST.releaseDeliverable).toBe('D10');
+    expect(initRes.workspaceStatus.schemaVersion).toBe(10);
+    expect(INSTALLED_CAPABILITY_MANIFEST.manifestVersion).toBe(11);
+    expect(INSTALLED_CAPABILITY_MANIFEST.releaseDeliverable).toBe('D11');
 
     // Legacy v8 trade & mark preserved
     const tradeRecord = createTradeRecord({ persistence });

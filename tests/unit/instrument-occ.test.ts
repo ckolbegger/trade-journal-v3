@@ -368,6 +368,107 @@ describe('D9R-08 buildValidatedOptionContractSpec', () => {
       closingSide: 'Buy',
       unitSingular: 'share',
       unitPlural: 'shares',
+      isMultiLeg: false,
+      legCount: 1,
+      structureCashflow: null,
     });
   });
+
+  it('derives single-leg Option metadata cleanly with isMultiLeg: false and legCount: 1', () => {
+    expect(
+      getStrategyShapeMeta({
+        productKey: 'long-call',
+        shape: { roles: [{ instrument: 'Call', side: 'Long', relativeQuantity: 1 }] },
+      }),
+    ).toEqual({
+      instrumentKind: 'Option',
+      positionSide: 'Long',
+      right: 'Call',
+      multiplier: 100,
+      openingSide: 'Buy',
+      closingSide: 'Sell',
+      unitSingular: 'contract',
+      unitPlural: 'contracts',
+      isMultiLeg: false,
+      legCount: 1,
+      structureCashflow: null,
+    });
+  });
+
+  it.each([
+    {
+      name: 'Vertical Call Debit Spread',
+      productKey: 'vertical-call-debit-spread',
+      roles: [
+        { instrument: 'Call' as const, side: 'Long' as const, relativeQuantity: 1 },
+        { instrument: 'Call' as const, side: 'Short' as const, relativeQuantity: 1 },
+      ],
+      right: 'Call' as const,
+      structureCashflow: 'Debit' as const,
+      positionSide: 'Long' as const,
+      openingSide: 'Buy' as const,
+      closingSide: 'Sell' as const,
+    },
+    {
+      name: 'Vertical Call Credit Spread',
+      productKey: 'vertical-call-credit-spread',
+      roles: [
+        { instrument: 'Call' as const, side: 'Short' as const, relativeQuantity: 1 },
+        { instrument: 'Call' as const, side: 'Long' as const, relativeQuantity: 1 },
+      ],
+      right: 'Call' as const,
+      structureCashflow: 'Credit' as const,
+      positionSide: 'Short' as const,
+      openingSide: 'Sell' as const,
+      closingSide: 'Buy' as const,
+    },
+    {
+      name: 'Vertical Put Debit Spread',
+      productKey: 'vertical-put-debit-spread',
+      roles: [
+        { instrument: 'Put' as const, side: 'Short' as const, relativeQuantity: 1 },
+        { instrument: 'Put' as const, side: 'Long' as const, relativeQuantity: 1 },
+      ],
+      right: 'Put' as const,
+      structureCashflow: 'Debit' as const,
+      positionSide: 'Long' as const,
+      openingSide: 'Buy' as const,
+      closingSide: 'Sell' as const,
+    },
+    {
+      name: 'Vertical Put Credit Spread',
+      productKey: 'vertical-put-credit-spread',
+      roles: [
+        { instrument: 'Put' as const, side: 'Long' as const, relativeQuantity: 1 },
+        { instrument: 'Put' as const, side: 'Short' as const, relativeQuantity: 1 },
+      ],
+      right: 'Put' as const,
+      structureCashflow: 'Credit' as const,
+      positionSide: 'Short' as const,
+      openingSide: 'Sell' as const,
+      closingSide: 'Buy' as const,
+    },
+  ])(
+    'derives $name multi-leg spread metadata in getStrategyShapeMeta',
+    ({ productKey, roles, right, structureCashflow, positionSide, openingSide, closingSide }) => {
+      expect(
+        getStrategyShapeMeta({
+          productKey,
+          shape: { roles },
+        }),
+      ).toEqual({
+        instrumentKind: 'Option',
+        positionSide,
+        right,
+        multiplier: 100,
+        openingSide,
+        closingSide,
+        unitSingular: 'contract',
+        unitPlural: 'contracts',
+        isMultiLeg: true,
+        legCount: 2,
+        structureCashflow,
+      });
+    },
+  );
 });
