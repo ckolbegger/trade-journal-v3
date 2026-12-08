@@ -56,16 +56,21 @@ import {
   type OptionRight,
   type PlanConditionRecord,
   type PositionSide,
+  type StructureCashflow,
   type TradeInstrumentKind,
 } from '../shared/instrument';
 import type { RuntimeNotWritableResult } from '../shared/result';
 import type { TradeRecord } from '../trade-record/trade-record';
 import {
   analyzeTradeAsOfSession,
+  buildTradeOptionMarkMaps,
   buildTradeReplayForSession,
+  collectTradeMarkSymbols,
+  formatSpreadSummaryLabel,
   resolveRequiredMarkTargets,
   resolveTradeShapeAndContract,
 } from '../trade-analysis/analyze-session';
+import { resolveEffectiveStructureCashflow } from '../trade-analysis/session-valuation';
 import { type DerivedTradeState } from '../trade-analysis/derive';
 import { type TradeEvaluation, type TradeStanding } from '../trade-analysis/evaluate';
 import {
@@ -79,6 +84,7 @@ import {
 } from '../trade-analysis/replay';
 
 import {
+  checkSpreadMarksSanity,
   computeDailyReviewProgress,
   evaluateOpenTradeDecisionPolicy,
   extractDailyReviewDate,
@@ -96,6 +102,7 @@ import {
   type DailyReviewPlanCheck,
   type DailyReviewProgressSummary,
   type DailyReviewSettlementDueInfo,
+  type SpreadMarkSanityWarning,
   type StaleExitDecision,
 } from './review-policy';
 
@@ -106,6 +113,7 @@ export type {
   DailyReviewPlanCheck,
   DailyReviewProgressSummary,
   DailyReviewSettlementDueInfo,
+  SpreadMarkSanityWarning,
   StaleExitDecision,
 };
 
@@ -157,6 +165,10 @@ export interface DailyReviewExpirationCountdown {
 export interface DailyReviewTradeItem {
   readonly tradeId: string;
   readonly symbol: string;
+  readonly isMultiLeg: boolean;
+  readonly structureCashflow: StructureCashflow | null;
+  readonly spreadSummaryLabel: string | null;
+  readonly spreadMarkWarning: SpreadMarkSanityWarning | null;
   readonly instrumentKind: TradeInstrumentKind;
   readonly positionSide: PositionSide;
   readonly activeOptionContract: OptionContractSpec | null;
@@ -476,25 +488,14 @@ export function createDailyReview(options: {
           activeStopDeviationsByTrade: devsByTrade,
         } = tradeBatch;
 
-        const reviewSymbols = new Set<string>();
-        for (const t of trades) {
-          reviewSymbols.add(t.symbol);
-          if (t.optionContract) {
-            reviewSymbols.add(t.optionContract.occKey);
-          }
-          for (const ex of execsByTrade.get(t.id) ?? []) {
-            if (ex.optionContract) {
-              reviewSymbols.add(ex.optionContract.occKey);
-            }
-          }
-        }
+        const reviewSymbols = collectTradeMarkSymbols(trades, execsByTrade);
 
         const [journalState, marketSeries] = await Promise.all([
           journal.loadTradeEntriesAndDeclinesInTx(
             tx,
             trades.map((t) => t.id),
           ),
-          marketData.loadEffectiveSeriesForSymbolsInTx(tx, [...reviewSymbols]),
+          marketData.loadEffectiveSeriesForSymbolsInTx(tx, reviewSymbols),
         ]);
 
         const instMap = catalogSnapshot.institutionLabelsById;
@@ -627,13 +628,23 @@ export function createDailyReview(options: {
           ({ trade, strategy, execsAsOf, analysis }) => {
             const { shape, derived, standing } = analysis;
             const evaluation = analysis.evaluation!;
-            const { instrumentKind, positionSide, activeOptionContract } = shape;
+            const { instrumentKind, positionSide, activeOptionContract, isMultiLeg } = shape;
 
             tradeFactRevisions[trade.id] = trade.factRevision;
             const symMarks = marksBySymbol.get(trade.symbol) ?? [];
-            const optMarks = activeOptionContract
-              ? (marksBySymbol.get(activeOptionContract.occKey) ?? [])
-              : [];
+            const optMarks =
+              !isMultiLeg && activeOptionContract
+                ? (marksBySymbol.get(activeOptionContract.occKey) ?? [])
+                : [];
+            const multiLegMaps = isMultiLeg
+              ? buildTradeOptionMarkMaps({
+                  trade,
+                  executions: execsAsOf,
+                  activeContracts: shape.activeOptionContracts,
+                  marksBySymbol,
+                  ackDatesBySymbol,
+                })
+              : null;
 
             const policy = evaluateOpenTradeDecisionPolicy({
               trade,
@@ -642,6 +653,7 @@ export function createDailyReview(options: {
               reviewDate,
               symMarks,
               optMarks,
+              marksBySymbol,
               ackSet,
               tradeEntries: dtrEntriesByTrade.get(trade.id) ?? [],
             });
@@ -660,18 +672,51 @@ export function createDailyReview(options: {
             } = policy;
             actionEntryIds[trade.id] = todayEntry?.id ?? null;
 
+            let countdownExpDate: string | null = null;
+            if (isMultiLeg) {
+              const openExpDates = derived.legs
+                .filter((l) => isPositive(l.openQuantity))
+                .map((l) => l.optionContract.expirationDate)
+                .sort();
+              countdownExpDate =
+                openExpDates[0] ??
+                shape.activeOptionContracts.map((c) => c.expirationDate).sort()[0] ??
+                null;
+            } else if (instrumentKind === 'Option' && activeOptionContract) {
+              countdownExpDate = activeOptionContract.expirationDate;
+            }
             const expirationCountdown: DailyReviewExpirationCountdown | null =
-              instrumentKind === 'Option' && activeOptionContract
+              countdownExpDate !== null
                 ? {
-                    expirationDate: activeOptionContract.expirationDate,
-                    expirationDateShort: formatSessionDateShort(activeOptionContract.expirationDate),
-                    sessionsLeft: countTradingSessionsBetween(
-                      reviewDate,
-                      activeOptionContract.expirationDate,
-                    ),
-                    isToday: reviewDate === activeOptionContract.expirationDate,
+                    expirationDate: countdownExpDate,
+                    expirationDateShort: formatSessionDateShort(countdownExpDate),
+                    sessionsLeft: countTradingSessionsBetween(reviewDate, countdownExpDate),
+                    isToday: reviewDate === countdownExpDate,
                   }
                 : null;
+
+            let spreadMarkWarning: SpreadMarkSanityWarning | null = null;
+            if (isMultiLeg) {
+              const openLegs = derived.legs.filter((l) => isPositive(l.openQuantity));
+              const todayLegPrices = new Map<string, Rational>();
+              for (const leg of openLegs) {
+                const occKey = leg.optionContract.occKey;
+                const todayRec = (marksBySymbol.get(occKey) ?? []).find(
+                  (m) => m.sessionDate === reviewDate,
+                );
+                if (todayRec) {
+                  todayLegPrices.set(occKey, ExactNumber.fromJSON(todayRec.price));
+                }
+              }
+              spreadMarkWarning = checkSpreadMarksSanity({
+                legs: openLegs,
+                priceMap: todayLegPrices,
+                structureCashflow: resolveEffectiveStructureCashflow(
+                  shape.structureCashflow,
+                  positionSide === 'Short',
+                ),
+              });
+            }
 
             const stopP = ExactNumber.fromJSON(trade.stopPrice);
             const targetP = ExactNumber.fromJSON(trade.targetPrice);
@@ -691,10 +736,17 @@ export function createDailyReview(options: {
               effectiveUnderlyingMarks: symMarks,
               effectiveUnderlyingBars: barsBySymbol.get(trade.symbol) ?? [],
               effectiveOptionMarks: optMarks,
+              ...(multiLegMaps
+                ? {
+                    effectiveOptionMarksByOccKey: multiLegMaps.optMarksByOccKey,
+                    acknowledgedOptionUnavailableDatesByOccKey: multiLegMaps.ackOptionDatesByOccKey,
+                  }
+                : {}),
               acknowledgedUnderlyingDates: ackDatesBySymbol.get(trade.symbol) ?? [],
-              acknowledgedOptionDates: activeOptionContract
-                ? (ackDatesBySymbol.get(activeOptionContract.occKey) ?? [])
-                : [],
+              acknowledgedOptionDates:
+                !isMultiLeg && activeOptionContract
+                  ? (ackDatesBySymbol.get(activeOptionContract.occKey) ?? [])
+                  : [],
               reviewEntries: tradeDtrs,
               dailyReviewEntryTypeId: DAILY_TRADE_REVIEW_TYPE_ID,
               calendar: nyseSessionCalendar,
@@ -707,6 +759,10 @@ export function createDailyReview(options: {
             return {
               tradeId: trade.id,
               symbol: trade.symbol,
+              isMultiLeg,
+              structureCashflow: derived.structureCashflow,
+              spreadSummaryLabel: formatSpreadSummaryLabel(trade, derived, formatSessionDateShort),
+              spreadMarkWarning,
               instrumentKind,
               positionSide,
               activeOptionContract,
@@ -1053,9 +1109,19 @@ export function createDailyReview(options: {
           const firstExecDate = getExchangeDateForInstant(new Date(cutoffExecs[0]!.economicTime));
           const closedSessionDate = effectiveClosedDate!;
           const symMarks = marksBySymbol.get(t.symbol) ?? [];
-          const optMarks = closedShape.activeOptionContract
-            ? (marksBySymbol.get(closedShape.activeOptionContract.occKey) ?? [])
-            : [];
+          const optMarks =
+            !closedShape.isMultiLeg && closedShape.activeOptionContract
+              ? (marksBySymbol.get(closedShape.activeOptionContract.occKey) ?? [])
+              : [];
+          const closedMultiMaps = closedShape.isMultiLeg
+            ? buildTradeOptionMarkMaps({
+                trade: t,
+                executions: cutoffExecs,
+                activeContracts: closedShape.activeOptionContracts,
+                marksBySymbol,
+                ackDatesBySymbol,
+              })
+            : null;
           const tradeDtrs = dtrEntriesByTrade.get(t.id) ?? [];
 
           const replayRes = buildTradeReplayForSession({
@@ -1067,10 +1133,17 @@ export function createDailyReview(options: {
             effectiveUnderlyingMarks: symMarks,
             effectiveUnderlyingBars: barsBySymbol.get(t.symbol) ?? [],
             effectiveOptionMarks: optMarks,
+            ...(closedMultiMaps
+              ? {
+                  effectiveOptionMarksByOccKey: closedMultiMaps.optMarksByOccKey,
+                  acknowledgedOptionUnavailableDatesByOccKey: closedMultiMaps.ackOptionDatesByOccKey,
+                }
+              : {}),
             acknowledgedUnderlyingDates: ackDatesBySymbol.get(t.symbol) ?? [],
-            acknowledgedOptionDates: closedShape.activeOptionContract
-              ? (ackDatesBySymbol.get(closedShape.activeOptionContract.occKey) ?? [])
-              : [],
+            acknowledgedOptionDates:
+              !closedShape.isMultiLeg && closedShape.activeOptionContract
+                ? (ackDatesBySymbol.get(closedShape.activeOptionContract.occKey) ?? [])
+                : [],
             reviewEntries: tradeDtrs,
             dailyReviewEntryTypeId: DAILY_TRADE_REVIEW_TYPE_ID,
             calendar: nyseSessionCalendar,
@@ -1083,6 +1156,7 @@ export function createDailyReview(options: {
             sortedExecutions: cutoffExecs,
             symMarks,
             optMarks,
+            ...(closedMultiMaps ? { optMarksByOccKey: closedMultiMaps.optMarksByOccKey } : {}),
             entrySessionDate: firstExecDate,
             closedSessionDate,
             realizedPnlDisplay: derived.realizedPnlDisplay,
@@ -1115,15 +1189,22 @@ export function createDailyReview(options: {
             continue;
           }
           if (t.todayAction?.action === 'Exit') {
-            const actionWord = t.positionSide === 'Short' ? 'Buy back' : 'Sell';
-            const closeNoun = t.positionSide === 'Short' ? 'buy-back' : 'sale';
-            const contractDisplay = t.activeOptionContract
-              ? formatOptionContractLabel(t.activeOptionContract)
-              : t.symbol;
-            const unitStr = t.instrumentKind === 'Option'
-              ? ` ${t.openSharesDisplay === '1' ? 'contract' : 'contracts'} (` + contractDisplay + ')'
-              : ` ${contractDisplay}`;
-            tomorrowItems.push(`${actionWord} ${t.openSharesDisplay}${unitStr}, then record the ${closeNoun}.`);
+            if (t.isMultiLeg) {
+              const spreadLabel = t.spreadSummaryLabel ?? t.symbol;
+              tomorrowItems.push(`Exit ${spreadLabel}, then record the spread closing fills.`);
+            } else {
+              const actionWord = t.positionSide === 'Short' ? 'Buy back' : 'Sell';
+              const closeNoun = t.positionSide === 'Short' ? 'buy-back' : 'sale';
+              const contractDisplay = t.activeOptionContract
+                ? formatOptionContractLabel(t.activeOptionContract)
+                : t.symbol;
+              let unitStr = ` ${contractDisplay}`;
+              if (t.instrumentKind === 'Option') {
+                const cWord = t.openSharesDisplay === '1' ? 'contract' : 'contracts';
+                unitStr = ` ${cWord} (${contractDisplay})`;
+              }
+              tomorrowItems.push(`${actionWord} ${t.openSharesDisplay}${unitStr}, then record the ${closeNoun}.`);
+            }
           }
           if (
             t.expirationCountdown &&
@@ -1131,12 +1212,19 @@ export function createDailyReview(options: {
             t.expirationCountdown.sessionsLeft <= 5
           ) {
             const sWord = t.expirationCountdown.sessionsLeft === 1 ? 'session' : 'sessions';
-            const expLabel = t.activeOptionContract
-              ? formatOptionContractLabel(t.activeOptionContract)
-              : t.symbol;
-            tomorrowItems.push(
-              `${expLabel} expires ${t.expirationCountdown.expirationDateShort}: ${t.expirationCountdown.sessionsLeft} ${sWord} left.`,
-            );
+            if (t.isMultiLeg) {
+              const label = t.spreadSummaryLabel ?? t.symbol;
+              tomorrowItems.push(
+                `${t.symbol} (${label}) expires in ${t.expirationCountdown.sessionsLeft} ${sWord}.`,
+              );
+            } else {
+              const expLabel = t.activeOptionContract
+                ? formatOptionContractLabel(t.activeOptionContract)
+                : t.symbol;
+              tomorrowItems.push(
+                `${expLabel} expires ${t.expirationCountdown.expirationDateShort}: ${t.expirationCountdown.sessionsLeft} ${sWord} left.`,
+              );
+            }
           }
         }
         for (const closed of closedTrades) {
@@ -1329,18 +1417,13 @@ export function createDailyReview(options: {
             const { trade, executions, deviations: existingDevs } = bundle;
             const { entries: tradeEntries } = journalHistory;
 
-            const saveSymbols = new Set<string>([trade.symbol]);
-            if (trade.optionContract) {
-              saveSymbols.add(trade.optionContract.occKey);
-            }
-            for (const ex of executions) {
-              if (ex.optionContract) {
-                saveSymbols.add(ex.optionContract.occKey);
-              }
-            }
+            const saveSymbols = collectTradeMarkSymbols(
+              [trade],
+              new Map([[trade.id, executions]]),
+            );
             const marketSeries = await marketData.loadEffectiveSeriesForSymbolsInTx(
               tx,
-              [...saveSymbols],
+              saveSymbols,
               { includeBars: false },
             );
 
@@ -1467,8 +1550,21 @@ export function createDailyReview(options: {
               DAILY_TRADE_REVIEW_TYPE_ID,
             );
 
+            const saveMultiMaps = shape.isMultiLeg
+              ? buildTradeOptionMarkMaps({
+                  trade,
+                  executions,
+                  activeContracts: shape.activeOptionContracts,
+                  marksBySymbol: saveMarksBySymbol,
+                })
+              : null;
+            const effectiveOptionMarksByOccKey = saveMultiMaps?.optMarkPointsByOccKey;
+
             const devWrites = diffStopDisciplineDeviationRecords({
               tradeId: trade.id,
+              isMultiLeg: shape.isMultiLeg,
+              structureCashflow: shape.structureCashflow,
+              plannedLegs: trade.plannedLegs,
               instrumentKind: isOption ? 'Option' : 'Stock',
               positionSide,
               multiplier,
@@ -1485,6 +1581,7 @@ export function createDailyReview(options: {
                 sessionDate: m.sessionDate,
                 price: m.price,
               })),
+              ...(effectiveOptionMarksByOccKey ? { effectiveOptionMarksByOccKey } : {}),
               reviewActions: allDtrsAfterSave,
               calendar: nyseSessionCalendar,
               existingDeviations: existingDevs,

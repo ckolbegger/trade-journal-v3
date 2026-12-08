@@ -6,16 +6,19 @@ import type {
   TradeRecordRow,
 } from '../shared/domain-records';
 import {
-  isPositive,
+  cmp,
   ExactNumber,
   formatMarkRaw,
+  formatQuantityString,
   fromInteger,
+  isPositive,
   toMoneyString,
   type Rational,
   type SerializedRational,
 } from '../shared/exact-number';
 import {
   formatOptionContractLabel,
+  formatOptionContractShort,
   getStrategyShapeMeta,
   type OptionContractSpec,
   type OptionRight,
@@ -23,6 +26,7 @@ import {
   type StructureCashflow,
   type TradeInstrumentKind,
 } from '../shared/instrument';
+import { resolveEffectiveStructureCashflow } from './session-valuation';
 import type { TradeAnalysisCalendar } from './calendar-port';
 import {
   deriveTradePosition,
@@ -833,4 +837,115 @@ export function resolveRequiredMarkTargets(params: {
         todayUnavailableAcknowledged: frame.todayUnavailableAcknowledged,
       };
     });
+}
+
+/**
+ * Collects unique Underlying and Option OCC symbols needed to evaluate or replay the given trades.
+ */
+export function collectTradeMarkSymbols(
+  trades: readonly TradeRecordRow[],
+  executionsByTrade: ReadonlyMap<string, readonly ExecutionRecord[]>,
+): string[] {
+  const symbols = new Set<string>();
+  for (const t of trades) {
+    symbols.add(t.symbol);
+    if (t.optionContract) {
+      symbols.add(t.optionContract.occKey);
+    }
+    for (const leg of t.plannedLegs ?? []) {
+      if (leg.optionContract) {
+        symbols.add(leg.optionContract.occKey);
+      }
+    }
+    for (const ex of executionsByTrade.get(t.id) ?? []) {
+      if (ex.optionContract) {
+        symbols.add(ex.optionContract.occKey);
+      }
+    }
+  }
+  return [...symbols];
+}
+
+/**
+ * Indexes per-OCC-key option Mark series (raw records, replay mark points, and optional ack dates)
+ * for one multi-leg trade, reusing canonical symbol discovery from collectTradeMarkSymbols.
+ */
+export function buildTradeOptionMarkMaps(params: {
+  readonly trade: TradeRecordRow;
+  readonly executions: readonly ExecutionRecord[];
+  readonly activeContracts: readonly OptionContractSpec[];
+  readonly marksBySymbol: ReadonlyMap<string, readonly MarketMarkRecord[]>;
+  readonly ackDatesBySymbol?: ReadonlyMap<string, readonly string[]>;
+}): {
+  readonly optMarksByOccKey: Map<string, readonly MarketMarkRecord[]>;
+  readonly optMarkPointsByOccKey: Map<
+    string,
+    readonly { readonly sessionDate: string; readonly price: SerializedRational }[]
+  >;
+  readonly ackOptionDatesByOccKey: Map<string, readonly string[]>;
+} {
+  const occKeys = new Set<string>(
+    collectTradeMarkSymbols([params.trade], new Map([[params.trade.id, params.executions]])).filter(
+      (sym) => sym !== params.trade.symbol,
+    ),
+  );
+  for (const c of params.activeContracts) occKeys.add(c.occKey);
+
+  const optMarksByOccKey = new Map<string, readonly MarketMarkRecord[]>();
+  const optMarkPointsByOccKey = new Map<
+    string,
+    readonly { readonly sessionDate: string; readonly price: SerializedRational }[]
+  >();
+  const ackOptionDatesByOccKey = new Map<string, readonly string[]>();
+  for (const occKey of occKeys) {
+    const records = params.marksBySymbol.get(occKey) ?? [];
+    optMarksByOccKey.set(occKey, records);
+    optMarkPointsByOccKey.set(
+      occKey,
+      records.map((m) => ({ sessionDate: m.sessionDate, price: m.price })),
+    );
+    if (params.ackDatesBySymbol) {
+      ackOptionDatesByOccKey.set(occKey, params.ackDatesBySymbol.get(occKey) ?? []);
+    }
+  }
+  return { optMarksByOccKey, optMarkPointsByOccKey, ackOptionDatesByOccKey };
+}
+
+/**
+ * Formats a concise Vertical Spread summary label using active contracts (or planned legs fallback)
+ * and resolved Debit/Credit cashflow semantics.
+ */
+export function formatSpreadSummaryLabel(
+  trade: Pick<TradeRecordRow, 'plannedLegs' | 'structureCashflow'>,
+  derived: Pick<
+    DerivedTradeState,
+    'isMultiLeg' | 'activeOptionContracts' | 'structureCashflow' | 'positionSide'
+  >,
+  formatDateShort: (date: string) => string,
+): string | null {
+  if (!derived.isMultiLeg) return null;
+  const contracts =
+    derived.activeOptionContracts.length > 0
+      ? derived.activeOptionContracts
+      : (trade.plannedLegs ?? [])
+          .map((l) => l.optionContract)
+          .filter((c): c is OptionContractSpec => c !== null);
+  if (contracts.length === 0) return null;
+
+  const cashflow = resolveEffectiveStructureCashflow(
+    derived.structureCashflow ?? trade.structureCashflow,
+    derived.positionSide === 'Short',
+  );
+  if (
+    contracts.length === 2 &&
+    contracts[0]!.expirationDate === contracts[1]!.expirationDate &&
+    contracts[0]!.right === contracts[1]!.right
+  ) {
+    const strikes = [
+      ExactNumber.fromJSON(contracts[0]!.strike),
+      ExactNumber.fromJSON(contracts[1]!.strike),
+    ].sort((a, b) => cmp(a, b));
+    return `${formatDateShort(contracts[0]!.expirationDate)} $${formatQuantityString(strikes[0]!)}/$${formatQuantityString(strikes[1]!)} ${contracts[0]!.right} ${cashflow}`;
+  }
+  return `${contracts.map((c) => formatOptionContractShort(c)).join(' / ')} ${cashflow}`;
 }

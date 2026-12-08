@@ -217,7 +217,7 @@ export function computeTradeStanding(evaluation: TradeEvaluation | null): TradeS
   return computeStandingFromAvailable(evaluation.priorContext?.evaluation ?? null);
 }
 
-function computeMultiLegOpenPnlFromMap(params: {
+export function computeMultiLegOpenPnlFromMap(params: {
   readonly openLegs: readonly DerivedLegState[];
   readonly optionMarksByOccKey: ReadonlyMap<string, Rational>;
   readonly unconsumedFee: Rational;

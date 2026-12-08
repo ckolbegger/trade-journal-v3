@@ -19,15 +19,21 @@ import type {
 import {
   ExactNumber,
   add,
+  cmp,
   formatQuantityString,
   fromInteger,
+  isNegative,
   isPositive,
+  sub,
+  toMoneyString,
   type Rational,
 } from '../shared/exact-number';
 import {
   formatOptionContractLabel,
+  type OptionContractSpec,
   type PlanConditionRecord,
   type PositionSide,
+  type StructureCashflow,
   type TradeInstrumentKind,
 } from '../shared/instrument';
 import {
@@ -38,7 +44,12 @@ import {
   isPlanConditionTriggered,
   resolveEffectivePlanConditions,
 } from '../trade-analysis/conditions';
+import type { DerivedLegState } from '../trade-analysis/derive';
 import { type TradeStanding } from '../trade-analysis/evaluate';
+import {
+  computeMultiLegNetSpreadMark,
+  resolveEffectiveStructureCashflow,
+} from '../trade-analysis/session-valuation';
 
 export interface DailyReviewPastDecision {
   readonly reviewDate: string;
@@ -67,6 +78,68 @@ export interface DailyReviewSettlementDueInfo {
   readonly expirationDate: string;
   readonly expirationDateShort: string;
   readonly expiredPast: boolean;
+}
+
+export type SpreadMarkSanityWarningCode = 'InvertedNetSpread' | 'ExceedsSpreadWidth';
+
+export interface SpreadMarkSanityWarning {
+  readonly code: SpreadMarkSanityWarningCode;
+  readonly netSpreadMark: Rational;
+  readonly netSpreadMarkDisplay: string;
+  readonly spreadWidthDisplay: string | null;
+  readonly message: string;
+}
+
+/**
+ * Q5 non-blocking soft sanity check on today's spread leg Marks (`< $0.00` inverted or `> width`).
+ * Exact boundaries `= $0.00` and `= width` emit no warning; incomplete or non-paired marks emit null.
+ */
+export function checkSpreadMarksSanity(params: {
+  readonly legs: readonly Pick<DerivedLegState, 'optionContract' | 'positionSide' | 'openQuantity'>[];
+  readonly priceMap: ReadonlyMap<string, Rational>;
+  readonly structureCashflow: StructureCashflow | null;
+}): SpreadMarkSanityWarning | null {
+  const { legs, priceMap, structureCashflow } = params;
+  const openLegs = legs.filter((l) => isPositive(l.openQuantity));
+  if (openLegs.length < 2) return null;
+
+  const netSpreadMark = computeMultiLegNetSpreadMark(openLegs, priceMap, structureCashflow);
+  if (netSpreadMark === null) return null;
+
+  const netSpreadMarkDisplay = toMoneyString(netSpreadMark);
+
+  // Compute strike span across active legs (well-defined spread width when > 1 strike)
+  const strikes = openLegs.map((l) => ExactNumber.fromJSON(l.optionContract.strike));
+  let minStrike = strikes[0]!;
+  let maxStrike = strikes[0]!;
+  for (const s of strikes) {
+    if (cmp(s, minStrike) < 0) minStrike = s;
+    if (cmp(s, maxStrike) > 0) maxStrike = s;
+  }
+  const width = sub(maxStrike, minStrike);
+  const spreadWidthDisplay = isPositive(width) ? toMoneyString(width) : null;
+
+  if (isNegative(netSpreadMark)) {
+    return {
+      code: 'InvertedNetSpread',
+      netSpreadMark,
+      netSpreadMarkDisplay,
+      spreadWidthDisplay,
+      message: `Net spread mark (${netSpreadMarkDisplay}) is negative — verify option leg marks for inversion.`,
+    };
+  }
+
+  if (isPositive(width) && cmp(netSpreadMark, width) > 0) {
+    return {
+      code: 'ExceedsSpreadWidth',
+      netSpreadMark,
+      netSpreadMarkDisplay,
+      spreadWidthDisplay,
+      message: `Net spread mark (${netSpreadMarkDisplay}) exceeds maximum spread width (${spreadWidthDisplay}).`,
+    };
+  }
+
+  return null;
 }
 
 export interface DailyReviewDebtItem {
@@ -229,6 +302,10 @@ export function computeHoldStreaks(params: {
   readonly priorDtrs: readonly JournalEntryRecord[];
   readonly symMarks: readonly MarketMarkRecord[];
   readonly optMarks?: readonly MarketMarkRecord[];
+  readonly marksBySymbol?: ReadonlyMap<string, readonly MarketMarkRecord[]>;
+  readonly isMultiLeg?: boolean;
+  readonly structureCashflow?: StructureCashflow | null;
+  readonly openLegs?: readonly Pick<DerivedLegState, 'optionContract' | 'positionSide' | 'openQuantity'>[];
   readonly stopPrice: Rational;
   readonly targetPrice: Rational;
   readonly instrumentKind?: TradeInstrumentKind;
@@ -239,6 +316,10 @@ export function computeHoldStreaks(params: {
     priorDtrs,
     symMarks,
     optMarks = [],
+    marksBySymbol,
+    isMultiLeg = false,
+    structureCashflow = null,
+    openLegs = [],
     stopPrice,
     targetPrice,
     instrumentKind = 'Stock',
@@ -248,20 +329,44 @@ export function computeHoldStreaks(params: {
   const conds = resolveEffectivePlanConditions({
     instrumentKind,
     positionSide,
+    isMultiLeg,
     stopPrice: ExactNumber.toJSON(stopPrice),
     targetPrice: ExactNumber.toJSON(targetPrice),
     planConditions,
   });
   const stopConds = conds.filter((c) => c.role === 'Stop');
   const targetConds = conds.filter((c) => c.role === 'Target');
+  const activeSpreadLegs = openLegs.filter((l) => isPositive(l.openQuantity));
   const checkRoleOnDate = (d: string, roleConds: readonly PlanConditionRecord[]): boolean | null => {
     const uM = symMarks.find((mk) => mk.sessionDate === d);
     const oM = optMarks.find((mk) => mk.sessionDate === d);
     const uP = uM ? ExactNumber.fromJSON(uM.price) : null;
     const oP = oM ? ExactNumber.fromJSON(oM.price) : null;
+    let spreadP: Rational | null | undefined;
     let missingAny = false;
     for (const c of roleConds) {
-      const p = c.target === 'Option' ? oP : uP;
+      let p: Rational | null = null;
+      if (c.target === 'Spread' && isMultiLeg) {
+        if (spreadP === undefined) {
+          const dayMap = new Map<string, Rational>();
+          for (const leg of activeSpreadLegs) {
+            const m = (marksBySymbol?.get(leg.optionContract.occKey) ?? []).find(
+              (mk) => mk.sessionDate === d,
+            );
+            if (m) dayMap.set(leg.optionContract.occKey, ExactNumber.fromJSON(m.price));
+          }
+          spreadP = computeMultiLegNetSpreadMark(
+            activeSpreadLegs,
+            dayMap,
+            resolveEffectiveStructureCashflow(structureCashflow, positionSide === 'Short'),
+          );
+        }
+        p = spreadP;
+      } else if (c.target === 'Option') {
+        p = oP;
+      } else {
+        p = uP;
+      }
       if (!p) {
         missingAny = true;
         continue;
@@ -421,6 +526,17 @@ export function selectOpenTradesAtCutoff(params: {
   return { openAtCutoff, openedAfterCutoffTrades };
 }
 
+function getMultiLegOpenContracts(
+  derived: TradeSessionAnalysis['derived'],
+  shape: TradeSessionAnalysis['shape'],
+): readonly OptionContractSpec[] {
+  const openLegs = derived.legs.filter((l) => isPositive(l.openQuantity));
+  if (openLegs.length > 0) {
+    return openLegs.map((l) => l.optionContract);
+  }
+  return shape.activeOptionContracts;
+}
+
 /**
  * Evaluate per-trade Review action policy, prior streaks, stale-Exit state,
  * and required reason rules from a single shared pure function for both
@@ -433,12 +549,23 @@ export function evaluateOpenTradeDecisionPolicy(params: {
   readonly reviewDate: string;
   readonly symMarks: readonly MarketMarkRecord[];
   readonly optMarks: readonly MarketMarkRecord[];
+  readonly marksBySymbol?: ReadonlyMap<string, readonly MarketMarkRecord[]>;
   readonly ackSet: ReadonlySet<string>;
   readonly tradeEntries: readonly JournalEntryRecord[];
 }): EvaluatedOpenTradePolicy {
-  const { trade, execsAsOf, analysis, reviewDate, symMarks, optMarks, ackSet, tradeEntries } = params;
+  const {
+    trade,
+    execsAsOf,
+    analysis,
+    reviewDate,
+    symMarks,
+    optMarks,
+    marksBySymbol,
+    ackSet,
+    tradeEntries,
+  } = params;
   const { shape, derived, standing, evaluation } = analysis;
-  const { instrumentKind, positionSide, activeOptionContract } = shape;
+  const { instrumentKind, positionSide, activeOptionContract, isMultiLeg } = shape;
 
   const todayMark = symMarks.find((m) => m.sessionDate === reviewDate) ?? null;
   const todayOptionMark = activeOptionContract
@@ -449,24 +576,66 @@ export function evaluateOpenTradeDecisionPolicy(params: {
     ? ackSet.has(`${activeOptionContract.occKey}::${reviewDate}`)
     : false;
 
-  const settlementDue: DailyReviewSettlementDueInfo | null =
-    evaluation?.availability === 'SettlementDue' && activeOptionContract
-      ? {
-          contractLabel: formatOptionContractLabel(activeOptionContract),
-          quantityDisplay: `${positionSide} ${derived.openSharesDisplay} ${derived.openSharesDisplay === '1' ? 'contract' : 'contracts'}`,
-          expirationDate: activeOptionContract.expirationDate,
-          expirationDateShort: formatSessionDateShort(activeOptionContract.expirationDate),
-          expiredPast: reviewDate > activeOptionContract.expirationDate,
-        }
-      : null;
+  let settlementDue: DailyReviewSettlementDueInfo | null = null;
+  if (evaluation?.availability === 'SettlementDue') {
+    if (isMultiLeg) {
+      const openContracts = getMultiLegOpenContracts(derived, shape);
+      const dueContracts = openContracts
+        .filter((c) => c.expirationDate <= reviewDate)
+        .sort((a, b) => a.expirationDate.localeCompare(b.expirationDate));
+      const fallbackSorted = [...openContracts].sort((a, b) =>
+        a.expirationDate.localeCompare(b.expirationDate),
+      );
+      const targetContracts = dueContracts.length > 0 ? dueContracts : fallbackSorted;
+      const earliestExp = targetContracts[0]?.expirationDate ?? reviewDate;
+      const spreadQty = isPositive(derived.matchedSpreadQuantity)
+        ? derived.matchedSpreadQuantity
+        : derived.openShares;
+      const spreadQtyDisplay = formatQuantityString(spreadQty);
+      const unitWord = isPositive(derived.matchedSpreadQuantity) ? 'spread' : 'contract';
+      const pluralWord = spreadQtyDisplay === '1' ? unitWord : `${unitWord}s`;
+      settlementDue = {
+        contractLabel: targetContracts.map((c) => formatOptionContractLabel(c)).join(' / '),
+        quantityDisplay: `${spreadQtyDisplay} ${pluralWord}`,
+        expirationDate: earliestExp,
+        expirationDateShort: formatSessionDateShort(earliestExp),
+        expiredPast: reviewDate > earliestExp,
+      };
+    } else if (activeOptionContract) {
+      settlementDue = {
+        contractLabel: formatOptionContractLabel(activeOptionContract),
+        quantityDisplay: `${positionSide} ${derived.openSharesDisplay} ${derived.openSharesDisplay === '1' ? 'contract' : 'contracts'}`,
+        expirationDate: activeOptionContract.expirationDate,
+        expirationDateShort: formatSessionDateShort(activeOptionContract.expirationDate),
+        expiredPast: reviewDate > activeOptionContract.expirationDate,
+      };
+    }
+  }
 
-  const isResolvedForToday =
-    settlementDue === null &&
-    (todayMark !== null || todayUnderlyingAck) &&
-    (instrumentKind !== 'Option' ||
-      activeOptionContract === null ||
-      todayOptionMark !== null ||
-      todayOptAck);
+  let isResolvedForToday: boolean;
+  if (settlementDue !== null) {
+    isResolvedForToday = false;
+  } else if (isMultiLeg) {
+    const uOk = todayMark !== null || todayUnderlyingAck;
+    const openContracts = getMultiLegOpenContracts(derived, shape);
+    const legsOk =
+      openContracts.length > 0 &&
+      openContracts.every((c) => {
+        const legMarks = marksBySymbol?.get(c.occKey) ?? [];
+        return (
+          legMarks.some((m) => m.sessionDate === reviewDate) ||
+          ackSet.has(`${c.occKey}::${reviewDate}`)
+        );
+      });
+    isResolvedForToday = uOk && legsOk;
+  } else {
+    isResolvedForToday =
+      (todayMark !== null || todayUnderlyingAck) &&
+      (instrumentKind !== 'Option' ||
+        activeOptionContract === null ||
+        todayOptionMark !== null ||
+        todayOptAck);
+  }
 
   const tradeDtrs = tradeEntries.filter((e) => e.entryTypeId === DAILY_TRADE_REVIEW_TYPE_ID);
   const todayEntry = tradeDtrs.find((e) => extractDailyReviewDate(e) === reviewDate) ?? null;
@@ -500,6 +669,10 @@ export function evaluateOpenTradeDecisionPolicy(params: {
     priorDtrs,
     symMarks,
     optMarks,
+    marksBySymbol,
+    isMultiLeg,
+    structureCashflow: shape.structureCashflow,
+    openLegs: derived.legs,
     stopPrice: stopP,
     targetPrice: targetP,
     instrumentKind,
@@ -516,17 +689,58 @@ export function evaluateOpenTradeDecisionPolicy(params: {
   const latestPrior = priorDtrs[0];
   if (latestPrior && latestPrior.responses.action === 'Exit') {
     const priorDate = extractDailyReviewDate(latestPrior)!;
-    const closingSide = positionSide === 'Short' ? 'Buy' : 'Sell';
-    const closedSinceVerb = positionSide === 'Short' ? 'Bought back' : 'Sold';
-    const soldAfter = execsAsOf.filter(
-      (ex) =>
-        ex.side === closingSide &&
-        getExchangeDateForInstant(new Date(ex.economicTime)) > priorDate,
-    );
-    const soldAfterSum = soldAfter.reduce(
-      (acc, ex) => add(acc, ExactNumber.fromJSON(ex.quantity)),
-      fromInteger(0),
-    );
+    let soldSinceDisplay: string | null = null;
+    if (isMultiLeg) {
+      const closedAfterMatches = derived.lotMatches.filter(
+        (m) => getExchangeDateForInstant(new Date(m.disposedAtEconomicTime)) > priorDate,
+      );
+      const zero = fromInteger(0);
+      let longClosed = zero;
+      let shortClosed = zero;
+      for (const m of closedAfterMatches) {
+        if (m.positionSide === 'Short') {
+          shortClosed = add(shortClosed, m.matchedQuantity);
+        } else {
+          longClosed = add(longClosed, m.matchedQuantity);
+        }
+      }
+      const matchedSpreads =
+        cmp(longClosed, shortClosed) <= 0 ? longClosed : shortClosed;
+      if (isPositive(matchedSpreads)) {
+        const excessContracts = sub(add(longClosed, shortClosed), add(matchedSpreads, matchedSpreads));
+        const spreadQtyStr = formatQuantityString(matchedSpreads);
+        const spreadUnit = spreadQtyStr === '1' ? 'spread' : 'spreads';
+        if (isPositive(excessContracts)) {
+          const excessStr = formatQuantityString(excessContracts);
+          const excessUnit = excessStr === '1' ? 'contract' : 'contracts';
+          soldSinceDisplay = `Closed ${spreadQtyStr} ${spreadUnit} (+ ${excessStr} excess ${excessUnit}) since.`;
+        } else {
+          soldSinceDisplay = `Closed ${spreadQtyStr} ${spreadUnit} since.`;
+        }
+      } else {
+        const closedQty = add(longClosed, shortClosed);
+        if (isPositive(closedQty)) {
+          const qtyDisplay = formatQuantityString(closedQty);
+          const unit = qtyDisplay === '1' ? 'contract' : 'contracts';
+          soldSinceDisplay = `Closed ${qtyDisplay} ${unit} since.`;
+        }
+      }
+    } else {
+      const closingSide = positionSide === 'Short' ? 'Buy' : 'Sell';
+      const closedSinceVerb = positionSide === 'Short' ? 'Bought back' : 'Sold';
+      const soldAfter = execsAsOf.filter(
+        (ex) =>
+          ex.side === closingSide &&
+          getExchangeDateForInstant(new Date(ex.economicTime)) > priorDate,
+      );
+      const soldAfterSum = soldAfter.reduce(
+        (acc, ex) => add(acc, ExactNumber.fromJSON(ex.quantity)),
+        fromInteger(0),
+      );
+      if (isPositive(soldAfterSum)) {
+        soldSinceDisplay = `${closedSinceVerb} ${formatQuantityString(soldAfterSum)} since.`;
+      }
+    }
     staleExit = {
       priorReviewDate: priorDate,
       priorReviewDateShort: formatSessionDateShort(priorDate),
@@ -535,9 +749,7 @@ export function evaluateOpenTradeDecisionPolicy(params: {
         typeof latestPrior.responses.reason === 'string' && latestPrior.responses.reason.trim()
           ? latestPrior.responses.reason
           : null,
-      soldSinceDisplay: isPositive(soldAfterSum)
-        ? `${closedSinceVerb} ${formatQuantityString(soldAfterSum)} since.`
-        : null,
+      soldSinceDisplay,
     };
   }
 
@@ -570,11 +782,42 @@ function buildMissingMarkMessage(params: {
   readonly tradeSymbol: string;
   readonly reviewDate: string;
   readonly shape: TradeSessionAnalysis['shape'];
+  readonly derived: TradeSessionAnalysis['derived'];
   readonly marksForSym: readonly MarketMarkRecord[];
   readonly marksForOpt: readonly MarketMarkRecord[];
+  readonly marksBySymbol: ReadonlyMap<string, readonly MarketMarkRecord[]>;
   readonly ackSet: ReadonlySet<string>;
 }): string {
-  const { tradeSymbol, reviewDate, shape, marksForSym, marksForOpt, ackSet } = params;
+  const {
+    tradeSymbol,
+    reviewDate,
+    shape,
+    derived,
+    marksForSym,
+    marksForOpt,
+    marksBySymbol,
+    ackSet,
+  } = params;
+  if (shape.isMultiLeg) {
+    const missing: string[] = [];
+    const hasSym =
+      marksForSym.some((m) => m.sessionDate === reviewDate) ||
+      ackSet.has(`${tradeSymbol}::${reviewDate}`);
+    if (!hasSym) {
+      missing.push(tradeSymbol);
+    }
+    for (const c of getMultiLegOpenContracts(derived, shape)) {
+      const legMarks = marksBySymbol.get(c.occKey) ?? [];
+      const hasLeg =
+        legMarks.some((m) => m.sessionDate === reviewDate) ||
+        ackSet.has(`${c.occKey}::${reviewDate}`);
+      if (!hasLeg) {
+        missing.push(`${formatOptionContractLabel(c)} (${c.occKey})`);
+      }
+    }
+    return `Enter today's Mark (or mark Unavailable) for ${missing.join(', ')} on ${reviewDate} before saving an Action.`;
+  }
+
   const hasSymMark =
     marksForSym.some((m) => m.sessionDate === reviewDate) ||
     ackSet.has(`${tradeSymbol}::${reviewDate}`);
@@ -662,17 +905,25 @@ export function prepareSaveTradeActionPolicy(params: {
     reviewDate,
     symMarks: marksForSym,
     optMarks: marksForOpt,
+    marksBySymbol,
     ackSet,
     tradeEntries,
   });
 
-  if (
-    policy.settlementDue ||
-    (isOption && activeContract && reviewDate >= activeContract.expirationDate)
-  ) {
+  let openContracts: readonly OptionContractSpec[] = [];
+  if (analysis.shape.isMultiLeg) {
+    openContracts = getMultiLegOpenContracts(analysis.derived, analysis.shape);
+  } else if (activeContract) {
+    openContracts = [activeContract];
+  }
+  const expiredContracts = openContracts
+    .filter((c) => reviewDate >= c.expirationDate)
+    .sort((a, b) => a.expirationDate.localeCompare(b.expirationDate));
+
+  if (policy.settlementDue || (isOption && expiredContracts.length > 0)) {
     const label =
       policy.settlementDue?.contractLabel ??
-      formatOptionContractLabel(activeContract!);
+      expiredContracts.map((c) => formatOptionContractLabel(c)).join(' / ');
     return {
       ok: false,
       message: `Settlement Due: ${label} reached expiration and requires explicit settlement rather than a Daily Action.`,
@@ -686,8 +937,10 @@ export function prepareSaveTradeActionPolicy(params: {
         tradeSymbol: trade.symbol,
         reviewDate,
         shape: analysis.shape,
+        derived: analysis.derived,
         marksForSym,
         marksForOpt,
+        marksBySymbol,
         ackSet,
       }),
     };
