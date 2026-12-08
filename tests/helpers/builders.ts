@@ -47,6 +47,7 @@ export interface ExecutionBuilderOptions {
   readonly fillPrice?: string;
   readonly fee?: string;
   readonly plannedLegIntent?: PlannedLegIntent;
+  readonly plannedLegId?: string;
   readonly optionContract?: OptionContractSpec;
   readonly economicTime?: string;
   readonly recordedSequence?: number;
@@ -64,6 +65,7 @@ export function makeExecution(options: ExecutionBuilderOptions = {}): ExecutionR
     fillPrice: ser(options.fillPrice ?? '50.00'),
     fee: ser(options.fee ?? '0.00'),
     plannedLegIntent: options.plannedLegIntent ?? 'PlannedLeg',
+    ...(options.plannedLegId !== undefined ? { plannedLegId: options.plannedLegId } : {}),
     ...(options.optionContract !== undefined ? { optionContract: options.optionContract } : {}),
     economicTime,
     recordedSequence: options.recordedSequence ?? 2,

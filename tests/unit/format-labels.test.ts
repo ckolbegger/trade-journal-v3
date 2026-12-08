@@ -14,10 +14,12 @@ describe('W3-06 format-labels', () => {
 
   it('humanizes every PlannedLegFulfillment value', () => {
     expect(formatPlannedLegFulfillment('NotEntered')).toBe('Not Entered');
+    expect(formatPlannedLegFulfillment('Unfilled')).toBe('Unfilled');
     expect(formatPlannedLegFulfillment('PartiallyFilled')).toBe('Partially Filled');
     expect(formatPlannedLegFulfillment('FilledAsPlanned')).toBe('Filled as Planned');
     expect(formatPlannedLegFulfillment('FilledWithDeviation')).toBe('Filled with Deviation');
     expect(formatPlannedLegFulfillment('UnplannedExposure')).toBe('Unplanned Exposure');
+    expect(formatPlannedLegFulfillment('NotVerifiable')).toBe('Not Verifiable');
   });
 
   it('humanizes every JournalEntrySource value', () => {

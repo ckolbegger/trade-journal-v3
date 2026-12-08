@@ -12,10 +12,12 @@ const PLANNED_LEG_INTENT_LABELS: Record<PlannedLegIntent, string> = {
 
 const FULFILLMENT_LABELS: Record<PlannedLegFulfillment, string> = {
   NotEntered: 'Not Entered',
+  Unfilled: 'Unfilled',
   PartiallyFilled: 'Partially Filled',
   FilledAsPlanned: 'Filled as Planned',
   FilledWithDeviation: 'Filled with Deviation',
   UnplannedExposure: 'Unplanned Exposure',
+  NotVerifiable: 'Not Verifiable',
 };
 
 const JOURNAL_ENTRY_SOURCE_LABELS: Record<JournalEntryRecord['source'], string> = {
