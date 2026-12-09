@@ -7,7 +7,7 @@ import {
 } from './helpers/workspace';
 
 test.describe('D9 Single-Leg Options — Long Call, Long Put, Cash-Secured Put, Marks, Settlement Due, & Replay', () => {
-  test('supports Exact & Objective single-leg options, grouped Marks with $0.00 check, Cockpit dual PriceTracks, Replay Strike line, Settlement Due, & WCAG AA', async ({
+  test('supports Exact single-leg options (OV-10 Objective Criteria removed), grouped Marks with $0.00 check, Cockpit dual PriceTracks, Replay Strike line, Settlement Due, & WCAG AA', async ({
     page,
   }) => {
     const { consoleErrors, pageErrors } = attachRuntimeErrorCollectors(page);
@@ -171,25 +171,23 @@ test.describe('D9 Single-Leg Options — Long Call, Long Put, Cash-Secured Put, 
       page.getByLabel('Trade state of play').getByText(/Before expiration|Closed before expiration/i),
     ).toBeVisible();
 
-    // 6. Plan & open CORV Long Put via Objective Criteria, advance past Nov 20 expiration -> Settlement Due
+    // 6. Plan & open CORV Exact Long Put (OV-10 removed Objective Criteria), advance past Nov 20 expiration -> Settlement Due
     await nav.getByRole('button', { name: 'New Plan' }).click();
     await page.getByLabel('Strategy').selectOption({ label: 'Long Put' });
-    await page.getByRole('button', { name: 'Objective Criteria' }).click();
+    await expect(page.getByRole('button', { name: 'Objective Criteria' })).toHaveCount(0);
     await page.getByLabel('Underlying Symbol').fill('CORV');
     await page.getByLabel('Contracts').fill('3');
     await page.getByLabel('Intended Entry ($)').fill('2.50');
-    await page.getByLabel('Expiration Rule').fill('Nearest monthly');
-    await page.getByLabel('Strike Rule').fill('ATM Put');
+    await page.getByLabel('Expiration Date').fill('2026-11-20');
+    await page.getByLabel('Strike ($)').fill('80.00');
     await page.getByLabel('Option Stop ($)').fill('1.20');
     await page.getByLabel('Option Target ($)').fill('5.50');
-    await page.getByLabel(/Why this trade, why now/).fill('Objective put play.');
+    await page.getByLabel(/Why this trade, why now/).fill('Exact put play.');
     await page.getByLabel(/What would invalidate/).fill('Stop hit.');
     await page.getByRole('button', { name: 'Confirm Plan' }).click();
 
     await page.getByRole('button', { name: 'Record entry' }).click();
     const corvEntry = page.getByRole('region', { name: /Record Opening Entry — CORV/ });
-    await corvEntry.getByLabel('Contract Expiration Date').fill('2026-11-20');
-    await corvEntry.getByLabel('Contract Strike ($)').fill('80.00');
     await corvEntry.getByLabel(/^Contracts/).fill('3');
     await corvEntry.getByLabel('Fill Price ($)').fill('2.50');
     await corvEntry.getByLabel('Complete now').check();
