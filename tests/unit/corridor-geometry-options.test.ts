@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { nyseSessionCalendar } from '../../src/market-data/session-calendar';
 import { ExactNumber, fromInteger, mul, sub, toMoneyString } from '../../src/shared/exact-number';
 import { buildOccOptionKey, type OptionContractSpec } from '../../src/shared/instrument';
+import { assessTradePlan } from '../../src/trade-analysis/assess-plan';
 import { replayTrade, type TradeReplayModel } from '../../src/trade-analysis/replay';
 import {
   buildCorridorGeometry,
@@ -223,5 +224,141 @@ describe('Option Replay & Corridor SVG Geometry (pure TypeScript)', () => {
       ),
       { numRuns: 25 },
     );
+  });
+});
+
+describe('Vertical Spread Corridor SVG Geometry (D11-13)', () => {
+  function buildVerticalSpreadReplayModel(): TradeReplayModel {
+    const assessed = assessTradePlan({
+      strategyProductKey: 'vertical-call-debit-spread',
+      symbol: 'AAPL',
+      quantity: '2',
+      intendedEntryPrice: '5.00',
+      expirationDate: '2026-12-18',
+      lowerStrike: '100',
+      higherStrike: '110',
+      spreadStopPrice: '2.50',
+      spreadTargetPrice: '8.50',
+      underlyingStopPrice: '95.00',
+      underlyingStopLossDollars: '1000.00',
+      underlyingTargetPrice: '115.00',
+    });
+    if (assessed.status !== 'Accepted') {
+      throw new Error(`Assessed failed: ${JSON.stringify(assessed.errors)}`);
+    }
+    const leg1 = assessed.plannedLegs![0]!;
+    const leg2 = assessed.plannedLegs![1]!;
+    return replayTrade({
+      tradeId: 'trd-spread-geom',
+      symbol: 'AAPL',
+      isMultiLeg: true,
+      structureCashflow: 'Debit',
+      instrumentKind: 'Option',
+      positionSide: 'Long',
+      multiplier: 100,
+      optionContracts: [leg1.optionContract!, leg2.optionContract!],
+      sessions: ['2026-11-10', '2026-11-11'],
+      reviewDate: '2026-11-11',
+      plan: {
+        strategyProductKey: 'vertical-call-debit-spread',
+        isMultiLeg: true,
+        structureCashflow: 'Debit',
+        instrumentKind: 'Option',
+        positionSide: 'Long',
+        multiplier: 100,
+        plannedLegs: assessed.plannedLegs,
+        plannedQuantity: ExactNumber.toJSON(assessed.quantity),
+        intendedEntryPrice: ExactNumber.toJSON(assessed.intendedEntryPrice),
+        stopPrice: assessed.conditions.find((c) => c.role === 'Stop')!.triggerPrice,
+        targetPrice: assessed.conditions.find((c) => c.role === 'Target')!.triggerPrice,
+        planConditions: assessed.conditions,
+      },
+      originalPlannedRisk: ExactNumber.toJSON(assessed.baseline.originalPlannedRisk),
+      originalPlannedReward: ExactNumber.toJSON(assessed.baseline.originalPlannedReward),
+      executions: [
+        makeExecution({
+          id: 'sp-e1',
+          side: 'Buy',
+          quantity: '2',
+          fillPrice: '7.00',
+          fee: '1.00',
+          plannedLegId: leg1.id,
+          plannedLegIntent: 'PlannedLeg',
+          optionContract: leg1.optionContract!,
+          economicTime: '2026-11-10T15:00:00.000Z',
+          recordedSequence: 2,
+        }),
+        makeExecution({
+          id: 'sp-e2',
+          side: 'Sell',
+          quantity: '2',
+          fillPrice: '2.00',
+          fee: '1.00',
+          plannedLegId: leg2.id,
+          plannedLegIntent: 'PlannedLeg',
+          optionContract: leg2.optionContract!,
+          economicTime: '2026-11-10T15:00:00.000Z',
+          recordedSequence: 3,
+        }),
+      ],
+      effectiveMarks: [
+        { sessionDate: '2026-11-10', price: ser('103.00') },
+        { sessionDate: '2026-11-11', price: ser('107.00') },
+      ],
+      effectiveOptionMarksByOccKey: new Map([
+        [
+          leg1.optionContract!.occKey,
+          [
+            { sessionDate: '2026-11-10', price: ser('7.20') },
+            { sessionDate: '2026-11-11', price: ser('9.00') },
+          ],
+        ],
+        [
+          leg2.optionContract!.occKey,
+          [
+            { sessionDate: '2026-11-10', price: ser('2.10') },
+            { sessionDate: '2026-11-11', price: ser('2.50') },
+          ],
+        ],
+      ]),
+      reviewActions: [{ reviewDate: '2026-11-10', action: 'Hold' }],
+      calendar: nyseSessionCalendar,
+    });
+  }
+
+  it('emits both vertical strike ref lines and underlying Stop/Target on the price strip without option diamonds', () => {
+    const model = buildVerticalSpreadReplayModel();
+    const geom = buildCorridorGeometry(model, { width: 720, narrow: false, selectedIndex: 1 });
+
+    const strikes = geom.priceRefLines.filter((l) => l.kind === 'strike');
+    expect(strikes).toHaveLength(2);
+    expect(strikes.map((l) => l.label).join(' ')).toContain('$100');
+    expect(strikes.map((l) => l.label).join(' ')).toContain('$110');
+    expect(geom.priceRefLines.some((l) => l.kind === 'stop' && l.label === 'Stop $95.00')).toBe(true);
+    expect(geom.priceRefLines.some((l) => l.kind === 'target' && l.label === 'Target $115.00')).toBe(
+      true,
+    );
+    for (const line of geom.priceRefLines) {
+      expect(Number.isFinite(line.y)).toBe(true);
+      expect(line.y).toBeGreaterThanOrEqual(geom.priceTop);
+      expect(line.y).toBeLessThanOrEqual(geom.priceBottom);
+    }
+    expect(geom.execDiamonds).toHaveLength(0);
+  });
+
+  it('emits finite Max loss and Max gain spreadBoundLines inside P&L corridor coordinates', () => {
+    const model = buildVerticalSpreadReplayModel();
+    const geom = buildCorridorGeometry(model, { width: 720, narrow: false, selectedIndex: 1 });
+
+    expect(geom.spreadBoundLines).toHaveLength(2);
+    const maxLossLine = geom.spreadBoundLines.find((b) => b.kind === 'maxLoss');
+    const maxGainLine = geom.spreadBoundLines.find((b) => b.kind === 'maxGain');
+    expect(maxLossLine?.label).toBe('Max loss -$1,000.00');
+    expect(maxGainLine?.label).toBe('Max gain +$1,000.00');
+    for (const bound of geom.spreadBoundLines) {
+      expect(Number.isFinite(bound.y)).toBe(true);
+      expect(bound.y).toBeGreaterThanOrEqual(geom.pnlTop);
+      expect(bound.y).toBeLessThanOrEqual(geom.pnlBottom);
+    }
   });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   CLOSE_REVIEW_TAKE_AGAIN_OPTIONS,
   type CloseReviewTakeAgain,
@@ -19,6 +19,67 @@ import { useModalDialog } from './useModalDialog';
 
 export function getKeyMomentId(moment: ReplayKeyMoment): string {
   return `${moment.sessionDate}::${moment.kinds.join(',')}::${moment.label}`;
+}
+
+interface ReplayLegColumn {
+  readonly occKey: string;
+  readonly positionSide: 'Long' | 'Short';
+  readonly contractLabel: string;
+}
+
+function collectReplayLegColumns(replay: TradeReplayModel): readonly ReplayLegColumn[] {
+  if (!replay.isMultiLeg) return [];
+  const seen = new Map<string, ReplayLegColumn>();
+  for (const s of replay.sessions) {
+    for (const lm of s.optionMarksByLeg ?? []) {
+      if (!seen.has(lm.occKey)) {
+        seen.set(lm.occKey, {
+          occKey: lm.occKey,
+          positionSide: lm.positionSide,
+          contractLabel: lm.contractLabel,
+        });
+      }
+    }
+  }
+  return Array.from(seen.values());
+}
+
+function formatReplayHeaderPosition(
+  replay: TradeReplayModel,
+  view: TradeReplayView,
+  maxIdx: number,
+): string {
+  if (replay.isMultiLeg) {
+    return replay.isClosed
+      ? `Vertical Spread · ${view.terminalDisposition ?? 'Closed'}`
+      : 'Vertical Spread';
+  }
+  if (replay.isClosed) {
+    const contractPrefix = replay.optionContract
+      ? `${formatOptionContractShort(replay.optionContract)} · `
+      : '';
+    return `${contractPrefix}${view.terminalDisposition ?? 'Closed'}`;
+  }
+  if (replay.instrumentKind === 'Option') {
+    const qty = replay.sessions[maxIdx]?.openSharesDisplay ?? '0';
+    const contractSuffix = replay.optionContract
+      ? formatOptionContractShort(replay.optionContract)
+      : 'contracts';
+    return `${replay.positionSide} ${qty} ${contractSuffix}`;
+  }
+  return `Long ${replay.sessions[maxIdx]?.openSharesDisplay ?? '0'} shares`;
+}
+
+function formatExpirationCountdown(sessionsToExpiration: number): string {
+  if (sessionsToExpiration === 0) return 'Expires today';
+  if (sessionsToExpiration < 0) return 'Expired';
+  const unit = sessionsToExpiration === 1 ? 'session' : 'sessions';
+  return `${sessionsToExpiration} ${unit} left`;
+}
+
+function formatSessionMarkCell(display: string | null | undefined, inProgress: boolean): string {
+  if (display) return display;
+  return inProgress ? 'Market open' : 'No Mark';
 }
 
 export interface CloseReviewDraft {
@@ -360,15 +421,8 @@ export function ReplayOverlay({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [clampIndex, maxIdx]);
 
-  const headerPositionText = replay.isClosed
-    ? `${replay.optionContract ? `${formatOptionContractShort(replay.optionContract)} · ` : ''}${view.terminalDisposition ?? 'Closed'}`
-    : replay.instrumentKind === 'Option'
-      ? `${replay.positionSide} ${replay.sessions[maxIdx]?.openSharesDisplay ?? '0'} ${
-          replay.optionContract
-            ? formatOptionContractShort(replay.optionContract)
-            : 'contracts'
-        }`
-      : `Long ${replay.sessions[maxIdx]?.openSharesDisplay ?? '0'} shares`;
+  const multiLegColumns = collectReplayLegColumns(replay);
+  const headerPositionText = formatReplayHeaderPosition(replay, view, maxIdx);
 
   const heroToneClass = getHeroToneClass(session);
   const heroFigureClass = getHeroFigureClass(session);
@@ -685,8 +739,19 @@ export function ReplayOverlay({
                           <th>Day Close</th>
                         </>
                       )}
-                      {replay.instrumentKind === 'Option' && (
-                        <th>{replay.optionContract?.right ?? 'Option'} Mark</th>
+                      {replay.isMultiLeg ? (
+                        <>
+                          {multiLegColumns.map((col) => (
+                            <th key={col.occKey}>
+                              {col.positionSide} {col.contractLabel}
+                            </th>
+                          ))}
+                          <th>Net Spread</th>
+                        </>
+                      ) : (
+                        replay.instrumentKind === 'Option' && (
+                          <th>{replay.optionContract?.right ?? 'Option'} Mark</th>
+                        )
                       )}
                       <th>Executions</th>
                       <th>Action</th>
@@ -718,7 +783,7 @@ export function ReplayOverlay({
                               {row.sessionDateShort}
                             </button>
                           </td>
-                          <td>{row.markDisplay ?? (row.inProgress ? 'Market open' : 'No Mark')}</td>
+                          <td>{formatSessionMarkCell(row.markDisplay, row.inProgress)}</td>
                           {hasAnyBar && (
                             <>
                               <td>{row.bar?.openDisplay ?? '—'}</td>
@@ -727,10 +792,24 @@ export function ReplayOverlay({
                               <td>{row.bar?.closeDisplay ?? '—'}</td>
                             </>
                           )}
-                          {replay.instrumentKind === 'Option' && (
-                            <td>
-                              {row.optionMarkDisplay ?? (row.inProgress ? 'Market open' : 'No Mark')}
-                            </td>
+                          {replay.isMultiLeg ? (
+                            <>
+                              {multiLegColumns.map((col) => {
+                                const lm = row.optionMarksByLeg?.find(
+                                  (m) => m.occKey === col.occKey,
+                                );
+                                return (
+                                  <td key={col.occKey}>
+                                    {formatSessionMarkCell(lm?.markDisplay, row.inProgress)}
+                                  </td>
+                                );
+                              })}
+                              <td>{formatSessionMarkCell(row.netSpreadMarkDisplay, row.inProgress)}</td>
+                            </>
+                          ) : (
+                            replay.instrumentKind === 'Option' && (
+                              <td>{formatSessionMarkCell(row.optionMarkDisplay, row.inProgress)}</td>
+                            )
                           )}
                           <td>{execSummary}</td>
                           <td>{formatActionCell(row)}</td>
@@ -801,7 +880,7 @@ export function ReplayOverlay({
               <dt>Open</dt>
               <dd>{session.openPnlDisplay ?? 'Unavailable'}</dd>
               <dt>{replay.symbol} Mark</dt>
-              <dd>{session.markDisplay ?? (session.inProgress ? 'Market open' : 'No Mark')}</dd>
+              <dd>{formatSessionMarkCell(session.markDisplay, session.inProgress)}</dd>
               {session.bar && (
                 <>
                   <dt>{replay.symbol} OHLC</dt>
@@ -811,26 +890,30 @@ export function ReplayOverlay({
                   </dd>
                 </>
               )}
-              {replay.instrumentKind === 'Option' && (
+              {replay.isMultiLeg && (
+                <>
+                  {session.optionMarksByLeg?.map((lm) => (
+                    <Fragment key={lm.occKey}>
+                      <dt>
+                        {lm.positionSide} {lm.contractLabel}
+                      </dt>
+                      <dd>{formatSessionMarkCell(lm.markDisplay, session.inProgress)}</dd>
+                    </Fragment>
+                  ))}
+                  <dt>Net Spread Mark</dt>
+                  <dd>{formatSessionMarkCell(session.netSpreadMarkDisplay, session.inProgress)}</dd>
+                </>
+              )}
+              {!replay.isMultiLeg && replay.instrumentKind === 'Option' && (
                 <>
                   <dt>{replay.optionContract?.right ?? 'Option'} Mark</dt>
-                  <dd>
-                    {session.optionMarkDisplay ?? (session.inProgress ? 'Market open' : 'No Mark')}
-                  </dd>
-                  {session.sessionsToExpiration !== null && (
-                    <>
-                      <dt>Expiration</dt>
-                      <dd>
-                        {session.sessionsToExpiration === 0
-                          ? 'Expires today'
-                          : session.sessionsToExpiration < 0
-                            ? 'Expired'
-                            : `${session.sessionsToExpiration} ${
-                                session.sessionsToExpiration === 1 ? 'session' : 'sessions'
-                              } left`}
-                      </dd>
-                    </>
-                  )}
+                  <dd>{formatSessionMarkCell(session.optionMarkDisplay, session.inProgress)}</dd>
+                </>
+              )}
+              {replay.instrumentKind === 'Option' && session.sessionsToExpiration !== null && (
+                <>
+                  <dt>Expiration</dt>
+                  <dd>{formatExpirationCountdown(session.sessionsToExpiration)}</dd>
                 </>
               )}
               <dt>Held</dt>

@@ -41,6 +41,12 @@ export interface PriceRefLine {
   readonly label: string;
 }
 
+export interface SpreadBoundLine {
+  readonly kind: 'maxLoss' | 'maxGain';
+  readonly y: number;
+  readonly label: string;
+}
+
 export interface PriceRun {
   readonly sessionIndices: readonly number[];
   readonly path: string;
@@ -111,6 +117,7 @@ export interface CorridorGeometry {
   readonly cursorX: number;
   readonly priceTicks: readonly AxisTick[];
   readonly priceRefLines: readonly PriceRefLine[];
+  readonly spreadBoundLines: readonly SpreadBoundLine[];
   readonly priceRuns: readonly PriceRun[];
   readonly priceCandles: readonly PriceCandle[];
   readonly priceDots: readonly {
@@ -421,12 +428,28 @@ export function buildCorridorGeometry(
   const uStopNum = model.underlyingStopPrice ? toNum(model.underlyingStopPrice) : null;
   const uTargetNum = model.underlyingTargetPrice ? toNum(model.underlyingTargetPrice) : null;
   const strikeNum = model.strikePrice ? toNum(model.strikePrice) : null;
+  const multiLegStrikes =
+    model.isMultiLeg && model.strikeLines && model.strikeLines.length > 0
+      ? model.strikeLines
+      : null;
+
+  const strikeSpecs: readonly { readonly priceNum: number; readonly label: string }[] =
+    multiLegStrikes !== null
+      ? multiLegStrikes.map((sl) => ({ priceNum: toNum(sl.price), label: sl.label }))
+      : strikeNum !== null
+        ? [
+            {
+              priceNum: strikeNum,
+              label: `Strike ${model.strikePriceDisplay ?? formatAxisMoney(strikeNum)}`,
+            },
+          ]
+        : [];
 
   const priceVals: number[] = isOption
     ? [
         ...(uStopNum !== null ? [uStopNum] : []),
         ...(uTargetNum !== null ? [uTargetNum] : []),
-        ...(strikeNum !== null ? [strikeNum] : []),
+        ...strikeSpecs.map((s) => s.priceNum),
       ]
     : [stopPriceNum, targetPriceNum, entryPriceNum];
 
@@ -461,15 +484,11 @@ export function buildCorridorGeometry(
 
   const priceRefLines: PriceRefLine[] = isOption
     ? [
-        ...(strikeNum !== null
-          ? [
-              {
-                kind: 'strike' as const,
-                y: yPrice(strikeNum),
-                label: `Strike ${model.strikePriceDisplay ?? formatAxisMoney(strikeNum)}`,
-              },
-            ]
-          : []),
+        ...strikeSpecs.map((s) => ({
+          kind: 'strike' as const,
+          y: yPrice(s.priceNum),
+          label: s.label,
+        })),
         ...(uStopNum !== null
           ? [
               {
@@ -613,6 +632,13 @@ export function buildCorridorGeometry(
   );
 
   const pnlVals: number[] = [0, planStop * DOMAIN_MARGIN_FACTOR, planTarget * DOMAIN_MARGIN_FACTOR];
+  const spreadBounds = model.isMultiLeg ? (model.spreadWidthBounds ?? null) : null;
+  if (spreadBounds) {
+    const lossVal = -toNum(spreadBounds.maxLossDollars);
+    const gainVal = toNum(spreadBounds.maxGainDollars);
+    if (Number.isFinite(lossVal)) pnlVals.push(lossVal);
+    if (Number.isFinite(gainVal)) pnlVals.push(gainVal);
+  }
   for (const s of model.sessions) {
     if (s.totalPnl !== null) pnlVals.push(toNum(s.totalPnl));
     if (s.realizedPnl.num !== 0n) pnlVals.push(toNum(s.realizedPnl));
@@ -631,6 +657,21 @@ export function buildCorridorGeometry(
   const yPnl = (v: number) => pnlTop + ((pnlHi - v) / (pnlHi - pnlLo)) * pnlHeight;
   const yPnlClamp = (v: number) => clamp(yPnl(v), pnlTop, pnlBottom);
   const yZero = yPnlClamp(0);
+
+  const spreadBoundLines: SpreadBoundLine[] = spreadBounds
+    ? [
+        {
+          kind: 'maxLoss',
+          y: yPnlClamp(-toNum(spreadBounds.maxLossDollars)),
+          label: `Max loss -${toMoneyString(spreadBounds.maxLossDollars)}`,
+        },
+        {
+          kind: 'maxGain',
+          y: yPnlClamp(toNum(spreadBounds.maxGainDollars)),
+          label: `Max gain +${toMoneyString(spreadBounds.maxGainDollars)}`,
+        },
+      ]
+    : [];
 
   const pnlTicks: AxisTick[] = niceTicks(pnlLo, pnlHi, 4).map((v) => ({
     value: v,
@@ -882,6 +923,7 @@ export function buildCorridorGeometry(
     cursorX: xAt(selectedIndex),
     priceTicks,
     priceRefLines,
+    spreadBoundLines,
     priceRuns,
     priceCandles,
     priceDots,

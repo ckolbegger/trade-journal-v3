@@ -774,4 +774,128 @@ describe('CorridorChart & ReplayOverlay OHLC candlesticks (D10-12)', () => {
     expect(screen.getByText('A Mark is missing for this session.')).toBeInTheDocument();
     expect(screen.queryByText('At the Stop.')).not.toBeInTheDocument();
   });
+
+  it('renders both spread strike lines without duplicate keys, per-leg & Net Spread table columns, and sticky leg readouts', () => {
+    const assessed = assessTradePlan({
+      strategyProductKey: 'vertical-call-debit-spread',
+      symbol: 'AAPL',
+      quantity: '2',
+      intendedEntryPrice: '3.00',
+      expirationDate: '2026-12-18',
+      lowerStrike: '100',
+      higherStrike: '110',
+      spreadStopPrice: '1.50',
+      spreadTargetPrice: '7.00',
+      underlyingStopPrice: '98.00',
+      underlyingStopLossDollars: '300.00',
+      underlyingTargetPrice: '115.00',
+    });
+    expect(assessed.status).toBe('Accepted');
+    if (assessed.status !== 'Accepted') return;
+
+    const leg1 = assessed.plannedLegs![0]!;
+    const leg2 = assessed.plannedLegs![1]!;
+    const spreadReplay = replayTrade({
+      tradeId: 'trd-spread-overlay',
+      symbol: 'AAPL',
+      isMultiLeg: true,
+      structureCashflow: 'Debit',
+      instrumentKind: 'Option',
+      positionSide: 'Long',
+      multiplier: 100,
+      optionContracts: [leg1.optionContract!, leg2.optionContract!],
+      sessions: ['2026-11-10', '2026-11-11'],
+      reviewDate: '2026-11-11',
+      plan: {
+        strategyProductKey: 'vertical-call-debit-spread',
+        isMultiLeg: true,
+        structureCashflow: 'Debit',
+        instrumentKind: 'Option',
+        positionSide: 'Long',
+        multiplier: 100,
+        plannedLegs: assessed.plannedLegs,
+        plannedQuantity: ExactNumber.toJSON(assessed.quantity),
+        intendedEntryPrice: ExactNumber.toJSON(assessed.intendedEntryPrice),
+        stopPrice: assessed.conditions.find((c) => c.role === 'Stop')!.triggerPrice,
+        targetPrice: assessed.conditions.find((c) => c.role === 'Target')!.triggerPrice,
+        planConditions: assessed.conditions,
+      },
+      originalPlannedRisk: ExactNumber.toJSON(assessed.baseline.originalPlannedRisk),
+      originalPlannedReward: ExactNumber.toJSON(assessed.baseline.originalPlannedReward),
+      executions: [
+        makeExecution({
+          id: 'sp-ov-1',
+          side: 'Buy',
+          quantity: '2',
+          fillPrice: '5.00',
+          fee: '1.00',
+          plannedLegId: leg1.id,
+          plannedLegIntent: 'PlannedLeg',
+          optionContract: leg1.optionContract!,
+          economicTime: '2026-11-10T15:00:00.000Z',
+          recordedSequence: 2,
+        }),
+        makeExecution({
+          id: 'sp-ov-2',
+          side: 'Sell',
+          quantity: '2',
+          fillPrice: '2.00',
+          fee: '1.00',
+          plannedLegId: leg2.id,
+          plannedLegIntent: 'PlannedLeg',
+          optionContract: leg2.optionContract!,
+          economicTime: '2026-11-10T15:00:00.000Z',
+          recordedSequence: 3,
+        }),
+      ],
+      effectiveMarks: [
+        { sessionDate: '2026-11-10', price: ser('104.00') },
+        { sessionDate: '2026-11-11', price: ser('107.00') },
+      ],
+      effectiveOptionMarksByOccKey: new Map([
+        [
+          leg1.optionContract!.occKey,
+          [
+            { sessionDate: '2026-11-10', price: ser('6.50') },
+            { sessionDate: '2026-11-11', price: ser('8.00') },
+          ],
+        ],
+        [leg2.optionContract!.occKey, [{ sessionDate: '2026-11-10', price: ser('1.50') }]],
+      ]),
+      reviewActions: [{ reviewDate: '2026-11-10', action: 'Hold' }],
+      calendar: nyseSessionCalendar,
+    });
+
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const view: TradeReplayView = { ...buildSampleView(), replay: spreadReplay };
+    render(<ReplayOverlay view={view} returnLabel="Back to Trade" onClose={vi.fn()} />);
+
+    const duplicateKeyCalls = errSpy.mock.calls.filter((args) =>
+      String(args[0]).includes('same key'),
+    );
+    errSpy.mockRestore();
+    expect(duplicateKeyCalls).toHaveLength(0);
+
+    const chart = screen.getByRole('img', { name: /replay chart/i });
+    expect(within(chart).getByText('Long $100 Call')).toBeInTheDocument();
+    expect(within(chart).getByText('Short $110 Call')).toBeInTheDocument();
+    expect(within(chart).getByText(/Max loss -\$600\.00/)).toBeInTheDocument();
+    expect(within(chart).getByText(/Max gain \+\$1,400\.00/)).toBeInTheDocument();
+
+    const table = screen.getByRole('table', { name: 'Replay sessions' });
+    expect(within(table).getByRole('columnheader', { name: /Long.*\$100 Call/i })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: /Short.*\$110 Call/i })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: 'Net Spread' })).toBeInTheDocument();
+
+    const rows = within(table).getAllByRole('row');
+    expect(rows[1]).toHaveTextContent('$6.50');
+    expect(rows[1]).toHaveTextContent('$1.50');
+    expect(rows[1]).toHaveTextContent('$5.00');
+    expect(rows[2]).toHaveTextContent('$8.00');
+    expect(rows[2]).toHaveTextContent('No Mark');
+
+    const readout = screen.getByLabelText('Session readout');
+    expect(within(readout).getByText(/Net Spread Mark/i)).toBeInTheDocument();
+    expect(within(readout).getByText('$8.00')).toBeInTheDocument();
+  });
 });

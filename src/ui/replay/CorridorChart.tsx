@@ -171,10 +171,10 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
           stroke={CHART_COLORS.axis}
           fill="none"
         />
-        {geom.priceRefLines.map((line) => {
+        {geom.priceRefLines.map((line, idx) => {
           const st = REF_LINE_STYLE[line.kind];
           return (
-            <g key={line.kind}>
+            <g key={`${line.kind}-${line.label}-${idx}`}>
               <path
                 d={`M${geom.left} ${line.y.toFixed(1)}H${geom.plotRight}`}
                 stroke={st.stroke}
@@ -363,6 +363,28 @@ export function CorridorChart({ model, selectedIndex, onSelectIndex }: CorridorC
             strokeDasharray="2 2"
           />
         )}
+
+        {/* Vertical spread bounded max loss / max gain lines */}
+        {geom.spreadBoundLines.map((bound) => (
+          <g key={bound.kind}>
+            <path
+              d={`M${geom.left} ${bound.y.toFixed(1)}H${geom.plotRight}`}
+              fill="none"
+              stroke={CHART_COLORS.hairline}
+              strokeWidth="1"
+              strokeDasharray="2 3"
+            />
+            <text
+              x={geom.plotRight - 4}
+              y={(bound.y - 3).toFixed(1)}
+              textAnchor="end"
+              fontSize="10"
+              fill={CHART_COLORS.muted}
+            >
+              {bound.label}
+            </text>
+          </g>
+        ))}
 
         {/* Stop & Target step rails */}
         <path

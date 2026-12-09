@@ -1,4 +1,8 @@
-import type { KeyboardEvent, MutableRefObject } from 'react';
+import { useState, type KeyboardEvent, type MutableRefObject } from 'react';
+import {
+  checkSpreadMarksSanity,
+  type SpreadMarkSanityWarning,
+} from '../../daily-review/review-policy';
 import type { DailyReviewMarkRow, DailyReviewViewModel } from '../../daily-review/daily-review';
 import {
   computeOptionIntrinsicFromUnderlying,
@@ -7,6 +11,7 @@ import {
   type OptionIntrinsicSuggestion,
 } from '../../market-data/mark-sanity';
 import { formatSessionDateShort } from '../../market-data/session-calendar';
+import { tryFromDecimalString, type Rational } from '../../shared/exact-number';
 import styles from '../shell/AppShell.module.css';
 import mkStyles from './ReviewMarks.module.css';
 
@@ -61,7 +66,84 @@ export function MarksGridPanel({
   onRefreshMarks,
   onMarkKeyDown,
 }: MarksGridPanelProps) {
+  const [dismissedSpreadKeys, setDismissedSpreadKeys] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+
   if (model.marks.length === 0) return null;
+
+  const markRowBySymbol = new Map(model.marks.map((r) => [r.symbol, r]));
+  const activeSpreadWarnings: {
+    readonly tradeId: string;
+    readonly symbol: string;
+    readonly dismissKey: string;
+    readonly warning: SpreadMarkSanityWarning;
+  }[] = [];
+
+  for (const trade of model.trades) {
+    if (!trade.isMultiLeg) continue;
+    // Evaluate spread-level sanity only when all open legs have valid non-negative marks
+    // (skipping Unavailable rows unless a new draft was typed); dismiss key includes the net mark
+    // so editing to a different invalid quote re-triggers the warning.
+    const priceMap = new Map<string, Rational>();
+    let hasAllLegs = true;
+    for (const leg of trade.derived.legs) {
+      if (leg.openQuantity.num <= 0n) continue;
+      const occKey = leg.optionContract.occKey;
+      const cellKey = markCellKey(occKey, model.reviewDate);
+      const savedRow = markRowBySymbol.get(occKey);
+      const raw = draftsByCell[cellKey] ?? savedRow?.todayMarkRaw ?? '';
+      if (raw.trim() === '' || (savedRow?.todayUnavailableAcknowledged && !(cellKey in draftsByCell))) {
+        hasAllLegs = false;
+        break;
+      }
+      const parsed = tryFromDecimalString(raw.trim());
+      if (parsed === null || parsed.num < 0n) {
+        hasAllLegs = false;
+        break;
+      }
+      priceMap.set(occKey, parsed);
+    }
+    const warning = hasAllLegs
+      ? checkSpreadMarksSanity({
+          legs: trade.derived.legs,
+          priceMap,
+          structureCashflow: trade.structureCashflow,
+        })
+      : null;
+    if (!warning) continue;
+    const dismissKey = `${trade.tradeId}:${warning.code}:${warning.netSpreadMarkDisplay}`;
+    if (!dismissedSpreadKeys.has(dismissKey)) {
+      activeSpreadWarnings.push({ tradeId: trade.tradeId, symbol: trade.symbol, dismissKey, warning });
+    }
+  }
+
+  const spreadWarningsBanner =
+    activeSpreadWarnings.length > 0 ? (
+      <div className={mkStyles.diagBanner} role="status">
+        {activeSpreadWarnings.map((item) => (
+          <div key={item.dismissKey} className={styles.spaceBetween} style={{ gap: 8 }}>
+            <span>
+              <strong>{item.symbol} spread check:</strong> {item.warning.message}
+            </span>
+            <button
+              type="button"
+              className={styles.btnSecondary}
+              disabled={!writable || refreshingMarks || saving}
+              onClick={() => {
+                setDismissedSpreadKeys((prev) => {
+                  const next = new Set(prev);
+                  next.add(item.dismissKey);
+                  return next;
+                });
+              }}
+            >
+              Keep marks
+            </button>
+          </div>
+        ))}
+      </div>
+    ) : null;
 
   const underlyingRowBySymbol = new Map(
     model.marks.filter((r) => r.instrumentKind === 'Stock').map((r) => [r.symbol, r]),
@@ -133,6 +215,7 @@ export function MarksGridPanel({
         {providerDiagnosticsBanner && (
           <div style={{ marginTop: 10 }}>{providerDiagnosticsBanner}</div>
         )}
+        {spreadWarningsBanner && <div style={{ marginTop: 10 }}>{spreadWarningsBanner}</div>}
       </div>
     );
   }
@@ -282,6 +365,7 @@ export function MarksGridPanel({
       </div>
 
       {providerDiagnosticsBanner}
+      {spreadWarningsBanner}
 
       <div style={{ overflowX: 'auto' }} tabIndex={0} role="region" aria-label="Closing marks table">
         <table className={mkStyles.mkTable} aria-label="Closing marks grid">

@@ -5,8 +5,16 @@ import { DAILY_REVIEW_ACTION_OPTIONS, type Journal } from '../../journal/journal
 import { formatSessionDateShort } from '../../market-data/session-calendar';
 import type { Clock } from '../../shared/clock';
 import type { CloseReasonRecord } from '../../shared/domain-records';
-import { ExactNumber, toMoneyString } from '../../shared/exact-number';
-import { formatOptionContractLabel } from '../../shared/instrument';
+import {
+  ExactNumber,
+  formatQuantityString,
+  toMoneyString,
+} from '../../shared/exact-number';
+import {
+  formatOptionContractLabel,
+  type PlanConditionRecord,
+} from '../../shared/instrument';
+import type { MaxRewardResult, TradeEvaluation } from '../../trade-analysis/evaluate';
 import type { TradeWorkflows } from '../../trade-workflows/trade-workflows';
 import { ReplayStrip } from '../replay/ReplayStrip';
 import styles from '../shell/AppShell.module.css';
@@ -28,6 +36,49 @@ export interface RefuseSwitchState {
   readonly targetId: string | null;
   readonly dirtySource: 'action' | 'exit';
   readonly openExitPanel?: boolean;
+}
+
+function formatConditionTargetLabel(
+  target: PlanConditionRecord['target'],
+  symbol: string,
+): string {
+  if (target === 'Spread') return 'Spread';
+  if (target === 'Option') return 'Opt';
+  return symbol;
+}
+
+function formatWorstCaseDisplay(
+  evaluation: Extract<TradeEvaluation, { availability: 'Available' }>,
+): string {
+  if (evaluation.worstCaseRiskUnbounded) {
+    return 'Unbounded';
+  }
+  return `${evaluation.worstCaseRiskDisplay} · ${evaluation.worstCaseRiskRDisplay}`;
+}
+
+function formatMaxRewardDisplay(maxReward: MaxRewardResult): string {
+  if (maxReward.kind === 'Value') return maxReward.display;
+  if (maxReward.kind === 'Unbounded') return 'No cap';
+  return maxReward.reason;
+}
+
+function formatStaleExitButtonLabel(trade: DailyReviewTradeItem): string {
+  if (trade.isMultiLeg) return 'I closed it: record it';
+  if (trade.positionSide === 'Short') return 'I bought back: record it';
+  return 'I sold: record it';
+}
+
+function resolveFocusMarkTarget(
+  trade: DailyReviewTradeItem,
+  partialEval: Extract<TradeEvaluation, { availability: 'Unavailable' }>['partial'] | null,
+): string {
+  const missingFirst = partialEval?.missingLegDetails?.[0]?.occKey;
+  if (missingFirst) return missingFirst;
+  if (trade.isMultiLeg) {
+    const openLeg = trade.derived.legs.find((l) => l.openQuantity.num > 0n);
+    if (openLeg) return openLeg.optionContract.occKey;
+  }
+  return trade.symbol;
 }
 
 export interface OpenTradeReviewPanelProps {
@@ -130,7 +181,9 @@ export function OpenTradeReviewPanel({
             >
               <span className={drStyles.sym}>{trade.symbol}</span>
               <span className={drStyles.pos}>
-                {trade.positionSide} {trade.openSharesDisplay} {contractLabel ?? unitPlural}
+                {trade.isMultiLeg && trade.spreadSummaryLabel
+                  ? trade.spreadSummaryLabel
+                  : `${trade.positionSide} ${trade.openSharesDisplay} ${contractLabel ?? unitPlural}`}
               </span>
               <span>
                 {trade.settlementDue ? (
@@ -277,11 +330,18 @@ export function OpenTradeReviewPanel({
                         <dd>
                           {`${trade.plannedQuantityDisplay}\u00A0${unitShort}\u00A0@\u00A0${trade.intendedEntryDisplay}`}
                         </dd>
-                        {contractLabel && (
+                        {trade.isMultiLeg && trade.spreadSummaryLabel ? (
                           <>
-                            <dt>Contract</dt>
-                            <dd>{contractLabel}</dd>
+                            <dt>Structure</dt>
+                            <dd>{trade.spreadSummaryLabel}</dd>
                           </>
+                        ) : (
+                          contractLabel && (
+                            <>
+                              <dt>Contract</dt>
+                              <dd>{contractLabel}</dd>
+                            </>
+                          )
                         )}
                         {isOption && trade.planConditions && trade.planConditions.length > 0 ? (
                           <>
@@ -291,7 +351,7 @@ export function OpenTradeReviewPanel({
                                 .filter((c) => c.role === 'Stop')
                                 .map(
                                   (c) =>
-                                    `${c.target === 'Option' ? 'Opt' : trade.symbol} ${
+                                    `${formatConditionTargetLabel(c.target, trade.symbol)} ${
                                       c.direction === 'AtOrAbove' ? '≥' : '≤'
                                     } ${toMoneyString(ExactNumber.fromJSON(c.triggerPrice))}`,
                                 )
@@ -303,7 +363,7 @@ export function OpenTradeReviewPanel({
                                 .filter((c) => c.role === 'Target')
                                 .map(
                                   (c) =>
-                                    `${c.target === 'Option' ? 'Opt' : trade.symbol} ${
+                                    `${formatConditionTargetLabel(c.target, trade.symbol)} ${
                                       c.direction === 'AtOrBelow' ? '≤' : '≥'
                                     } ${toMoneyString(ExactNumber.fromJSON(c.triggerPrice))}`,
                                 )
@@ -352,21 +412,40 @@ export function OpenTradeReviewPanel({
                         fill, expiration ($0.00), or exercise/assignment to settle.
                       </p>
                     )}
+                    {trade.spreadMarkWarning && (
+                      <div className={mkStyles.diagBanner} role="status">
+                        {trade.spreadMarkWarning.message}
+                      </div>
+                    )}
                     {partialEval && (
                       <div className={styles.muted} style={{ margin: '0 0 8px', fontSize: '0.84rem' }}>
-                        {partialEval.missingInstruments.length > 0 && (
-                          <div>
-                            Missing for {model.reviewDateShort}:{' '}
-                            {partialEval.missingInstruments
-                              .map((m) => `${m} Mark`)
-                              .join(', ')}
-                            .
-                          </div>
+                        {partialEval.missingLegDetails && partialEval.missingLegDetails.length > 0 ? (
+                          partialEval.missingLegDetails.map((m) => (
+                            <div key={`${m.occKey}:${m.sessionDate}`}>
+                              Missing: {m.contractLabel} on {formatSessionDateShort(m.sessionDate)}
+                            </div>
+                          ))
+                        ) : (
+                          partialEval.missingInstruments.length > 0 && (
+                            <div>
+                              Missing for {model.reviewDateShort}:{' '}
+                              {partialEval.missingInstruments
+                                .map((m) => `${m} Mark`)
+                                .join(', ')}
+                              .
+                            </div>
+                          )
                         )}
-                        {partialEval.openPnlDisplay !== null && (
+                        {partialEval.coveredSubtotalLabel && partialEval.coveredOpenPnlDisplay ? (
                           <div>
-                            Partial Option Open P&amp;L: {partialEval.openPnlDisplay}.
+                            {partialEval.coveredSubtotalLabel}: {partialEval.coveredOpenPnlDisplay}.
                           </div>
+                        ) : (
+                          partialEval.openPnlDisplay !== null && (
+                            <div>
+                              Partial Option Open P&amp;L: {partialEval.openPnlDisplay}.
+                            </div>
+                          )
                         )}
                         {partialEval.conditions
                           .filter((c) => c.status === 'Breached' || c.status === 'Reached')
@@ -393,7 +472,7 @@ export function OpenTradeReviewPanel({
                               ({displayEval.markChangeDisplay})
                             </span>
                           ) : null}
-                          {isOption && displayEval.currentOptionMarkDisplay ? (
+                          {!trade.isMultiLeg && isOption && displayEval.currentOptionMarkDisplay ? (
                             <>
                               {' · '}
                               {trade.activeOptionContract?.right.toLowerCase() ?? 'option'}{' '}
@@ -406,6 +485,30 @@ export function OpenTradeReviewPanel({
                             </>
                           ) : null}
                         </p>
+                        {trade.isMultiLeg &&
+                          displayEval.legMarks &&
+                          displayEval.legMarks.length > 0 && (
+                            <div
+                              className={styles.muted}
+                              style={{ margin: '0 0 6px', fontSize: '0.84rem' }}
+                            >
+                              {displayEval.legMarks.map((lm) => (
+                                <div key={lm.occKey}>
+                                  {lm.positionSide} {lm.contractLabel}:{' '}
+                                  <strong>{lm.currentMarkDisplay}</strong>
+                                  {lm.markChangeDisplay ? ` (${lm.markChangeDisplay})` : ''}
+                                </div>
+                              ))}
+                              {displayEval.netSpreadMarkDisplay && (
+                                <div>
+                                  Net Spread: <strong>{displayEval.netSpreadMarkDisplay}</strong>
+                                  {displayEval.netSpreadMarkChangeDisplay
+                                    ? ` (${displayEval.netSpreadMarkChangeDisplay})`
+                                    : ''}
+                                </div>
+                              )}
+                            </div>
+                          )}
                         {isOption && trade.expirationCountdown && (
                           <p className={styles.muted} style={{ margin: '0 0 6px', fontSize: '0.84rem' }}>
                             {trade.settlementDue?.expiredPast ||
@@ -439,30 +542,29 @@ export function OpenTradeReviewPanel({
                           {displayEval.stopConditions.map((sc, sIdx) => (
                             <span key={sc.id ?? sIdx} className={drStyles.down}>
                               Stop{sc.target ? ` (${sc.target})` : ''}: {sc.impactDisplay} (
-                              {sc.impactRDisplay})
+                              {sc.impactRDisplay}){sc.coreDisclosure ? ` · ${sc.coreDisclosure}` : ''}
                             </span>
                           ))}
                           {displayEval.targetConditions.map((tc, tIdx) => (
                             <span key={tc.id ?? tIdx} className={drStyles.up}>
                               Target{tc.target ? ` (${tc.target})` : ''}: {tc.impactDisplay} (
-                              {tc.impactRDisplay})
+                              {tc.impactRDisplay}){tc.coreDisclosure ? ` · ${tc.coreDisclosure}` : ''}
                             </span>
                           ))}
                         </div>
+                        {trade.isMultiLeg && displayEval.balancedCoreNote && (
+                          <p
+                            className={styles.muted}
+                            style={{ margin: '0 0 6px', fontSize: '0.82rem' }}
+                          >
+                            {displayEval.balancedCoreNote}
+                          </p>
+                        )}
                         <dl className={drStyles.kv}>
                           <dt>Worst case</dt>
-                          <dd>
-                            {displayEval.worstCaseRiskDisplay} ·{' '}
-                            {displayEval.worstCaseRiskRDisplay}
-                          </dd>
+                          <dd>{formatWorstCaseDisplay(displayEval)}</dd>
                           <dt>Max reward</dt>
-                          <dd>
-                            {displayEval.maxReward.kind === 'Value'
-                              ? displayEval.maxReward.display
-                              : displayEval.maxReward.kind === 'Unbounded'
-                                ? 'No cap'
-                                : displayEval.maxReward.reason}
-                          </dd>
+                          <dd>{formatMaxRewardDisplay(displayEval.maxReward)}</dd>
                         </dl>
                         <div className={drStyles.key}>
                           {displayEval.realizedPnl.num !== 0n && (
@@ -540,9 +642,7 @@ export function OpenTradeReviewPanel({
                         disabled={!writable}
                         onClick={() => setRecordingExitTradeId(trade.tradeId)}
                       >
-                        {trade.positionSide === 'Short'
-                          ? 'I bought back: record it'
-                          : 'I sold: record it'}
+                        {formatStaleExitButtonLabel(trade)}
                       </button>
                     </div>
                   )}
@@ -557,6 +657,14 @@ export function OpenTradeReviewPanel({
                         positionSide={trade.positionSide}
                         closingSide={trade.positionSide === 'Short' ? 'Buy' : 'Sell'}
                         contractLabel={contractLabel}
+                        isMultiLeg={trade.isMultiLeg}
+                        structureCashflow={trade.structureCashflow}
+                        openLegs={trade.derived.legs}
+                        matchedSpreadQuantityDisplay={
+                          trade.isMultiLeg
+                            ? formatQuantityString(trade.derived.matchedSpreadQuantity)
+                            : undefined
+                        }
                         conditions={trade.planConditions ?? []}
                         expectedFactRevision={
                           model.expectedSnapshot.tradeFactRevisions[trade.tradeId]!
@@ -625,7 +733,7 @@ export function OpenTradeReviewPanel({
                     <button
                       type="button"
                       className={mkStyles.linkBtn}
-                      onClick={() => onFocusSymbolMark(trade.symbol)}
+                      onClick={() => onFocusSymbolMark(resolveFocusMarkTarget(trade, partialEval))}
                     >
                       Enter it
                     </button>
