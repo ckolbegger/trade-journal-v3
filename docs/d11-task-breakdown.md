@@ -262,3 +262,21 @@ Every behavior-bearing task enforces the 5 assertion rules:
 - Stage `prototypes/trade-detail/index.html`, `prototypes/review-coach-mockup/index.html`, and `prototypes/replay/round-2.html` for visual/token diff against the built `vite preview` server (`0` console/page errors).
 - Explicitly verify US1, US2, `OV-10` cleanup, desktop + mobile (`390x844`, `0` horizontal page overflow), and `MSFT`/`AAPL` regression parity.
 - Update checklist & `Verification Summary` in `docs/d11-task-breakdown.md` and present for final `D11` sign-off before tagging (`antigravity-neon-d11-complete`) and pushing.
+
+---
+
+## Verification Summary (D11)
+
+- **Scope Completed:** Foundation (`v9 -> v10`, 4 vertical spread strategies seeded, `OV-10` Objective Selection Criteria removed), User Story 1 (`D11-03`–`D11-08`: spread planning, grouped `AC-POS-002` / sequential `AC-POS-005` executions, `TradesView`, `TradeDetailCockpit` Rail + `Position` + `Plan and Risk`), User Story 2 (`D11-09`–`D11-13`: balanced-core `Q4` evaluation & finite/unbounded expiration payoff, `Covered subtotal` `AC-CALC-002` + `OV-04` dated fallback, shared mark deduplication `AC-REV-002`, non-blocking `Q5` spread sanity warnings, multi-leg `PriceTrack`, `Price History`, & `CorridorChart` / `ReplayOverlay`), and Deliverable Gates (`D11-14`–`D11-16`).
+- **Static & Build Gates:**
+  - `./node_modules/.bin/tsc --noEmit`: 0 errors.
+  - `./node_modules/.bin/eslint . --max-warnings=0`: 0 errors, 0 warnings.
+  - `./node_modules/.bin/vite build`: built cleanly (`dist/`).
+- **Automated Unit, Property, & Integration Suite:**
+  - `./node_modules/.bin/vitest run --coverage`: **69 / 69 test files passed (750 / 750 tests)**, including live `v9 -> v10` IndexedDB migration, mock-free local HTTP pricing integration (`tests/integration/d11-vertical-spreads.test.ts`), `fast-check` property invariants, `D9R-09` Rational UI guard, and `jsdom` UI component suites.
+  - **Branch Coverage on D11 Touched Modules:** `src/trade-analysis/` 90.78%, `src/trade-workflows/trade-workflows.ts` 92.74%, `src/trade-views/trade-views.ts` 89.74%, `src/daily-review/` 81.30%, `src/ui/replay/corridor-geometry.ts` 94.48%, `src/ui/review/MarksGridPanel.tsx` 87.79%.
+- **Playwright E2E Suite:**
+  - `./node_modules/.bin/playwright test`: **13 / 13 E2E specs passed** (`e2e/d11-vertical-spreads.spec.ts`, updated `e2e/d9-single-leg-options.spec.ts` for `OV-10`, plus `d1`–`d8`, `d10`), verifying WCAG AA compliance (`@axe-core/playwright`), `390x844` mobile layout, offline cold restart, and zero console/page errors.
+- **Pre-Commit OCR Reviews:** Completed across all implementation, integration, and E2E commits under `.ocr/` (all Valid/Doubtful defects grounded and resolved test-first within the 2-pass cap).
+- **Independent Browser Critic (`PASS`):** Audited live `vite preview` (`http://127.0.0.1:4173`) against staged `prototypes/trade-detail/index.html`, `prototypes/review-coach-mockup/index.html`, and `prototypes/replay/round-2.html` across Desktop (`1280x800`) and Mobile (`390x844`), confirming warm paper/ink tokens (`#f7f3ea`, `#ffffff`, `#1c1b19`, `#55524b`, `#d9d3c5`), US1/US2/`OV-10`/`Q5`/`MSFT` flows, zero horizontal mobile overflow, and `0` console / `0` page errors (`final_step_85.png`).
+- **Checkpoint:** Ready for user sign-off to create tag `antigravity-neon-d11-complete` and push.
